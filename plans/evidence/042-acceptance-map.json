@@ -1244,6 +1244,35 @@
         "plans/evidence/042-release.md"
       ]
     },
+    "042.T11a.F1": {
+      "tests": [
+        "checklist_rows_each_link_a_test_or_a_request",
+        "security_guide_citations_name_existing_tests"
+      ],
+      "docs": [
+        "docs/security-checklist.md :: `authoring_capture_retries_binding_and_maps_backend_errors`",
+        "docs/compatibility.md :: Upgrade the companions with the core too.",
+        "docs/adopters-0.4.md :: Upgrade all four packages together:",
+        "CHANGELOG.md :: **Action needed:** upgrade all four packages together",
+        "CHANGELOG.md :: See the [corpus guide](docs/conformance.md#language-neutral-corpus). Each case"
+      ]
+    },
+    "042.T11a.Q1": {
+      "tests": [
+        "checklist_rows_each_link_a_test_or_a_request",
+        "docs_links_resolve",
+        "shipped_docs_never_call_exports_planned"
+      ]
+    },
+    "042.T11a.S1": {
+      "tests": [
+        "render_scenarios_returns_tree_or_errors",
+        "authoring_capture_retries_binding_and_maps_backend_errors"
+      ],
+      "docs": [
+        "plans/evidence/042-impact-analysis.md :: ## The checklist against what shipped"
+      ]
+    },
     "042.T11.F1": {
       "due": "042 T11",
       "docs": [
