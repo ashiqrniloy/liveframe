@@ -1161,3 +1161,11 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/042-Phase-7-Part-AC-Release-0-4-1.md Task 8, plans/evidence/042-agent-acceptance.md A4–A6; deferred by `decision-logs/2026-11-24-2000-go-on-0-4-1.md`
 - What: (A4) the inline-draft `limit-exceeded` names the bound but not the draft's size or its largest document; (A5) the template `limit-exceeded` points at the outer `$use` and omits the computed minimum expansion; (A6) the error table in `docs/templates.md` has no example for "A `$use` cycle or past a limit", and the guide never shows a `scenarios.json` or says `context` and `data` are required.
 - Why: an agent repaired both errors, but by trial; the 256 KiB `render_scenarios` error already gives the size. Adding detail to a message is patch-safe.
+
+## Run the previous patch's companions on the new core in a release gate
+
+- Section: Release automation (spec §13)
+- Priority: P3
+- Source: plans/042-Phase-7-Part-AC-Release-0-4-1.md Task 11, plans/evidence/042-impact-analysis.md F3
+- What: a companion's `~X.Y.Z` range admits every later core patch, so npm installs a previous patch's companions beside a new core without a warning. No gate runs that pairing: `scripts/release/peer-floors.ts` and `archive-gate.ts --package` pair each companion with its own core version. On 2026-11-24 the 0.4.0 QuickJS runner on core 0.4.1 failed three of its own tests (memory and stack limits reported as `render-failed`); A2UI and starter 0.4.0 passed. Add the pairing to a release gate (for example, the previous patch's companion archives from the registry against the candidate core), or record that a companion older than the core is unsupported and say so in `docs/compatibility.md`.
+- Why: the 0.4.1 docs now tell hosts to upgrade all four packages together, but nothing finds the next patch that breaks an old companion before it ships.

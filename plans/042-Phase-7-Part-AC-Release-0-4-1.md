@@ -551,7 +551,28 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - The [release record](evidence/042-release.md) repeats Task 9's registry verification for `0.4.1`, and every check passed: the four archive gates, the installed API against the 0.4.0 baselines through the registers (zero differences), `docs/security-checklist.md` in the installed core, the registry guide, the registry demo (78 of 78), a plain `npm install`, and `npm audit signatures` (two attestation bundles per package). The SLSA provenance names `refs/tags/v0.4.1`, and npm refuses core `0.4.0` with runner `0.4.1`.
     - `roadmap.md` §3 records 0.4.1 as published, with plan 042 in progress until Task 11.
 
-- [ ] Task 11: Analyze architectural impact and dispose of every finding
+- [x] Task 11a: Name every text channel to an MCP client, and the full upgrade, in the 0.4.1 docs (impact findings F1, F2 and F4)
+  - Acceptance Criteria:
+    - Functional: the checklist's "Agent drafts under `liveframe mcp`" row names the two text channels to an MCP client, `debug` exception text and the config's own `preview()` error, with a test for each. `docs/compatibility.md` § 0.4.1, `docs/adopters-0.4.md` § 0.4.1 and the CHANGELOG `Changed:` entry tell a host to upgrade all four packages together, and say what a 0.4.0 companion on core 0.4.1 lacks. The CHANGELOG corpus sentence has its full stop.
+    - Performance: n/a — documents.
+    - Code Quality: wording only; no new test, and the existing checklist, citation, link and wording tests stay green.
+    - Security: the checklist row says only what `v0.4.1` does: `debug` is requested by authoring (`docs/mcp.md:40-42`) and the `preview()` message is returned as `not-found` (`src/authoring/index.ts:497`).
+  - Approach:
+    - Skills to Use: `liveframe-execution`.
+    - Library Documentation to Check Before Implementation: none.
+    - Documentation Reviewed: [the impact analysis](evidence/042-impact-analysis.md), including its companion-pairing runs; plan 041's impact analysis, "Remaining error channels for Plan 042".
+    - Options Considered: a new checklist row — rejected: both channels belong to the agent-draft concern the existing row covers.
+    - Chosen Approach: extend the existing row and the three upgrade passages.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit: `docs/security-checklist.md`, `docs/compatibility.md`, `docs/adopters-0.4.md`, `CHANGELOG.md`, `plans/evidence/042-acceptance-map.json`.
+  - Test Cases to Write:
+    - none new: `checklist_rows_each_link_a_test_or_a_request` and `security_guide_citations_name_existing_tests` check the added citations.
+  - Notes (executed 2026-11-24):
+    - The checklist row now says the tools request `debug`, so up to 1,000 characters of thrown draft text reach the MCP client, and that a `preview()` error reaches it as the `not-found` message. It cites `render_scenarios_returns_tree_or_errors` and `authoring_capture_retries_binding_and_maps_backend_errors`, and tells the app to put in scenarios and the config only what the agent may read.
+    - The compatibility notes, adopter notes and CHANGELOG now say to upgrade all four packages together. They say a 0.4.0 QuickJS runner on core 0.4.1 reports memory and stack limits as `render-failed`, and that the LF-21 runner fix and the LF-25 converter bounds ship only in the companions. The CHANGELOG action reads "upgrade all four packages together".
+    - These docs shipped in the 0.4.1 archive unchanged; the corrections ship with the next release.
+
+- [x] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional:
       - The twelve impact areas are swept against the whole 0.4.1 release (plans 041 and 042, the four published packages, the registry archives and the outsider docs) and recorded in `plans/evidence/042-impact-analysis.md`, each with a result or `None — <specific reason>`.
@@ -577,6 +598,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/042-impact-analysis.md`; `plans/backlog.md`; `roadmap.md`; `plans/README.md`; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-11-24):
+    - [Impact analysis](evidence/042-impact-analysis.md). All twelve areas are recorded against the `v0.4.0..v0.4.1` release. Every register entry has a CHANGELOG line. `git diff --name-status v0.4.0 v0.4.1 -- conformance` shows eight additions and nothing modified. CI on the release commit passed ([run 45395673647](https://github.com/ashiqrniloy/liveframe/actions/runs/45395673647)). Performance cites Task 7's loaded-host record and the stream-loop baseline.
+    - The four laws: plan 042 changed no runtime code, so it adds no path for widget code, colour, raw CSS or authority. The checklist was re-read against `v0.4.1`, and no row claims a check the release does not make. Two text channels to an MCP client were missing from it (F1).
+    - Pairing check: in a scratch worktree of `v0.4.1` with each companion's `src` reset to `v0.4.0`, the 0.4.0 QuickJS runner failed 3 of 39 tests on core 0.4.1 (memory and stack limits as `render-failed`, `Widget threw InternalError`). The control run passed 40 of 40, and A2UI and starter 0.4.0 passed 98 of 98. `~0.4.0` admits this pairing (F2, F3).
+    - Four findings went to the owner, who approved every recommendation: "Approve all (Recommended)". F1, F2 and F4 were executed in Task 11a. F3 is the new P3 backlog entry [Run the previous patch's companions on the new core in a release gate](backlog.md#run-the-previous-patchs-companions-on-the-new-core-in-a-release-gate).
+    - Regenerated Task 6's [acceptance log](evidence/042-acceptance.md) after this task's evidence existed: 199 rows, of which 166 pass, 20 pending, 13 n/a, 0 fail and 0 unmapped. Every `due` row is `pass`. The 20 pending rows are bench rows, which stay `pending` on `042-bench.md` as the [Task 7 decision](../decision-logs/2026-11-24-0103-close-plan-042-task-7-on-partial-benchmark-evidence.md) allows.
+    - `plans/README.md` and `roadmap.md` §3 record plan 042 complete.
+    - After Task 11a, the focused doc tests passed 43 of 43, and `timeout 2400 bun run check` passed: 2,197 tests passed, 6 skipped and 0 failed (969 s, load 11–19).
 
 ## Verification (whole plan)
 
@@ -596,8 +625,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 - Known while drafting: the coalescing loop lowers the number of updates but each update still diffs two whole trees and is validated whole by the client. The cost per update stays linear in the document until plan 046 delivers the stream's own append patch and incremental validation (LF-35, LF-36's 0.5.0 half).
 - Known while drafting: the `hash-mismatch` correction documents a limit that 0.4.1 does not remove. Plan 043 (LF-19) removes it with a placement pin.
-- The rest is to be filled after tasks are completed and tests pass.
+- Task 7 closed on loaded-host evidence by owner decision. The 17 bench rows of the acceptance log stay `pending` until a quiet-host `042-bench.md` exists, which plan 049 (LF-41) makes possible.
+- `0.4.1-rc.1` stays on npm with the peer range `~0.4.0-0`, which admits core 0.4.0 (Task 9). No dist-tag points to it.
+- The 0.4.0 companions' range `~0.4.0` admits core 0.4.1, and the 0.4.0 QuickJS runner misreports two limits on it. Published ranges cannot change, so the 0.4.1 docs tell hosts to upgrade all four packages together (Task 11a).
+- The checklist and upgrade corrections of Task 11a are on `main`; the 0.4.1 archive carries the earlier wording until the next release.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- P3 — [Run the previous patch's companions on the new core in a release gate](backlog.md#run-the-previous-patchs-companions-on-the-new-core-in-a-release-gate) (impact F3): no gate finds a patch that breaks an old companion that npm still pairs with the new core.
+- P2 — [Make the streaming guide's loop self-contained and exact](backlog.md#make-the-streaming-guides-loop-self-contained-and-exact) (Task 8 A1–A3), scheduled in plan 046.
+- P3 — [Give limit errors the size that tripped them](backlog.md#give-limit-errors-the-size-that-tripped-them) (Task 8 A4–A6).
+- [Re-run the full benchmark suite on a quiet host](backlog.md#re-run-the-full-benchmark-suite-on-a-quiet-host) (Task 7), with its 2026-11-24 status line; plan 049 (LF-41) decides the rule.

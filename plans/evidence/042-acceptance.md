@@ -6,11 +6,11 @@ Statuses: **pass** (all mapped proofs passed); **pending** (the quiet-host bench
 
 ## Run
 
-- Tests: 73 named, 73 found in the report.
+- Tests: 75 named, 75 found in the report.
 
 | Command | Result | Seconds |
 | --- | --- | --- |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/corpus.test.ts src/__tests__/template-render.test.ts src/__tests__/template-document.test.ts src/__tests__/template-package.test.ts` | pass | 1.9 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/corpus.test.ts src/__tests__/template-render.test.ts src/__tests__/template-document.test.ts src/__tests__/template-package.test.ts` | pass | 2.0 |
 | `timeout 300 bun test --conditions liveframe:source src/__tests__/template-expr.test.ts` | pass | 0.2 |
 | `timeout 300 bun test --conditions liveframe:source packages/a2ui` | pass | 0.3 |
 | `timeout 120 bun --conditions liveframe:source bench/authoring.bench.ts` | pass | 0.1 |
@@ -18,8 +18,8 @@ Statuses: **pass** (all mapped proofs passed); **pending** (the quiet-host bench
 | `test -z "$(timeout 60 git diff --diff-filter=MDR v0.4.0 -- conformance schemas)"` | pass | 0.0 |
 | `timeout 120 bun pm pack --dry-run | grep -q docs/security-checklist.md` | pass | 0.0 |
 | `timeout 300 bun test --conditions liveframe:source src/__tests__/sdk-guide.test.ts` | pass | 0.4 |
-| `timeout 600 bun --conditions liveframe:source bench/stream-loop.bench.ts` | pass | 15.5 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/docs-wording.test.ts src/__tests__/docs-links.test.ts src/__tests__/docs-spec-structure.test.ts src/__tests__/migration-guide.test.ts` | pass | 1.6 |
+| `timeout 600 bun --conditions liveframe:source bench/stream-loop.bench.ts` | pass | 17.0 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/docs-wording.test.ts src/__tests__/docs-links.test.ts src/__tests__/docs-spec-structure.test.ts src/__tests__/migration-guide.test.ts` | pass | 1.7 |
 | `test ! -e docs/migration-0.4.1.md` | pass | 0.0 |
 
 ## Summary
@@ -27,8 +27,8 @@ Statuses: **pass** (all mapped proofs passed); **pending** (the quiet-host bench
 | Plan | pass | pending | n/a | fail | unmapped |
 | --- | --- | --- | --- | --- | --- |
 | 041 | 78 | 13 | 6 | 0 | 0 |
-| 042 | 59 | 32 | 6 | 0 | 0 |
-| **all** | 137 | 45 | 12 | 0 | 0 |
+| 042 | 88 | 7 | 7 | 0 | 0 |
+| **all** | 166 | 20 | 13 | 0 | 0 |
 
 ## Plan 041
 
@@ -218,7 +218,7 @@ Statuses: **pass** (all mapped proofs passed); **pending** (the quiet-host bench
 | 042.EO.4 | `plans/evidence/042-stream-loop-baseline.md` holds the measured cost of the 0.4.0 loop and the coalescing loop at 1,003 and 4,003 nodes. | plans/evidence/042-stream-loop-baseline.md ("1,003")<br>plans/evidence/042-stream-loop-baseline.md ("4,003") | pass |
 | 042.EO.5 | `CHANGELOG.md` § 0.4.1, `docs/compatibility.md` § 0.4.1 and `docs/adopters-0.4.md` § 0.4.1 are complete. | `changelog_0_4_1_has_a_line_for_every_register_entry`<br>`register_host_actions_appear_in_adopter_notes`<br>CHANGELOG.md ("## 0.4.1")<br>docs/compatibility.md ("## 0.4.1")<br>docs/adopters-0.4.md ("## 0.4.1 — security hardening") | pass |
 | 042.EO.6 | `plans/evidence/042-acceptance.md` lists every acceptance bullet of plans 041 and 042 with its proof. | `acceptance_map_covers_every_bullet_of_plans_041_to_042`<br>plans/evidence/042-acceptance-map.json | pass |
-| 042.EO.7 | `@arnilo/liveframe`, `@arnilo/liveframe-runner-quickjs`, `@arnilo/liveframe-starter` and `@arnilo/liveframe-a2ui` are on npm at `0.4.1` with… | plans/evidence/042-release.md ("0.4.1")<br>plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>due from 042 T10 | pending |
+| 042.EO.7 | `@arnilo/liveframe`, `@arnilo/liveframe-runner-quickjs`, `@arnilo/liveframe-starter` and `@arnilo/liveframe-a2ui` are on npm at `0.4.1` with… | plans/evidence/042-release.md ("0.4.1")<br>plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner") | pass |
 
 ### Task 1: Check the patch gate and get CI green before any release work
 
@@ -283,7 +283,7 @@ Statuses: **pass** (all mapped proofs passed); **pending** (the quiet-host bench
 | 042.T5.F1 | `CHANGELOG.md` gains `## 0.4.1 — unreleased` above `## 0.4.0` (`CHANGELOG.md:5`); Task 10 dates it. It has a `Fixed` line for each plan 041 fix that… | `changelog_0_4_1_has_a_line_for_every_register_entry`<br>CHANGELOG.md ("## 0.4.1") | pass |
 | 042.T5.F2 | `docs/compatibility.md` gains `## 0.4.1` above `## 0.4.0` (`docs/compatibility.md:23`), written like `## 0.2.3` (`:49-61`): what a host upgrading from… | docs/compatibility.md ("## 0.4.1")<br>docs/compatibility.md ("**Thrown widget text (LF-21).**") | pass |
 | 042.T5.F3 | `docs/adopters-0.4.md` gains `## 0.4.1 — security hardening` with one row per item (LF-18, LF-21, LF-25, LF-26's bounds, LF-27, LF-34, LF-36's guide… | `register_host_actions_appear_in_adopter_notes`<br>docs/adopters-0.4.md ("## 0.4.1 — security hardening") | pass |
-| 042.T5.F4 | `README.md:240` names `0.4.1` as the latest release once Task 10 publishes; until then the line is unchanged. | README.md ("The latest published release is `0.4.1`")<br>due from 042 T10 | pending |
+| 042.T5.F4 | `README.md:240` names `0.4.1` as the latest release once Task 10 publishes; until then the line is unchanged. | README.md ("The latest published release is `0.4.1`") | pass |
 | 042.T5.F5 | `SECURITY.md` is reviewed: supported versions name 0.4.x. | SECURITY.md ("currently 0.4.x") | pass |
 | 042.T5.F6 | `docs-wording`, `docs-links`, `docs-spec-structure` and `migration-guide` tests pass. No doc says a 0.5.0 item shipped. | `no_doc_presents_a_later_release_item_as_shipped`<br>`timeout 300 bun test --conditions liveframe:source src/__tests__/docs-wording.test.ts src/__tests__/docs-links.test.ts src/__tests__/docs-spec-structure.test.ts src/__tests__/migration-guide.test.ts` | pass |
 | 042.T5.P1 | n/a — documentation. | n/a | n/a |
@@ -330,38 +330,48 @@ Statuses: **pass** (all mapped proofs passed); **pending** (the quiet-host bench
 
 | ID | Acceptance bullet | Evidence | Result |
 | --- | --- | --- | --- |
-| 042.T9.F1 | Prerequisites, before the tag: Tasks 1–8 complete; the four packages' trusted publishers still allow `npm publish` and `npm dist-tag`; CI is green on… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>due from 042 T9 | pending |
-| 042.T9.F2 | One commit: all four packages at `0.4.1-rc.1`; companions peer on `~0.4.0-0` (the range `scripts/release/versions.ts` requires for a prerelease of… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>due from 042 T9 | pending |
-| 042.T9.F3 | The API gate still compares against the `0.4.0*.json` baselines through the 0.4.1 registers. No `0.4.1*.json` baseline is generated here: plan 043… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>due from 042 T9 | pending |
-| 042.T9.F4 | `release:versions --tag v0.4.1-rc.1` passes. With the owner's go, the tag is pushed and the protected workflow publishes all four packages under… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>due from 042 T9 | pending |
-| 042.T9.F5 | From a fresh directory: each package's archive gate (`archive-gate.ts --dir <dir> --package <name>@0.4.1-rc.1`); the installed API against the 0.4.0… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>due from 042 T9 | pending |
-| 042.T9.F6 | The installed archive holds `docs/security-checklist.md`. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>plans/evidence/042-release-candidate.md ("docs/security-checklist.md")<br>due from 042 T9 | pending |
-| 042.T9.F7 | `plans/evidence/042-release-candidate.md` records commands and outputs. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>due from 042 T9 | pending |
+| 042.T9.F1 | Prerequisites, before the tag: Tasks 1–8 complete; the four packages' trusted publishers still allow `npm publish` and `npm dist-tag`; CI is green on… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1") | pass |
+| 042.T9.F2 | One commit: all four packages at `0.4.1-rc.1`; companions peer on `~0.4.0-0` (the range `scripts/release/versions.ts` requires for a prerelease of… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1") | pass |
+| 042.T9.F3 | The API gate still compares against the `0.4.0*.json` baselines through the 0.4.1 registers. No `0.4.1*.json` baseline is generated here: plan 043… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1") | pass |
+| 042.T9.F4 | `release:versions --tag v0.4.1-rc.1` passes. With the owner's go, the tag is pushed and the protected workflow publishes all four packages under… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1") | pass |
+| 042.T9.F5 | From a fresh directory: each package's archive gate (`archive-gate.ts --dir <dir> --package <name>@0.4.1-rc.1`); the installed API against the 0.4.0… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1") | pass |
+| 042.T9.F6 | The installed archive holds `docs/security-checklist.md`. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>plans/evidence/042-release-candidate.md ("docs/security-checklist.md") | pass |
+| 042.T9.F7 | `plans/evidence/042-release-candidate.md` records commands and outputs. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1") | pass |
+| 042.T9.F8 | **Amended 2026-11-24** ([decision](../decision-logs/2026-11-24-1550-companion-peer-floor-is-the-release-patch.md)). `0.4.1-rc.1` failed two registry… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.2")<br>decision-logs/2026-11-24-1550-companion-peer-floor-is-the-release-patch.md ("~X.Y.Z-0") | pass |
 | 042.T9.P1 | n/a. | n/a | n/a |
-| 042.T9.Q1 | no manual publish; CI only. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>due from 042 T9 | pending |
-| 042.T9.S1 | every package has provenance attestations at `0.4.1-rc.1`. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1")<br>due from 042 T9 | pending |
+| 042.T9.Q1 | no manual publish; CI only. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1") | pass |
+| 042.T9.S1 | every package has provenance attestations at the published candidate. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 9: Bump to `0.4.1-rc.1`")<br>plans/evidence/042-release-candidate.md ("0.4.1-rc.1") | pass |
 
 ### Task 10: Review readiness with the owner, then publish `0.4.1` and verify it from the registry
 
 | ID | Acceptance bullet | Evidence | Result |
 | --- | --- | --- | --- |
-| 042.T10.F1 | `plans/evidence/042-release-readiness-review.md` lists every item as `fixed` with evidence, or `deferred` with the owner's approval: each 0.4.1 row of… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md<br>due from 042 T10 | pending |
-| 042.T10.F2 | After the go: all four packages at `0.4.1`, peers `~0.4.0`, `CHANGELOG.md` dated, `README.md:240` naming `0.4.1`; `release:versions --tag v0.4.1`,… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md<br>due from 042 T10 | pending |
-| 042.T10.F3 | Task 9's registry verification is repeated for `0.4.1`, and `plans/evidence/042-release.md` records it. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md<br>due from 042 T10 | pending |
-| 042.T10.F4 | `roadmap.md` §3 records Phase 7's 0.4.1 as published. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md<br>due from 042 T10 | pending |
-| 042.T10.P1 | cites Task 7. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md<br>due from 042 T10 | pending |
-| 042.T10.Q1 | CI only. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md<br>due from 042 T10 | pending |
-| 042.T10.S1 | provenance verified for each package; the four laws reviewed in the readiness document. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md<br>due from 042 T10 | pending |
+| 042.T10.F1 | `plans/evidence/042-release-readiness-review.md` lists every item as `fixed` with evidence, or `deferred` with the owner's approval: each 0.4.1 row of… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md | pass |
+| 042.T10.F2 | After the go: all four packages at `0.4.1`, peers `~0.4.1` (decision 2026-11-24-1550), `CHANGELOG.md` dated, `README.md:240` naming `0.4.1`;… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md | pass |
+| 042.T10.F3 | Task 9's registry verification is repeated for `0.4.1`, and `plans/evidence/042-release.md` records it. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md | pass |
+| 042.T10.F4 | `roadmap.md` §3 records Phase 7's 0.4.1 as published. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md | pass |
+| 042.T10.P1 | cites Task 7. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md | pass |
+| 042.T10.Q1 | CI only. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md | pass |
+| 042.T10.S1 | provenance verified for each package; the four laws reviewed in the readiness document. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 10: Review readiness with the owner")<br>plans/evidence/042-release-readiness-review.md<br>plans/evidence/042-release.md | pass |
+
+### Task 11a: Name every text channel to an MCP client, and the full upgrade, in the 0.4.1 docs (impact findings F1, F2 and…
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 042.T11a.F1 | the checklist's "Agent drafts under `liveframe mcp`" row names the two text channels to an MCP client, `debug` exception text and the config's own… | `checklist_rows_each_link_a_test_or_a_request`<br>`security_guide_citations_name_existing_tests`<br>docs/security-checklist.md ("`authoring_capture_retries_binding_and_maps_backend_errors`")<br>docs/compatibility.md ("Upgrade the companions with the core too.")<br>docs/adopters-0.4.md ("Upgrade all four packages together:")<br>CHANGELOG.md ("**Action needed:** upgrade all four packages together")<br>CHANGELOG.md ("See the [corpus guide](docs/conformance.md#language-neutral-corpus). Each case") | pass |
+| 042.T11a.P1 | n/a — documents. | n/a | n/a |
+| 042.T11a.Q1 | wording only; no new test, and the existing checklist, citation, link and wording tests stay green. | `checklist_rows_each_link_a_test_or_a_request`<br>`docs_links_resolve`<br>`shipped_docs_never_call_exports_planned` | pass |
+| 042.T11a.S1 | the checklist row says only what `v0.4.1` does: `debug` is requested by authoring (`docs/mcp.md:40-42`) and the `preview()` message is returned as… | `render_scenarios_returns_tree_or_errors`<br>`authoring_capture_retries_binding_and_maps_backend_errors`<br>plans/evidence/042-impact-analysis.md ("## The checklist against what shipped") | pass |
 
 ### Task 11: Analyze architectural impact and dispose of every finding
 
 | ID | Acceptance bullet | Evidence | Result |
 | --- | --- | --- | --- |
-| 042.T11.F1 | The twelve impact areas are swept against the whole 0.4.1 release (plans 041 and 042, the four published packages, the registry archives and the… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md<br>due from 042 T11 | pending |
-| 042.T11.F2 | Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md<br>due from 042 T11 | pending |
-| 042.T11.F3 | `plans/README.md` and `roadmap.md` §3 record plan 042 complete. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md<br>roadmap.md ("\| [042](plans/042-Phase-7-Part-AC-Release-0-4-1.md) \| 7 \| complete")<br>due from 042 T11 | pending |
-| 042.T11.F4 | Task 6's acceptance log is regenerated once this task's evidence exists. Every row whose map entry has `due` (plan 042 Task 1's CI run and Tasks 7–11)… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md<br>plans/evidence/042-acceptance.md ("\| **all** \|")<br>due from 042 T11 | pending |
-| 042.T11.P1 | references Task 7 and the stream-loop baseline. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md<br>due from 042 T11 | pending |
-| 042.T11.Q1 | findings cite `file:line`. The sweep checks that every register entry has a changelog line and that no existing corpus, hash or patch file changed. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md<br>due from 042 T11 | pending |
-| 042.T11.S1 | the four laws reviewed across every 0.4.1 change, and the checklist page re-read against what shipped: no row claims a check the release does not… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md<br>due from 042 T11 | pending |
+| 042.T11.F1 | The twelve impact areas are swept against the whole 0.4.1 release (plans 041 and 042, the four published packages, the registry archives and the… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md | pass |
+| 042.T11.F2 | Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md | pass |
+| 042.T11.F3 | `plans/README.md` and `roadmap.md` §3 record plan 042 complete. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md<br>roadmap.md ("\| [042](plans/042-Phase-7-Part-AC-Release-0-4-1.md) \| 7 \| complete") | pass |
+| 042.T11.F4 | Task 6's acceptance log is regenerated once this task's evidence exists. Every row whose map entry has `due` (plan 042 Task 1's CI run and Tasks 7–11)… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md<br>plans/evidence/042-acceptance.md ("\| **all** \|") | pass |
+| 042.T11.P1 | references Task 7 and the stream-loop baseline. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md | pass |
+| 042.T11.Q1 | findings cite `file:line`. The sweep checks that every register entry has a changelog line and that no existing corpus, hash or patch file changed. | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md | pass |
+| 042.T11.S1 | the four laws reviewed across every 0.4.1 change, and the checklist page re-read against what shipped: no row claims a check the release does not… | plans/042-Phase-7-Part-AC-Release-0-4-1.md ("- [x] Task 11: Analyze architectural impact")<br>plans/evidence/042-impact-analysis.md | pass |
 
