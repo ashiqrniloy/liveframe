@@ -36,11 +36,30 @@ the [starter README](https://github.com/ashiqrniloy/liveframe/tree/main/packages
 
 A host installs a **catalog** (the primitives widgets may use) and **capabilities** (the data sources and
 actions widgets may ask for). The starter supplies the catalog. The capabilities are yours: this app offers
-one action, `demo.notify`.
+one action, `demo.notify`. They are a document, so you can store and check them like any other:
+
+```json file=capabilities.json
+{
+  "format": "liveframe-capabilities/1",
+  "sources": {},
+  "actions": {
+    "demo.notify": {
+      "description": "Log a message on the server.",
+      "args": {
+        "type": "object",
+        "properties": { "message": { "type": "string", "pattern": "^.+$", "maxLength": 200 } },
+        "required": ["message"],
+        "additionalProperties": false
+      }
+    }
+  }
+}
+```
 
 ```ts file=app.ts
 import { type Result, validateCapabilities } from "@arnilo/liveframe";
 import { catalog } from "@arnilo/liveframe-starter";
+import capabilitiesDoc from "./capabilities.json" with { type: "json" };
 
 export { catalog };
 
@@ -50,23 +69,7 @@ function valid<T>(result: Result<T>): T {
 }
 
 /** What widgets may ask this app to do. A widget names an action; the app decides whether to run it (law 4). */
-export const capabilities = valid(
-  validateCapabilities({
-    format: "liveframe-capabilities/1",
-    sources: {},
-    actions: {
-      "demo.notify": {
-        description: "Log a message on the server.",
-        args: {
-          type: "object",
-          properties: { message: { type: "string", pattern: "^.+$", maxLength: 200 } },
-          required: ["message"],
-          additionalProperties: false,
-        },
-      },
-    },
-  }),
-);
+export const capabilities = valid(validateCapabilities(capabilitiesDoc));
 ```
 
 ## 3. Write a widget
@@ -508,6 +511,15 @@ bun install.ts
 
 Reload the page. "Hello, Ada" is on screen, drawn by the starter's own components, and the server was never
 restarted. The widget lives in `.data/` (the `fileStore`), so it survives a restart too.
+
+Everything in `.data/` is a validated document, and an upgrade must not quietly stop accepting one. Before
+you upgrade Liveframe or the catalog, check what you have stored against what you will install. It reads
+every file, never writes and never runs widget code, and a failure names the file, the pointer and, for a
+documented break, the heading of the migration guide that fixes it:
+
+```sh expect="0 failed"
+bunx liveframe check .data --catalog node_modules/@arnilo/liveframe-starter/dist/catalog.json --capabilities capabilities.json
+```
 
 ## 7. Press the buttons
 

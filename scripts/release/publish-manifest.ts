@@ -32,8 +32,12 @@ export function publishManifest<T extends { exports: unknown; devDependencies?: 
 export async function stagePackage(destination: string, dir = "."): Promise<void> {
   const pkg = await readManifest(dir);
   await mkdir(destination, { recursive: true });
-  for (const file of [...pkg.files, "README.md"]) {
-    await cp(join(root, dir, file), join(destination, file), { recursive: true });
+  for (const entry of [...pkg.files, "README.md"]) {
+    // A `files` glob, as npm reads it, copies each file it matches.
+    const files = entry.includes("*")
+      ? await Array.fromAsync(new Bun.Glob(entry).scan({ cwd: join(root, dir) }))
+      : [entry];
+    for (const file of files) await cp(join(root, dir, file), join(destination, file), { recursive: true });
   }
   await cp(join(root, "LICENSE"), join(destination, "LICENSE"));
   await Bun.write(join(destination, "package.json"), `${JSON.stringify(publishManifest(pkg), null, 2)}\n`);

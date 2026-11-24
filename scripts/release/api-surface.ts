@@ -42,6 +42,11 @@ export type RegisterEntry = {
   readonly task: number | string;
   readonly migration?: string;
   readonly behavior?: { readonly file: string; readonly test: string };
+  /**
+   * The stored-document errors this break explains: `liveframe check` names `migration` for an error of
+   * `kind` at or under `pointer` in a `format` document. Only a `removed` or `changed` entry may carry it.
+   */
+  readonly documents?: readonly { readonly format: string; readonly kind: string; readonly pointer: string }[];
 };
 
 function normaliseText(text: string): string {
@@ -199,6 +204,8 @@ export function compareApiSurface(
   const prose = migrationGuide.replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, "");
   const headings = new Set([...prose.matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/gm)].map((match) => match[1]));
   for (const entry of register) {
+    if (entry.documents && entry.change !== "removed" && entry.change !== "changed")
+      failures.push(`Document breaks need a 'removed' or 'changed' entry: ${entry.subpath} ${entry.name}`);
     if (entry.change !== "removed" && entry.change !== "changed") continue;
     if (!entry.migration?.trim() || !headings.has(entry.migration)) {
       failures.push(`Migration heading not found: ${entry.subpath} ${entry.name} (${entry.migration ?? ""})`);

@@ -168,6 +168,7 @@
     "schemas",
     "conformance",
     "docs",
+    "scripts/release/api/register-*[0-9].json",
     "CHANGELOG.md",
     "SECURITY.md"
   ],

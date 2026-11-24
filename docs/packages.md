@@ -213,6 +213,14 @@ liveframe check-packages <store-dir> --catalog next-catalog.json --capabilities 
 
 It prints the JSON report, exits 1 when any package fails and 2 when the catalog or capabilities are invalid. It renders template packages with `templateRunner` and only verifies code packages, because the CLI never runs widget code.
 
+`liveframe check` answers a wider question: is every document I have stored still valid? It walks any directory of JSON documents, validates each with its format's install validator (chosen by its `format` field), and in a `fileStore` layout also checks placements, style records and states. Packages are verified, never run. The catalog and capabilities are needed for every format checked against them:
+
+```sh
+liveframe check <dir> --catalog catalog.json --capabilities capabilities.json
+```
+
+It prints `{ file, format, ok, errors, migration? }` for each document. `migration` names the migration-guide heading of a documented break that explains the error. A file with no known `format` and no store position is reported as `skipped`, not as valid. It exits 1 when any document fails and 2 on a usage error or an invalid catalog or capabilities.
+
 ## Stores and custom implementations
 
 Import `Store`, `Placement` and `StyleRecord` as types from

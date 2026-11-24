@@ -115,7 +115,54 @@ async function mcpCommand(args: string[]): Promise<number> {
   }
 }
 
-const checkUsage = "Usage: liveframe check-packages <store-dir> --catalog <file> --capabilities <file>";
+const checkPackagesUsage = "Usage: liveframe check-packages <store-dir> --catalog <file> --capabilities <file>";
+const checkUsage = "Usage: liveframe check <dir> [--catalog <file> --capabilities <file>]";
+
+/**
+ * The `<dir> --catalog <file> --capabilities <file>` arguments both check commands take. Each flag is given
+ * at most once; `required` makes the pair mandatory, and otherwise it is both or neither.
+ */
+function installFlags(args: string[], usage: string, required: boolean) {
+  const [dir, ...flags] = args;
+  const files = new Map<string, string>();
+  for (let i = 0; i < flags.length; i += 2) {
+    const name = flags[i];
+    const file = flags[i + 1];
+    if ((name !== "--catalog" && name !== "--capabilities") || files.has(name) || !file || file.startsWith("--"))
+      throw new Error(usage);
+    files.set(name, file);
+  }
+  if (!dir || dir.startsWith("--") || files.size === 1 || (required && files.size === 0)) throw new Error(usage);
+  return { dir, catalogFile: files.get("--catalog"), capabilitiesFile: files.get("--capabilities") };
+}
+
+/** The validated catalog and capabilities named on the command line, or their errors printed and exit 2. */
+async function readInstall(catalogFile: string, capabilitiesFile: string) {
+  const catalog = validateCatalog(await Bun.file(catalogFile).json());
+  const capabilities = validateCapabilities(await Bun.file(capabilitiesFile).json());
+  if (catalog.ok && capabilities.ok) return { catalog: catalog.value, capabilities: capabilities.value };
+  console.error(JSON.stringify(!catalog.ok ? catalog.errors : capabilities.ok ? [] : capabilities.errors, null, 2));
+  return undefined;
+}
+
+/**
+ * Reports every document under a directory against its format's install validator, with the migration
+ * heading of a registered break. It never writes and never runs widget code (law 1). Exit 0 when all are ok,
+ * 1 when any is not, 2 on a usage error or an invalid catalog or capabilities.
+ */
+async function checkCommand(args: string[]): Promise<number> {
+  const { dir, catalogFile, capabilitiesFile } = installFlags(args, checkUsage, false);
+  const install = catalogFile && capabilitiesFile ? await readInstall(catalogFile, capabilitiesFile) : undefined;
+  if (catalogFile && !install) return 2;
+  const { checkDirectory, readBreaks } = await import("./check.ts");
+  const breaks = await readBreaks(new URL("../../scripts/release/api/", import.meta.url));
+  const report = await checkDirectory(dir, { ...(install && { install }), breaks });
+  console.log(JSON.stringify(report, null, 2));
+  const failed = report.filter((entry) => "ok" in entry && !entry.ok).length;
+  const skipped = report.filter((entry) => "skipped" in entry).length;
+  console.error(`liveframe check: ${report.length} files, ${failed} failed, ${skipped} skipped`);
+  return failed > 0 ? 1 : 0;
+}
 
 /**
  * Reports every package a `fileStore` holds against a catalog and capabilities. Template packages
@@ -124,25 +171,9 @@ const checkUsage = "Usage: liveframe check-packages <store-dir> --catalog <file>
  * is not, 2 when the catalog or capabilities are invalid.
  */
 async function checkPackagesCommand(args: string[]): Promise<number> {
-  const [dir, ...flags] = args;
-  const files = new Map<string, string>();
-  for (let i = 0; i < flags.length; i += 2) {
-    const name = flags[i];
-    const file = flags[i + 1];
-    if ((name !== "--catalog" && name !== "--capabilities") || files.has(name) || !file || file.startsWith("--"))
-      throw new Error(checkUsage);
-    files.set(name, file);
-  }
-  const catalogFile = files.get("--catalog");
-  const capabilitiesFile = files.get("--capabilities");
-  if (!dir || dir.startsWith("--") || !catalogFile || !capabilitiesFile) throw new Error(checkUsage);
-  const catalog = validateCatalog(await Bun.file(catalogFile).json());
-  const capabilities = validateCapabilities(await Bun.file(capabilitiesFile).json());
-  if (!catalog.ok || !capabilities.ok) {
-    console.error(JSON.stringify(!catalog.ok ? catalog.errors : capabilities.ok ? [] : capabilities.errors, null, 2));
-    return 2;
-  }
-  const install = { catalog: catalog.value, capabilities: capabilities.value };
+  const { dir, catalogFile, capabilitiesFile } = installFlags(args, checkPackagesUsage, true);
+  const install = await readInstall(catalogFile as string, capabilitiesFile as string);
+  if (!install) return 2;
   const runner = templateRunner();
   const report: PackageCheck[] = [];
   for (const file of (await Array.fromAsync(new Bun.Glob("packages/*/*.json").scan({ cwd: dir }))).sort()) {
@@ -294,6 +325,7 @@ async function genOutput(catalog: Catalog, gen: ReturnType<typeof genFlags>): Pr
 async function main(args: string[]): Promise<number> {
   if (args[0] === "mcp") return mcpCommand(args.slice(1));
   if (args[0] === "check-packages") return checkPackagesCommand(args.slice(1));
+  if (args[0] === "check") return checkCommand(args.slice(1));
   if (args[0] === "preview" && args[1] === "capture") return previewCapture(args.slice(2));
   const [command, catalogPath, ...flags] = args;
   const gen = genFlags(flags);

@@ -109,6 +109,8 @@ const allowed = [
   /^schemas\/[^/]+\.json$/,
   /^conformance\/(?:corpus|hash|patch|runner)\/(?:[^/]+\/)*[^/]+\.json$/,
   /^docs\/[^/]+\.md$/,
+  // `liveframe check` reads the core release registers for its break-to-heading table.
+  /^scripts\/release\/api\/register-\d+\.\d+\.\d+\.json$/,
 ];
 
 test("archive_contains_only_the_release_files", () => {
@@ -155,6 +157,14 @@ test("package_metadata_is_publishable", () => {
   expect(Object.hasOwn(pkg, "private")).toBe(false);
   expect(pkg.publishConfig).toEqual({ access: "public", tag: "next" });
   expect(pkg.engines.bun).toBe(">=1.4.2");
-  expect(pkg.files).toEqual(["dist", "schemas", "conformance", "docs", "CHANGELOG.md", "SECURITY.md"]);
+  expect(pkg.files).toEqual([
+    "dist",
+    "schemas",
+    "conformance",
+    "docs",
+    "scripts/release/api/register-*[0-9].json",
+    "CHANGELOG.md",
+    "SECURITY.md",
+  ]);
   expect(pkg.sideEffects).toEqual(["./dist/preview/worker/entry.js"]);
 });
