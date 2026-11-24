@@ -18,6 +18,20 @@ Every declaration or schema change needs an entry in `scripts/release/api/regist
 
 The [approved scope](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-24-2209-release-0-5-0-scope.md) allows documented breaks to the authoring runner default, the host contracts (intent origin, `Served`, `Store`) and the renderer (`ElementStream.push()`, the portal declaration, overlay responsive values, emit ordering). It allows no break to a stored document. The gate is unreleased. It compares the checkout against the four `scripts/release/api/0.4.1*.json` baselines, generated from `v0.4.1`, through `register-0.5.0.json`, `register-0.5.0-starter.json`, `register-0.5.0-runner-quickjs.json` and `register-0.5.0-a2ui.json`. The entry rules are those of the 0.3.0 gate. A break's `migration` names an exact heading in [the 0.5 migration guide](migration-0.5.md), and its host action appears in the [adopter notes](adopters-0.5.md). The 0.4.0 baselines and the 0.4.1 registers remain as release history.
 
+## Stored documents
+
+An app that stores Liveframe documents can plan on one rule. **A `/1` document that is valid under 0.5.0 stays valid, with the same meaning, under every later release that reads that format version.** The rule starts with 0.5.0, the release that first states it ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-24-2209-release-0-5-0-scope.md)). It cannot start earlier: 0.3.0 broke stored documents on purpose (see [0.3.0](#030)).
+
+The rule covers every format an app stores: catalogs, capabilities, themes, design systems, manifests, packages, templates, placements, style records, widget state, UI trees and tree patches. A document checked against other documents, such as a manifest against its catalog, stays valid against those same documents.
+
+The rule does not cover the other direction. An older release reading a document written for a newer one, for example one that uses an optional field the older release does not know, rejects it with a typed error. Validation fails closed.
+
+A later release may break a stored format only through a register `changed` or `removed` entry that names a `liveframe migrate` step with a test. The step rewrites the stored records, so documents valid before the upgrade are valid after it.
+
+**The replay.** `scripts/release/corpus-replay.ts` proves the rule for the conformance corpus. It reads `conformance/corpus/` from each release tag starting at `v0.2.3` (`git archive`), and runs every case that release expected valid through the current validators. A case that is now invalid fails the replay unless `scripts/release/corpus-replay.exceptions.json` lists its tag and case file with the register break entry that allowed it. An exception that names no `changed` or `removed` entry with that migration heading fails the replay, and so does an exception for a case that is still valid. Cases a release expected invalid are not replayed, because a later release may accept what an earlier one rejected. Release candidates are not replayed. CI runs the replay after `bun run check`.
+
+The exception list is empty. The 0.3.0 breaks changed the expectations of already-invalid corpus cases and added new rejection cases, but no case that `v0.2.3` expected valid became invalid. The replay therefore proves only what the released corpora contain. It does not prove anything about documents that no corpus case represents.
+
 ## Versions
 
 - **Patch (`0.x.y`)** never breaks the public API, the formats or the on-disk `fileStore` layout. Bug fixes, documentation, additive exports, error kinds, corpus cases, hash vectors and new optional format versions can ship here, as can widening a peer range (only with the proof the [release task](https://github.com/ashiqrniloy/liveframe/blob/main/plans/013-Phase-6-Part-B-Packaging-Demo-And-Release.md) describes). Existing format meanings, corpus expectations and hash vectors remain fixed under the rules below.

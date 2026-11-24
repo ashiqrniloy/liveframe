@@ -130,7 +130,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Plans 047, 048 and 049 have their starter and URL-narrowing handoffs amended. In this plan, Tasks 4, 6 and 9 now state the approved shapes.
     - Wording constraint for later tasks: `docs-wording.test.ts` `no_doc_presents_a_later_release_item_as_shipped` rejects "in 0.5.0" or "from 0.5.0" in docs. The new guides avoid both phrases until plan 049 relaxes the test.
 
-- [ ] Task 2: State the stored-document stability rule and replay every released corpus in CI (LF-63)
+- [x] Task 2: State the stored-document stability rule and replay every released corpus in CI (LF-63)
   - Acceptance Criteria:
     - Functional:
       - `docs/compatibility.md` gains "Stored documents": the rule as Task 1 approved it, the list of stored formats it covers (catalog, capabilities, theme, design system, manifest, package, template, placement, style record, state, UI tree and tree patch), and what it does not cover (an older validator reading newer documents, which fails closed). Spec §13 states the same rule in its Rules list.
@@ -171,6 +171,15 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `replay_exception_needs_a_register_break_entry`: an exception naming no register entry fails.
     - `replay_ignores_cases_that_were_invalid`: a once-invalid case that is now valid passes (additions are allowed).
     - CI evidence: the replay over `v0.2.3`…`v0.4.1` passes with the recorded exceptions, logged in the task notes.
+  - Notes (executed 2026-11-24):
+    - `docs/compatibility.md` gains "Stored documents". It holds the rule as Task 1 approved it, the twelve stored formats, the fail-closed reverse direction, the `liveframe migrate` condition for later breaks (plan 056's strict reading) and the replay. Spec §13 gains Rules item 5. Both texts avoid "in/from 0.5.0", per the wording constraint from Task 1.
+    - `src/__tests__/corpus-cases.ts` now holds the case reader, `runCase`, `checkResult` and `checkCase`, with the corpus root as a parameter. `corpus.test.ts` keeps its three tests and its kind tables. `runCase` returns `{ result, render? }`, so a template's render is checked by the caller and is no longer checked inside the runner. Older tags needed no adapter: the v0.2.3–v0.4.1 case files all parse with today's reader.
+    - `scripts/release/corpus-replay.ts` exports `replayCorpora` (no git), `releaseTags` and `releaseVersion`. Its `main` archives each tag into a temporary directory. Beyond the plan, it also fails on a stale exception (the case is valid now) and on an exception that names no once-valid case in a replayed tag. Without those checks the list could grow unreviewed.
+    - Release candidates are skipped: the rule covers published releases. A one-off run over `v0.2.3-rc.1`, `v0.3.0-rc.1`, `v0.4.0-rc.1`, `v0.4.1-rc.1` and `v0.4.1-rc.2` was also clean. The four release tags are `v0.2.3`, `v0.3.0`, `v0.4.0` and `v0.4.1`. The plan's "ten tags" counted candidates.
+    - **Finding: the exception list is empty.** Local evidence: `v0.2.3` replayed 12 once-valid cases, `v0.3.0` 32, `v0.4.0` 44 and `v0.4.1` 46, with 0 exceptions and 0 failures in 0.2 s, far below the 60 s budget. The 0.3.0 corpus breaks named in `register-0.3.0.json` changed an already-invalid case (`design-system/unknown-state.json`) or added new rejection cases. No once-valid case touched `fr` widths, `semantics` enums or recipe states. The replay therefore proves only what the released corpora hold, and `docs/compatibility.md` says so. The thin valid coverage (12 cases at `v0.2.3`) goes to Task 11 as a backlog candidate: add valid corpus cases for each stored format.
+    - CI: `actions/checkout` takes `fetch-depth: 0` and `fetch-tags: true`. The replay step runs after `bun run check` under `timeout 300`. The script exits 2 when the `--from` tag is missing, so a shallow clone cannot pass silently. Plan 049 adds the step to the release gate.
+    - Tests: `src/__tests__/corpus-replay.test.ts` adds the three planned tests, `replay_rejects_a_stale_or_dangling_exception`, `replay_reads_release_tags_only_from_the_floor` and `replay_exceptions_file_names_register_break_entries`. The last one checks the committed list inside `bun run check` with no git.
+    - `docs/adopters-0.5.md` fills the LF-63 row for this half, and `CHANGELOG.md` opens an "Unreleased" section. Tasks 3 and 4 extend both.
 
 - [ ] Task 3: Add `liveframe check <dir>` and run it in the getting-started gate (LF-63)
   - Acceptance Criteria:

@@ -1676,6 +1676,7 @@ Before building the library, prove the model's central claim: **that a small pri
 2. Bun to build and test.
 3. No WebAssembly, no Rust, no bundled isolation sandbox in `@arnilo/liveframe`. The isolated runner is the separate optional package `@arnilo/liveframe-runner-quickjs` (§7.5), which depends on QuickJS compiled to WebAssembly; the core package stays free of both.
 4. Split into separate packages only if a real consumer needs to version the parts independently.
+5. **Stored documents stay valid.** A `/1` document valid under 0.5.0 (a catalog, capabilities, theme, design system, manifest, package, template, placement, style record, widget state, UI tree or tree patch) stays valid, with the same meaning, under every later release that reads that format version. A later release may break a stored format only through a registered break that names a tested `liveframe migrate` step. An older release reading a newer document fails closed. Every release's corpus is replayed against the checkout, starting at `v0.2.3`. Each exception names the register break that allowed it ([compatibility](compatibility.md#stored-documents)).
 
 **Contract and examples**
 

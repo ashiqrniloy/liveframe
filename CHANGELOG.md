@@ -2,6 +2,12 @@
 
 All notable changes to `@arnilo/liveframe` are recorded here. The project follows the compatibility policy in [`docs/compatibility.md`](docs/compatibility.md).
 
+## Unreleased
+
+Added:
+
+- **Stored documents have a stability rule, and CI replays every released corpus (LF-63).** A `/1` document valid under 0.5.0 stays valid, with the same meaning, under every later release that reads that format version. A break to a stored format needs a registered break with a tested `liveframe migrate` step. `scripts/release/corpus-replay.ts` runs every case that a release from `v0.2.3` onward expected valid through the current validators. A case that is now invalid fails CI unless `scripts/release/corpus-replay.exceptions.json` names the register break that allowed it. The list is empty ([compatibility](docs/compatibility.md#stored-documents)).
+
 ## 0.4.1 — 2026-11-24
 
 0.4.1 is a security patch for 0.4.0. A host upgrading from 0.4.0 changes no code, and upgrades the four packages together: every addition is optional, and an outcome changes only where 0.4.0 accepted or leaked something it should have refused or kept back. See the [compatibility notes](docs/compatibility.md#041) and [adopter notes](docs/adopters-0.4.md#041--security-hardening).

@@ -14,6 +14,10 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The corpus replay reads each release's corpus from its tag.
+          fetch-depth: 0
+          fetch-tags: true
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
@@ -31,6 +35,8 @@ jobs:
         continue-on-error: true
       - run: bunx playwright install --with-deps chromium webkit firefox
       - run: bun run check
+      - name: Corpus replay (every release from v0.2.3 against the checkout)
+        run: timeout 300 bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3
       - name: Audit bundled code (fails on high or critical)
         run: bun scripts/release/audit-bundled.ts
       - name: SBOM (CycloneDX), one per package

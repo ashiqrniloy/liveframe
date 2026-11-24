@@ -24,5 +24,5 @@
 | LF-50 | Overlay behaviour is missing from `/surface`. | | | |
 | LF-51 | Recipes lack expressiveness and icon sets are undeclared. | | | |
 | LF-62 | There is no client transport helper. | | | |
-| LF-63 | An adopter with stored documents has no stability rule. | | | |
+| LF-63 | An adopter with stored documents has no stability rule. | The [stored-document rule](compatibility.md#stored-documents): a `/1` document valid under 0.5.0 stays valid under every later release of that format version. CI replays every release corpus from `v0.2.3` with `scripts/release/corpus-replay.ts`. Each exception names a register break. | §13 rule 5 | Proves released corpus cases only. An older release reading a newer document fails closed. |
 | LF-64 | An app cannot test its intent boundary. | | | |
