@@ -1,0 +1,560 @@
+# Phase 7 Part AD: 0.5.0 Scope, Stored Documents and Content Integrity
+
+Depends on: plan [042](042-Phase-7-Part-AC-Release-0-4-1.md) complete (0.4.1 published, so the `v0.4.1` tag exists) and plan [041](041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md) Task 1 (the request-scope decision places these items in 0.5.0). Followed by plans [044](044-Phase-7-Part-AE-Intent-Boundary.md) (intent boundary), [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) (host session and store), [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) (validation, streaming, hydration), [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) (carriers and navigation), [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) (layout, recipes, overlays) and [049](049-Phase-7-Part-AJ-Release-0-5-0.md) (the 0.5.0 release). Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md), items LF-63, LF-19, LF-20 and the 0.5.0 half of LF-26.
+
+## Objectives
+
+- Record the 0.5.0 scope decision and gate every 0.5.0 change against the 0.4.1 surface with a register that allows documented breaks.
+- Give an app that stores documents a rule it can plan on, a replay that proves the rule, and a command that checks its own documents before an upgrade (LF-63).
+- Let a placement pin the content of the package it names, and let the app admit or refuse a package before any code runs (LF-19).
+- Let a URL rule name hosts, per catalog and per deployment, and stop preview capture fetching anything else (LF-20).
+- Make running agent-written drafts with the process's own permissions an explicit choice (LF-26).
+
+## Expected Outcome
+
+- `decision-logs/<date>-release-0-5-0-scope.md` is approved. It holds the 0.5.0 item table, the breaks allowed, and the stability rule's starting release.
+- `src/__tests__/api-stability.test.ts` compares the checkout against `scripts/release/api/0.4.1*.json` through `register-0.5.0*.json`. `docs/migration-0.5.md` and `docs/adopters-0.5.md` exist and are covered by the migration-guide test.
+- `docs/compatibility.md` and spec §13 state the stored-document rule and the 1.0 criteria. A CI step replays every released corpus from 0.2.3 against the checkout.
+- `liveframe check <dir>` validates an adopter's stored documents and prints each failure with its migration heading. `liveframe migrate <dir>` rewrites records when a registered break needs it. The getting-started guide runs `liveframe check`.
+- A placement with `widget.hash` loads only the package with that hash. A different package under the same `id@version` is `hash-mismatch` before verification and before any runner.
+- `HostWiring.admit` is called for the package and each library before the runner. Anything but `true` fails the load.
+- `url: { schemes, relative?, hosts? }` rejects an off-list host with `invalid-prop`. `compileValidator({ urlHosts })` narrows a catalog's URL rules for one deployment.
+- The Playwright capture backend makes no request outside its allowlist. `docs/security.md` has an `img-src` and `connect-src` section.
+- `liveframe mcp` exits with a typed error when its config names neither `runner` nor `trustDrafts: true`.
+
+This plan opens the 0.5.0 work of roadmap Phase 7. It implements spec §5 (the `url` keyword), §7.3 (packages), §7.4 (the placement record), §7.5 (capture and authoring), §7.7 (the host pipeline) and §13 (the CLI and compatibility), and edits each section in the task that changes it. No §14 non-goal is lifted: `admit` is a hook the app implements, so signatures, allowlists, revocation and approval stay the app's (§7.4 rule 3). No version is bumped and nothing is published here; plan 049 releases. Not in this plan: the placement's `revision` and history (LF-55, plan [053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md)), `navigate` targets that reuse the URL rule (LF-48, plan 047), and the draft size bounds of LF-26 (plan 041).
+
+### Findings from the survey
+
+The executor settles each finding in the task named before building it.
+
+| # | Finding | Settled in |
+|---|---|---|
+| S1 | LF-63's rule ("a `/1` document valid in one release is valid in every later release") does not hold for history. 0.3.0 broke stored documents on purpose: `fr` on dimension props, `semantics` enums and recipe states that follow the vocabulary, and `catalog-mismatch` (`docs/compatibility.md`, "0.3.0 — What breaks"). The rule can only bind from a named release forward, and the replay from 0.2.3 needs an exception list. | Task 1 (starting release), Task 2 (exceptions) |
+| S2 | 0.5.0 itself may break stored documents (Task 1 allows breaks). The rule and those breaks agree only if the rule starts at 0.5.0, or every 0.5.0 break to a stored format ships with a `liveframe migrate` step. | Task 1 |
+| S3 | LF-26 says `createAuthoring()` defaults to `workerRunner()`. It does not: `AuthoringOptions.runner` is required (`src/authoring/index.ts:39`; `docs/mcp.md:45`). Only `liveframe mcp` defaults (`src/cli/mcp.ts:542-543`, `AuthoringConfig.runner?` at `src/preview/authoring.ts:45`). | Task 10 |
+| S4 | LF-20 asks for the starter's `image.src` to become relative-only. That narrows a prop of an installed catalog (`starter.ui@1`), which the starter's own rule says needs a catalog major ("Removing a kind or changing a prop type requires a catalog major such as `starter.ui@2`", `docs/compatibility.md`). It also makes stored trees and packages with `https` images invalid, which S1's rule forbids without a registered break. | Task 1 (the choice), Task 9 |
+| S5 | `checkUrl` is one linear pass with no `URL` global (`src/url.ts:10-33`), and `urlPattern` must give the same verdicts for generated JSON Schema (`src/url.ts:44-55`). A host check has to keep both properties, in three evaluators: `src/schema.ts:288`, `src/validate/schema.ts:133` and the generated pattern. | Task 7 |
+| S6 | Catalog-level validator work is cached by the text of `(catalog, capabilities)` (`src/validate/compile.ts:263-275`). A deployment's `urlHosts` must be part of that key, or two deployments share one rule. Plan 041 changes the cache bound (LF-34); Task 8 builds on what it leaves. | Task 8 |
+| S7 | The capture backend interface is `open(url)` (`src/preview/capture/index.ts:69-72`). Blocking requests needs an allowlist to reach the backend, so custom backends see a new optional argument. | Task 9 |
+
+## Rules for every task
+
+1. **The register.** Every declaration or schema change has an entry in `scripts/release/api/register-0.5.0.json` (or the companion register), created in Task 1. `added` and `widened` need a reason. `removed` and `changed` also need a `migration` naming an exact heading of `docs/migration-0.5.md`, a CHANGELOG line and an adopter checklist, all in the same task. A behaviour-only break keeps the declaration unchanged, so it is recorded with regression evidence and a migration heading, not a fake `changed` entry (plan 026 Task 1 notes).
+2. **Format chores.** A format addition changes its TS type and JSON Schema together, adds corpus cases under `conformance/corpus/`, adds its rejections to the validator with a test each, and updates the generators in `src/sdk/gen.ts` where the form is authorable there.
+3. **Stored documents.** No task changes the meaning of a document that is valid today unless Task 1's decision lists that break. Existing corpus expectations and hash vectors change only with a break entry that names the file.
+4. **Fail closed.** Each new check refuses when it cannot decide. A value the host check cannot parse is rejected, a hook that throws refuses the load, and a missing allowlist blocks.
+5. **Problem class first.** Synapta's request is the evidence for each item. No shape here is chosen to ease its migration.
+
+## Handoffs from sibling plans
+
+The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
+
+- **One decision on the starter catalog.** Three 0.5.0 items each narrow `starter.ui@1`: `image.src` relative-only (Task 9), parent kinds on `radio`, `tableRow` and `tableCell` (plan [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md)) and a declared icon set (plan [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md), LF-51). Task 1 decides once whether 0.5.0 publishes `starter.ui@2`, and plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) writes one migration heading for it.
+- **Task 1 lists the stored documents each 0.5.0 plan changes**, so the stability rule's start (finding S2) is decided on facts. Known so far: plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) adds a stored format (`liveframe-served/1`), which `liveframe check` must cover; plans [044](044-Phase-7-Part-AE-Intent-Boundary.md), [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md), [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) and [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) add optional fields to catalogs, manifests and design systems; plan 045's paged `listPlacements`, plan 046's `push()` result and `portal` prop, and plan 048's overlay responsive values are API or behaviour breaks, not stored-document breaks.
+- **Plan [056](056-Phase-7-Part-AQ-Release-0-6-0.md) reads the rule strictly**: a replay exception for `v0.5.0` or later is allowed only if its register entry names a tested `liveframe migrate` step. Write the rule so that reading is the stated one.
+- **Invert plan [042](042-Phase-7-Part-AC-Release-0-4-1.md)'s test in Task 5.** `hash_mismatch_detects_a_stale_hash_and_not_a_recomputed_one` pins today's limit; with a pin, a recomputed hash under the same `id@version` is refused.
+- **Generate the `0.4.1*.json` baselines in Task 1.** Plan 042 does not create them.
+- **Task 8 builds on plan [041](041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md)'s cache** (LF-34): a keyed lookup bounded at 64 with no public option. `urlHosts` joins that key.
+- **The pin and `admit` run on every load path.** Plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) adds an optional `Store.load` and an optional `deletePackage`; after a delete a different hash can be stored under the same version, so the pin is the only protection. Both plans' guides say so in the same words.
+- **One home for per-deployment URL narrowing.** Plan [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) (LF-48) proposes the navigation rule in `capabilities.navigation` and reuses Task 7's host grammar. Decide here whether narrowing lives only on `compileValidator({ urlHosts })`. **Decided in Task 1:** it does; plan 047 reuses the host grammar without a per-deployment list.
+- **A package is named by `{ id, version, hash }`** in plans [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md), [053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md) and [055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md). Keep that shape in Tasks 5 and 6.
+- **Plans [049](049-Phase-7-Part-AJ-Release-0-5-0.md) and [056](056-Phase-7-Part-AQ-Release-0-6-0.md) run `scripts/release/corpus-replay.ts` as a release gate** and read `corpus-replay.exceptions.json`. Keep both names.
+
+## Tasks
+
+- [x] Task 1: Record the 0.5.0 scope decision and gate the 0.4.1 surface with a breaking-aware register
+  - Acceptance Criteria:
+    - Functional:
+      - Write `decision-logs/<date>-release-0-5-0-scope.md` with `create-decision-log`, created only after the owner approves. It records:
+        1. **The item table.** Every LF item and backlog item that plan 041 Task 1 placed in 0.5.0, with its plan (043–049) and `include`, `defer to 0.6.0` or `decline`. A declined item names who owns the problem.
+        2. **The breaks allowed.** One row per known break with the documents or code an adopter must change. Known at drafting: `liveframe mcp` without `runner` or `trustDrafts` (Task 10); the starter's `image.src` rule (finding S4); the intent origin, the `Served` shape and the `Store` interface (plans 044 and 045).
+        3. **The stability rule's start** (findings S1, S2). Proposal: the rule binds from 0.5.0. A `/1` document valid under 0.5.0 is valid under every later release of that format version; documents from 0.2.3 to 0.4.1 are covered by the replay with a recorded exception list.
+        4. **The starter choice** (finding S4): a `starter.ui@2` catalog major, or a registered minor break in `starter.ui@1`, or no change to the catalog and a deployment default through `urlHosts`.
+      - Confirm `scripts/release/api/0.4.1.json`, `0.4.1-starter.json`, `0.4.1-runner-quickjs.json` and `0.4.1-a2ui.json` exist with `generatedFrom` naming `v0.4.1`. If plan 042 did not write them, generate each from a temporary worktree at the tag, as plan 033 Task 1 did for 0.3.0.
+      - Create `register-0.5.0.json`, `register-0.5.0-starter.json`, `register-0.5.0-runner-quickjs.json` and `register-0.5.0-a2ui.json` as `[]`. The comparator accepts `added`, `widened`, `removed` and `changed`, with the migration-heading check pointed at `docs/migration-0.5.md`.
+      - `api-stability.test.ts` compares the checkout against the 0.4.1 baselines through the 0.5.0 registers. The 0.4.1 registers stay as history. Test names that earlier acceptance maps cite are kept (`src/__tests__/api-stability.test.ts:67`).
+      - Create `docs/migration-0.5.md` (introduction, an empty "Breaking changes" section) and `docs/adopters-0.5.md` (a table of LF item, API and limit, empty rows filled by each task). `migration-guide.test.ts` covers the new guide.
+      - `roadmap.md` §2 Phase 7 names the approved 0.5.0 scope and links the log.
+    - Performance: n/a — documents, data files and a test baseline.
+    - Code Quality: one comparator, reused; no second script. The decision log holds the table once, and the plans link to it.
+    - Security: n/a for runtime paths. The gate makes every contract change visible, which protects each law's public contract from an unreviewed change.
+  - Approach:
+    - Skills to Use:
+      - `create-decision-log` — the scope, the breaks and the rule's start are release decisions that need explicit approval.
+      - `liveframe-execution` — authority order and the API gate (`references/formats.md`).
+    - Library Documentation to Check Before Implementation:
+      - none; read `scripts/release/api-surface.ts` (the `change` union and the migration-heading check) and `src/__tests__/api-stability.test.ts:1-100`.
+    - Documentation Reviewed:
+      - `docs/compatibility.md` ("The 0.3.0 gate", "Versions", "The 0.4.x promise"); plan 026 Task 1 (breaking-aware register, the notes on behaviour-only breaks); plan 033 Task 1 (baseline from a tag, the acceptance-map test names it broke).
+      - `plans/requests/synapta-0.4.0-requests.md` "Why the targets are grouped this way": 0.5.0 holds what an adopter writes into stored documents or its backend.
+    - Options Considered:
+      - Keep the `0.4.0*.json` baselines layered under the 0.4.1 registers — rejected: an `added` entry only has to be absent from the baseline, so a later change to a 0.4.1 declaration would pass unreviewed (the reason plan 033 gave for a 0.3.0 baseline).
+      - An additive-only register — rejected: the request's 0.5.0 items change the intent origin, `Served` and `Store`, which a minor may break with a migration (`docs/compatibility.md`, "Versions").
+      - State the stability rule from 0.2.3 — rejected as the proposal: it is already false (finding S1).
+    - Chosen Approach:
+      - One scope decision before any 0.5.0 code, mirroring plan 026 Task 1: baseline from the last published tag, a register tied to migration headings by the comparator.
+    - API Notes and Examples:
+      ```bash
+      git worktree add /tmp/lf-0.4.1 v0.4.1
+      (cd /tmp/lf-0.4.1 && bun install --frozen-lockfile && bun run build)
+      bun scripts/release/api-surface.ts /tmp/lf-0.4.1 --out scripts/release/api/0.4.1.json
+      ```
+    - Files to Create/Edit:
+      - `decision-logs/<date>-release-0-5-0-scope.md`: the decision.
+      - `scripts/release/api/0.4.1*.json` (only if missing), `scripts/release/api/register-0.5.0*.json`: baselines and registers.
+      - `scripts/release/api-surface.ts`: the migration guide path for this release (tentative — only if the path is fixed to `migration-0.4.md`).
+      - `src/__tests__/api-stability.test.ts`, `src/__tests__/migration-guide.test.ts`: new baseline, registers and guide.
+      - `docs/migration-0.5.md`, `docs/adopters-0.5.md`: scaffolds. `docs/compatibility.md`: name the 0.5.0 gate.
+      - `roadmap.md`: §2 Phase 7 bullet.
+      - Plans 043–049: amend any task whose shape the decision changed.
+  - Test Cases to Write:
+    - `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register`: fails on any unregistered declaration or schema change.
+    - `register_0_5_0_break_needs_a_migration_0_5_heading`: a fixture `removed` entry with an unknown heading fails the comparator.
+    - `migration_0_5_guide_is_structured`: fails when the guide loses its "Breaking changes" section or a sample that does not parse.
+  - Notes (executed 2026-11-24):
+    - The owner approved every recommended option: [decision](../decision-logs/2026-11-24-2209-release-0-5-0-scope.md).
+      - Every 0.5.0 item is `include`.
+      - Four break groups are allowed: the authoring runner, the host contracts of 044/045, the renderer of 046/048 and emit ordering. No stored document breaks.
+      - The stored-document rule binds from 0.5.0 (findings S1 and S2 closed).
+      - `starter.ui@2` goes beside an unchanged `starter.ui@1` (finding S4 closed for the choice; Task 9 builds it).
+      - `liveframe migrate` ships now, with `RecordMigration` and `recordMigrations` on `/store`.
+      - `admit` refusals use `not-admitted`.
+      - URL narrowing lives only on `compileValidator({ urlHosts })`.
+      - The 1.0 criteria are approved as proposed.
+    - The `0.4.1*.json` baselines did not exist. All four were generated from a scratch worktree at `v0.4.1` (`1079399`) with `generatedFrom: "v0.4.1 tag worktree"`.
+    - `api-surface.ts` needed no change: `compareApiSurface` already takes the migration guide text as an argument, and the test passes `docs/migration-0.5.md`.
+    - `api-stability.test.ts` checks the checkout and the three companions against the 0.4.1 baselines through the four 0.5.0 registers. It also checks that 0.5.0 host actions appear in `docs/adopters-0.5.md`. The cited test names are kept: `baseline_0_4_0_matches_the_checkout_through_the_0_4_1_register` and the two 0.4.0 companion tests now verify the 0.4.0→0.4.1 transition between baselines, like the 0.3.0 history test.
+    - `migration-guide.test.ts` pulls the break-to-heading check into `checkBreaks`, and `migration_0_5_guide_is_structured` reuses it with `checkSamples`. Both new tests were mutation-checked: renaming "Breaking changes" fails one, and a stale register entry fails the other.
+    - `docs/compatibility.md` gains "The 0.5.0 gate". `roadmap.md` §2 Phase 7 has the scope bullet.
+    - Plans 047, 048 and 049 have their starter and URL-narrowing handoffs amended. In this plan, Tasks 4, 6 and 9 now state the approved shapes.
+    - Wording constraint for later tasks: `docs-wording.test.ts` `no_doc_presents_a_later_release_item_as_shipped` rejects "in 0.5.0" or "from 0.5.0" in docs. The new guides avoid both phrases until plan 049 relaxes the test.
+
+- [ ] Task 2: State the stored-document stability rule and replay every released corpus in CI (LF-63)
+  - Acceptance Criteria:
+    - Functional:
+      - `docs/compatibility.md` gains "Stored documents": the rule as Task 1 approved it, the list of stored formats it covers (catalog, capabilities, theme, design system, manifest, package, template, placement, style record, state, UI tree and tree patch), and what it does not cover (an older validator reading newer documents, which fails closed). Spec §13 states the same rule in its Rules list.
+      - `scripts/release/corpus-replay.ts` reads `conformance/corpus/` from each release tag from `v0.2.3` onward (`git archive <tag> conformance/corpus`), and runs every case that release expected valid through the checkout's validators. A case that is now invalid fails the script unless `scripts/release/corpus-replay.exceptions.json` lists its tag, file and the register break entry that allowed it.
+      - The exception list starts from the break entries of `register-0.3.0.json` and `register-0.4.0.json` that name corpus files, plus this release's. An exception with no matching register entry fails the script.
+      - CI runs the script after `bun run check`, with tags fetched. It is a release gate in plan 049.
+    - Performance: the replay is outside `bun run check`. It finishes in under 60 s for the ten tags from `v0.2.3` to `v0.4.1` on CI.
+    - Code Quality: the replay reuses the corpus runner's case reader (`src/__tests__/corpus.test.ts:101-130`), moved to one shared module, with an adapter per older case shape only where a tag needs one.
+    - Security: law 2. A release cannot silently start rejecting, or change the meaning of, a document a host already stored and validated.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md` for the corpus and its case format.
+      - `migration` — the rule is a compatibility promise with preservation proof.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/__tests__/corpus.test.ts` and `conformance/corpus/*/docs`.
+    - Documentation Reviewed:
+      - LF-63; `docs/compatibility.md:17-21` and "0.3.0 — What breaks"; the corpus sizes per tag (`v0.2.3` 123 files, `v0.3.0` 282, `v0.4.0` 370, by `git ls-tree`); `.github/workflows/ci.yml:33-59`.
+    - Options Considered:
+      - Commit a snapshot of each release's corpus under `conformance/history/` — rejected: it ships hundreds of duplicate files in the archive, and the tags already hold them.
+      - Install each published version from npm and run its validators against today's corpus — rejected: that tests the opposite direction (old code, new documents), which the rule does not promise.
+      - Run the replay inside `bun run check` — rejected: a shallow clone has no tags, and the check must not depend on network or history.
+    - Chosen Approach:
+      - Read old corpora from tags, replay only cases that were valid, and tie every exception to a register entry so the list cannot grow unreviewed.
+    - API Notes and Examples:
+      ```bash
+      bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3
+      # corpus-replay.exceptions.json
+      # [{ "tag": "v0.2.3", "file": "ui-tree/valid-fr-width.json", "register": "register-0.3.0.json", "migration": "Dimension props reject fr" }]
+      ```
+    - Files to Create/Edit:
+      - `scripts/release/corpus-replay.ts`, `scripts/release/corpus-replay.exceptions.json`: new.
+      - `src/__tests__/corpus-cases.ts` (shared reader, tentative name) and `src/__tests__/corpus.test.ts`: use it.
+      - `src/__tests__/corpus-replay.test.ts`: the script on fixture corpora, no git.
+      - `.github/workflows/ci.yml`: `fetch-tags: true` and the replay step.
+      - `docs/compatibility.md`, `docs/spec.md` §13, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+  - Test Cases to Write:
+    - `replay_fails_when_a_once_valid_case_is_now_invalid`: a fixture corpus with a valid case the checkout rejects fails the script.
+    - `replay_exception_needs_a_register_break_entry`: an exception naming no register entry fails.
+    - `replay_ignores_cases_that_were_invalid`: a once-invalid case that is now valid passes (additions are allowed).
+    - CI evidence: the replay over `v0.2.3`…`v0.4.1` passes with the recorded exceptions, logged in the task notes.
+
+- [ ] Task 3: Add `liveframe check <dir>` and run it in the getting-started gate (LF-63)
+  - Acceptance Criteria:
+    - Functional:
+      - `liveframe check <dir> [--catalog <file> --capabilities <file>]` walks a directory of JSON documents. It reads each file's `format` field (`liveframe-catalog/1`, `-capabilities/1`, `-theme/1`, `-design-system/1`, `-manifest/1`, `-package/1`, `-template/1`) and validates it with that format's install-time validator. In a `fileStore` layout it also validates placements and style records, and verifies packages against the given catalog and capabilities.
+      - It prints one JSON report: `{ file, format, ok, errors, migration? }` per document. `migration` is the heading in `docs/migration-0.5.md` (or a later guide) for an error whose kind and pointer match a registered break. Exit 0 when all pass, 1 when any fails, 2 on a usage error.
+      - A file with no known `format` and no store position is reported as skipped, not as valid.
+      - It never runs widget code and never writes. `liveframe check-packages` is unchanged.
+      - `docs/getting-started.md` runs `liveframe check` on the guide's own documents in an `sh expect=` block, so `bun run guide:test` executes it.
+    - Performance: n/a for request paths. The command validates the starter's documents in under 1 s (recorded, not asserted in `bun run check`).
+    - Code Quality: the command lives in `src/cli/` beside `checkPackagesCommand` (`src/cli/liveframe.ts:126-166`) and shares its flag parsing. The break-to-heading table is data read from the registers, not a second list.
+    - Security: law 2 and law 1. The command validates and verifies only; a code package is never executed (spec §7.3, `checkPackages` without a runner). Errors name relative paths only.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — CLI placement and the host-API rule (the CLI may use `Bun`).
+      - `lean-build` — one command over existing validators.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/cli/liveframe.ts:126-166`, `:294-300` and `scripts/getting-started-test.ts:1-40` (the `sh expect="<text>"` block form).
+    - Documentation Reviewed:
+      - LF-63; spec §7.3 (`checkPackages`, `liveframe check-packages`) at `docs/spec.md:871`; `docs/packages.md:191-208`; the format ids in `src/formats/`.
+    - Options Considered:
+      - Extend `check-packages` with more record types — rejected: it answers "what does a new catalog break", takes a store directory only, and renders templates. Mixing the two makes neither clear.
+      - Guess a document's format from its shape — rejected: every installable format carries `format`; a guess could validate a document as the wrong thing.
+    - Chosen Approach:
+      - Dispatch on `format`, reuse the install validators, and attach the migration heading from the register so an adopter goes from a failure to its fix in one step.
+    - API Notes and Examples:
+      ```bash
+      liveframe check ./liveframe-docs --catalog catalog.json --capabilities capabilities.json
+      # [{ "file": "themes/dark.json", "format": "liveframe-theme/1", "ok": false,
+      #    "errors": [{ "kind": "unknown-name", "pointer": "/roles/accent" }], "migration": "…" }]
+      ```
+    - Files to Create/Edit:
+      - `src/cli/check.ts`: new. `src/cli/liveframe.ts`: route `check` and its usage line.
+      - `src/__tests__/cli-check.test.ts`: new.
+      - `docs/getting-started.md`, `docs/compatibility.md`, `docs/packages.md`, `docs/spec.md` §13 (the CLI list), `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `README.md`: one line under the CLI commands (tentative — only if the README lists them).
+  - Test Cases to Write:
+    - `check_reports_each_invalid_document_with_its_pointer`: a directory with one bad theme exits 1 and names the file and pointer.
+    - `check_names_the_migration_heading_for_a_registered_break`: a fixture register entry maps a failure to its heading.
+    - `check_skips_unknown_documents_and_never_calls_them_valid`: a JSON file with no `format` is `skipped`.
+    - `check_never_executes_package_code`: a code package whose module throws at load is verified, not run.
+    - `getting_started_guide_runs_liveframe_check`: the guide's blocks include the command (the existing extract test at `src/__tests__/docs-links.test.ts:46-60`).
+
+- [ ] Task 4: Add `liveframe migrate` for stored records and state the criteria for 1.0 (LF-63)
+  - Acceptance Criteria:
+    - Functional:
+      - `liveframe migrate <dir> --to <version> [--write]` applies the registered record migrations between the directory's documents and `<version>`. Without `--write` it prints the planned changes and exits 1 if any exist. With `--write` it rewrites the files and then runs the checks of Task 3 on the result.
+      - A migration is a pure function from one JSON document to another, registered under the migration heading that describes it. 0.5.0 registers one only for a break Task 1 listed as needing it. With none registered, the command prints "nothing to migrate" and exits 0.
+      - A package is never rewritten: packages are immutable and their hash covers their content. A break that reaches packages is reported with its heading for the author to repack.
+      - `docs/compatibility.md` gains "Criteria for 1.0": the conditions under which the 0.x break rule ends, as Task 1 approved them: two consecutive minors with no break to a stored format, the corpus replay green across them, both reference adopters rendering a production surface, and a clean quiet-host benchmark pass.
+    - Performance: n/a — an offline command.
+    - Code Quality: the migration registry is one array in `src/cli/migrate.ts`. No migration framework and no plugin interface.
+    - Security: law 2. Every rewritten document is validated before it is written, and the write is to a temporary file renamed into place, so a failed run leaves the directory as it was.
+  - Approach:
+    - Skills to Use:
+      - `migration` — reversible, compatibility-safe record rewrites with preservation proof.
+      - `liveframe-execution` — storage reference for the `fileStore` layout.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/store/fs/` for the layout and the atomic-write helper it already uses.
+    - Documentation Reviewed:
+      - LF-63 ("`liveframe migrate` for stored records, whenever a break needs one"); `docs/compatibility.md` ("0.2.0 reads a 0.1.0 `fileStore` directory without export/import"); spec §7.3 (packages are immutable).
+    - Options Considered:
+      - Migrate on read inside `fileStore` — rejected: a store that rewrites meaning on read hides the break from other stores and from the adopter's database.
+      - Ship the command only when the first migration exists — rejected by the request's gate: the adopter needs the path to exist before it stores its first documents. If Task 1 lists no stored-record break, the owner may still choose this; record it.
+    - Chosen Approach:
+      - A dry-run-first command over pure functions, so an adopter with a database store can import the same functions.
+    - API Notes and Examples:
+      ```ts
+      // @arnilo/liveframe/store (export approved in Task 1)
+      export type RecordMigration = { readonly heading: string; readonly format: string; migrate(doc: Json): Json | undefined };
+      export const recordMigrations: readonly RecordMigration[];
+      ```
+    - Files to Create/Edit:
+      - `src/cli/migrate.ts`: new. `src/cli/liveframe.ts`: route `migrate`.
+      - `src/store/migrations.ts` (host-API-free; the export is approved in Task 1) and `package.json` `exports` unchanged (it rides `/store`).
+      - `src/__tests__/cli-migrate.test.ts`: new.
+      - `docs/compatibility.md`, `docs/migration-0.5.md` (how to run it), `docs/spec.md` §13, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `added` entries.
+  - Test Cases to Write:
+    - `migrate_dry_run_changes_nothing_and_exits_1_when_work_exists`: file bytes are identical after a dry run.
+    - `migrate_write_validates_before_it_writes`: a fixture migration that produces an invalid document writes nothing.
+    - `migrate_never_rewrites_a_package`: a package under a registered break is reported with its heading and left byte-identical.
+    - `migrate_with_no_registered_migration_exits_0`.
+
+- [ ] Task 5: Let a placement pin its package's content (LF-19)
+  - Acceptance Criteria:
+    - Functional:
+      - A placement's `widget` accepts an optional `hash` (`^sha256-[0-9a-f]{64}$`, the package hash form at `src/formats/package.ts:29`). TS type and JSON Schema change together.
+      - `loadPlacement` compares the stored package document's `hash` with `placement.widget.hash` right after `store.getPackage` and before `verifyStoredPackage` (`src/store/load.ts:145-158`). A difference is `hash-mismatch` at `/widget/hash`. Verification then proves the content matches the hash the document claims, as today (`src/pack/verify.ts:164-165`).
+      - The comparison runs before the `verifiedPackages()` cache lookup, so a warm cache cannot serve a swapped package (`src/store/verified.ts:69-93`).
+      - The swap test: a store returns different code under the same `id@version` with its hash recomputed. With a pinned placement the load is refused and a runner spy shows no code ran. Without `hash`, the placement loads as today.
+      - `storeSuite` and the corpus cover the pinned case.
+      - `docs/security.md:8` says what `hash-mismatch` covers: corruption always, substitution only with a pin or `admit`.
+    - Performance: one string comparison per load. `bench/host.bench.ts` overhead stays within its budget.
+    - Code Quality: the check is one branch in `loadPlacement`. No second load path.
+    - Security: law 1 and law 4. Code an approval did not name never reaches a runner. Fails closed: a pinned placement whose package record has no string `hash` is `hash-mismatch`, not a pass.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md` for records and `loadPlacement`.
+      - `surgical-patch` — one field, one branch, the regression test first.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/formats/records.ts:7-10`, `src/store/load.ts:126-171`, `src/store/verified.ts:60-93`.
+    - Documentation Reviewed:
+      - LF-19; spec §7.4 (the placement record at `docs/spec.md:893`, rule 1 "A store is not trusted") and §7.3; `docs/security.md:8`, `:70` (library pins are already `{ id, version, hash }` covered by the package hash).
+    - Options Considered:
+      - Make `hash` required — rejected: every stored placement would break, and a host that trusts its store by other means needs no pin.
+      - Key packages by hash in `Store` — rejected: it changes the `Store` interface for every adopter to solve what one optional field solves.
+      - Compare after verification — rejected: the request's acceptance is refusal before verification, and the earlier check also skips the verification cost.
+    - Chosen Approach:
+      - An optional pin on the record the approval already names, checked at the one place every load passes.
+    - API Notes and Examples:
+      ```json
+      { "id": "home.queue", "slot": "main",
+        "widget": { "id": "acme.queue", "version": "1.2.0", "hash": "sha256-…" }, "params": {} }
+      ```
+    - Files to Create/Edit:
+      - `src/formats/records.ts`: `widget.hash`. `schemas/` placement schema (generated from the same source).
+      - `src/store/load.ts`: the comparison.
+      - `conformance/corpus/placement/`: `valid-pinned.json`, `invalid-hash.json`. `src/conformance/store.ts`: the pinned round trip and the swap refusal.
+      - `src/__tests__/store-load.test.ts`: the swap test with a runner spy.
+      - `docs/spec.md` §7.4, `docs/packages.md`, `docs/security.md`, `docs/host.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` for `Placement` and the placement schema.
+  - Test Cases to Write:
+    - `pinned_placement_refuses_a_swapped_package_before_any_runner`: fails if the comparison is removed or moved after the runner.
+    - `pinned_placement_refuses_on_a_warm_verified_cache`: fails if the cache is consulted first.
+    - `unpinned_placement_loads_as_before`: byte-identical result to the 0.4.1 behaviour.
+    - `placement_hash_must_be_a_package_hash`: `invalid-document` at `/widget/hash` for a malformed value (corpus).
+    - `store_suite_round_trips_a_pinned_placement`: a store that drops unknown fields fails.
+
+- [ ] Task 6: Give the host wiring an `admit` hook (LF-19)
+  - Acceptance Criteria:
+    - Functional:
+      - `HostWiring.admit?(pkg: { id, version, hash }, viewer)` is called once for the package and once for each library, after verification and before any runner call or action dispatch, in both `renderPlacement` and `handleIntent` (`src/host/render.ts:200-211`, `src/host/intent.ts:209`).
+      - Anything but `true`, a rejection or a throw refuses the load: the result is a failure and a `load-failed` event carries the errors. Task 1 approved a new error kind `not-admitted`, at `/widget` for the package and `/manifest/dependencies/<i>` for a library.
+      - With no `admit`, behaviour is as today.
+      - The host guide shows a hash allowlist and a revocation list in `admit`, and says signatures and approval remain the app's.
+    - Performance: no added work without the hook. With it, one call per package and library per load; a host that needs caching keys it by hash.
+    - Code Quality: one helper shared by the two load sites. The hook receives ids and the hash only, never the manifest or code.
+    - Security: law 1 and law 4. Authority to run a package stays with the app. Fails closed on every non-`true` answer, and the event carries no hook-thrown text (plan 041, LF-21).
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md` for the host pipeline.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/host/types.ts:32-42`, `:79-102`, `src/host/render.ts:181-232`, `src/host/intent.ts:200-255`.
+    - Documentation Reviewed:
+      - LF-19; spec §7.7 (R1–R2), §7.4 rule 3 ("Approval is the app's"), §14; `docs/host.md`.
+    - Options Considered:
+      - Put `admit` on `loadPlacement` — rejected: `loadPlacement` is store-level and has no viewer; the pipeline is where the app's policy already plugs in (`resolve`, `authorize`).
+      - Ship signature verification — rejected: spec §14 excludes authorisation and approval flows; the hook is where the app's own check goes.
+      - Call the hook before verification — rejected: an unverified record's claimed hash proves nothing about its content.
+    - Chosen Approach:
+      - An optional async predicate on the wiring, called with verified identities at the single point both pipeline entries share.
+    - API Notes and Examples:
+      ```ts
+      const wiring: HostWiring<Viewer> = {
+        store, runner, installs, resolve,
+        admit: async ({ id, version, hash }) => approved.has(hash) && !revoked.has(hash),
+      };
+      ```
+    - Files to Create/Edit:
+      - `src/host/types.ts`: `admit`. `src/host/render.ts`, `src/host/intent.ts`: the shared helper and its two calls.
+      - `src/errors.ts` (the kind list) and the published error schema: `not-admitted`.
+      - `src/__tests__/host-render.test.ts`, `src/__tests__/host-intent.test.ts`.
+      - `docs/spec.md` §7.7, `docs/host.md`, `docs/security.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` for `HostWiring`, `added` for the kind.
+  - Test Cases to Write:
+    - `admit_false_refuses_the_load_and_no_runner_runs`: runner spy shows zero calls; the event is `load-failed`.
+    - `admit_is_called_for_each_library`: a refused library refuses the placement, with the dependency pointer.
+    - `admit_throw_or_non_true_fails_closed`: `undefined`, `1`, a rejection and a throw all refuse, and the event holds no thrown text.
+    - `admit_refuses_an_intent_before_dispatch`: `handleIntent` on a revoked package dispatches nothing.
+    - `no_admit_hook_changes_nothing`.
+
+- [ ] Task 7: Let a URL rule name hosts (LF-20)
+  - Acceptance Criteria:
+    - Functional:
+      - `UrlRule` gains `hosts?: readonly string[]`: one to 64 entries, each an exact lowercase ASCII host (`cdn.example.com`) or a leading-wildcard form (`*.example.com`, which matches one or more labels below it and not the apex). The rule's JSON Schema and TS type change together (`src/formats/language.ts:11-25`, `src/url.ts:2`). A malformed entry is `invalid-document` at install.
+      - With `hosts`, a value that has a scheme passes only in the strict form `scheme://host[:port]` followed by `/`, `?`, `#` or the end, where `host` matches an entry. Everything else with a scheme is rejected: userinfo (`https://ok.example@evil.example/`), a backslash anywhere before the path, a missing `//`, a percent-encoded or non-ASCII host, an IP literal not listed, and an empty host. Comparison is ASCII case-insensitive and ignores one trailing dot. An internationalised host is written in its `xn--` form in both the rule and the value.
+      - A relative reference is still governed by `relative` alone.
+      - `checkUrl` stays one linear pass with no `URL` global. `urlPattern` gives the same verdicts, proved by a differential test (finding S5).
+      - A tree with an off-list image or link fails with `invalid-prop` at the prop. `checkUrl` cases cover userinfo, ports, trailing dots, internationalised hosts and mixed case.
+      - `catalogSuite` is unchanged: `hosts` is optional.
+    - Performance: the host scan adds at most one pass over the authority. `bench/validator.bench.ts` stays within 2% on the agent-home tree, which has no `hosts` rule, and a new row records a 2,048-character URL with `hosts`.
+    - Code Quality: the host grammar is one function in `src/url.ts`, used by both evaluators. No regular expression in the checker.
+    - Security: law 2 and law 4. A tree cannot name a host the app did not list, which closes the fetch-on-draw channel for data. Fails closed: whatever the strict grammar does not recognise is rejected, so parser differences with a browser cannot widen the rule.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md` for the schema language and its three evaluators.
+      - `typescript-advanced-types` — only if the generated prop types change (they should not: the type stays `string`).
+    - Library Documentation to Check Before Implementation:
+      - none for the code. Read the WHATWG URL Standard's host parsing and "special scheme" sections for the cases a browser normalises (backslash, missing slashes, tab and newline stripping), and record each as a rejection test.
+    - Documentation Reviewed:
+      - LF-20; `src/url.ts:1-55`; `src/schema.ts:14`, `:235-236`, `:288`; `src/validate/schema.ts:124-133`; spec §5 "URL strings" (`docs/spec.md:200-212`); `docs/security.md:79`; `src/__tests__/url.test.ts`; decision `decision-logs/2026-11-05-0238-release-0-3-0-scope.md` (the `url` keyword's origin).
+    - Options Considered:
+      - Parse with the `URL` global and compare `hostname` — rejected: the core is host-API-free by rule, and a runtime's parser may differ from the browser that fetches.
+      - Accept everything a browser accepts and normalise — rejected: normalising is where host-confusion bugs live; a strict grammar that rejects the rest is smaller and safe.
+      - Wildcards anywhere in an entry — rejected: only the leading-label form is needed, and it keeps matching a suffix comparison.
+    - Chosen Approach:
+      - Extend the one-pass checker with a strict authority grammar, and derive the pattern from the same entry list.
+    - API Notes and Examples:
+      ```ts
+      str({ maxLength: 2048, url: { schemes: ["https"], relative: true, hosts: ["assets.example.com", "*.cdn.example.com"] } })
+      checkUrl("https://assets.example.com@evil.example/x.png", rule); // false
+      checkUrl("HTTPS://Assets.Example.com:443/x.png", rule);          // true
+      ```
+    - Files to Create/Edit:
+      - `src/url.ts`: `hosts`, the authority scan, `urlExpected`, `urlPattern`.
+      - `src/formats/language.ts`, `src/schema.ts`: the keyword's schema and install check. `schemas/`: regenerated.
+      - `src/__tests__/url.test.ts`: the case table and the checker-versus-pattern differential.
+      - `conformance/corpus/catalog/`, `conformance/corpus/ui-tree/`: valid and invalid host cases.
+      - `bench/validator.bench.ts`: one row.
+      - `docs/spec.md` §5, `docs/formats.md`, `docs/security.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` for `UrlRule` and the language schema.
+  - Test Cases to Write:
+    - `url_hosts_case_table`: userinfo, port, trailing dot, `xn--` host, mixed case, backslash, missing slashes, percent-encoded host, IPv4 and IPv6 literals, empty host. Each row names the bypass it blocks.
+    - `url_pattern_agrees_with_check_url_on_hosts`: a generated set of values gets the same verdict from both; fails if either drifts.
+    - `tree_with_off_list_image_is_invalid_prop_at_the_prop`.
+    - `url_rule_rejects_a_malformed_host_entry_at_install`: uppercase, a scheme, a path or an inner wildcard.
+    - `relative_reference_is_unaffected_by_hosts`.
+
+- [ ] Task 8: Let one deployment narrow a catalog's URL hosts (LF-20)
+  - Acceptance Criteria:
+    - Functional:
+      - `compileValidator({ catalog, capabilities, manifest, urlHosts })` takes `urlHosts?: readonly string[]` in the entry form of Task 7. Every `url` rule the validator compiles, in catalog props and in the manifest's schemas, then also requires a listed host for a value with a scheme. A rule that already names `hosts` is intersected, never widened.
+      - `urlHosts: []` allows no absolute URL at all.
+      - The catalog-work cache key includes `urlHosts` (finding S6), so two deployments in one process never share a rule.
+      - The same option reaches every place a validator is compiled for a host: `Installs` entries in `/host`, `createPreview`, `createAuthoring`, the runner kit and `<Surface>`'s validator. The host guide says the browser must compile with the same list, and that the host's check is the authority either way.
+      - Generated JSON Schemas do not carry a deployment's list; `docs/formats.md` says so.
+    - Performance: a compile with `urlHosts` costs one extra key part. A cache hit stays a hit (`bench/validator.bench.ts` catalog rows unchanged within noise).
+    - Code Quality: the narrowing is applied where the string check is compiled (`src/validate/schema.ts:124-133`), not by rewriting the catalog document.
+    - Security: law 2 and law 4. The allowlist is deployment data the app supplies; a widget or a catalog author cannot widen it. An absent option changes nothing; an empty one blocks.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — the validator reference and the fail-closed validator-facts table (plan 036).
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/validate/compile.ts:19-23`, `:236-312` and `graft callers compileValidator --depth all` before editing.
+    - Documentation Reviewed:
+      - LF-20; plan [041](041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md) (LF-34, the catalog cache bound); spec §10; `docs/host.md` (`Installs`).
+    - Options Considered:
+      - Have the app rewrite its catalog per deployment — rejected: the catalog id and hash would differ per deployment, and stored packages verify against a catalog.
+      - A global setter — rejected: one process serves several deployments and tenants.
+    - Chosen Approach:
+      - An option on the compile call, carried in the cache key, threaded through the existing compile sites.
+    - API Notes and Examples:
+      ```ts
+      const validator = compileValidator({ catalog, capabilities, manifest, urlHosts: ["assets.tenant-a.example"] });
+      const installs = { "app.ui@1": { catalog, capabilities, urlHosts: ["assets.tenant-a.example"] } };
+      ```
+    - Files to Create/Edit:
+      - `src/validate/compile.ts`, `src/validate/schema.ts`: the option, the key, the narrowed check.
+      - `src/host/types.ts` (`Installs`), `src/runner-kit/cache.ts`, `src/preview/session.ts`, `src/authoring/index.ts`, `src/surface/core.ts`: pass it through (final list from `graft callers`).
+      - `src/__tests__/validator-rules.test.ts`, `src/__tests__/host-render.test.ts`.
+      - `docs/spec.md` §10 and §7.7, `docs/host.md`, `docs/formats.md`, `docs/security.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` entries.
+  - Test Cases to Write:
+    - `url_hosts_option_rejects_an_off_list_host_the_catalog_allows`.
+    - `url_hosts_option_never_widens_a_catalog_rule`: the intersection case.
+    - `two_url_hosts_lists_do_not_share_a_cached_validator`: fails if the key omits the option.
+    - `empty_url_hosts_blocks_every_absolute_url`.
+    - `host_pipeline_rejects_a_runner_tree_with_an_off_list_image`: `tree-rejected` from `renderPlacement`.
+
+- [ ] Task 9: Block off-list requests in capture, set the starter's default and document the browser policy (LF-20)
+  - Acceptance Criteria:
+    - Functional:
+      - `capture(url, { backend, allowHosts? })` passes an allowlist to `backend.open(url, { allowHosts })`. The preview page's own origin is always allowed. `playwrightBackend` aborts every other request, including WebSocket connections, and blocks service workers. The default with no `allowHosts` is the page's origin only (finding S7).
+      - A capture of a tree with an off-list image makes no network request to that host, proved against a local server that counts requests.
+      - `liveframe preview capture` takes `--allow-host <a,b>`, and `AuthoringConfig` and `createAuthoring` take `captureAllowHosts`.
+      - Per Task 1's decision (finding S4), the starter adds a `starter.ui@2` catalog whose `image.src` is relative-only, and keeps `starter.ui@1` exported and unchanged. This is additive, so this task writes no migration heading; plan 049 writes the one `starter.ui@2` heading.
+      - `docs/security.md` gains "Image, link and connection policy": a CSP `img-src` and `connect-src` example matched to `urlHosts`, why the validator rule and the CSP are both needed, and the capture default.
+    - Performance: n/a for request paths. Capture time for the starter's cells is recorded before and after.
+    - Code Quality: the allowlist matcher is Task 7's host function, imported by the capture module. `/preview/capture` stays host-API-free; only the Playwright adapter touches Playwright.
+    - Security: law 4. The authoring host does not fetch attacker-chosen URLs, so a draft or an agent cannot use capture to reach internal addresses or carry data out. Fails closed: a request the matcher cannot classify is aborted. Capture errors name no host text beyond the URL the caller passed (plan 041, LF-27 item 6).
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/preview.md` for capture and the backend contract.
+      - `find-docs` — Playwright routing at the peer floor.
+    - Library Documentation to Check Before Implementation:
+      - Playwright `/microsoft/playwright/v1.49.1` (the `^1.49.0` peer floor; checked 2026-11-22 with ctx7): `browserContext.route(url, handler)` with `route.abort()` and `route.continue()`; `browserContext.routeWebSocket(url, handler)` routes only sockets created after the call, so register it before `newPage()`. Executor's first step: confirm at 1.49 that `newContext({ serviceWorkers: "block" })` exists and that routed requests include those of subframes, and record the answer here.
+    - Documentation Reviewed:
+      - LF-20; `src/preview/capture/playwright.ts:5-28` (no routing today; request confirmed by reading); `src/preview/capture/index.ts:69-85`; spec §7.5 (`docs/spec.md:1036-1049`); `docs/security.md:79`; `packages/starter/src/catalog.json:884`, `:955` and `packages/starter/src/ui.definitions.gen.ts:693-699`.
+    - Options Considered:
+      - Launch Chromium with `--host-resolver-rules` — rejected: backend-specific flags do nothing for a custom `CaptureBackend`, and the route API is the supported one.
+      - Leave blocking to the app's network policy — rejected: the default must be safe for an adopter who runs capture beside its data.
+    - Chosen Approach:
+      - An optional allowlist on the capture call that every backend receives, enforced in the reference backend with context-level routing set before the page opens.
+    - API Notes and Examples:
+      ```ts
+      const context = await browser.newContext({ serviceWorkers: "block" });
+      await context.route("**/*", (route) => (allowed(route.request().url()) ? route.continue() : route.abort()));
+      await context.routeWebSocket(/.*/, (ws) => ws.close());
+      ```
+    - Files to Create/Edit:
+      - `src/preview/capture/index.ts`, `src/preview/capture/playwright.ts`: the option and the routing.
+      - `src/cli/capture.ts`, `src/cli/liveframe.ts`, `src/preview/authoring.ts`, `src/authoring/index.ts`, `src/cli/mcp.ts`: the flag and config field.
+      - `packages/starter/src/`: the `starter.ui@2` catalog beside `catalog.json`, its generated files and digest, and the export (exact layout settled here, shared with plans 047 Task 8 and 048 Task 9). `scripts/release/api/register-0.5.0-starter.json`.
+      - `src/__tests__/preview-capture.test.ts`, and a `proof/tests/` capture test with a counting server.
+      - `docs/spec.md` §7.5, `docs/preview.md`, `docs/mcp.md`, `docs/security.md`, `docs/migration-0.5.md` (if a break), `docs/adopters-0.5.md`, `CHANGELOG.md`.
+  - Test Cases to Write:
+    - `capture_makes_no_request_to_an_off_list_host`: a counting server on a second port sees zero requests; fails if routing is removed.
+    - `capture_allows_the_preview_page_origin_by_default`: the page and its assets still load.
+    - `capture_backend_receives_the_allowlist`: a fake backend sees `allowHosts`.
+    - `starter_image_src_follows_the_decision`: `starter.ui@2` rejects an `https` image and `starter.ui@1` still accepts it, with the conformance suites still passing.
+    - `security_guide_csp_example_matches_url_hosts`: the documented example is parsed and its hosts equal the sample `urlHosts`.
+
+- [ ] Task 10: Refuse to start authoring without an explicit runner or `trustDrafts` (LF-26, 0.5.0 half)
+  - Acceptance Criteria:
+    - Functional:
+      - `liveframe mcp <config>` exits 2 with a typed error when the config has neither `runner` nor `trustDrafts: true`. The error names both options. With `trustDrafts: true` and no `runner`, the server uses `workerRunner()` as today and prints the existing warning once.
+      - `createAuthoring()` is unchanged: `runner` is already required there (finding S3). Its docs say that a host passing `workerRunner()` or `inProcessRunner()` has chosen to run drafts with its own permissions.
+      - `AuthoringConfig` gains `trustDrafts?: boolean`. Its `runner` comment no longer says "Defaults to `workerRunner()`".
+      - `docs/migration-0.5.md` has the heading for this break, with a before and after config.
+    - Performance: n/a — start-up only.
+    - Code Quality: one check in `mcp()` before the runner is chosen (`src/cli/mcp.ts:540-543`). The QuickJS advice string is reused in the error.
+    - Security: law 1's spirit at authoring time: draft code written by a model runs with host permissions only when the operator said so. Fails closed: `trustDrafts` must be exactly `true`.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/preview.md` for the MCP server.
+      - `surgical-patch` — one start-up branch.
+    - Library Documentation to Check Before Implementation:
+      - none; the MCP SDK is not touched. Read `src/cli/mcp.ts:520-565` and `src/preview/authoring.ts:37-60`.
+    - Documentation Reviewed:
+      - LF-26; `docs/mcp.md:75-145`; `docs/security.md` (reference runners are not isolation boundaries); spec §13 (the authoring MCP server); roadmap Phase 8 ("Rendering uses `workerRunner()` unless the host's configuration names its own runner"); `decision-logs/2026-10-24-2330-authoring-mcp-server-contract.md`.
+    - Options Considered:
+      - Keep the default and the warning — rejected by the request: a warning on stderr is not a decision, and the operator may never read it.
+      - Default to `quickjsRunner()` when installed — rejected: the core must not load an optional companion by guess, and the production runner should be the one the app names.
+    - Chosen Approach:
+      - Require one explicit line in the config. This changes roadmap Phase 8's stated default, so Task 1's decision log records it and spec §13 is edited here.
+    - API Notes and Examples:
+      ```ts
+      export default { catalog, capabilities, runner: await quickjsRunner() } satisfies AuthoringConfig;
+      // or, for an author the operator trusts:
+      export default { catalog, capabilities, trustDrafts: true } satisfies AuthoringConfig;
+      ```
+    - Files to Create/Edit:
+      - `src/cli/mcp.ts`, `src/preview/authoring.ts`: the check and the field.
+      - `src/__tests__/cli-mcp.test.ts`, `proof/` and `examples/demo-host` configs that omit `runner`: add the explicit line.
+      - `docs/mcp.md`, `docs/security.md`, `docs/spec.md` §13, `docs/migration-0.5.md`, `docs/adopters-0.5.md`, `docs/getting-started.md` (if its config omits `runner`), `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` for `AuthoringConfig`; the behaviour break recorded per rule 1.
+  - Test Cases to Write:
+    - `mcp_refuses_to_start_without_runner_or_trust_drafts`: exit 2, an error that names both options, and no worker started.
+    - `mcp_starts_with_trust_drafts_true`: uses `workerRunner()` and prints the warning.
+    - `mcp_trust_drafts_must_be_exactly_true`: `"true"` and `1` are refused.
+    - `mcp_starts_with_an_explicit_runner_and_no_flag`.
+
+- [ ] Task 11: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional: `plans/evidence/043-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
+    - Performance: the sweep lists the `bench/host.bench.ts` and `bench/validator.bench.ts` rows before and after Tasks 5 to 8.
+    - Code Quality: the sweep checks that every `register-0.5.0*.json` entry has its changelog line, that each break has its migration heading and adopter checklist, and that findings S1 to S7 are each closed in a task's notes.
+    - Security: the sweep states, per addition, the law it touches and the rejection test that holds it, and re-reads `docs/security.md` against the shipped behaviour of the pin, `admit`, `hosts`, capture blocking and `trustDrafts`.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis".
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; Task 1's decision.
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One sweep after Task 10. It also lists what plans 045 and 053 must carry: `widget.hash` on any new placement shape, `Store.load` and the served record (LF-28, LF-30), and the placement revision and rebase (LF-55, LF-56).
+    - API Notes and Examples:
+      ```bash
+      bun run check && bun run bench && bun run demo:test && bun run guide:test
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/043-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `bun run check`
+- `bun test --conditions liveframe:source ./src/__tests__/api-stability.test.ts ./src/__tests__/migration-guide.test.ts ./src/__tests__/corpus.test.ts ./src/__tests__/url.test.ts ./src/__tests__/store-load.test.ts ./src/__tests__/host-render.test.ts ./src/__tests__/host-intent.test.ts ./src/__tests__/conformance-store.test.ts`
+- `bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3`
+- `bun src/cli/liveframe.ts check packages/starter/src` (exit 0) and `bun src/cli/liveframe.ts migrate <fixture-dir> --to 0.5.0` (dry run)
+- `bun run bench` (the validator and host rows of Tasks 5 to 8)
+- `LIVEFRAME_BROWSER=webkit bun run test` and `LIVEFRAME_BROWSER=firefox bun run test`
+- `bun run demo:test` and `bun run guide:test`
+- `bun run release:gate`
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.

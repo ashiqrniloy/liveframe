@@ -3,6 +3,10 @@ import type { CaptureBackend } from "@arnilo/liveframe/preview/capture";
 import { memoryStore, type Placement } from "@arnilo/liveframe/store";
 import { readApiSurface } from "../../scripts/release/api-surface.ts";
 import register from "../../scripts/release/api/register-0.3.0.json" with { type: "json" };
+import register050 from "../../scripts/release/api/register-0.5.0.json" with { type: "json" };
+import a2uiRegister050 from "../../scripts/release/api/register-0.5.0-a2ui.json" with { type: "json" };
+import runnerRegister050 from "../../scripts/release/api/register-0.5.0-runner-quickjs.json" with { type: "json" };
+import starterRegister050 from "../../scripts/release/api/register-0.5.0-starter.json" with { type: "json" };
 import { captureOnce, scopedState } from "./fixtures/migration-0.2.ts";
 
 const guide = new URL("../../docs/migration-0.2.md", import.meta.url);
@@ -10,6 +14,7 @@ const fixture = new URL("./fixtures/migration-0.2.ts", import.meta.url);
 
 const guide03 = new URL("../../docs/migration-0.3.md", import.meta.url);
 const guide04 = new URL("../../docs/migration-0.4.md", import.meta.url);
+const guide05 = new URL("../../docs/migration-0.5.md", import.meta.url);
 const root = new URL("../../", import.meta.url).pathname;
 
 type Entry = { change: string; migration?: string };
@@ -25,11 +30,13 @@ function entries(markdown: string, section: string): Map<string, string> {
   return found;
 }
 
-test("every_break_has_a_migration_entry", async () => {
-  const markdown = await Bun.file(guide03).text();
+/** Every registered break has a heading under "Breaking changes", and every heading there has a break. */
+async function checkBreaks(guide: URL, entriesOfRegister: readonly Entry[]): Promise<void> {
+  const markdown = await Bun.file(guide).text();
+  expect(markdown).toContain("\n## Breaking changes\n");
   const breaking = entries(markdown, "Breaking changes");
   const registered = new Set<string>();
-  for (const entry of register as Entry[]) {
+  for (const entry of entriesOfRegister) {
     if (entry.change !== "changed" && entry.change !== "removed") continue;
     expect(entry.migration, "a break names its migration heading").toBeTruthy();
     registered.add(entry.migration as string);
@@ -43,7 +50,9 @@ test("every_break_has_a_migration_entry", async () => {
   }
   // Guide to register: a heading under Breaking changes that no break names is documentation drift.
   for (const heading of breaking.keys()) expect(registered.has(heading), `unregistered heading: ${heading}`).toBe(true);
-});
+}
+
+test("every_break_has_a_migration_entry", () => checkBreaks(guide03, register as Entry[]));
 
 /** A fenced `ts`/`tsx` sample, with the heading it sits under. */
 function samples(markdown: string): { heading: string; lang: string; code: string }[] {
@@ -91,6 +100,12 @@ async function checkSamples(guide: URL, minimum: number): Promise<void> {
 
 test("every_migration_sample_compiles", () => checkSamples(guide03, 11), 30000);
 test("every_0_4_migration_sample_compiles", () => checkSamples(guide04, 1), 30000);
+
+test("migration_0_5_guide_is_structured", async () => {
+  const registers = [register050, starterRegister050, runnerRegister050, a2uiRegister050].flat() as Entry[];
+  await checkBreaks(guide05, registers);
+  await checkSamples(guide05, 0);
+}, 30000);
 
 /** One exported function of the fixture, exactly as the guide prints it. */
 async function sample(name: string): Promise<string> {

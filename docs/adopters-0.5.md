@@ -1,0 +1,28 @@
+# What 0.5.0 gives adopters
+
+0.5.0 is unreleased. Use the [migration guide](migration-0.5.md) for upgrade steps and the [compatibility policy](compatibility.md#the-050-gate) for what this minor may break. Sections refer to the [specification](spec.md). The [scope decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-24-2209-release-0-5-0-scope.md) lists each item's plan. A row is filled by the task that ships it. A row with no API has not shipped.
+
+| Item | Problem | Shipped API or behavior | Spec | Limit |
+|---|---|---|---|---|
+| LF-19 | A placement cannot pin a package's content. | | | |
+| LF-20 | URL props have no host constraint. | | | |
+| LF-22 | A `confirm` action can dispatch unconfirmed. | | | |
+| LF-23 | Intents have no identity or idempotency key. | | | |
+| LF-24 | `authorize` and `dispatch` receive no context. | | | |
+| LF-26 | Authoring runs drafts with host permissions by default. | | | |
+| LF-28 | `Served` cannot be persisted. | | | |
+| LF-30 | Store reads are serial and a page has no batch. | | | |
+| LF-33 | `Store` does not fit multi-tenant database hosts. | | | |
+| LF-35 | A patched tree is validated in full. | | | |
+| LF-36 | The streaming loop rebuilds the tree on every chunk. | | | |
+| LF-39 | Hydration draws every node twice. | | | |
+| LF-41 | Benchmarks are not at adopter scale. | | | |
+| LF-42 | A second emit from one revision is dropped. | | | |
+| LF-43 | Carriers cannot hold arrays, selection sets or larger events. | | | |
+| LF-45 | The layout vocabulary has gaps. | | | |
+| LF-48 | There is no navigation intent or URL-bound state. | | | |
+| LF-50 | Overlay behaviour is missing from `/surface`. | | | |
+| LF-51 | Recipes lack expressiveness and icon sets are undeclared. | | | |
+| LF-62 | There is no client transport helper. | | | |
+| LF-63 | An adopter with stored documents has no stability rule. | | | |
+| LF-64 | An app cannot test its intent boundary. | | | |
