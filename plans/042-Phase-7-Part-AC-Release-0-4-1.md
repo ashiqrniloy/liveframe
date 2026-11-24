@@ -501,7 +501,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Every registry check passed against `0.4.1-rc.2`: the dist-tags, all four archive gates (QuickJS 16 of 16), the API comparison with zero differences, the checklist in the installed archive, the guide, the demo (78 of 78), a plain `npm install` of all four packages, `npm audit signatures`, and provenance naming `refs/tags/v0.4.1-rc.2`. npm now refuses core `0.4.0` with runner `0.4.1-rc.2`.
     - For Task 10: publish `0.4.1` with the companions peering on `~0.4.1`. The registry archive gate already pairs each companion with the matching core. `0.4.1-rc.1` stays on npm with its broken range. Plan 043's baselines are generated from `v0.4.1` as planned.
 
-- [ ] Task 10: Review readiness with the owner, then publish `0.4.1` and verify it from the registry
+- [x] Task 10: Review readiness with the owner, then publish `0.4.1` and verify it from the registry
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/042-release-readiness-review.md` lists every item as `fixed` with evidence, or `deferred` with the owner's approval:
@@ -542,6 +542,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `roadmap.md`; `decision-logs/<date>-go-on-0-4-1.md`.
   - Test Cases to Write:
     - n/a — release verification. The API and workspace tests re-run on the final commit.
+  - Notes (executed 2026-11-24):
+    - [Readiness review](evidence/042-release-readiness-review.md). Every 0.4.1 scope row (LF-18, -21, -25, -26 bounds, -27, -34, -36 guide, -65) and the peer-floor fix is `fixed` with evidence. Plan 041's impact findings and the Task 7 budget table keep their earlier owner approvals. The four laws are reviewed against those rows.
+    - The owner answered, verbatim: deferrals "Approve all (Recommended)"; release "Go" ([decision](../decision-logs/2026-11-24-2000-go-on-0-4-1.md)). Deferred: the two open P1s carried from 0.4.0 (the 3 µs/node gate, to plan 049; initially-open demo dialogs), Task 8's A1–A3 as backlog P2 [Make the streaming guide's loop self-contained and exact](backlog.md#make-the-streaming-guides-loop-self-contained-and-exact) (plan 046), and A4–A6 as backlog P3 [Give limit errors the size that tripped them](backlog.md#give-limit-errors-the-size-that-tripped-them).
+    - `1079399` put all four packages at `0.4.1` with the companions peering on `~0.4.1`, dated `CHANGELOG.md`, named `0.4.1` in `README.md:241`, and fixed the changelog anchor in `docs/adopters-0.4.md`, which pointed at `#041--unreleased`. `src/__tests__/workspace.test.ts` now expects `~0.4.1`. Its RC test keeps `0.4.1-rc.2` as a fixture.
+    - On the commit, the version gate, `release:gate`, peer floors (163, 23 and 91 tests) and `demo:test` (78 of 78) passed. `bun run check` passed build, gen, typecheck, lint and format. Its tests had 14 load failures at a host load of 68: 2,183 passed, 6 skipped and 14 failed. All were browser or session timeouts in five proof files. Run alone at load 26, those files passed 28 of 28 (plan 041 F7). The protected publish job's own `bun run check` passed on the tagged commit before it published.
+    - The tag was pushed. [Publish run 45395673978](https://github.com/ashiqrniloy/liveframe/actions/runs/45395673978) published all four packages after the owner approved the `release` deployment. `latest` and `next` are `0.4.1` on all four.
+    - The [release record](evidence/042-release.md) repeats Task 9's registry verification for `0.4.1`, and every check passed: the four archive gates, the installed API against the 0.4.0 baselines through the registers (zero differences), `docs/security-checklist.md` in the installed core, the registry guide, the registry demo (78 of 78), a plain `npm install`, and `npm audit signatures` (two attestation bundles per package). The SLSA provenance names `refs/tags/v0.4.1`, and npm refuses core `0.4.0` with runner `0.4.1`.
+    - `roadmap.md` §3 records 0.4.1 as published, with plan 042 in progress until Task 11.
 
 - [ ] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
