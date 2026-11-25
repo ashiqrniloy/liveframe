@@ -230,6 +230,62 @@ function unchanged(
 
 type Loaded = Extract<Awaited<ReturnType<typeof loadPlacement>>, { ok: true }>["value"];
 
+const identity = (pkg: WidgetPackage) => ({ id: pkg.manifest.id, version: pkg.manifest.version, hash: pkg.hash });
+
+/**
+ * R2a. The app's `admit`, by verified identity only: the package, then each library once, under the root pin it is
+ * reached through. Anything but `true`, a rejection or a throw refuses, with fixed text (law 4).
+ */
+async function refusedAdmission<V>(
+  admit: NonNullable<HostWiring<V>["admit"]>,
+  { package: pkg, libraries }: Loaded,
+  viewer: V,
+): Promise<LiveframeError[] | undefined> {
+  const allows = async (item: WidgetPackage) => {
+    try {
+      return (await admit(identity(item), viewer)) === true;
+    } catch {
+      return false;
+    }
+  };
+  if (!(await allows(pkg))) return refuse("not-admitted", "/widget", "Package not admitted");
+  const unseen = new Map(libraries?.map((lib) => [lib.hash, lib]));
+  const walk = async (hash: string): Promise<boolean> => {
+    const lib = unseen.get(hash);
+    if (!lib) return true;
+    unseen.delete(hash);
+    if (!(await allows(lib))) return false;
+    for (const pin of lib.manifest.dependencies ?? []) if (!(await walk(pin.hash))) return false;
+    return true;
+  };
+  for (const [i, pin] of (pkg.manifest.dependencies ?? []).entries())
+    if (!(await walk(pin.hash))) return refuse("not-admitted", `/manifest/dependencies/${i}`, "Library not admitted");
+  return undefined;
+}
+
+/**
+ * R2. `loadPlacement`, then `admit` when the host gives one. Every pipeline load goes through here, so nothing runs,
+ * writes or dispatches for a package the app refused. A failure raises `load-failed`.
+ */
+export async function loadAdmitted<V>(
+  wiring: HostWiring<V> & { readonly viewer: V },
+  install: Installs[string],
+  placementId: string,
+  inputs: { readonly scope: string; readonly state?: unknown },
+): Promise<Result<Loaded>> {
+  const limits = wiring.runOptions?.limits;
+  const loaded = await loadPlacement(wiring.store, placementId, limits ? { ...install, limits } : install, {
+    ...inputs,
+    ...(wiring.verified ? { verified: wiring.verified } : {}),
+  });
+  const errors = !loaded.ok
+    ? loaded.errors
+    : wiring.admit && (await refusedAdmission(wiring.admit, loaded.value, wiring.viewer));
+  if (!errors) return loaded;
+  notifier(wiring.onEvent)?.({ type: "load-failed", placementId, errors });
+  return { ok: false, errors };
+}
+
 /**
  * Load a placement, resolve its sources as the viewer, render, validate the tree on the host and diff it
  * against `previous` (spec §7.7, steps R1–R11). Stateless: every call is a function of its arguments and
@@ -247,17 +303,12 @@ export async function renderPlacement<V>(args: RenderArgs<V>): Promise<Result<Se
   }
   const install = installs[catalogId] as Installs[string];
 
-  // R2. Load and verify the stored records.
-  const limits = args.runOptions?.limits;
-  const loaded = await loadPlacement(args.store, placementId, limits ? { ...install, limits } : install, {
+  // R2. Load and verify the stored records, then let the app admit them.
+  const loaded = await loadAdmitted(args, install, placementId, {
     scope: args.scope ?? "",
-    ...(args.verified ? { verified: args.verified } : {}),
     ...(args.state === undefined ? {} : { state: args.state }),
   });
-  if (!loaded.ok) {
-    notify?.({ type: "load-failed", placementId, errors: loaded.errors });
-    return loaded;
-  }
+  if (!loaded.ok) return loaded;
   return renderLoaded(args, install, loaded.value);
 }
 

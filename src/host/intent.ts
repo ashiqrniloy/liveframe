@@ -3,11 +3,11 @@ import type { WidgetPackage } from "../formats/package.ts";
 import type { ActionStatus, Intent, IntentOrigin, Json, UiTree } from "../formats/tree.ts";
 import { canonicalJson } from "../pack/hash.ts";
 import { checkValue } from "../schema.ts";
-import { loadPlacement, verifyPlacementInputs } from "../store/load.ts";
+import { verifyPlacementInputs } from "../store/load.ts";
 import { checkOffered } from "../validate/offered.ts";
 import { findNode } from "../validate/patch.ts";
 import { notifier } from "./events.ts";
-import { cut, renderLoaded, renderPlacement } from "./render.ts";
+import { cut, loadAdmitted, renderLoaded, renderPlacement } from "./render.ts";
 import type { Actions, HostWiring, Installs, Served } from "./types.ts";
 
 /** The most results one surface carries (spec §8); the oldest settled ones make room. */
@@ -208,18 +208,10 @@ async function applyState<V>(run: Run<V>, intent: Extract<Intent, { type: "setSt
   // H3a. The stored state, not the served one, is the base: another tab's committed write is kept. With
   // `putStateIf`, the raw stored value is read once here so the compare-and-set can expect exactly it.
   const { store } = args;
-  const limits = args.runOptions?.limits;
   const cas = typeof store.putStateIf === "function";
   let expected = cas ? await store.getState(placementId, scope) : undefined;
-  const loaded = await loadPlacement(store, placementId, limits ? { ...install, limits } : install, {
-    scope,
-    ...(cas ? { state: expected } : {}),
-    ...(args.verified ? { verified: args.verified } : {}),
-  });
-  if (!loaded.ok) {
-    run.notify?.({ type: "load-failed", placementId, errors: loaded.errors });
-    return loaded;
-  }
+  const loaded = await loadAdmitted(args, install, placementId, { scope, ...(cas ? { state: expected } : {}) });
+  if (!loaded.ok) return loaded;
   const { package: pkg, params, libraries } = loaded.value;
   let base: typeof loaded.value = loaded.value;
   let next: Json;
@@ -305,6 +297,12 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
     const errors = tooManyPending();
     run.refused("limit", errors);
     return { ok: false, errors };
+  }
+  // With `admit`, the stored package is loaded and admitted before anything is dispatched.
+  if (run.args.admit) {
+    const { placementId, scope } = run.args.served;
+    const loaded = await loadAdmitted(run.args, run.install, placementId, { scope });
+    if (!loaded.ok) return loaded;
   }
   if (!(await authorized(run.args, intent))) {
     run.refused("unauthorized");

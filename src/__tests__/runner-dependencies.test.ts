@@ -263,3 +263,39 @@ test("render_placement_passes_libraries_to_the_runner", async () => {
   );
   expect(texts(served.tree)).toHaveLength(1);
 });
+
+test("admit_is_called_for_each_library", async () => {
+  const lib = library();
+  const dep = widget([lib]);
+  const store = await stored(lib, dep);
+  const seen: string[] = [];
+  let rendered = 0;
+  const run = (refused: string) =>
+    renderPlacement({
+      store,
+      runner: {
+        render: async () => {
+          rendered++;
+          return { ok: false, errors: [] };
+        },
+      },
+      installs: { "proof.ui@1": install },
+      resolve: async () => ({}),
+      admit: async ({ id, hash }: { id: string; hash: string }) => {
+        seen.push(id);
+        return hash !== refused;
+      },
+      placementId: "p",
+      catalogId: "proof.ui@1",
+      viewer: "v",
+      context: {},
+    } as never);
+  // The package first, then each library once; a refused library refuses the placement at its pin.
+  rejects(await run(lib.hash), "not-admitted", "/manifest/dependencies/0");
+  expect(seen).toEqual(["acme.home", "acme.cards"]);
+  expect(rendered).toBe(0);
+  seen.length = 0;
+  await run("");
+  expect(seen).toEqual(["acme.home", "acme.cards"]);
+  expect(rendered).toBe(1);
+});

@@ -67,6 +67,7 @@ const NON_FORMAT_KINDS = [
   "function-prop",
   "async-render",
   "render-failed",
+  "not-admitted",
 ] as const;
 
 function fail(label: string, message: string): never {

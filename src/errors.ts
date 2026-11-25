@@ -27,7 +27,8 @@ export type LiveframeError = {
     | "function-prop"
     | "async-render"
     | "render-failed"
-    | "limit-exceeded";
+    | "limit-exceeded"
+    | "not-admitted";
   readonly pointer: string;
   readonly message: string;
   readonly expected?: string;

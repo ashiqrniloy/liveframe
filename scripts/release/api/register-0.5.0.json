@@ -30,5 +30,21 @@
     "reason": "`widget` accepts an optional `hash` in the package hash form (LF-19).",
     "hostAction": "None.",
     "task": "043 T5"
+  },
+  {
+    "subpath": "./host",
+    "name": "HostWiring",
+    "change": "widened",
+    "reason": "Adds the optional `admit(pkg, viewer)` hook: the app admits each verified package and library identity before any runner call, state write or dispatch; anything but `true` refuses the load as `not-admitted` (LF-19).",
+    "hostAction": "None.",
+    "task": "043 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "LiveframeError",
+    "change": "widened",
+    "reason": "Adds the error kind `not-admitted`, returned when the host's `admit` refuses a package or library (LF-19).",
+    "hostAction": "Handle `not-admitted` by name where you switch on `kind`; `kind` is open.",
+    "task": "043 T6"
   }
 ]

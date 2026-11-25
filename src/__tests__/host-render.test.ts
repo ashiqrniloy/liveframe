@@ -547,3 +547,52 @@ test("pending_then_resolved_is_not_skipped", async () => {
     { rows: { status: "ok", value: "ready" } },
   ]);
 });
+
+test("admit_false_refuses_the_load_and_no_runner_runs", async () => {
+  const runner = spyRunner();
+  const events: HostEvent[] = [];
+  const seen: unknown[] = [];
+  const store = await installed({}, {});
+  const hash = (await store.getPackage("notes", "1.0.0"))?.hash;
+  const admit = async (pkg: unknown, viewer: unknown) => {
+    seen.push([pkg, viewer]);
+    return false;
+  };
+  const result = await renderPlacement(
+    base(store, runner, { admit, onEvent: (event: HostEvent) => events.push(event) }),
+  );
+  const errors: LiveframeError[] = [{ kind: "not-admitted", pointer: "/widget", message: "Package not admitted" }];
+  expect(errorsOf(result)).toEqual(errors);
+  expect(runner.calls).toHaveLength(0);
+  expect(events).toEqual([{ type: "load-failed", placementId: "p1", errors }]);
+  // Ids and the verified hash only, with the viewer as given.
+  expect(seen).toEqual([[{ id: "notes", version: "1.0.0", hash }, "alice"]]);
+});
+
+test("admit_throw_or_non_true_fails_closed", async () => {
+  const answers: (() => unknown)[] = [
+    () => undefined,
+    () => 1,
+    () => "true",
+    () => Promise.reject(new Error("SECRET-REJECT")),
+    () => {
+      throw new Error("SECRET-THROW");
+    },
+  ];
+  for (const answer of answers) {
+    const runner = spyRunner();
+    const events: HostEvent[] = [];
+    const args = base(await installed({}, {}), runner, { admit: answer, onEvent: (e: HostEvent) => events.push(e) });
+    expect(errorsOf(await renderPlacement(args))[0]).toMatchObject({ kind: "not-admitted", pointer: "/widget" });
+    expect(runner.calls).toHaveLength(0);
+    expect(JSON.stringify(events)).not.toContain("SECRET");
+  }
+});
+
+test("no_admit_hook_changes_nothing", async () => {
+  const store = await installed({}, {});
+  const without = served(await renderPlacement(base(store, spyRunner())));
+  const admitted = served(await renderPlacement(base(store, spyRunner(), { admit: async () => true })));
+  expect(admitted.tree).toEqual(without.tree);
+  expect(admitted.key).toBe(without.key);
+});

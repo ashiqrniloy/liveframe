@@ -851,3 +851,31 @@ test("set_state_with_compare_and_set_reads_and_writes_state_once", async () => {
   expect(stateReads).toBe(1);
   expect(f.log).toEqual(["authorize", "putStateIf"]);
 });
+
+test("admit_refuses_an_intent_before_dispatch", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const field = nodeOf(f.first.tree, "textField");
+  const revoked = new Set([f.first.package.hash]);
+  const admit = async ({ hash }: { hash: string }) => !revoked.has(hash);
+  f.events.length = 0;
+  const action = await handle(f, claim, "onPress", { admit } as never);
+  expect(errorsOf(action)).toEqual([{ kind: "not-admitted", pointer: "/widget", message: "Package not admitted" }]);
+  const setState = await handleIntent<string>({
+    ...f.host,
+    served: f.first,
+    origin: originOf(f.first, field, "onChange"),
+    intent: { ...offered(field, "onChange"), value: "next" } as Intent,
+    viewer: "alice",
+    context: {},
+    authorize: async () => true,
+    dispatch: async () => ({ ok: true }),
+    admit,
+  });
+  expect(errorsOf(setState)[0]).toMatchObject({ kind: "not-admitted", pointer: "/widget" });
+  // Nothing authorised, dispatched, written or rendered; each refusal is a load failure.
+  expect(f.log).toEqual([]);
+  expect(f.written).toEqual([]);
+  expect(f.rendered).toEqual([]);
+  expect(f.events.map((event) => event.type)).toEqual(["load-failed", "load-failed"]);
+});

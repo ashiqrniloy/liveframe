@@ -125,6 +125,31 @@ const resolve = async (calls, viewer) =>
   client. `examples/demo-host/server.ts` streams it on the same response as the
   first frame (`tasks.digest`, `settle`).
 
+## Admit packages
+
+`admit` is your approval check, run on every pipeline load. It receives the verified identity of the
+package and of each library it pins, `{ id, version, hash }`, plus the viewer, never the manifest or the
+code, after verification and before any runner call, state write or `dispatch`:
+
+```ts
+const approved = new Set(await db.approvedHashes());  // the hashes you reviewed
+const revoked = new Set(await db.revokedHashes());    // the hashes you pulled
+
+const host = {
+  store, runner, installs, resolve, verified,
+  admit: async ({ hash }) => approved.has(hash) && !revoked.has(hash),
+};
+```
+
+- **Only `true` admits.** `false`, any other value, a rejection or a throw refuses the load as
+  `not-admitted`, at `/widget` for the package and at `/manifest/dependencies/<i>` for a library (the root
+  pin it is reached through), with a `load-failed` event that carries no text from your hook.
+- **Calls.** One per package and library per load, the package first. `renderPlacement` loads once.
+  `handleIntent` loads once for a `setState`, and for an action loads and admits the stored package before
+  `authorize` and `dispatch`, then again for the re-render. Key any cache by `hash`.
+- **Signatures, allowlists, revocation and approval stay yours.** The library ships no signature check:
+  `admit` is where yours goes. Without `admit`, nothing changes.
+
 ## What a call returns
 
 `Served` holds the validated `tree`, its `revision`, the `key` it was rendered
@@ -265,13 +290,14 @@ The library never holds these, on purpose. The [security checklist](security-che
   host. Make `dispatch` idempotent or de-duplicate on your side (a claim that is already taken answers
   `{ ok: false, reason: "Taken" }`).
 - **`served` is trusted.** `handleIntent` checks an intent against the frame you hand back and, for an
-  action, reads no store before `authorize`. When you replace, delete or disable a placement, drop its
+  action, reads no store before `authorize` unless you give `admit`. When you replace, delete or disable a placement, drop its
   `served` (and revoke what it offered) so a stale tab cannot act on the old tree.
 - **Read de-duplication.** Wrap `resolve` with a per-request memo if several
   placements read the same source.
 - **Transport, sessions, identity, tenancy, approval.** Approval includes pinning: put the approved package's
   `hash` on each placement's `widget.hash`, so `renderPlacement` refuses a package swapped under the same
-  `id@version` (`hash-mismatch` at `/widget/hash`) before any runner call.
+  `id@version` (`hash-mismatch` at `/widget/hash`) before any runner call. Revocation goes in
+  [`admit`](#admit-packages).
 - **Caching beyond `renderKey`.** A `verified` cache hit still reads the stored
   records and compares the package record with the cached frozen copy; for a very
   hot path, cache the `Served`.

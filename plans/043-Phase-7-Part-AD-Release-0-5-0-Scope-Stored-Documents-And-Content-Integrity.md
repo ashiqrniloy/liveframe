@@ -364,7 +364,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Task 6 can rely on this order: the pin is refused inside `loadPlacement`, before `admit` would ever be called.
     - Verification: a full `bun run check` passed (2229 pass, 6 skip, 0 fail). On a loaded machine (load average 12–20), `bench/host.bench.ts` missed the 5 ms wall-clock budget for `agent-home memoryStore verified loadPlacement` once (5.6 ms). An A/B run, two runs each, showed the base code without the branch missing it too (6.8 and 6.1 ms) and the code with the branch passing both. The miss is noise; the branch adds one comparison only for a pinned placement. Rerun the bench on a quiet host for the release record.
 
-- [ ] Task 6: Give the host wiring an `admit` hook (LF-19)
+- [x] Task 6: Give the host wiring an `admit` hook (LF-19)
   - Acceptance Criteria:
     - Functional:
       - `HostWiring.admit?(pkg: { id, version, hash }, viewer)` is called once for the package and once for each library, after verification and before any runner call or action dispatch, in both `renderPlacement` and `handleIntent` (`src/host/render.ts:200-211`, `src/host/intent.ts:209`).
@@ -406,6 +406,16 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `admit_throw_or_non_true_fails_closed`: `undefined`, `1`, a rejection and a throw all refuse, and the event holds no thrown text.
     - `admit_refuses_an_intent_before_dispatch`: `handleIntent` on a revoked package dispatches nothing.
     - `no_admit_hook_changes_nothing`.
+  - Notes (executed 2026-11-25):
+    - `HostWiring.admit?(pkg: { id, version, hash }, viewer)` (`src/host/types.ts`). The identity type is inline, so no new export. `LiveframeError.kind` gains `not-admitted` (`src/errors.ts`). There is no published error JSON Schema; the kind table in the spec gained the row.
+    - One helper, `loadAdmitted` in `src/host/render.ts`, is `loadPlacement` and then the admission check (`refusedAdmission`), and raises `load-failed` for either failure. Three call sites use it: `renderPlacement` at R2, `applyState` (the `setState` load, before the write) and `runAction`.
+    - Finding: an action did not load anything before `dispatch` (spec §7.7 rule 5, "reads no store before an action"), so `served` gave no library identities to admit. With `admit` set, `runAction` now loads and admits the stored placement after the pending-slot check and before `authorize` and `dispatch`. The re-render admits again, so an action costs two admissions. Without `admit` the path is unchanged. Rule 5 now says "without `admit`", and a new rule 7 states the hook.
+    - Order and pointers: the package first, then each library once, depth-first from the root's pins. A refused library is `not-admitted` at `/manifest/dependencies/<i>`, where `i` is the root pin it is reached through (a transitive library has no pin of its own on the root). Messages are fixed ("Package not admitted", "Library not admitted"). A throw or rejection is caught, so no hook text reaches errors or events.
+    - Tests: `admit_false_refuses_the_load_and_no_runner_runs`, `admit_throw_or_non_true_fails_closed` (`undefined`, `1`, `"true"`, a rejection, a throw) and `no_admit_hook_changes_nothing` in `host-render.test.ts`. `admit_refuses_an_intent_before_dispatch` (an action and a `setState`; nothing authorised, written, rendered or dispatched) is in `host-intent.test.ts`. `admit_is_called_for_each_library` is in `runner-dependencies.test.ts`, not `host-render.test.ts`, because that file already has the TSX library fixtures.
+    - Docs: spec §7.7 (rules 5 and 7) and the error-kind table; `docs/host.md` "Admit packages" (hash allowlist and revocation list; signatures and approval stay the app's) and "What stays yours"; `docs/security.md` load step and "What is not protected"; `docs/adopters-0.5.md` LF-19 row; `CHANGELOG.md`.
+    - Test chores: `host-guide.test.ts` now expects six `ts` blocks in `docs/host.md` (the new admit example is skipped). `corpus.test.ts` lists `not-admitted` in `NON_FORMAT_KINDS`: the host pipeline raises it, not a format validator.
+    - Verification: a full `bun run check` ran 2232 pass, 6 skip and 2 fail. The two failures were the test chores above; after them, a full test run passed (2234 pass, 6 skip, 0 fail), and typecheck, lint and format pass.
+    - `register-0.5.0.json`: `widened` for `./host` `HostWiring` and for `.` `LiveframeError`. The plan asked for `added` for the kind, but the comparator accepts only `widened` or `changed` for an existing export (`scripts/release/api-surface.ts:304`), as 041 T6 did for `debug`. The `LiveframeError` host action is quoted in the adopters row.
 
 - [ ] Task 7: Let a URL rule name hosts (LF-20)
   - Acceptance Criteria:

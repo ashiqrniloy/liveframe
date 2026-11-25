@@ -1153,8 +1153,9 @@ TSX widgets are a full language and need a sandbox. Element JSON needs none but 
 2. Sources are read only through the injected `resolve`, once per render, as the viewer. The library hands `viewer` to the host's callbacks without reading it.
 3. A runner's tree is untrusted. It becomes `Served` only after the host's own `validateTree`, and only if its `surfaceId` and `revision` are the ones the host asked for (law 2).
 4. A reported or thrown source failure never reaches a widget as the host's text. A source that declares the `sourceOutcome` envelope shows its widget `{ status, reason? }`; any other source makes the render fail at `/data/<alias>`. A value that misses the source's `result` schema always fails the render. A `pending` answer is shown only to a source that declares the variant, carries no text, and an answer that also carries a `value` counts as `failed`.
-5. `handleIntent` runs `checkOffered` first and `authorize` second, for a `setState` write as for an action; only then does it write state or `dispatch`. The library fixes this order and holds no authority: `authorize` and `dispatch` are the host's (law 4). It trusts the `served` frame the host hands back: it reads no store before an action, so the host drops `served` when it replaces, deletes or disables a placement.
+5. `handleIntent` runs `checkOffered` first and `authorize` second, for a `setState` write as for an action; only then does it write state or `dispatch`. The library fixes this order and holds no authority: `authorize` and `dispatch` are the host's (law 4). It trusts the `served` frame the host hands back: without `admit` it reads no store before an action, so the host drops `served` when it replaces, deletes or disables a placement.
 6. The pipeline is optional. Every helper it composes (`loadPlacement`, `bindSources`, `renderKey`, `diffTrees`, `checkOffered`) stays public.
+7. Authority to run a package is the app's (§7.4 rule 3). The optional `admit(pkg, viewer)` on the wiring receives the verified `{ id, version, hash }` of the package and of each library, never the manifest or code, after verification and before any runner call, state write or `dispatch`. Anything but `true`, a rejection or a throw refuses the load as `not-admitted`, at `/widget` for the package and at `/manifest/dependencies/<i>` for a library (the root pin it is reached through), and raises `load-failed` with fixed text. The package is asked first, then each library once. Every pipeline load admits: `renderPlacement` at R2, `handleIntent` after its `setState` load, and, for an action, through a load of the stored placement before `authorize` (with `admit` only). Without `admit` nothing changes. Signatures, allowlists and revocation stay the app's (§14).
 
 **Contract and examples**
 
@@ -1450,6 +1451,7 @@ The complete kind list is:
 | `async-render` | A component returned a promise. |
 | `render-failed` | A component threw or a runner failed to load or execute a widget. |
 | `limit-exceeded` | A node, depth, byte, error-collection or runner time limit was reached. |
+| `not-admitted` | The host's `admit` refused a package or library (§7.7). |
 
 `kind` is open: a minor release may add kinds, so a consumer must handle an unknown kind by name — report it, never fail to compile or silently drop it. Removing a kind, or changing what one means, is a major change.
 
