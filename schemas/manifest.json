@@ -231,6 +231,17 @@
                 },
                 "relative": {
                   "type": "boolean"
+                },
+                "hosts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 253,
+                    "pattern": "^(?:\\*\\.)?[a-z0-9-]+(?:\\.[a-z0-9-]+)*$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 64,
+                  "uniqueItems": true
                 }
               },
               "required": [

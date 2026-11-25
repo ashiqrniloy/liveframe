@@ -46,5 +46,53 @@
     "reason": "Adds the error kind `not-admitted`, returned when the host's `admit` refuses a package or library (LF-19).",
     "hostAction": "Handle `not-admitted` by name where you switch on `kind`; `kind` is open.",
     "task": "043 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "UrlRule",
+    "change": "widened",
+    "reason": "Adds optional `hosts`: one to 64 lowercase ASCII hosts or `*.` wildcard forms. A value with a scheme then passes only as `scheme://host[:port]` naming a listed host; a relative reference is unaffected (LF-20).",
+    "hostAction": "None. To narrow a catalog's URL props, add `hosts` to their `url` rule; that is a catalog major for an installed catalog.",
+    "task": "043 T7"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "schema-language.json",
+    "change": "widened",
+    "reason": "The schema language's `url` keyword accepts optional `hosts` (LF-20).",
+    "hostAction": "None.",
+    "task": "043 T7"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "catalog.json",
+    "change": "widened",
+    "reason": "The schema language's `url` keyword accepts optional `hosts` (LF-20).",
+    "hostAction": "None.",
+    "task": "043 T7"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "capabilities.json",
+    "change": "widened",
+    "reason": "The schema language's `url` keyword accepts optional `hosts` (LF-20).",
+    "hostAction": "None.",
+    "task": "043 T7"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "manifest.json",
+    "change": "widened",
+    "reason": "The schema language's `url` keyword accepts optional `hosts` (LF-20).",
+    "hostAction": "None.",
+    "task": "043 T7"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "template.json",
+    "change": "widened",
+    "reason": "The schema language's `url` keyword accepts optional `hosts` (LF-20).",
+    "hostAction": "None.",
+    "task": "043 T7"
   }
 ]

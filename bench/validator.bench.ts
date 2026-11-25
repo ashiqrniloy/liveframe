@@ -111,6 +111,18 @@ console.log(
   `mixed-feed: 500 elements; compiled ${feedMs.toFixed(4)} ms, ${((feedMs * 1000) / 500).toFixed(3)} µs/element`,
 );
 
+// A 2,048-character URL against a rule with `hosts`: one scheme scan plus one pass over the authority.
+const hostsRule = str({
+  maxLength: 2048,
+  url: { schemes: ["https"], relative: true, hosts: ["assets.example.com", "*.cdn.example.com"] },
+});
+const checkHostsUrl = compileSchema(hostsRule);
+const longUrl = `https://${"a.".repeat(500)}cdn.example.com/`.padEnd(2048, "p");
+assert(longUrl.length === 2048 && checkHostsUrl(longUrl, "", sink));
+const hostsUs = timed(() => checkHostsUrl(longUrl, "", sink), 20_000).wallMs * 1_000;
+metric("url-hosts.longUrlUs", hostsUs);
+console.log(`url-hosts: one 2,048-character URL with hosts; ${hostsUs.toFixed(3)} µs`);
+
 // LF-17's 679-node, 50-row subject: time application and host diffing separately from validation.
 const subject = fixtures.find((fixture) => fixture.name === "agent-home");
 assert(subject && subject.nodes === 679);

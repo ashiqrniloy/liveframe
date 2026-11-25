@@ -76,6 +76,21 @@ The check rejects any control character or space (so `java\tscript:` fails),
 reads the scheme and compares it case-insensitively with the allowlist, accepts
 a value without a scheme only with `relative: true`, and always rejects `//host`
 and backslash-led values. A failure is `invalid-prop` naming the schemes.
+
+Add `hosts` to also name the hosts a value with a scheme may reach:
+
+```ts
+src: str({ maxLength: 2048, url: { schemes: ["https"], relative: true, hosts: ["assets.example.com", "*.cdn.example.com"] } }),
+```
+
+Each entry is a lowercase ASCII host or `*.` followed by one; the wildcard
+matches one or more labels below it, never the apex. A value with a scheme then
+passes only as `scheme://host[:port]` followed by `/`, `?`, `#` or the end, with
+a listed host compared ignoring case and one trailing dot. Userinfo
+(`https://ok.example@evil.example/`), backslashes, missing slashes, percent
+encoding, non-ASCII hosts (write `xn--` forms), IPv6 literals and unlisted IPv4
+spellings are rejected. Relative references are still governed by `relative`
+alone. A failure is `invalid-prop` naming the schemes and hosts.
 `Infer` types the prop as `string`, `liveframe gen` documents the schemes in the
 prop's doc comment, and the elements schema carries an equivalent anchored
 `pattern`. `url` is allowed in widget schemas (it is not a regular expression)
@@ -296,7 +311,8 @@ or tone mappings, or changing `surfaceTypography`, also requires a major.
 Pattern changes are conservatively major when a new pattern remains:
 arbitrary regex inclusion is not inferred. A `url` rule is compared by its
 parts: adding the rule, removing a scheme or dropping `relative` is major;
-removing the rule, adding a scheme or enabling `relative` is minor.
+removing the rule, adding a scheme or enabling `relative` is minor. Adding
+`hosts` or removing a host is major; removing `hosts` or adding a host is minor.
 Changing only the catalog id produces `none`.
 
 `@arnilo/liveframe/schemas/catalog.json` embeds the vocabulary and schema

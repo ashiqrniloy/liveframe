@@ -214,3 +214,186 @@ test("url_changes_classify_catalog_changes", () => {
   expect(classifyCatalogChange(catalog(str({ maxLength: 2048 })), base).level).toBe("major");
   expect(classifyCatalogChange(base, catalog(str({ maxLength: 2048 }))).level).toBe("minor");
 });
+
+const hosted = { schemes: ["https"], relative: true, hosts: ["assets.example.com", "*.cdn.example.com", "127.0.0.1"] };
+
+test("url_hosts_case_table", () => {
+  const rows: [string, boolean, string][] = [
+    ["https://assets.example.com/x.png", true, "a listed host"],
+    ["HTTPS://Assets.Example.com:443/x.png", true, "mixed case and a port"],
+    ["https://assets.example.com", true, "no path"],
+    ["https://assets.example.com?q#f", true, "query straight after the host"],
+    ["https://assets.example.com./x", true, "one trailing dot"],
+    ["https://a.cdn.example.com/x", true, "one label below a wildcard"],
+    ["https://a.b.cdn.example.com/x", true, "two labels below a wildcard"],
+    ["https://127.0.0.1:8080/", true, "a listed IPv4 literal"],
+    ["https://cdn.example.com/x", false, "a wildcard does not match its apex"],
+    ["https://evilcdn.example.com/x", false, "a suffix that is not a label boundary"],
+    ["https://assets.example.com@evil.example/", false, "userinfo"],
+    ["https://evil.example@assets.example.com/", false, "userinfo before a listed host"],
+    ["https://user:pw@assets.example.com/", false, "userinfo with a password"],
+    ["https://assets.example.com\\@evil.example/", false, "a backslash in the authority"],
+    ["https:\\\\assets.example.com/", false, "backslashes for slashes"],
+    ["https:/\\assets.example.com/", false, "a backslash for the second slash"],
+    ["https:assets.example.com/x", false, "missing slashes"],
+    ["https:/assets.example.com/x", false, "one slash"],
+    ["https:///assets.example.com/x", false, "three slashes"],
+    ["https://", false, "an empty host"],
+    ["https:///", false, "an empty host before a path"],
+    ["https://:443/", false, "a port with no host"],
+    ["https://.assets.example.com/", false, "a leading dot"],
+    ["https://assets.example.com../", false, "two trailing dots"],
+    ["https://assets..example.com/", false, "an empty inner label"],
+    ["https://x..cdn.example.com/", false, "an empty label below a wildcard"],
+    ["https://assets%2eexample.com/", false, "a percent-encoded host"],
+    ["https://%61ssets.example.com/", false, "a percent-encoded letter"],
+    ["https://аssets.example.com/", false, "a non-ASCII (Cyrillic) host"],
+    ["https://ａssets.example.com/", false, "a fullwidth letter"],
+    ["https://assets.example.com:/", false, "an empty port"],
+    ["https://assets.example.com:123456/", false, "a six-digit port"],
+    ["https://assets.example.com:44a/", false, "a non-digit port"],
+    ["https://assets.example.com.evil.example/", false, "a listed host as a prefix"],
+    ["https://10.0.0.1/", false, "an IPv4 literal not listed"],
+    ["https://0x7f.0.0.1/", false, "another spelling of a listed IPv4 literal"],
+    ["https://2130706433/", false, "a decimal spelling of a listed IPv4 literal"],
+    ["https://[::1]/", false, "an IPv6 literal"],
+    ["https://[::ffff:127.0.0.1]/", false, "an IPv4-mapped IPv6 literal"],
+    ["https://assets.example.com\t/", false, "a tab a browser would strip"],
+    ["mailto:a@assets.example.com", false, "a scheme with no authority"],
+    ["http://assets.example.com/", false, "a scheme not listed"],
+  ];
+  for (const [value, verdict, bypass] of rows) expect(checkUrl(value, hosted), bypass).toBe(verdict);
+  // Internationalised hosts are written in their `xn--` form on both sides.
+  const idn = { schemes: ["https"], hosts: ["xn--nxasmq6b.example"] };
+  expect(checkUrl("https://xn--nxasmq6b.example/", idn)).toBe(true);
+  expect(checkUrl("https://XN--NXASMQ6B.example/", idn)).toBe(true);
+  expect(checkUrl("https://βόλος.example/", idn)).toBe(false);
+});
+
+test("relative_reference_is_unaffected_by_hosts", () => {
+  for (const value of ["/path", "a/b.png", "../x", "#top", "?q=a:b", ""]) {
+    expect(checkUrl(value, hosted)).toBe(true);
+    expect(checkUrl(value, { ...hosted, relative: false })).toBe(false);
+  }
+  for (const value of ["//assets.example.com/x", "\\\\assets.example.com", "/\\assets.example.com"])
+    expect(checkUrl(value, hosted)).toBe(false);
+});
+
+test("url_pattern_agrees_with_check_url_on_hosts", () => {
+  const schemes = ["https://", "HTTPS://", "https:", "https:/", "https:\\\\", "https:///", "mailto:", "ftp://", ""];
+  const authorities = [
+    "assets.example.com",
+    "ASSETS.example.COM",
+    "assets.example.com.",
+    "assets.example.com..",
+    "assets..example.com",
+    ".assets.example.com",
+    "a.cdn.example.com",
+    "a.b.cdn.example.com",
+    "cdn.example.com",
+    "evilcdn.example.com",
+    "x..cdn.example.com",
+    "-.cdn.example.com",
+    "127.0.0.1",
+    "127.0.0.1.",
+    "0x7f.0.0.1",
+    "[::1]",
+    "assets.example.com@evil.example",
+    "u@assets.example.com",
+    "assets%2eexample.com",
+    "аssets.example.com",
+    "assets.example.com.evil",
+    "",
+    ".",
+  ];
+  const tails = ["", "/", "/x.png", "?q", "#f", ":443/", ":", ":123456", ":44a", "\\x", " ", "@evil/"];
+  const ajv = new Ajv2020({ strict: true });
+  for (const rule of [hosted, { schemes: ["https", "mailto"], hosts: ["assets.example.com"] }]) {
+    const pattern = urlPattern(rule);
+    const expression = new RegExp(pattern, "u");
+    const published = ajv.compile({ type: "string", pattern });
+    let accepted = 0;
+    for (const scheme of schemes)
+      for (const authority of authorities)
+        for (const tail of tails) {
+          const value = `${scheme}${authority}${tail}`;
+          const verdict = checkUrl(value, rule);
+          if (verdict) accepted++;
+          expect(expression.test(value), `${JSON.stringify(rule)} ${JSON.stringify(value)}`).toBe(verdict);
+          expect(published(value)).toBe(verdict);
+        }
+    expect(accepted).toBeGreaterThan(0);
+  }
+  // Still linear: the only group quantifier is the optional port, and a long host is decided quickly.
+  const pattern = urlPattern(hosted);
+  expect(pattern).not.toMatch(/\)[*+{]/);
+  const expression = new RegExp(pattern, "u");
+  expect(expression.test(`https://${"a.".repeat(100_000)}cdn.example.co/`)).toBe(false);
+  expect(expression.test(`https://${"a.".repeat(100_000)}cdn.example.com/`)).toBe(true);
+});
+
+test("url_rule_rejects_a_malformed_host_entry_at_install", () => {
+  const url = (hosts: unknown) => ({ type: "string", maxLength: 10, url: { schemes: ["https"], hosts } });
+  expect(isLanguageSchema(url(["cdn.example.com", "*.example.com", "127.0.0.1", "xn--nxasmq6b.example"]))).toBe(true);
+  for (const hosts of [
+    [],
+    ["CDN.example.com"],
+    ["https://cdn.example.com"],
+    ["cdn.example.com/x"],
+    ["cdn.example.com:443"],
+    ["a.*.example.com"],
+    ["*example.com"],
+    ["*"],
+    ["*.*.example.com"],
+    ["cdn.example.com."],
+    ["cdn..example.com"],
+    ["βόλος.example"],
+    ["[::1]"],
+    ["a", "a"],
+    Array.from({ length: 65 }, (_, i) => `h${i}.example`),
+  ])
+    expect(isLanguageSchema(url(hosts)), JSON.stringify(hosts).slice(0, 60)).toBe(false);
+  const doc = structuredClone(catalogDocument) as unknown as Catalog;
+  const image = doc.definitions.find((d) => d.kind === "image");
+  if (!image) throw Error("Expected image");
+  (image.props.properties as Record<string, unknown>).src = {
+    type: "string",
+    maxLength: 2048,
+    url: { schemes: ["https"], hosts: ["Assets.example.com"] },
+  };
+  const result = validateCatalog(doc);
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.errors[0]?.kind).toBe("invalid-document");
+});
+
+test("tree_with_off_list_image_is_invalid_prop_at_the_prop", () => {
+  const src = str({ maxLength: 2048, url: { schemes: ["https"], hosts: ["assets.example.com"] } });
+  const off = compiled(src, "https://evil.example/x.png");
+  expect(off.ok).toBe(false);
+  expect(off.errors[0]).toMatchObject({ kind: "invalid-prop" });
+  expect(off.errors[0]?.expected).toContain("on host assets.example.com");
+  expect(compiled(src, "https://assets.example.com/x.png").ok).toBe(true);
+  expect(checkValue(src, "https://evil.example/x.png").ok).toBe(false);
+  expect(checkValue(src, "https://assets.example.com/x.png").ok).toBe(true);
+});
+
+test("url_hosts_changes_classify_catalog_changes", () => {
+  const catalog = (url: LanguageSchema) => {
+    const doc = structuredClone(catalogDocument) as unknown as Catalog;
+    const image = doc.definitions.find((d) => d.kind === "image");
+    if (!image) throw Error("Expected image");
+    (image.props.properties as Record<string, LanguageSchema>).src = url;
+    const result = validateCatalog(doc);
+    if (!result.ok) throw Error(JSON.stringify(result.errors));
+    return result.value;
+  };
+  const open = catalog(str({ maxLength: 2048, url: { schemes: ["https"] } }));
+  const one = catalog(str({ maxLength: 2048, url: { schemes: ["https"], hosts: ["a.example"] } }));
+  const two = catalog(str({ maxLength: 2048, url: { schemes: ["https"], hosts: ["a.example", "b.example"] } }));
+  expect(classifyCatalogChange(open, one).reasons).toContain("kind image.src url hosts changed");
+  expect(classifyCatalogChange(open, one).level).toBe("major");
+  expect(classifyCatalogChange(one, open).level).toBe("minor");
+  expect(classifyCatalogChange(one, two).level).toBe("minor");
+  expect(classifyCatalogChange(two, one).reasons).toContain("kind image.src url host b.example removed");
+  expect(classifyCatalogChange(two, one).level).toBe("major");
+});

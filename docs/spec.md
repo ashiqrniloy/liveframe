@@ -197,16 +197,20 @@ Equivalent JSON Schema value validators use `oneOf` with a required `const` tag 
 
 A schema outside the language is rejected at install.
 
-**URL strings.** A `string` may carry `url: { schemes, relative? }`: one to sixteen lowercase schemes (RFC 3986 `scheme`, at most 32 characters, unique) and an optional `relative` flag.
+**URL strings.** A `string` may carry `url: { schemes, relative?, hosts? }`: one to sixteen lowercase schemes (RFC 3986 `scheme`, at most 32 characters, unique), an optional `relative` flag and an optional host allowlist. `hosts` holds one to 64 unique entries of at most 253 characters, each a lowercase ASCII host of dot-separated letters, digits and hyphens (`cdn.example.com`, `127.0.0.1`) or a leading-wildcard form (`*.example.com`) that matches one or more labels below it and not the apex. A malformed entry is `invalid-document` at install.
 
 The check is closed and linear, and uses no `URL` global.
 It rejects any C0 control character or space anywhere in the value, which removes every input a browser strips or trims before it reads the scheme (`java\tscript:`).
 
 It then reads a scheme (letters, digits, `+`, `-`, `.` before the first `:`, starting with a letter) and compares it to the allowlist ignoring ASCII case.
 A value with a scheme passes only if the scheme is listed.
+With `hosts`, it must also take the strict form `scheme://host[:port]` followed by `/`, `?`, `#` or the end, where `host` is dot-separated nonempty labels with one optional trailing dot, the port is one to five digits, and the host matches an entry ignoring ASCII case and that trailing dot.
+Everything else with a scheme is rejected: userinfo, a backslash or a missing `//`, a percent-encoded, non-ASCII or empty host, an IPv6 literal, and an IPv4 literal not listed in the spelling the value uses.
+An internationalised host is written in its `xn--` form in both the rule and the value.
+What the strict grammar does not recognise is rejected, so a browser's more lenient parser cannot widen the rule.
 
-A value without one is a relative reference and passes only with `relative: true`; a value that starts `//`, `/\` or `\` is never accepted, since a browser reads each as a host.
-Failure is `invalid-prop` with `expected` naming the schemes.
+A value without one is a relative reference and passes only with `relative: true`, whether or not `hosts` is set; a value that starts `//`, `/\` or `\` is never accepted, since a browser reads each as a host.
+Failure is `invalid-prop` with `expected` naming the schemes and any hosts.
 
 `url` is a closed keyword, not a regular expression, so widget schemas keep it.
 It may not appear beside `pattern` (`invalid-document` at `url`).

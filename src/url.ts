@@ -1,16 +1,75 @@
-/** The `url` keyword of a string schema: schemes it may carry, and whether a relative reference is allowed. */
-export type UrlRule = { readonly schemes: readonly string[]; readonly relative?: boolean };
+/**
+ * The `url` keyword of a string schema: schemes it may carry, whether a relative reference is allowed, and
+ * optionally the hosts a value with a scheme may name.
+ */
+export type UrlRule = {
+  readonly schemes: readonly string[];
+  readonly relative?: boolean;
+  readonly hosts?: readonly string[];
+};
+
+/**
+ * A `hosts` entry: a lowercase ASCII host (`cdn.example.com`, `127.0.0.1`, an internationalised host in its
+ * `xn--` form) or a leading-wildcard form (`*.example.com`) that matches one or more labels below it.
+ */
+export const HOST_ENTRY = "^(?:\\*\\.)?[a-z0-9-]+(?:\\.[a-z0-9-]+)*$";
 
 const isLetter = (code: number): boolean => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+const isDigit = (code: number): boolean => code >= 48 && code <= 57;
 /** `ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )` (RFC 3986 §3.1); the first character must be a letter. */
 const isSchemeCharacter = (code: number, first: boolean): boolean =>
-  isLetter(code) || (!first && ((code >= 48 && code <= 57) || code === 43 || code === 45 || code === 46));
+  isLetter(code) || (!first && (isDigit(code) || code === 43 || code === 45 || code === 46));
+/** A host label character: ASCII letter, digit or hyphen. */
+const isLabelCharacter = (code: number): boolean => isLetter(code) || isDigit(code) || code === 45;
+/** What may follow the authority: `/`, `?`, `#` or the end. */
+const endsAuthority = (code: number): boolean => Number.isNaN(code) || code === 47 || code === 63 || code === 35;
+
+/** Whether a lowercased host with nonempty labels matches an entry: exact, or below a `*.` entry's suffix. */
+function hostListed(host: string, hosts: readonly string[]): boolean {
+  return hosts.some((entry) =>
+    entry.startsWith("*.") ? host.length > entry.length - 1 && host.endsWith(entry.slice(1)) : host === entry,
+  );
+}
+
+/**
+ * The strict authority after `scheme:`: `//host[:port]` followed by `/`, `?`, `#` or the end. The host is
+ * dot-separated nonempty labels of ASCII letters, digits and hyphens, with one optional trailing dot, so
+ * userinfo, a backslash, a percent-encoded or non-ASCII host, an IPv6 literal and an empty host never match.
+ * The port is one to five digits. One pass over the authority, then a comparison against each entry.
+ */
+function checkAuthority(value: string, start: number, hosts: readonly string[]): boolean {
+  if (value.charCodeAt(start) !== 47 || value.charCodeAt(start + 1) !== 47) return false;
+  const from = start + 2;
+  let i = from;
+  let labelStart = i;
+  for (; ; i++) {
+    const code = value.charCodeAt(i);
+    if (isLabelCharacter(code)) continue;
+    if (i === labelStart) {
+      // An empty label is allowed only as the one trailing dot, after at least one label.
+      if (!(i > from && value.charCodeAt(i - 1) === 46 && code !== 46)) return false;
+    }
+    if (code === 46) {
+      labelStart = i + 1;
+      continue;
+    }
+    break;
+  }
+  const hostEnd = value.charCodeAt(i - 1) === 46 ? i - 1 : i;
+  if (value.charCodeAt(i) === 58) {
+    const portStart = ++i;
+    while (isDigit(value.charCodeAt(i))) i++;
+    if (i === portStart || i - portStart > 5) return false;
+  }
+  return endsAuthority(value.charCodeAt(i)) && hostListed(value.slice(from, hostEnd).toLowerCase(), hosts);
+}
 
 /**
  * One linear pass, no `URL` global. Any C0 control or space is rejected first, since a browser strips tab and
  * newline and trims the rest before it reads the scheme. A value with a scheme must name an allowed one
- * (compared ASCII case-insensitively). A value without one is a relative reference: allowed only with
- * `relative`, and never when it starts `//` or `/\` (protocol-relative) or `\` (a backslash is a slash in a browser).
+ * (compared ASCII case-insensitively) and, when the rule lists `hosts`, a listed host in the strict authority
+ * form. A value without one is a relative reference: allowed only with `relative`, and never when it starts
+ * `//` or `/\` (protocol-relative) or `\` (a backslash is a slash in a browser).
  */
 export function checkUrl(value: string, rule: UrlRule): boolean {
   let scheme = true;
@@ -24,7 +83,11 @@ export function checkUrl(value: string, rule: UrlRule): boolean {
       scheme = false;
     } else if (!isSchemeCharacter(code, i === 0)) scheme = false;
   }
-  if (colon > 0) return rule.schemes.includes(value.slice(0, colon).toLowerCase());
+  if (colon > 0)
+    return (
+      rule.schemes.includes(value.slice(0, colon).toLowerCase()) &&
+      (rule.hosts === undefined || checkAuthority(value, colon + 1, rule.hosts))
+    );
   if (rule.relative !== true) return false;
   const first = value[0];
   const second = value[1];
@@ -33,21 +96,33 @@ export function checkUrl(value: string, rule: UrlRule): boolean {
 
 /** What a failing value should have been, for `expected`. */
 export function urlExpected(rule: UrlRule): string {
-  return `a URL with scheme ${rule.schemes.join(", ")}${rule.relative === true ? " or a relative reference" : ""}`;
+  const hosts = rule.hosts ? ` on host ${rule.hosts.join(", ")}` : "";
+  return `a URL with scheme ${rule.schemes.join(", ")}${hosts}${rule.relative === true ? " or a relative reference" : ""}`;
 }
 
-const caseless = (scheme: string): string =>
-  [...scheme]
-    .map((c) => (isLetter(c.charCodeAt(0)) ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c.replace(/[+.]/, "\\$&")))
+const caseless = (text: string): string =>
+  [...text]
+    .map((c) => (isLetter(c.charCodeAt(0)) ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c.replace(/[*+.]/, "\\$&")))
     .join("");
 
+/** The authority as a pattern: no empty label, then a listed host, one optional trailing dot and a port. */
+function authorityPattern(hosts: readonly string[]): string {
+  const host = hosts
+    .map((entry) =>
+      entry.startsWith("*.") ? `[A-Za-z0-9-][A-Za-z0-9.-]*${caseless(entry.slice(1))}` : caseless(entry),
+    )
+    .join("|");
+  return `//(?![A-Za-z0-9.-]*\\.\\.)(?:${host})\\.?(?::[0-9]{1,5})?(?![^/?#])`;
+}
+
 /**
- * An anchored ECMAScript pattern with the same verdicts as `checkUrl`, for JSON Schema output. Every part is
- * linear: a lookahead over the control class, then either an allowed scheme or (when relative) the negation of
- * "starts with a scheme" and of the two protocol-relative starts.
+ * An anchored ECMAScript pattern with the same verdicts as `checkUrl`, for JSON Schema output. A lookahead over
+ * the control class, then either an allowed scheme (and, with `hosts`, the strict authority) or (when relative)
+ * the negation of "starts with a scheme" and of the two protocol-relative starts. No group is repeated.
  */
 export function urlPattern(rule: UrlRule): string {
-  const schemes = `(?:${rule.schemes.map(caseless).join("|")}):`;
+  const authority = rule.hosts ? authorityPattern(rule.hosts) : "";
+  const schemes = `(?:${rule.schemes.map(caseless).join("|")}):${authority}`;
   const relative = "(?![A-Za-z][A-Za-z0-9+.-]*:)(?!\\\\)(?!/[/\\\\])";
   return `^(?![\\s\\S]*[\\x00-\\x20])(?:${schemes}${rule.relative === true ? `|${relative}` : ""})[\\s\\S]*$`;
 }

@@ -326,7 +326,7 @@ function compareObjectSchema(
       compareSchemas(property, after.properties[key] as LanguageSchema, `${path}.${key}`, change);
 }
 
-/** A `url` rule narrows when it appears, loses a scheme or loses `relative`; the opposite widens. */
+/** A `url` rule narrows when it appears, loses a scheme, loses `relative`, gains `hosts` or loses a host; the opposite widens. */
 function compareUrl(before: UrlRule | undefined, after: UrlRule | undefined, path: string, change: Change): void {
   if (!before || !after) {
     if (before || after) change(after !== undefined, `${path} url changed`);
@@ -335,6 +335,8 @@ function compareUrl(before: UrlRule | undefined, after: UrlRule | undefined, pat
   compareNames(before.schemes, after.schemes, `${path} url scheme`, change);
   if ((before.relative === true) !== (after.relative === true))
     change(before.relative === true, `${path} url relative changed`);
+  if (before.hosts && after.hosts) compareNames(before.hosts, after.hosts, `${path} url host`, change);
+  else if (before.hosts || after.hosts) change(after.hosts !== undefined, `${path} url hosts changed`);
 }
 
 function compareStringSchema(

@@ -1170,7 +1170,8 @@ function digestForm(schema: LanguageSchema): string {
     case "string": {
       if (schema.enum) return schema.enum.join("|");
       const length = schema.minLength ? `${schema.minLength}..${schema.maxLength}` : `≤${schema.maxLength}`;
-      if (schema.url) return `url${length}(${schema.url.schemes.join(", ")}${schema.url.relative ? "; relative" : ""})`;
+      if (schema.url)
+        return `url${length}(${schema.url.schemes.join(", ")}${schema.url.hosts ? `; hosts ${schema.url.hosts.join(", ")}` : ""}${schema.url.relative ? "; relative" : ""})`;
       return `string${length}${schema.pattern ? ` /${schema.pattern}/` : ""}`;
     }
     case "number":

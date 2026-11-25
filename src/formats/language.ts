@@ -1,4 +1,5 @@
 import { literal } from "../schema.ts";
+import { HOST_ENTRY } from "../url.ts";
 
 const annotations = {
   description: { type: "string" },
@@ -7,7 +8,7 @@ const annotations = {
 } as const;
 const bound = { type: "integer", minimum: 0 } as const;
 const schemaRef = { $ref: "#/$defs/schema" } as const;
-/** The `url` keyword (spec §5). Widget schemas keep it: it is a closed check, not a regular expression. */
+/** The `url` keyword (spec §5). Widget schemas keep it: it is a closed check, not a regular expression. `hosts` entries follow `HOST_ENTRY`. */
 const urlRule = {
   type: "object",
   properties: {
@@ -19,6 +20,13 @@ const urlRule = {
       uniqueItems: true,
     },
     relative: { type: "boolean" },
+    hosts: {
+      type: "array",
+      items: { type: "string", maxLength: 253, pattern: HOST_ENTRY },
+      minItems: 1,
+      maxItems: 64,
+      uniqueItems: true,
+    },
   },
   required: ["schemes"],
   additionalProperties: false,
