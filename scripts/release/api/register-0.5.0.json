@@ -14,5 +14,21 @@
     "reason": "The registry of stored-record migrations that `liveframe migrate` applies. Empty: no stored-document break is registered (LF-63).",
     "hostAction": "None.",
     "task": "043 T4"
+  },
+  {
+    "subpath": "./store",
+    "name": "Placement",
+    "change": "widened",
+    "reason": "`widget` accepts an optional `hash` that pins the package content; `loadPlacement` refuses a stored package whose `hash` differs as `hash-mismatch` at `/widget/hash` (LF-19).",
+    "hostAction": "To pin, set `widget.hash` to the approved package's `hash`; a custom store must keep the field (`storeSuite`).",
+    "task": "043 T5"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "placement.json",
+    "change": "widened",
+    "reason": "`widget` accepts an optional `hash` in the package hash form (LF-19).",
+    "hostAction": "None.",
+    "task": "043 T5"
   }
 ]

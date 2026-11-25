@@ -296,7 +296,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Tests: `src/__tests__/cli-migrate.test.ts` holds the four planned tests, plus `migrate_write_rewrites_then_checks_and_is_idempotent` and `migrate_usage_errors_exit_2`. The dry-run test also covers the `--to` filter (a migration from 0.6.0 does not apply with `--to 0.5.9`). The validation test breaks one of two placements and shows that neither is written. The package test uses `--write` and shows the package is byte-identical and reported.
     - `src/__tests__/exports.test.ts` `subpath_export_surfaces` lists `recordMigrations` under `/store`. A full `bun run check` passed: 2221 pass, 0 fail. An earlier full run had one `cli-mcp` timeout (`set_state_tool_validates_and_applies_offered_events`), which passed 3/3 when run alone with `--conditions liveframe:source`. That is the same load flakiness noted in Task 3. Note: without that condition, `cli-mcp` fails `render_outcomes_over_mcp_matches_library` with `invalid-children`, because the source validator and the built SDK are separate module copies. Run single test files the way `bun run test` does.
 
-- [ ] Task 5: Let a placement pin its package's content (LF-19)
+- [x] Task 5: Let a placement pin its package's content (LF-19)
   - Acceptance Criteria:
     - Functional:
       - A placement's `widget` accepts an optional `hash` (`^sha256-[0-9a-f]{64}$`, the package hash form at `src/formats/package.ts:29`). TS type and JSON Schema change together.
@@ -340,6 +340,29 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `unpinned_placement_loads_as_before`: byte-identical result to the 0.4.1 behaviour.
     - `placement_hash_must_be_a_package_hash`: `invalid-document` at `/widget/hash` for a malformed value (corpus).
     - `store_suite_round_trips_a_pinned_placement`: a store that drops unknown fields fails.
+  - Notes (executed 2026-11-25):
+    - `Placement.widget` takes an optional `hash` in `src/formats/records.ts`, with the same `^sha256-[0-9a-f]{64}$` / `maxLength: 71` form as `package.ts` and `manifest.ts`. `schemas/placement.json` was regenerated (`bun scripts/schemas.ts`).
+    - `loadPlacement` (`src/store/load.ts`) has one branch right after `getPackage`. When a pin is present and the stored record's `hash` differs, it returns `hash-mismatch` at `/widget/hash`. That covers a record with no `hash`, a non-string `hash` and a `null` record, so the check fails closed. The branch runs before `verifyStoredPackage`, so neither verification nor the `verified` cache is reached. `renderPlacement` and `handleIntent` load through it, so no runner call happens.
+    - Tests:
+      - `store-load.test.ts` has the four planned tests. The swap test spies on `validateWidgetPackageShape` and goes through `renderPlacement` with a mock runner whose `render` is never called. The warm-cache test spies on `verified.get`, which is never called. Mutation check: moving the comparison after verification fails both tests.
+      - `placement_hash_must_be_a_package_hash` covers uppercase hex, a short value, a long value and a number.
+      - `storeSuite` gains `store_round_trips_a_pinned_placement`. `conformance-store.test.ts` `store_suite_round_trips_a_pinned_placement` shows that a store which drops `widget.hash` fails it. The suite case counts went from 21 to 22 (and 22 to 23 with `reopen`) in `conformance-store.test.ts` and `exports.test.ts`.
+      - Corpus: `conformance/corpus/placement/valid-pinned.json` and `invalid-hash.json`, which expects `invalid-document` at `/widget/hash`.
+    - Plan 042's `hash_mismatch_detects_a_stale_hash_and_not_a_recomputed_one` keeps its name, since acceptance maps cite it. An unpinned placement still accepts a recomputed hash, and the test now also shows that a placement pinned to the original hash refuses it.
+    - Docs:
+      - `docs/security.md`: `:8` now says what `hash-mismatch` covers (corruption always, substitution only with a pin). Its "What is not protected" bullet is now "**`hash-mismatch` is a content pin only when you pin.**"
+      - `plans/evidence/042-acceptance-map.json` row `042.T2.F2` cited the old heading text, so its needle now points at the new heading.
+      - `docs/security-checklist.md` row: now cites the pinned-placement test, not LF-19 as unchecked.
+      - Spec §7.4: the record table and a "Content pins" bullet.
+      - `docs/packages.md`: store table and "Loading and state resets".
+      - `docs/host.md`: "What stays yours".
+      - `docs/conformance.md`: `storeSuite` row.
+      - `docs/adopters-0.5.md`: LF-19 row.
+      - `CHANGELOG.md`.
+    - `register-0.5.0.json` has `widened` entries for `./store` `Placement` and `./schemas/*` `placement.json`. The `Placement` host action is quoted in the adopters row, as `register_host_actions_appear_in_adopter_notes` requires.
+    - Prerequisite fix: `schemas.test.ts` `published_schemas_byte_identical_to_0_2_3_unless_registered` only read `register-0.3.0.json`. `placement.json` is the first schema to change after that, so the test now reads every core register from 0.3.0 to 0.5.0.
+    - Task 6 can rely on this order: the pin is refused inside `loadPlacement`, before `admit` would ever be called.
+    - Verification: a full `bun run check` passed (2229 pass, 6 skip, 0 fail). On a loaded machine (load average 12–20), `bench/host.bench.ts` missed the 5 ms wall-clock budget for `agent-home memoryStore verified loadPlacement` once (5.6 ms). An A/B run, two runs each, showed the base code without the branch missing it too (6.8 and 6.1 ms) and the code with the branch passing both. The miss is noise; the branch adds one comparison only for a pinned placement. Rerun the bench on a quiet host for the release record.
 
 - [ ] Task 6: Give the host wiring an `admit` hook (LF-19)
   - Acceptance Criteria:

@@ -165,6 +165,23 @@ export function storeSuite({
     await store.deletePlacement(placement.id);
     equal(await store.getPlacement(placement.id), undefined, "Deletion must remove the placement");
   });
+  add("round_trips_a_pinned_placement", async (store, equal) => {
+    const { options, pkg, placement } = storeFixture();
+    const pinned = { ...placement, widget: { ...placement.widget, hash: pkg.hash } };
+    await store.putPackage(pkg);
+    await store.putPlacement(pinned);
+    equal(await store.getPlacement(pinned.id), pinned, "A placement's widget.hash pin must round trip");
+    const loaded = await loadPlacement(store, pinned.id, options);
+    equal(loaded.ok ? loaded.value.package.hash : loaded.errors[0]?.kind, pkg.hash, "A pinned placement must load");
+    await store.putPlacement({ ...pinned, widget: { ...pinned.widget, hash: `sha256-${"0".repeat(64)}` } });
+    const swapped = await loadPlacement(store, pinned.id, options);
+    const refused = swapped.ok ? undefined : swapped.errors[0];
+    equal(
+      [refused?.kind, refused?.pointer],
+      ["hash-mismatch", "/widget/hash"],
+      "A pin that names other content must refuse the load",
+    );
+  });
   add("rejects_a_second_hash_with_a_typed_failure", async (store) => {
     const { pkg } = storeFixture();
     await store.putPackage(pkg);

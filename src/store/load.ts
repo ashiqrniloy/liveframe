@@ -154,6 +154,19 @@ export async function loadPlacement(
           },
         ],
       };
+    // A pin is checked before verification and the cache, so a swapped package with a recomputed hash never loads.
+    const pin = placement.widget.hash;
+    if (pin !== undefined && (doc as { readonly hash?: unknown } | null)?.hash !== pin)
+      return {
+        ok: false,
+        errors: [
+          {
+            kind: "hash-mismatch",
+            pointer: "/widget/hash",
+            message: "Package hash does not match the placement's pin",
+          },
+        ],
+      };
     const verified = verifyStoredPackage(doc, options, inputs.verified);
     if (!verified.ok) return verified;
     const pkg = verified.value;

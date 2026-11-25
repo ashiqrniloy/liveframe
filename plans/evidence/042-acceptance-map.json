@@ -745,7 +745,7 @@
         "security_guide_corrections_each_cite_a_test"
       ],
       "docs": [
-        "docs/security.md :: **`hash-mismatch` is not a content pin.**"
+        "docs/security.md :: **`hash-mismatch` is a content pin only when you pin.**"
       ]
     },
     "042.T2.F3": {

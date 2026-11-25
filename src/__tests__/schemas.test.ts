@@ -220,7 +220,14 @@ test("schema_publisher_detects_drift", async () => {
 
 test("published_schemas_byte_identical_to_0_2_3_unless_registered", async () => {
   const baseline = await Bun.file(new URL("../../scripts/release/api/0.2.3.json", import.meta.url)).json();
-  const register = await Bun.file(new URL("../../scripts/release/api/register-0.3.0.json", import.meta.url)).json();
+  // Any core register after 0.2.3 may record a schema change (placement.json gained `widget.hash` in 0.5.0).
+  const register = (
+    await Promise.all(
+      ["0.3.0", "0.3.1", "0.4.0", "0.4.1", "0.5.0"].map((version) =>
+        Bun.file(new URL(`../../scripts/release/api/register-${version}.json`, import.meta.url)).json(),
+      ),
+    )
+  ).flat();
   for (const [path, digest] of Object.entries(baseline.schemas)) {
     const bytes = await Bun.file(new URL(`../../${path}`, import.meta.url)).arrayBuffer();
     const actual = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");

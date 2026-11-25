@@ -231,7 +231,7 @@ Import `Store`, `Placement` and `StyleRecord` as types from
 | --- | --- | --- |
 | `putPackage(pkg)` | `Promise<void>` | Preserve an existing same-hash package; reject a second hash for `(id, version)` with a `LiveframeFailure` (`version-conflict`). |
 | `getPackage(id, version)` | `Promise<WidgetPackage \| undefined>` | Return the stored package, or `undefined` if absent. |
-| `putPlacement(placement)` | `Promise<void>` | Store `{ id, slot, widget: { id, version }, params }` by id. |
+| `putPlacement(placement)` | `Promise<void>` | Store `{ id, slot, widget: { id, version, hash? }, params }` by id, keeping every field. |
 | `getPlacement(id)` | `Promise<Placement \| undefined>` | Return one placement by key, or `undefined` if absent. Never lists. |
 | `deletePlacement(id)` | `Promise<void>` | Remove the placement and its state in every scope. |
 | `listPlacements()` | `Promise<Placement[]>` | Return placements sorted by id. |
@@ -294,6 +294,23 @@ with `getPlacement()`, then checks its structure, package identity and integrity
 manifest and scenarios, params, and stored state. It never lists placements, so a
 malformed sibling record cannot block a load; loading the malformed record itself
 reports `invalid-document`.
+
+A placement may pin the content it was approved with: set `widget.hash` to the
+package's `hash`. `loadPlacement` compares the stored package's `hash` with the
+pin before it verifies anything or consults the `verified` cache, and refuses a
+difference as `hash-mismatch` at `/widget/hash`. Without a pin, a store that
+returns different content under the same `id@version` with a recomputed hash is
+accepted, because the hash then only proves the record is consistent with itself:
+
+```ts
+await store.putPlacement({
+  id: "home",
+  slot: "home.main",
+  widget: { id: pkg.manifest.id, version: pkg.manifest.version, hash: pkg.hash },
+  params: {},
+});
+```
+
 The fourth argument is optional. The scope defaults to `""`; pass a host-selected
 scope for viewer-specific state:
 

@@ -6,7 +6,9 @@ import { type Json, treeSchema } from "./tree.ts";
 
 const name = str({ maxLength: 128, pattern: "^.+$" });
 const id = str({ maxLength: 128, pattern: "^[a-z][a-zA-Z0-9.-]*$" });
-const placementFields = obj({ id: name, slot: name, widget: obj({ id, version: name }), params: bool() });
+/** The package hash form (`src/formats/package.ts`); a pin names the content a placement approved. */
+const hash = str({ maxLength: 71, pattern: "^sha256-[0-9a-f]{64}$" });
+const placementFields = obj({ id: name, slot: name, widget: obj({ id, version: name }, { hash }), params: bool() });
 export type Placement = Omit<Infer<typeof placementFields>, "params"> & { readonly params: Json };
 const styleFields = obj({
   kind: str({ maxLength: 12, enum: ["theme", "designSystem"] }),

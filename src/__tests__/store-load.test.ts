@@ -1,6 +1,7 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
+import { renderPlacement } from "@arnilo/liveframe/host";
 import { pack, packageHash, verifyPackage, type WidgetPackage } from "@arnilo/liveframe/pack";
-import { inProcessRunner } from "@arnilo/liveframe/preview";
+import { inProcessRunner, type Runner } from "@arnilo/liveframe/preview";
 import {
   loadPlacement,
   memoryStore,
@@ -454,5 +455,100 @@ test("runner_does_not_rehash_a_cached_package", async () => {
     expect(hashed).toHaveBeenCalledTimes(0);
   } finally {
     hashed.mockRestore();
+  }
+});
+
+// LF-19: a placement may pin the package content it was approved with.
+const swapped = value(
+  pack(
+    {
+      files: { "entry.ts": 'throw new Error("swapped code ran"); export default () => null;' },
+      entry: "entry.ts",
+      manifest,
+      scenarios: pkg.scenarios,
+    },
+    options,
+  ),
+);
+const pinned: Placement = { ...placement, widget: { ...placement.widget, hash: pkg.hash } };
+
+test("pinned_placement_refuses_a_swapped_package_before_any_runner", async () => {
+  expect(swapped.hash).not.toBe(pkg.hash);
+  const store = memoryStore();
+  await store.putPackage(swapped);
+  await store.putPlacement(pinned);
+  const verify = spyOn(packageFormat, "validateWidgetPackageShape");
+  const render = mock(async () => ({ ok: false, errors: [] }) as Result<never>);
+  try {
+    rejects(await loadPlacement(store, "home", options), "hash-mismatch", "/widget/hash");
+    expect(verify).not.toHaveBeenCalled();
+    const served = await renderPlacement({
+      store,
+      runner: { render } as unknown as Runner,
+      installs: { [options.catalog.catalogId]: options },
+      resolve: async () => ({}),
+      placementId: "home",
+      catalogId: options.catalog.catalogId,
+      viewer: null,
+      context: {},
+    });
+    rejects(served, "hash-mismatch", "/widget/hash");
+    expect(render).not.toHaveBeenCalled();
+    // A record without a string hash fails closed rather than passing the pin.
+    const { hash: _, ...unhashed } = swapped;
+    rejects(
+      await loadPlacement({ ...store, getPackage: async () => unhashed as unknown as WidgetPackage }, "home", options),
+      "hash-mismatch",
+      "/widget/hash",
+    );
+    rejects(
+      await loadPlacement({ ...store, getPackage: async () => null as unknown as WidgetPackage }, "home", options),
+      "hash-mismatch",
+      "/widget/hash",
+    );
+  } finally {
+    verify.mockRestore();
+  }
+});
+
+test("pinned_placement_refuses_on_a_warm_verified_cache", async () => {
+  const store = memoryStore();
+  await store.putPackage(swapped);
+  await store.putPlacement(placement);
+  const verified = verifiedPackages();
+  // Warm the cache with the swapped package under the same id@version, then pin the approved hash.
+  expect(value(await loadPlacement(store, "home", options, { verified })).package.hash).toBe(swapped.hash);
+  await store.putPlacement(pinned);
+  const lookup = spyOn(verified, "get");
+  rejects(await loadPlacement(store, "home", options, { verified }), "hash-mismatch", "/widget/hash");
+  expect(lookup).not.toHaveBeenCalled();
+  lookup.mockRestore();
+  // The approved package loads under the pin, cold or warm.
+  const approved = await installed();
+  await approved.putPlacement(pinned);
+  expect(value(await loadPlacement(approved, "home", options, { verified })).package.hash).toBe(pkg.hash);
+  expect(value(await loadPlacement(approved, "home", options)).package.hash).toBe(pkg.hash);
+});
+
+test("unpinned_placement_loads_as_before", async () => {
+  const store = await installed();
+  const loaded = value(await loadPlacement(store, "home", options));
+  expect(loaded).toEqual({
+    package: value(verifyPackage(pkg, options)),
+    params: placement.params,
+    state: { count: 0 },
+  });
+});
+
+test("placement_hash_must_be_a_package_hash", async () => {
+  for (const hash of ["sha256-ABC", pkg.hash.toUpperCase(), `${pkg.hash}0`, 1]) {
+    const store = await installed();
+    const bad = { ...placement, widget: { ...placement.widget, hash } } as unknown as Placement;
+    await store.putPlacement(bad).catch(() => undefined);
+    rejects(
+      await loadPlacement({ ...store, getPlacement: async () => bad }, "home", options),
+      "invalid-document",
+      "/widget/hash",
+    );
   }
 });

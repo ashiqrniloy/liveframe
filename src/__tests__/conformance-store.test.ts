@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { type ConformanceCase, ConformanceFailure, storeSuite } from "@arnilo/liveframe/conformance";
-import { memoryStore, type Store } from "@arnilo/liveframe/store";
+import { memoryStore, type Placement, type Store } from "@arnilo/liveframe/store";
 
 const rule = (suffix: string) => `store_${suffix}`;
 async function fails(create: () => Store, suffix: string, reopen?: (store: Store) => Store) {
@@ -64,11 +64,11 @@ test("store_suite_catches_broken_stores", async () => {
 
 test("store_suite_cases_are_independent_and_runner_agnostic", async () => {
   const cases: ConformanceCase[] = storeSuite({ create: async () => memoryStore() });
-  expect(cases).toHaveLength(21);
-  expect(new Set(cases.map((c) => c.name)).size).toBe(21);
+  expect(cases).toHaveLength(22);
+  expect(new Set(cases.map((c) => c.name)).size).toBe(22);
   await Promise.all(cases.map((c) => c.run()));
   const reopened = storeSuite({ create: memoryStore, reopen: async (store) => store });
-  expect(reopened).toHaveLength(22);
+  expect(reopened).toHaveLength(23);
   await Promise.all(reopened.map((c) => c.run()));
 });
 
@@ -175,5 +175,18 @@ test("store_suite_checks_compare_and_set_when_present", async () => {
   // A store without the method passes both cases.
   const { putStateIf: _, ...plain } = memoryStore();
   for (const c of storeSuite({ create: () => plain }).filter((c) => c.name.startsWith("store_put_state_if")))
+    await c.run();
+});
+
+test("store_suite_round_trips_a_pinned_placement", async () => {
+  const strip = (placement: Placement): Placement => ({
+    ...placement,
+    widget: { id: placement.widget.id, version: placement.widget.version },
+  });
+  await fails(() => {
+    const store = memoryStore();
+    return { ...store, putPlacement: (placement) => store.putPlacement(strip(placement)) };
+  }, "round_trips_a_pinned_placement");
+  for (const c of storeSuite({ create: memoryStore }).filter((c) => c.name === rule("round_trips_a_pinned_placement")))
     await c.run();
 });

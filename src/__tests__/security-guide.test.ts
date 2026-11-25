@@ -101,12 +101,20 @@ test("hash_mismatch_detects_a_stale_hash_and_not_a_recomputed_one", async () => 
   expect(caught.ok).toBe(false);
   if (!caught.ok) expect(caught.errors).toContainEqual(expect.objectContaining({ kind: "hash-mismatch" }));
 
-  // Different content under the same id@version with its hash recomputed is accepted in 0.4.x:
-  // a placement does not pin content. Plan 043 (LF-19) inverts this half for a pinned placement.
+  // Different content under the same id@version with its hash recomputed: an unpinned placement
+  // accepts it, and a placement pinned to the approved hash refuses it (LF-19).
   const substituted = packWith('export default () => null; // "substituted"');
   expect(substituted.hash).not.toBe(original.hash);
   const accepted = value(await loadPlacement(serving(substituted), "home", options, { verified }));
   expect(accepted.package.hash).toBe(substituted.hash);
+  const pinned = {
+    ...serving(substituted),
+    getPlacement: async () => ({ ...placement, widget: { ...placement.widget, hash: original.hash } }),
+  };
+  const refused = await loadPlacement(pinned, "home", options, { verified });
+  expect(refused.ok).toBe(false);
+  if (!refused.ok)
+    expect(refused.errors).toContainEqual(expect.objectContaining({ kind: "hash-mismatch", pointer: "/widget/hash" }));
 });
 
 const REQUEST = "https://github.com/ashiqrniloy/liveframe/blob/main/plans/requests/synapta-0.4.0-requests.md#lf-";

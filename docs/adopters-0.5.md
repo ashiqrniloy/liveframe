@@ -4,7 +4,7 @@
 
 | Item | Problem | Shipped API or behavior | Spec | Limit |
 |---|---|---|---|---|
-| LF-19 | A placement cannot pin a package's content. | | | |
+| LF-19 | A placement cannot pin a package's content. | A placement's `widget.hash` (optional, `sha256-` and 64 lowercase hex digits) pins the package content. `loadPlacement`, and so `renderPlacement` and `handleIntent`, compare it with the stored package's `hash` before verification and the `verified` cache, and refuse a difference as `hash-mismatch` at `/widget/hash`. To pin, set `widget.hash` to the approved package's `hash`; a custom store must keep the field (`storeSuite`). | §7.4 | One string comparison per load. An unpinned placement loads as before, so a recomputed hash under the same `id@version` is still accepted. |
 | LF-20 | URL props have no host constraint. | | | |
 | LF-22 | A `confirm` action can dispatch unconfirmed. | | | |
 | LF-23 | Intents have no identity or idempotency key. | | | |

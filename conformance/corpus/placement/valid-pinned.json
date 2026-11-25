@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/valid-pinned.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

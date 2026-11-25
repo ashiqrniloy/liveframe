@@ -269,7 +269,9 @@ The library never holds these, on purpose. The [security checklist](security-che
   `served` (and revoke what it offered) so a stale tab cannot act on the old tree.
 - **Read de-duplication.** Wrap `resolve` with a per-request memo if several
   placements read the same source.
-- **Transport, sessions, identity, tenancy, approval.**
+- **Transport, sessions, identity, tenancy, approval.** Approval includes pinning: put the approved package's
+  `hash` on each placement's `widget.hash`, so `renderPlacement` refuses a package swapped under the same
+  `id@version` (`hash-mismatch` at `/widget/hash`) before any runner call.
 - **Caching beyond `renderKey`.** A `verified` cache hit still reads the stored
   records and compares the package record with the cached frozen copy; for a very
   hot path, cache the `Served`.

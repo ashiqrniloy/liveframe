@@ -16,6 +16,11 @@
     "widget": {
       "type": "object",
       "properties": {
+        "hash": {
+          "maxLength": 71,
+          "pattern": "^sha256-[0-9a-f]{64}$",
+          "type": "string"
+        },
         "id": {
           "maxLength": 128,
           "pattern": "^[a-z][a-zA-Z0-9.-]*$",

@@ -12,6 +12,8 @@ Added:
 
 - **`liveframe migrate <dir> --to <version>` rewrites stored records when a registered break needs it (LF-63).** A dry run prints the plan and exits 1 when there is work. `--write` validates every rewritten document before writing any, writes through a temporary file renamed into place, and then runs `liveframe check`. Packages are never rewritten; a break that reaches one is reported for the author to repack. `RecordMigration` and `recordMigrations` (`@arnilo/liveframe/store`) expose the same pure functions to a database store. No migration is registered. `docs/compatibility.md` states the criteria for 1.0 ([compatibility](docs/compatibility.md#criteria-for-10)).
 
+- **A placement can pin its package's content (LF-19).** `Placement.widget` accepts an optional `hash` in the package hash form. `loadPlacement` compares it with the stored package's `hash` before verification and before the `verified` cache, and refuses a difference, or a package record with no string `hash`, as `hash-mismatch` at `/widget/hash`, so a store that swaps content under the same `id@version` with a recomputed hash never reaches a runner. Unpinned placements load as before. `storeSuite` gains `store_round_trips_a_pinned_placement`, and the corpus has pinned and malformed-pin placements ([security](docs/security.md#what-is-not-protected)).
+
 ## 0.4.1 — 2026-11-24
 
 0.4.1 is a security patch for 0.4.0. A host upgrading from 0.4.0 changes no code, and upgrades the four packages together: every addition is optional, and an outcome changes only where 0.4.0 accepted or leaked something it should have refused or kept back. See the [compatibility notes](docs/compatibility.md#041) and [adopter notes](docs/adopters-0.4.md#041--security-hardening).
