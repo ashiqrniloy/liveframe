@@ -369,8 +369,7 @@ export async function renderLoaded<V>(
       pkg,
       { params, state, context, data, actions },
       {
-        catalog: install.catalog,
-        capabilities: install.capabilities,
+        ...install, // catalog, capabilities and urlHosts, as the host's validator is compiled
         surfaceId,
         revision,
         ...(libraries ? { libraries } : {}),

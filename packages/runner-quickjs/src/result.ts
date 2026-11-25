@@ -121,13 +121,20 @@ function sanitized(errors: unknown, debug: boolean): Result<never> | undefined {
   return { ok: false, errors: clean };
 }
 
-type Install = { readonly catalog: Catalog; readonly capabilities: Capabilities; readonly manifest: Manifest };
+type Install = {
+  readonly catalog: Catalog;
+  readonly capabilities: Capabilities;
+  readonly manifest: Manifest;
+  readonly urlHosts?: readonly string[];
+};
 
 /** Compiled validators per `(catalog, capabilities)` and verified package hash; the 64 most recent are kept. */
 const validators = new WeakMap<Catalog, WeakMap<Capabilities, Map<string, CompiledValidator>>>();
 const MAX_VALIDATORS = 64;
 
-export function validatorFor(install: Install, hash: string): CompiledValidator {
+export function validatorFor(install: Install, packageHash: string): CompiledValidator {
+  // Two deployments running one package never share a validator.
+  const hash = install.urlHosts === undefined ? packageHash : `${packageHash}\n${hostsKey(install.urlHosts)}`;
   let byCapabilities = validators.get(install.catalog);
   if (!byCapabilities) {
     byCapabilities = new WeakMap();
@@ -149,6 +156,14 @@ export function validatorFor(install: Install, hash: string): CompiledValidator 
   const oldest = byHash.keys().next();
   if (byHash.size > MAX_VALIDATORS && !oldest.done) byHash.delete(oldest.value);
   return validator;
+}
+
+function hostsKey(urlHosts: unknown): string {
+  try {
+    return JSON.stringify(urlHosts) ?? "";
+  } catch {
+    return ""; // Not JSON: the compile refuses it, so nothing is cached under this key.
+  }
 }
 
 /**

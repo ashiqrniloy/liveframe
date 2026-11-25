@@ -96,7 +96,7 @@ test("compiled_matches_interpreter", () => {
     Object.assign(Object.create({ extra: true }), { id: "ok" }),
     JSON.parse('{"__proto__":true,"constructor":false}'),
   ];
-  const checks = schemas.map(compileSchema);
+  const checks = schemas.map((schema) => compileSchema(schema));
   for (let i = 0; i < 2_000; i++) {
     const index = random(schemas.length);
     const schema = schemas[index];

@@ -100,6 +100,23 @@ export function urlExpected(rule: UrlRule): string {
   return `a URL with scheme ${rule.schemes.join(", ")}${hosts}${rule.relative === true ? " or a relative reference" : ""}`;
 }
 
+/**
+ * A deployment's narrowing of `rule` (`compileValidator({ urlHosts })`): a value must pass both rules. With
+ * hosts, a value with a scheme must name one of them; with none, no value with a scheme passes. A relative
+ * reference is still governed by the rule's `relative` alone.
+ */
+export function narrowUrl(rule: UrlRule, urlHosts: readonly string[]): UrlRule {
+  const relative = rule.relative === true ? { relative: true } : {};
+  return urlHosts.length ? { schemes: rule.schemes, ...relative, hosts: urlHosts } : { schemes: [], ...relative };
+}
+
+/** What a value failing a deployment's narrowing should have been, for `expected`. */
+export function deploymentExpected(urlHosts: readonly string[]): string {
+  return urlHosts.length
+    ? `a URL on a host this deployment allows: ${urlHosts.join(", ")}`
+    : "no absolute URL: this deployment allows no host";
+}
+
 const caseless = (text: string): string =>
   [...text]
     .map((c) => (isLetter(c.charCodeAt(0)) ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c.replace(/[*+.]/, "\\$&")))

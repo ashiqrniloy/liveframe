@@ -474,7 +474,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Docs: spec §5 "URL strings", `docs/formats.md` (usage and classification), `docs/security.md` (URL-valued props), `docs/adopters-0.5.md` (LF-20 row), `CHANGELOG.md`.
     - For Task 8: `urlHosts` should reuse `HOST_ENTRY` for its install check. It can narrow by intersecting at the point where `src/validate/schema.ts` compiles the `url` check, using `checkUrl` with `hosts` set to the deployment list. For a rule that already has `hosts`, the value must pass both lists, which is an intersection by construction. `urlHosts: []` cannot use the `UrlRule` shape, since `hosts` needs at least one entry. Task 8 needs its own "no absolute URL" branch.
 
-- [ ] Task 8: Let one deployment narrow a catalog's URL hosts (LF-20)
+- [x] Task 8: Let one deployment narrow a catalog's URL hosts (LF-20)
   - Acceptance Criteria:
     - Functional:
       - `compileValidator({ catalog, capabilities, manifest, urlHosts })` takes `urlHosts?: readonly string[]` in the entry form of Task 7. Every `url` rule the validator compiles, in catalog props and in the manifest's schemas, then also requires a listed host for a value with a scheme. A rule that already names `hosts` is intersected, never widened.
@@ -514,6 +514,17 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `two_url_hosts_lists_do_not_share_a_cached_validator`: fails if the key omits the option.
     - `empty_url_hosts_blocks_every_absolute_url`.
     - `host_pipeline_rejects_a_runner_tree_with_an_off_list_image`: `tree-rejected` from `renderPlacement`.
+  - Notes (executed 2026-11-25):
+    - `CompileValidatorOptions.urlHosts?: readonly string[]`. `checkUrlHosts` (internal, `src/validate/compile.ts`) checks it as data with `HOST_ENTRY`, at most 64 entries of at most 253 characters, and copies and freezes it; a malformed list is `invalid-document` at `/urlHosts` or `/urlHosts/<i>`. Unlike a rule's `hosts`, `[]` is allowed.
+    - The narrowing sits where the string check is compiled: `compileSchema(schema, urlHosts?)` threads the list through `compileForm`. A string with `url` must pass `checkUrl(value, rule)` and then `checkUrl(value, narrowUrl(rule, urlHosts))` (`src/url.ts`). `narrowUrl` keeps the rule's schemes and `relative` and sets `hosts` to the deployment's list, so a rule with its own `hosts` is intersected by construction. For `[]` it sets `schemes: []`, so no value with a scheme passes. The failure is one `invalid-prop` whose `expected` names the deployment's hosts (`deploymentExpected`). Catalog props and the manifest's `params`, `state`, `context` and `data` checks are narrowed. Local schemas cannot carry `url` (manifest rule), and intent args are not URL-valued props, so neither is narrowed.
+    - Cache: the catalog-work key is `catalog \n capabilities \n JSON(urlHosts ?? null)` and `CatalogWork` carries the frozen list. Dropping the list from the key fails `two_url_hosts_lists_do_not_share_a_cached_validator` (mutation-checked). The runner kit's `compiledValidator` and `runner-quickjs`'s `validatorFor` append the list to their manifest or hash key too (`runner_kit_keeps_one_validator_per_url_hosts_list`).
+    - Pass-through: `Installs` entries take `urlHosts`. `renderLoaded` spreads the install into `RunnerOptions`, which gains `urlHosts`, and the host validator already compiles from `{ ...install, manifest }`. `createPreview` checks the list at creation and uses it for both of its compiles and the runner. `createAuthoring` passes it to its preview session, its scenario validator and the runner. `RenderModuleOptions` gains it, so the worker runner (render options are spread through the protocol) and `quickjsRunner` (request options and `accept`) check in the sandbox and on the host with the same list. `<Surface>` takes a compiled validator, so the browser half is the app's `compileValidator({ urlHosts })` call, which the host guide states.
+    - Spec: §5 "URL strings" points to the option. §10 gains a bullet (a row in the failing-case matrix and the structure baseline `fixtures/validator-baseline.json`). §7.7 gains rule 6 (install `urlHosts`, the runner, the browser, the host is the authority), and the later rules are renumbered 7 and 8 (no doc cites them by number). The R9 step names the install's `urlHosts`.
+    - Docs: `docs/host.md` "Narrow URL hosts per deployment" (`host-guide.test.ts` now expects seven `ts` blocks), `docs/formats.md` (generated JSON Schemas never carry the list), `docs/security.md`, `docs/adopters-0.5.md` (LF-20 row), `CHANGELOG.md`. Register: six `widened` entries (`CompileValidatorOptions`, `Installs`, `RunnerOptions`, `createPreview`, `AuthoringOptions`, `RenderModuleOptions`) with one shared host action.
+    - `compiled-schema.test.ts` called `schemas.map(compileSchema)`, which now passes the index as `urlHosts`; it uses an arrow.
+    - Performance: a compile without `urlHosts` adds `"\nnull"` to the key; a hit stays a hit. Not benchmarked: the host ran at load average 20–30 during this task, as in Task 7. Plan 049's quiet-host bench run covers `bench/validator.bench.ts` catalog rows.
+    - `bun run check` on a loaded host showed failures in browser and timing tests (`conformance-renderer-browser`, starter `browser.test.ts`, `render_module_caches_validator_bounded`). Each file passes on its own, so they are load flakes, not caused by this task. A second full `bun run check` passed: 2,247 tests, 0 failures.
+    - `docs/security-checklist.md` still says hosts are not checked; Task 9 documents the browser policy and updates that row.
 
 - [ ] Task 9: Block off-list requests in capture, set the starter's default and document the browser policy (LF-20)
   - Acceptance Criteria:
@@ -551,6 +562,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `packages/starter/src/`: the `starter.ui@2` catalog beside `catalog.json`, its generated files and digest, and the export (exact layout settled here, shared with plans 047 Task 8 and 048 Task 9). `scripts/release/api/register-0.5.0-starter.json`.
       - `src/__tests__/preview-capture.test.ts`, and a `proof/tests/` capture test with a counting server.
       - `docs/spec.md` §7.5, `docs/preview.md`, `docs/mcp.md`, `docs/security.md`, `docs/migration-0.5.md` (if a break), `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `docs/security-checklist.md`: the "Image and link hosts" row still says hosts are not checked; cite the `hosts` and `urlHosts` tests (added after Task 8).
   - Test Cases to Write:
     - `capture_makes_no_request_to_an_off_list_host`: a counting server on a second port sees zero requests; fails if routing is removed.
     - `capture_allows_the_preview_page_origin_by_default`: the page and its assets still load.

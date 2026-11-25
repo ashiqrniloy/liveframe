@@ -39,6 +39,8 @@ export type AuthoringOptions = {
   readonly catalog: Catalog;
   readonly capabilities: Capabilities;
   readonly runner: Runner;
+  /** The deployment's URL hosts: every draft is checked as `compileValidator({ urlHosts })` checks it. */
+  readonly urlHosts?: readonly string[];
   readonly limits?: RenderLimits;
   readonly preview?: (binding: PreviewBinding) => Promise<{ readonly url: string; close(): Promise<void> }>;
   readonly capture?: CaptureBackend;
@@ -425,12 +427,15 @@ async function renderOutcomes(
       expanded.push(...result.value);
     }
   }
-  const validator = compiledValidator({ catalog, capabilities, manifest: pkg.manifest }, pkg.hash);
+  const { urlHosts } = state.options;
+  const deployment = urlHosts ? { urlHosts } : {};
+  const validator = compiledValidator({ catalog, capabilities, manifest: pkg.manifest, ...deployment }, pkg.hash);
   const results = [];
   for (const scenario of expanded) {
     const rendered = await runner.render(pkg, scenarioInputs(scenario, input, pkg.manifest.initialState), {
       catalog,
       capabilities,
+      ...deployment,
       surfaceId,
       revision: ++state.revision,
       debug: true,
@@ -521,6 +526,8 @@ export function createAuthoring(options: AuthoringOptions) {
   options = {
     ...options,
     ...(options.limits ? { limits: Object.freeze({ ...options.limits }) } : {}),
+    // `createPreview` checked the list above.
+    ...(options.urlHosts ? { urlHosts: Object.freeze([...options.urlHosts]) } : {}),
     ...(options.libraries ? { libraries: Object.freeze([...options.libraries]) } : {}),
   };
   const exclusive = queue();

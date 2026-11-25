@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { compileValidator, type LiveframeError, type ValidateTreeOptions } from "../index.ts";
 import * as numeric from "./fixtures/numeric-events.ts";
 
@@ -56,6 +57,8 @@ const rules = {
   focus: "a tree's `focus` names a node of the tree that is always rendered, with no `when` on it or an ancestor (§9)",
   limits:
     "limits hold: node count (default 5,000), depth (default 64), and tree size in bytes (default 1 MiB), all configurable. Tree size is the UTF-8 length of the tree's `JSON.stringify` output, counted during the walk without serialising. String bounds count code points. The runner adds a time limit (§7.5)",
+  urlHosts:
+    "with the compile option `urlHosts` (at most 64 entries in the `hosts` grammar of §5, else `invalid-document` at `/urlHosts`), every `url` rule in catalog props and the manifest's `params`, `state`, `context` and `data` schemas also requires a value with a scheme to name a listed host in the strict form. A rule's own `hosts` is intersected, never widened; `urlHosts: []` allows no value with a scheme; relative references stay governed by `relative`. The list is the deployment's (the app's), part of the validator's cache key, and absent from generated JSON Schemas",
 } as const;
 
 const validator = compileValidator({ catalog, capabilities, manifest });
@@ -87,6 +90,17 @@ type Row = {
 };
 
 const rows: readonly Row[] = [
+  {
+    rule: "urlHosts",
+    name: "off-list host under a deployment's urlHosts",
+    source: "docs/spec.md:1415",
+    input: tree(node("image", { src: "https://evil.example/x.png", alt: "x" })),
+    kind: "invalid-prop",
+    nodeId: "root",
+    pointer: "/root/props/src",
+    expected: ["deployment allows", "assets.example"],
+    validator: compileValidator({ catalog, capabilities, manifest, urlHosts: ["assets.example"] }),
+  },
   {
     rule: "kind",
     name: "unknown primitive",
@@ -737,6 +751,99 @@ describe("spec §10 failing-case matrix", () => {
         (error) => error.kind === row.kind && error.nodeId === row.nodeId && error.pointer === row.pointer,
       );
       for (const text of row.expected) expect(target?.expected, row.name).toContain(text);
+    }
+  });
+});
+
+describe("urlHosts", () => {
+  const capabilities = JSON.parse(readFileSync("conformance/corpus/common/capabilities.json", "utf8"));
+  const manifest = JSON.parse(readFileSync("conformance/corpus/common/manifest.json", "utf8"));
+  const catalog = JSON.parse(readFileSync("conformance/corpus/common/url-catalog.json", "utf8"));
+  const hostsCatalog = JSON.parse(readFileSync("conformance/corpus/common/url-hosts-catalog.json", "utf8"));
+  const link = (href: string) => ({
+    format: "liveframe/1",
+    catalogId: "proof.ui@1",
+    surfaceId: "s",
+    revision: 1,
+    root: { id: "root", kind: "link", props: { label: "Go", href } },
+  });
+  const verdicts = (validator: ReturnType<typeof compileValidator>, hrefs: readonly string[]) =>
+    hrefs.map((href) => validator.validateTree(link(href)).ok);
+
+  test("url_hosts_option_rejects_an_off_list_host_the_catalog_allows", () => {
+    const validator = compileValidator({ catalog, capabilities, manifest, urlHosts: ["assets.tenant-a.example"] });
+    expect(verdicts(validator, ["https://assets.tenant-a.example/x", "https://evil.example/x", "/relative"])).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    const result = validator.validateTree(link("https://evil.example/x"));
+    expect(result.ok ? [] : result.errors).toEqual([
+      expect.objectContaining({ kind: "invalid-prop", pointer: "/root/props/href" }),
+    ]);
+    // The catalog alone allows it.
+    expect(compileValidator({ catalog, capabilities, manifest }).validateTree(link("https://evil.example/x")).ok).toBe(
+      true,
+    );
+  });
+
+  test("url_hosts_option_never_widens_a_catalog_rule", () => {
+    // The catalog lists example.com and *.cdn.example.com; the deployment lists example.com and other.example.
+    const validator = compileValidator({
+      catalog: hostsCatalog,
+      capabilities,
+      manifest,
+      urlHosts: ["example.com", "other.example"],
+    });
+    expect(
+      verdicts(validator, ["https://example.com/", "https://other.example/", "https://img.cdn.example.com/x.png"]),
+    ).toEqual([true, false, false]);
+  });
+
+  test("two_url_hosts_lists_do_not_share_a_cached_validator", () => {
+    const a = compileValidator({ catalog, capabilities, manifest, urlHosts: ["a.example"] });
+    const b = compileValidator({ catalog, capabilities, manifest, urlHosts: ["b.example"] });
+    const open = compileValidator({ catalog, capabilities, manifest });
+    const hrefs = ["https://a.example/", "https://b.example/"];
+    expect(verdicts(a, hrefs)).toEqual([true, false]);
+    expect(verdicts(b, hrefs)).toEqual([false, true]);
+    expect(verdicts(open, hrefs)).toEqual([true, true]);
+    // A repeat with an equal list is a hit and keeps its verdicts.
+    expect(verdicts(compileValidator({ catalog, capabilities, manifest, urlHosts: ["a.example"] }), hrefs)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  test("empty_url_hosts_blocks_every_absolute_url", () => {
+    const validator = compileValidator({ catalog, capabilities, manifest, urlHosts: [] });
+    expect(verdicts(validator, ["https://example.com/", "HTTPS://x.example", "/relative", "x.png"])).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+    const result = validator.validateTree(link("https://example.com/"));
+    expect(result.ok ? [] : result.errors.map((error) => error.expected)).toEqual([
+      "no absolute URL: this deployment allows no host",
+    ]);
+  });
+
+  test("url_hosts_option_is_checked_at_compile", () => {
+    for (const [urlHosts, pointer] of [
+      ["cdn.example.com", "/urlHosts"],
+      [["Cdn.example.com"], "/urlHosts/0"],
+      [["ok.example", "https://x.example"], "/urlHosts/1"],
+      [["a.*.example"], "/urlHosts/0"],
+      [Array.from({ length: 65 }, (_, i) => `h${i}.example`), "/urlHosts"],
+    ] as const) {
+      let errors: readonly LiveframeError[] = [];
+      try {
+        compileValidator({ catalog, capabilities, manifest, urlHosts: urlHosts as never });
+      } catch (error) {
+        errors = (error as { errors: readonly LiveframeError[] }).errors;
+      }
+      expect(errors).toEqual([expect.objectContaining({ kind: "invalid-document", pointer })]);
     }
   });
 });

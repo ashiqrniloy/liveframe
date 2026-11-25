@@ -1,7 +1,7 @@
 import type { LiveframeError } from "../errors.ts";
 import { pointerSegment } from "../internal.ts";
 import { codePointsWithin, type LanguageSchema } from "../schema.ts";
-import { checkUrl, urlExpected } from "../url.ts";
+import { checkUrl, deploymentExpected, narrowUrl, urlExpected } from "../url.ts";
 
 export type SchemaSink = {
   readonly errors: LiveframeError[];
@@ -84,22 +84,31 @@ export function objectCheck(spec: ObjectCheck): SchemaCheck {
   };
 }
 
-/** Compiles an install-validated language schema; checks allocate only on failure. */
-export function compileSchema(schema: LanguageSchema): SchemaCheck {
-  const check = compileForm(schema);
+/**
+ * Compiles an install-validated language schema; checks allocate only on failure. `urlHosts`, a deployment's
+ * install-checked host list, narrows every `url` rule inside: a value must pass the rule and the list.
+ */
+export function compileSchema(schema: LanguageSchema, urlHosts?: readonly string[]): SchemaCheck {
+  const check = compileForm(schema, urlHosts);
   return schema.nullable === true ? (value, at, sink) => value === null || check(value, at, sink) : check;
 }
 
-function compileForm(schema: LanguageSchema): SchemaCheck {
+function compileForm(schema: LanguageSchema, urlHosts: readonly string[] | undefined): SchemaCheck {
   if ("discriminator" in schema) {
     const { discriminator } = schema;
     const entries = new Map(
       Object.entries(schema.mapping).map(([tag, entry]) => [
         tag,
-        compileForm({
-          ...entry,
-          properties: { ...entry.properties, [discriminator]: { type: "string", maxLength: 64, enum: [tag] } as const },
-        }),
+        compileForm(
+          {
+            ...entry,
+            properties: {
+              ...entry.properties,
+              [discriminator]: { type: "string", maxLength: 64, enum: [tag] } as const,
+            },
+          },
+          urlHosts,
+        ),
       ]),
     );
     const expected = `one of: ${[...entries.keys()].join(", ")}`;
@@ -123,7 +132,9 @@ function compileForm(schema: LanguageSchema): SchemaCheck {
       const patternExpected = `a string matching ${schema.pattern}`;
       const { url } = schema;
       const urlMessage = url && urlExpected(url);
-      const typeExpected = `${lengthExpected}${choices ? `; ${enumExpected}` : ""}${pattern ? `; ${patternExpected}` : ""}${urlMessage ? `; ${urlMessage}` : ""}`;
+      const narrowed = url && urlHosts && narrowUrl(url, urlHosts);
+      const narrowedMessage = urlHosts && deploymentExpected(urlHosts);
+      const typeExpected = `${lengthExpected}${choices ? `; ${enumExpected}` : ""}${pattern ? `; ${patternExpected}` : ""}${urlMessage ? `; ${urlMessage}` : ""}${narrowed ? `; ${narrowedMessage}` : ""}`;
       return (value, at, sink) => {
         if (typeof value !== "string") return reject(at, sink, typeExpected);
         let valid = true;
@@ -132,6 +143,7 @@ function compileForm(schema: LanguageSchema): SchemaCheck {
         if (choices && !choices.has(value)) valid = reject(at, sink, enumExpected);
         if (lengthFits && pattern && !pattern.test(value)) valid = reject(at, sink, patternExpected);
         if (url && urlMessage && !checkUrl(value, url)) valid = reject(at, sink, urlMessage);
+        else if (narrowed && narrowedMessage && !checkUrl(value, narrowed)) valid = reject(at, sink, narrowedMessage);
         return valid;
       };
     }
@@ -155,7 +167,7 @@ function compileForm(schema: LanguageSchema): SchemaCheck {
       return (value, at, sink) => typeof value === "boolean" || reject(at, sink, "a boolean");
     case "array": {
       const { maxItems, minItems = 0 } = schema;
-      const item = compileSchema(schema.items);
+      const item = compileSchema(schema.items, urlHosts);
       const expected =
         schema.minItems === undefined
           ? `an array of at most ${maxItems} items`
@@ -176,7 +188,9 @@ function compileForm(schema: LanguageSchema): SchemaCheck {
     }
     case "object": {
       return objectCheck({
-        properties: new Map(Object.entries(schema.properties).map(([key, child]) => [key, compileSchema(child)])),
+        properties: new Map(
+          Object.entries(schema.properties).map(([key, child]) => [key, compileSchema(child, urlHosts)]),
+        ),
         required: schema.required.map((key) => ({
           key,
           expected: `the required property ${JSON.stringify(key)}`,

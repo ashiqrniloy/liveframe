@@ -8,8 +8,16 @@ import type { Store, verifiedPackages } from "../store/index.ts";
 import type { TemplateLimits } from "../template/render.ts";
 import type { CompiledValidator } from "../validate/compile.ts";
 
-/** The installed documents a host renders against, keyed by `catalogId` (spec §7.7). */
-export type Installs = Readonly<Record<string, { readonly catalog: Catalog; readonly capabilities: Capabilities }>>;
+/**
+ * The installed documents a host renders against, keyed by `catalogId` (spec §7.7). `urlHosts` narrows every
+ * `url` rule for this deployment, as `compileValidator({ urlHosts })` does; the runner receives it too.
+ */
+export type Installs = Readonly<
+  Record<
+    string,
+    { readonly catalog: Catalog; readonly capabilities: Capabilities; readonly urlHosts?: readonly string[] }
+  >
+>;
 
 /** One source read a manifest asks for, bound to this render's inputs. */
 export type SourceCall = { readonly alias: string; readonly source: string; readonly params: Json };

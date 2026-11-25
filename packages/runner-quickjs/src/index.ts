@@ -162,14 +162,20 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     const linked = prepare(pkg, runnerOptions.libraries);
     if (!linked.ok) return linked;
     const timeoutMs = runnerOptions.timeoutMs ?? defaultTimeoutMs;
-    const { catalog, capabilities, surfaceId, revision, limits, debug } = runnerOptions;
+    const { catalog, capabilities, urlHosts, surfaceId, revision, limits, debug } = runnerOptions;
     let config: string;
     let request: string;
     try {
       config = JSON.stringify({ catalog, capabilities });
       request = JSON.stringify({
         inputs,
-        options: { manifest: pkg.manifest, surfaceId, revision, ...(limits ? { limits } : {}) },
+        options: {
+          manifest: pkg.manifest,
+          surfaceId,
+          revision,
+          ...(urlHosts ? { urlHosts } : {}),
+          ...(limits ? { limits } : {}),
+        },
       });
     } catch {
       return failed("render-failed", "The render inputs must be JSON");
@@ -190,7 +196,7 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     if ("error" in answer) return engineFailure(answer, debug === true);
     return accept(
       answer.json,
-      { catalog, capabilities, manifest: pkg.manifest },
+      { catalog, capabilities, manifest: pkg.manifest, ...(urlHosts ? { urlHosts } : {}) },
       pkg.hash,
       limits ? { limits } : undefined,
       debug === true,

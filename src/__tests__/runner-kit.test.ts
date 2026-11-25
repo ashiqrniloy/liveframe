@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { linkPackage, renderModule } from "@arnilo/liveframe/runner-kit";
+import { linkPackage, renderModule, renderTemplatePackage } from "@arnilo/liveframe/runner-kit";
 import { render } from "@arnilo/liveframe/sdk";
 import { compileValidator, type Result, validateCapabilities, validateCatalog } from "../index.ts";
 import { pack } from "../pack/index.ts";
@@ -120,4 +120,19 @@ test("render_module_caches_validator_bounded", () => {
     expect(cachedValidatorCount(current.catalog, current.capabilities)).toBeLessThanOrEqual(64);
   }
   expect(cachedValidatorCount(current.catalog, current.capabilities)).toBe(64);
+});
+
+test("runner_kit_keeps_one_validator_per_url_hosts_list", () => {
+  const pkg = value(pack(drafts[0] as Parameters<typeof pack>[0], options));
+  const { manifest } = pkg;
+  const image = (src: string) => ({
+    format: "liveframe-template/1" as const,
+    root: { kind: "image", props: { src, alt: "x" } },
+  });
+  const inputs = pkg.scenarios[0] as never;
+  const run = (src: string, urlHosts?: readonly string[]) =>
+    renderTemplatePackage(image(src), inputs, { ...options, manifest, ...(urlHosts ? { urlHosts } : {}) }).ok;
+  expect(run("https://a.example/x.png", ["a.example"])).toBe(true);
+  expect(run("https://a.example/x.png", ["b.example"])).toBe(false);
+  expect(run("https://a.example/x.png")).toBe(true);
 });

@@ -262,6 +262,38 @@ test("runner_tree_validated_on_host", async () => {
   expect(events.map((event) => event.type)).toEqual(["tree-rejected"]);
 });
 
+test("host_pipeline_rejects_a_runner_tree_with_an_off_list_image", async () => {
+  const store = await installed({}, {});
+  const received: unknown[] = [];
+  // A runner that ignores the deployment's list: the host's check is the authority.
+  const image = (src: string) =>
+    spyRunner((result) => {
+      const tree = value(result as Result<{ root: { id: string } }>);
+      return { ok: true, value: { ...tree, root: { id: tree.root.id, kind: "image", props: { src, alt: "x" } } } };
+    });
+  const recording = (runner: Runner): Runner => ({
+    render(pkg, inputs, options) {
+      received.push(options.urlHosts);
+      return runner.render(pkg, inputs, options);
+    },
+  });
+  const narrowed = { "proof.ui@1": { ...install, urlHosts: ["assets.tenant-a.example"] } };
+  const events: HostEvent[] = [];
+  const onEvent = (event: HostEvent) => events.push(event);
+  const offList = await renderPlacement(
+    base(store, recording(image("https://evil.example/x.png")), { installs: narrowed, onEvent }),
+  );
+  expect(errorsOf(offList)).toContainEqual(expect.objectContaining({ pointer: "/root/props/src" }));
+  expect(events.map((event) => event.type)).toEqual(["tree-rejected"]);
+  expect(received).toEqual([["assets.tenant-a.example"]]);
+  const listed = await renderPlacement(
+    base(store, image("https://assets.tenant-a.example/x.png"), { installs: narrowed }),
+  );
+  expect(listed.ok).toBe(true);
+  // Without the list the catalog's rule alone applies.
+  expect((await renderPlacement(base(store, image("https://evil.example/x.png")))).ok).toBe(true);
+});
+
 test("runner_tree_wrong_revision_rejected", async () => {
   const store = await installed({}, {});
   const stale = spyRunner((result) => ({ ok: true, value: { ...(value(result) as object), revision: 99 } }));

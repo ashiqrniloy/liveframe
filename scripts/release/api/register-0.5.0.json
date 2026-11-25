@@ -94,5 +94,53 @@
     "reason": "The schema language's `url` keyword accepts optional `hosts` (LF-20).",
     "hostAction": "None.",
     "task": "043 T7"
+  },
+  {
+    "subpath": ".",
+    "name": "CompileValidatorOptions",
+    "change": "widened",
+    "reason": "Adds optional `urlHosts`: a deployment's host list in the `hosts` grammar (at most 64). Every `url` rule the validator compiles, in catalog props and the manifest's schemas, then also requires a listed host for a value with a scheme; a rule's own `hosts` is intersected, never widened, and `[]` allows no absolute URL. The list is part of the catalog-work cache key (LF-20).",
+    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "task": "043 T8"
+  },
+  {
+    "subpath": "./host",
+    "name": "Installs",
+    "change": "widened",
+    "reason": "Each entry accepts optional `urlHosts`, used for the host's validator and passed to the runner (LF-20).",
+    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "task": "043 T8"
+  },
+  {
+    "subpath": "./preview",
+    "name": "RunnerOptions",
+    "change": "widened",
+    "reason": "Adds optional `urlHosts`, the deployment's list, so a runner's own check matches the host's (LF-20).",
+    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "task": "043 T8"
+  },
+  {
+    "subpath": "./preview",
+    "name": "createPreview",
+    "change": "widened",
+    "reason": "Accepts optional `urlHosts`, checked at creation and applied to every draft render and the runner (LF-20).",
+    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "task": "043 T8"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "AuthoringOptions",
+    "change": "widened",
+    "reason": "Adds optional `urlHosts`, applied to every draft render and the runner (LF-20).",
+    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "task": "043 T8"
+  },
+  {
+    "subpath": "./runner-kit",
+    "name": "RenderModuleOptions",
+    "change": "widened",
+    "reason": "Adds optional `urlHosts`; the validator cache keys by it, so two deployments never share a validator (LF-20).",
+    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "task": "043 T8"
   }
 ]

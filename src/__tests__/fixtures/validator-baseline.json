@@ -1,5 +1,17 @@
 [
   {
+    "name": "off-list host under a deployment's urlHosts",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/props/src",
+        "message": "Expected a URL on a host this deployment allows: assets.example",
+        "expected": "a URL on a host this deployment allows: assets.example",
+        "nodeId": "root"
+      }
+    ]
+  },
+  {
     "name": "unknown primitive",
     "errors": [
       {

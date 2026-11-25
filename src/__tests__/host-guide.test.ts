@@ -181,8 +181,9 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
   );
 
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
-  expect(blocks).toHaveLength(6);
-  const [renderBlock, resolveBlock, , , intentBlock, coordinateBlock] = blocks as [
+  expect(blocks).toHaveLength(7);
+  const [renderBlock, resolveBlock, , , , intentBlock, coordinateBlock] = blocks as [
+    string,
     string,
     string,
     string,

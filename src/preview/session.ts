@@ -5,7 +5,7 @@ import type { ActionStatus, Intent, IntentOrigin, Json, UiTree } from "../format
 import { indexLibraries } from "../pack/libraries.ts";
 import { pack } from "../pack/pack.ts";
 import { checkValue } from "../schema.ts";
-import { type CompiledValidator, compileValidator } from "../validate/compile.ts";
+import { type CompiledValidator, checkUrlHosts, compileValidator } from "../validate/compile.ts";
 import { checkOffered } from "../validate/offered.ts";
 import type { PreviewSession } from "./authoring.ts";
 import type { Runner, RunnerOptions } from "./runner.ts";
@@ -20,13 +20,17 @@ let nextSession = 0;
 export function createPreview({
   catalog,
   capabilities,
+  urlHosts,
   runner,
   limits,
   libraries,
-}: Pick<RunnerOptions, "catalog" | "capabilities" | "limits"> & {
+}: Pick<RunnerOptions, "catalog" | "capabilities" | "urlHosts" | "limits"> & {
   runner: Runner;
   readonly libraries?: readonly WidgetPackage[];
 }): PreviewSession {
+  // Checked here so a malformed list fails at creation, not at the first draft.
+  const checkedHosts = checkUrlHosts(urlHosts);
+  const deployment = checkedHosts ? { urlHosts: checkedHosts } : {};
   if (libraries !== undefined) {
     const indexed = indexLibraries(libraries);
     if (!indexed.ok) throw new LiveframeFailure(indexed.errors);
@@ -94,10 +98,11 @@ export function createPreview({
       actions: selected.actions,
     };
     // A custom runner is host code the session does not trust: its tree is validated before anyone sees it.
-    const checker = validator ?? compileValidator({ catalog, capabilities, manifest: active.manifest });
+    const checker = validator ?? compileValidator({ catalog, capabilities, manifest: active.manifest, ...deployment });
     const rendered = await runner.render(active, inputs, {
       catalog,
       capabilities,
+      ...deployment,
       surfaceId,
       revision: ++revision,
       debug: true,
@@ -170,7 +175,7 @@ export function createPreview({
           };
       if (result.ok) {
         pkg = result.value;
-        validator = compileValidator({ catalog, capabilities, manifest: pkg.manifest });
+        validator = compileValidator({ catalog, capabilities, manifest: pkg.manifest, ...deployment });
         current = undefined;
         log = [];
       }

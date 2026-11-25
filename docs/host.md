@@ -125,6 +125,26 @@ const resolve = async (calls, viewer) =>
   client. `examples/demo-host/server.ts` streams it on the same response as the
   first frame (`tasks.digest`, `settle`).
 
+## Narrow URL hosts per deployment
+
+An install entry may carry `urlHosts`, the hosts this deployment lets URL props reach. The catalog
+stays the same document everywhere, so its id and stored packages still verify:
+
+```ts
+const installs = { "app.ui@1": { catalog, capabilities, urlHosts: ["assets.tenant-a.example"] } };
+```
+
+- **What it does.** Every `url` rule the host's validator compiles, in catalog props and the manifest's
+  schemas, also requires a value with a scheme to name a listed host. A rule's own `hosts` is intersected,
+  never widened. `[]` allows no absolute URL; relative references follow the rule's `relative`. A tree with
+  an off-list host is `tree-rejected`.
+- **The runner gets it.** `RunnerOptions.urlHosts` carries the list, so a runner's own check matches. The
+  host's check is the authority either way.
+- **The browser compiles with the same list.** Pass `urlHosts` to the `compileValidator` call behind
+  `<Surface>`, so a tree the host accepted is accepted there and nothing else is. Previews and authoring
+  take the same option (`createPreview({ urlHosts })`, `createAuthoring({ urlHosts })`).
+- **It is data you supply.** A widget or a catalog author cannot widen it. Absent, nothing changes.
+
 ## Admit packages
 
 `admit` is your approval check, run on every pipeline load. It receives the verified identity of the

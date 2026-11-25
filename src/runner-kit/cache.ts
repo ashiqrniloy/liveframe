@@ -3,7 +3,7 @@ import type { Catalog } from "../formats/catalog.ts";
 import type { Manifest } from "../formats/manifest.ts";
 import { type CompiledValidator, compileValidator } from "../validate/compile.ts";
 
-/** Validators kept per `(catalog, capabilities)`, least recently used evicted first. */
+/** Validators kept per `(catalog, capabilities)` and key with `urlHosts`, least recently used evicted first. */
 const MAX_VALIDATORS = 64;
 const validators = new WeakMap<Catalog, WeakMap<Capabilities, Map<string, CompiledValidator>>>();
 
@@ -13,9 +13,16 @@ const validators = new WeakMap<Catalog, WeakMap<Capabilities, Map<string, Compil
  * canonical JSON for `renderModule`.
  */
 export function compiledValidator(
-  options: { readonly catalog: Catalog; readonly capabilities: Capabilities; readonly manifest: Manifest },
-  key: string,
+  options: {
+    readonly catalog: Catalog;
+    readonly capabilities: Capabilities;
+    readonly manifest: Manifest;
+    readonly urlHosts?: readonly string[];
+  },
+  manifestKey: string,
 ): CompiledValidator {
+  // Two deployments with one manifest never share a validator; a list that is not JSON fails in the compile.
+  const key = options.urlHosts === undefined ? manifestKey : `${manifestKey}\n${hostsKey(options.urlHosts)}`;
   let byCapabilities = validators.get(options.catalog);
   if (!byCapabilities) {
     byCapabilities = new WeakMap();
@@ -39,6 +46,14 @@ export function compiledValidator(
     if (!oldest.done) byKey.delete(oldest.value);
   }
   return validator;
+}
+
+function hostsKey(urlHosts: unknown): string {
+  try {
+    return JSON.stringify(urlHosts) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 /** @internal For tests only; the cache is not part of the published surface. */

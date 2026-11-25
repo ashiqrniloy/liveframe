@@ -9,6 +9,8 @@ import type { TemplateLimits } from "../template/render.ts";
 export type RunnerOptions = {
   readonly catalog: Catalog;
   readonly capabilities: Capabilities;
+  /** The deployment's URL hosts (`compileValidator({ urlHosts })`); the runner's own check uses the same list. */
+  readonly urlHosts?: readonly string[];
   readonly surfaceId: string;
   readonly revision: number;
   /** `steps` bounds a template widget's evaluation (spec §7.6); a code widget ignores it. */

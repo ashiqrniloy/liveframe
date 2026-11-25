@@ -6,6 +6,7 @@ import { type Manifest, NO_LOCAL, validateManifest } from "../formats/manifest.t
 import { type Json, treeSchema } from "../formats/tree.ts";
 import { realmError } from "../internal.ts";
 import type { LanguageSchema } from "../schema.ts";
+import { HOST_ENTRY } from "../url.ts";
 import { actionsSchema, compileActions } from "./actions.ts";
 import { type BindingCheck, compileBindings } from "./bindings.ts";
 import { closed, field, reject } from "./checks.ts";
@@ -20,6 +21,12 @@ export type CompileValidatorOptions = {
   readonly catalog: unknown;
   readonly capabilities: unknown;
   readonly manifest: unknown;
+  /**
+   * The hosts this deployment allows in every `url` rule the validator compiles, in catalog props and the
+   * manifest's schemas: entries in the `hosts` grammar, at most 64. A rule's own `hosts` is intersected,
+   * never widened; `[]` allows no absolute URL. Absent, the rules apply as written.
+   */
+  readonly urlHosts?: readonly string[];
 };
 /** Per-kind facts `render()` needs to split props and check children while it builds. */
 export type KindFacts = {
@@ -228,13 +235,14 @@ type CatalogKind = {
 type CatalogWork = {
   readonly catalog: Catalog;
   readonly capabilities: Capabilities;
+  readonly urlHosts: readonly string[] | undefined;
   readonly structure: CompiledStructure;
   readonly kinds: ReadonlyMap<string, CatalogKind>;
   readonly offered: ReadonlyMap<string, ReadonlyMap<string, OfferedEvent>>;
 };
 
 /**
- * Catalog work kept per equal `(catalog, capabilities)`, least recently used evicted first. A lookup
+ * Catalog work kept per equal `(catalog, capabilities, urlHosts)`, least recently used evicted first. A lookup
  * is one keyed read, so the bound caps memory, not the cost of a miss.
  */
 const MAX_CATALOGS = 64;
@@ -269,12 +277,13 @@ function key(value: unknown): string | undefined {
  * compiled. The entry holds no copy of the documents, so a first compile pays only the key. Two
  * equal documents whose keys were written in a different order miss and compile again.
  */
-function catalogWork(catalog: unknown, capabilities: unknown): CatalogWork {
+function catalogWork(catalog: unknown, capabilities: unknown, urlHosts: readonly string[] | undefined): CatalogWork {
   const catalogKey = key(catalog);
   const capabilitiesKey = key(capabilities);
-  if (catalogKey === undefined || capabilitiesKey === undefined) return compileCatalog(catalog, capabilities);
-  // JSON text never holds a raw newline, so the joined key names one pair.
-  const pair = `${catalogKey}\n${capabilitiesKey}`;
+  if (catalogKey === undefined || capabilitiesKey === undefined) return compileCatalog(catalog, capabilities, urlHosts);
+  // JSON text never holds a raw newline, so the joined key names one triple. The host list is a checked,
+  // frozen copy, so its text is the whole of it.
+  const pair = `${catalogKey}\n${capabilitiesKey}\n${JSON.stringify(urlHosts ?? null)}`;
   const entry = catalogs.get(pair);
   if (entry) {
     entry.parsed ??= { catalog: JSON.parse(catalogKey), capabilities: JSON.parse(capabilitiesKey) };
@@ -290,7 +299,7 @@ function catalogWork(catalog: unknown, capabilities: unknown): CatalogWork {
       }
     }
   }
-  const work = compileCatalog(catalog, capabilities);
+  const work = compileCatalog(catalog, capabilities, urlHosts);
   catalogCompiles++;
   catalogs.delete(pair);
   catalogs.set(pair, { catalog: catalogKey, capabilities: capabilitiesKey, work });
@@ -304,13 +313,40 @@ export function compileValidator(options: CompileValidatorOptions): CompiledVali
     const error = realmError(options[name], `/${name}`);
     if (error) throw new LiveframeFailure([error]);
   }
-  const work = catalogWork(options.catalog, options.capabilities);
+  const urlHosts = checkUrlHosts(options.urlHosts);
+  const work = catalogWork(options.catalog, options.capabilities, urlHosts);
   const manifestResult = validateManifest(options.manifest, work);
   if (!manifestResult.ok) throw new LiveframeFailure(manifestResult.errors);
   return compile(work, manifestResult.value);
 }
 
-function compileCatalog(catalogDoc: unknown, capabilitiesDoc: unknown): CatalogWork {
+const MAX_URL_HOSTS = 64;
+const hostEntry = new RegExp(HOST_ENTRY);
+
+/**
+ * @internal The `urlHosts` option checked as data and copied, so a later change by the caller cannot reach a
+ * validator. Throws `LiveframeFailure` (`invalid-document` at `/urlHosts`) when it is malformed.
+ */
+export function checkUrlHosts(value: unknown): readonly string[] | undefined {
+  if (value === undefined) return undefined;
+  const refuse = (pointer: string, message: string): never => {
+    throw new LiveframeFailure([{ kind: "invalid-document", pointer, message }]);
+  };
+  if (!Array.isArray(value) || value.length > MAX_URL_HOSTS)
+    refuse("/urlHosts", `Expected an array of at most ${MAX_URL_HOSTS} hosts`);
+  const hosts = [...(value as unknown[])];
+  hosts.forEach((entry, i) => {
+    if (typeof entry !== "string" || entry.length > 253 || !hostEntry.test(entry))
+      refuse(`/urlHosts/${i}`, "Expected a lowercase ASCII host or a *.suffix form");
+  });
+  return Object.freeze(hosts as string[]);
+}
+
+function compileCatalog(
+  catalogDoc: unknown,
+  capabilitiesDoc: unknown,
+  urlHosts: readonly string[] | undefined,
+): CatalogWork {
   const catalogResult = validateCatalog(catalogDoc);
   if (!catalogResult.ok) throw new LiveframeFailure(catalogResult.errors);
   const capabilitiesResult = validateCapabilities(capabilitiesDoc);
@@ -337,7 +373,7 @@ function compileCatalog(catalogDoc: unknown, capabilitiesDoc: unknown): CatalogW
       return valid;
     };
     kinds.set(definition.kind, {
-      props: compileSchema(definition.props),
+      props: compileSchema(definition.props, urlHosts),
       propsSchema: definition.props,
       style,
       variants: facts.variants,
@@ -358,7 +394,7 @@ function compileCatalog(catalogDoc: unknown, capabilitiesDoc: unknown): CatalogW
       ),
     ]),
   );
-  return { catalog, capabilities, structure, kinds, offered };
+  return { catalog, capabilities, urlHosts, structure, kinds, offered };
 }
 
 function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
@@ -411,10 +447,10 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
       kinds: facts,
       structure: work.structure,
       inputs: {
-        params: compileSchema(manifest.params),
-        state: compileSchema(manifest.state),
-        context: compileSchema(manifest.context),
-        data: compileSchema(data),
+        params: compileSchema(manifest.params, work.urlHosts),
+        state: compileSchema(manifest.state, work.urlHosts),
+        context: compileSchema(manifest.context, work.urlHosts),
+        data: compileSchema(data, work.urlHosts),
         actions: compileActions(manifest, work.capabilities),
       },
       schemas: {

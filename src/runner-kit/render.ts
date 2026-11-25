@@ -16,6 +16,8 @@ export type RenderModuleOptions = {
   readonly catalog: Catalog;
   readonly capabilities: Capabilities;
   readonly manifest: Manifest;
+  /** The deployment's URL hosts, as `compileValidator({ urlHosts })` takes them. */
+  readonly urlHosts?: readonly string[];
   readonly surfaceId: string;
   readonly revision: number;
   readonly limits?: TemplateLimits;

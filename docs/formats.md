@@ -91,6 +91,13 @@ a listed host compared ignoring case and one trailing dot. Userinfo
 encoding, non-ASCII hosts (write `xn--` forms), IPv6 literals and unlisted IPv4
 spellings are rejected. Relative references are still governed by `relative`
 alone. A failure is `invalid-prop` naming the schemes and hosts.
+One deployment can narrow every URL rule without changing the catalog:
+`compileValidator({ catalog, capabilities, manifest, urlHosts: ["assets.tenant-a.example"] })`
+(and the same `urlHosts` on an `Installs` entry, `createPreview` or `createAuthoring`)
+also requires a value with a scheme to name a listed host, in catalog props and the
+manifest's schemas. A rule's own `hosts` is intersected, never widened, and
+`urlHosts: []` allows no absolute URL. The list is deployment data: generated JSON
+Schemas never carry it, so a schema-only checker applies the catalog's rule alone.
 `Infer` types the prop as `string`, `liveframe gen` documents the schemes in the
 prop's doc comment, and the elements schema carries an equivalent anchored
 `pattern`. `url` is allowed in widget schemas (it is not a regular expression)
