@@ -807,6 +807,57 @@ describe("observability events", () => {
     ]);
   });
 
+  test("on_intent_sync_throw_raises_intent_failed", async () => {
+    const { core, seen } = watch({
+      onIntent: () => {
+        throw new Error("host down");
+      },
+    });
+    core.accept(tree([button(claim)]));
+    expect(() => core.snapshot().root?.items[0]?.emit("onPress")).not.toThrow();
+    expect(seen).toEqual([{ type: "intent-failed", nodeId: "root/b", event: "onPress" }]);
+    // A rejected promise on the direct path is reported too, and `emit`'s promise resolves.
+    const rejecting = watch({ onIntent: () => Promise.reject(new Error("host down")) });
+    rejecting.core.accept(tree([button(claim)]));
+    await rejecting.core.snapshot().root?.items[0]?.emit("onPress");
+    expect(rejecting.seen).toEqual([{ type: "intent-failed", nodeId: "root/b", event: "onPress" }]);
+  });
+
+  test("on_intent_rejection_raises_intent_failed_after_confirm", async () => {
+    const escalate = { onPress: { type: "action", name: "tasks.escalate", args: { id: "t1", reason: "r" } } } as const;
+    for (const onIntent of [
+      () => Promise.reject(new Error("host down")),
+      () => {
+        throw new Error("host down");
+      },
+    ]) {
+      const { core, seen } = watch({ validator: confirming, confirm: async () => true, onIntent });
+      const detach = core.attach();
+      core.accept(tree([button(escalate)]));
+      await expect(core.snapshot().root?.items[0]?.emit("onPress")).resolves.toBeUndefined();
+      expect(seen).toEqual([{ type: "intent-failed", nodeId: "root/b", event: "onPress" }]);
+      detach();
+    }
+  });
+
+  test("intent_failed_carries_no_values", async () => {
+    const secret = "s3cret-user-data";
+    const { core, seen } = watch({ onIntent: () => Promise.reject(new Error(secret)) });
+    core.accept(tree([button({ onPress: { type: "action", name: "tasks.claim", args: { id: secret } } })]));
+    await core.snapshot().root?.items[0]?.emit("onPress");
+    expect(seen).toHaveLength(1);
+    expect(Object.keys(seen[0] ?? {}).sort()).toEqual(["event", "nodeId", "type"]);
+    expect(Object.isFrozen(seen[0])).toBe(true);
+    expect(JSON.stringify(seen)).not.toContain(secret);
+  });
+
+  test("successful_intent_raises_no_event", async () => {
+    const { core, seen } = watch({ onIntent: async () => undefined });
+    core.accept(tree([button(claim)]));
+    await core.snapshot().root?.items[0]?.emit("onPress");
+    expect(seen).toEqual([]);
+  });
+
   test("events_are_frozen_and_the_union_is_what_the_core_reports", () => {
     const { core, seen } = watch();
     core.accept({ nope: true });
@@ -870,6 +921,7 @@ describe("observability events", () => {
       "implementation-failed",
       "binding-failed",
       "confirm-dropped",
+      "intent-failed",
     ]);
     const frozen: unknown[] = [];
     const freeze = Object.freeze;
@@ -881,6 +933,7 @@ describe("observability events", () => {
       let release: (approved: boolean) => void = () => undefined;
       const { core } = open({
         validator: confirming,
+        onIntent: () => Promise.reject(new Error("host down")),
         confirm: () =>
           new Promise<boolean>((resolve) => {
             release = resolve;
@@ -910,6 +963,7 @@ describe("observability events", () => {
       );
       const items = core.snapshot().root?.items ?? [];
       expect(() => items[0]?.emit("onPress", "x")).toThrow();
+      await items[0]?.emit("onPress");
       const node = items[1]?.node;
       if (node) core.fail(node);
       const pending = items[2]?.emit("onPress");

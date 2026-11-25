@@ -79,6 +79,12 @@ export type SurfaceEvent = Readonly<
   | { type: "binding-failed"; nodeId: string; prop?: string; errors: readonly LiveframeError[] }
   | { type: "confirm-dropped"; nodeId: string }
   | {
+      /** The host's `onIntent` threw or its promise rejected. The intent and the error are not carried. */
+      type: "intent-failed";
+      nodeId: string;
+      event: string;
+    }
+  | {
       /** The tree's focus mark could not move focus: `no-element` when the node drew no element with its `domId` in this surface, `not-focusable` when the element did not take focus. */
       type: "focus-missed";
       nodeId: string;
@@ -214,13 +220,13 @@ function referencedProps(
 
 /**
  * The host's promise, when it returns one, with rejection contained: a failed intent must not
- * surface as an unhandled rejection from a primitive's `emit`.
+ * surface as an unhandled rejection from a primitive's `emit`. `failed` is told of a rejection.
  */
-function settled(result: unknown): Promise<void> | undefined {
+function settled(result: unknown, failed?: () => void): Promise<void> | undefined {
   if (!isThenable(result)) return undefined;
   return Promise.resolve(result).then(
     () => undefined,
-    () => undefined,
+    () => failed?.(),
   );
 }
 
@@ -320,6 +326,22 @@ function rejected(core: CoreState, node: UiNode, event: string, reason: "invalid
 }
 
 /**
+ * Calls the host's `onIntent`, containing a throw or a rejection and reporting either as `intent-failed`:
+ * the host's failure is not the primitive's, so `emit` never throws for it and its promise never rejects.
+ */
+function hand(options: SurfaceCoreOptions, intent: Intent, origin: IntentOrigin): Promise<void> | undefined {
+  const failed = options.onEvent
+    ? () => notify(options, { type: "intent-failed", nodeId: origin.nodeId, event: origin.event })
+    : undefined;
+  try {
+    return settled(options.onIntent(intent, origin), failed);
+  } catch {
+    failed?.();
+    return undefined;
+  }
+}
+
+/**
  * Hands a completed intent to the host. Confirmation gates only this call: with `confirm` set and the action
  * asking for it, the host's `confirm` decides first, one confirmation at a time, and a surface unmounted
  * meanwhile drops the intent. The returned promise never rejects.
@@ -332,16 +354,8 @@ function raise(
   onApprove?: () => Intent | undefined,
 ): Promise<void> | undefined {
   const { options } = core;
-  const { onIntent, confirm } = options;
-  if (!confirm || !meta?.confirm) {
-    const final = onApprove?.() ?? intent;
-    try {
-      return settled(onIntent(final, origin));
-    } catch {
-      // The host's failure is not the primitive's: `emit` never throws for a host failure.
-      return undefined;
-    }
-  }
+  const { confirm } = options;
+  if (!confirm || !meta?.confirm) return hand(options, onApprove?.() ?? intent, origin);
   if (core.confirming) {
     if (options.onEvent) notify(options, { type: "confirm-dropped", nodeId: origin.nodeId });
     return undefined;
@@ -363,11 +377,7 @@ function raise(
       return;
     }
     const final = (core.tree?.surfaceId === origin.surfaceId ? onApprove?.() : undefined) ?? intent;
-    try {
-      await onIntent(final, origin);
-    } catch {
-      // The host's failure is not the primitive's: `emit`'s promise never rejects.
-    }
+    await hand(options, final, origin);
   })();
 }
 

@@ -200,5 +200,13 @@
       "file": "src/__tests__/preview-capture.test.ts",
       "test": "capture_makes_no_request_to_an_off_list_host"
     }
+  },
+  {
+    "subpath": "./surface",
+    "name": "SurfaceEvent",
+    "change": "widened",
+    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error.",
+    "hostAction": "None.",
+    "task": "044 T2"
   }
 ]

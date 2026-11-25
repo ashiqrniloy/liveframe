@@ -933,7 +933,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Renderer observability (spec §11)
 - Priority: P2
-- Status: scheduled in [plan 044](044-Phase-7-Part-AE-Intent-Boundary.md).
+- Status: done (2026-11-26, [plan 044](044-Phase-7-Part-AE-Intent-Boundary.md) Task 2): `SurfaceEvent` gains `intent-failed` (`nodeId`, `event`).
 - Source: plans/033-Phase-7-Part-T-Review-Defects-And-Release-Scope.md Task 8 and Task 10, plans/evidence/033-impact-analysis.md F6
 - What: Both the confirmed and unconfirmed (`emit`) paths in `createSurfaceCore` contain a synchronous throw or async rejection from the host's `onIntent` callback without raising a `SurfaceEvent`, because `SurfaceEvent` only grows in a minor release (`docs/spec.md` §11). In `0.4.0`, consider adding `{ type: "intent-failed"; nodeId: string; event: string }` to `SurfaceEvent` so `onEvent` can observe `onIntent` failures alongside `emit-rejected` and `confirm-dropped`.
 - Why: Containing `onIntent` throws prevents a broken host callback from crashing a primitive's event handler, and an observability event lets a host log the failure without carrying values.

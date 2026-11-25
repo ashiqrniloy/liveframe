@@ -557,6 +557,7 @@ Each event is frozen and has a `type`:
 | `implementation-failed` | An implementation threw | `nodeId`, `kind` |
 | `binding-failed` | A `when` or `bind` failed to evaluate, or a bound value failed its prop schema | `nodeId`, `prop?`, `errors` |
 | `confirm-dropped` | A confirmation-requiring emit was dropped (another is pending, or approval came after unmount) | `nodeId` |
+| `intent-failed` | The host's `onIntent` threw or its promise rejected, with or without a confirmation. `emit` still never throws for it and its promise still resolves | `nodeId`, `event` |
 | `focus-missed` | A changed `focus` mark found no element with the node's `domId` in the surface (`no-element`), or the element did not take focus (`not-focusable`) | `nodeId`, `reason` |
 
 Events carry ids, kinds, event names, revisions and `LiveframeError`s, never prop, state or local values, which

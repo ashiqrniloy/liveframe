@@ -127,7 +127,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - For plan 045: its helper's `onIntent` must resolve after the answering frame reaches the surface (design Q.2), not just when `send` resolves (plan 045, LF-62 task).
     - For Task 12: `createPreview().intent` and MCP `set_state` send no `intentId` or `confirmed` and skip H2a and H2b. That is correct for authoring; record it in the impact analysis.
 
-- [ ] Task 2: Report a thrown or rejected `onIntent` through `SurfaceEvent` (backlog)
+- [x] Task 2: Report a thrown or rejected `onIntent` through `SurfaceEvent` (backlog)
   - Acceptance Criteria:
     - Functional:
       - `SurfaceEvent` gains `{ type: "intent-failed"; nodeId: string; event: string }`. The core raises it when `onIntent` throws synchronously or its promise rejects, on the direct path and the confirmed path (`src/surface/core.ts:336-343`, `:365-369`).
@@ -164,6 +164,12 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `on_intent_sync_throw_raises_intent_failed`: fails if the direct path swallows the throw silently.
     - `on_intent_rejection_raises_intent_failed_after_confirm`: fails if the confirmed path does not report.
     - `intent_failed_carries_no_values`: fails if the event holds the intent or an error message.
+  - Notes (executed 2026-11-26):
+    - `src/surface/core.ts`: `SurfaceEvent` gains `intent-failed` (`nodeId`, `event`). `settled(result, failed?)` takes the notifier. A new `hand(options, intent, origin)` is the one containment point for `onIntent`: it catches a synchronous throw and passes the notifier to `settled`. Both paths of `raise` call it. Before this, the confirmed path used its own `await`/`catch`; that path is gone. The notifier closure is built only when `onEvent` is set.
+    - Tests in `surface-core.test.ts` "observability events": the three named cases plus `successful_intent_raises_no_event`. `no_allocation_without_onEvent` now also emits into a rejecting `onIntent` and lists `intent-failed`. `surface_core_work_per_arrival_and_event_is_unchanged` passes with its counts unchanged.
+    - Spec §11 "Observability", the `docs/renderer.md` events table, a CHANGELOG "Added" line and a `widened` `./surface` `SurfaceEvent` entry in `register-0.5.0.json` are updated. The backlog entry is marked done.
+    - The register entry's `hostAction` is `"None."`: `register_host_actions_appear_in_adopter_notes` requires every other value to appear in `docs/adopters-0.5.md`, and an added event type asks nothing of a host. Under full-suite load, the browser tests in `packages/starter/src/__tests__/controls-browser.test.ts` (`stray_radio_is_contained`) failed once and passed on a rerun.
+    - For Task 8: the queue can treat the `hand` promise settling as the end of the in-flight period. A rejection already resolves it, so no second signal is needed.
 
 - [ ] Task 3: Give every emit an identity, and refuse a confirm-required emit that no one can confirm (LF-22, LF-23)
   - Acceptance Criteria:
