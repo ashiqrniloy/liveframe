@@ -58,3 +58,43 @@ Adopter checklist:
 - [ ] Make a custom `CaptureBackend` refuse what
   `captureRequestAllowed(url, request, allowHosts)` refuses; it now receives
   `open(url, { allowHosts })`.
+
+### liveframe mcp needs a runner or trustDrafts
+
+Before: a `liveframe mcp` config with no `runner` started, ran agent-written
+drafts in `workerRunner()` with the server's permissions, and said so only on
+stderr.
+
+```ts
+import type { AuthoringConfig } from "@arnilo/liveframe/preview";
+
+declare const catalog: unknown;
+declare const capabilities: unknown;
+
+export default { catalog, capabilities } satisfies AuthoringConfig;
+```
+
+After: that config exits 2 with `invalid-document` at `/runner`, naming both
+options, before any runner starts. Name the runner production uses, or say
+that you trust the agent with this process's permissions. Only exactly `true`
+counts.
+
+```ts
+import type { AuthoringConfig } from "@arnilo/liveframe/preview";
+import { quickjsRunner } from "@arnilo/liveframe-runner-quickjs";
+
+declare const catalog: unknown;
+declare const capabilities: unknown;
+
+export default { catalog, capabilities, runner: await quickjsRunner() } satisfies AuthoringConfig;
+// or, for an agent you trust:
+// export default { catalog, capabilities, trustDrafts: true } satisfies AuthoringConfig;
+```
+
+`createAuthoring()` is unchanged: its `runner` was already required.
+
+Adopter checklist:
+
+- [ ] Give every `liveframe mcp` config a `runner`, or `trustDrafts: true` if
+  the agent may run code with the server's permissions.
+- [ ] Use the same runner in the config as in production.

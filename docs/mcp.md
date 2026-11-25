@@ -88,9 +88,14 @@ export default config;
 ```
 
 - `catalog` and `capabilities` are the documents your app installs, not a fixture.
-- `runner` is the runner production uses. Omit it and the server uses
-  `workerRunner()`, which needs the `Worker` global (Bun has it) and starts each render's `timeoutMs` (default 100 ms) once the worker is ready, with startup bounded separately by `startTimeoutMs` (default 5,000 ms). Preview and
-  production must agree, so pass your own if you have one.
+- `runner` is the runner production uses. Preview and production must agree,
+  so pass your own. A config needs either `runner` or `trustDrafts: true`: with
+  neither, the server prints `invalid-document` at `/runner` naming both options
+  and exits 2 before it starts any runner.
+- `trustDrafts: true`, with no `runner`, runs drafts in `workerRunner()` with the
+  server's permissions. Only exactly `true` counts: `"true"` or `1` still exits 2.
+  Set it only for an agent you trust as you trust your own code. `workerRunner()`
+  needs the `Worker` global (Bun has it) and starts each render's `timeoutMs` (default 100 ms) once the worker is ready, with startup bounded separately by `startTimeoutMs` (default 5,000 ms).
 - `draftRoot` optionally allows `pack_draft({ dir, entry? })` to read files from disk.
   It must name an existing directory; relative roots resolve from the server's
   working directory. Startup canonicalizes it and reports `invalid-document` at
@@ -137,18 +142,23 @@ export default { catalog, capabilities, runner: await quickjsRunner() } satisfie
 The server never picks it for you: changing the execution engine is your config, not a side
 effect of what is installed. When the package is installed beside the config, the stderr line
 below gains a second sentence naming this exact line. A runner you pass is yours to close;
-the server closes only the default one.
+the server closes only the `workerRunner()` it starts for `trustDrafts`.
 
 The import ban is syntactic: a draft can still reach the file system, the network
-and `Bun.spawn` through what it is allowed to import. When you omit `runner`, the
-server says so on stderr once at startup:
+and `Bun.spawn` through what it is allowed to import. That is why the server will
+not choose `workerRunner()` for you. With `trustDrafts: true` and no `runner`, it
+says what you chose on stderr once at startup:
 
 ```
-liveframe mcp: no runner configured, so drafts run in workerRunner() with this process's permissions. Give an untrusted agent an isolated runner (config.runner).
+liveframe mcp: trustDrafts is true and no runner is configured, so drafts run in workerRunner() with this process's permissions. Give an untrusted agent an isolated runner (config.runner).
 ```
 
-With `@arnilo/liveframe-runner-quickjs` resolvable from the config module, the line ends with
-this second sentence (the first is unchanged):
+`createAuthoring()` has no such default: its `runner` is required, and a host that
+passes `workerRunner()` or `inProcessRunner()` there has chosen to run drafts with
+its own permissions.
+
+With `@arnilo/liveframe-runner-quickjs` resolvable from the config module, the startup line and
+the exit-2 error both end with this second sentence (the first is unchanged):
 
 ```
 @arnilo/liveframe-runner-quickjs is installed: set `runner: await quickjsRunner()` in the config (import { quickjsRunner } from "@arnilo/liveframe-runner-quickjs").

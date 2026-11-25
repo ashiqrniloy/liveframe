@@ -540,6 +540,12 @@ export async function mcp(path: string, load: () => Promise<Sdk> = loadSdk): Pro
     return 2;
   }
   const { config, catalog, capabilities } = loaded;
+  // Draft code runs with this process's permissions only when the operator says so, in exactly these words.
+  if (config.runner === undefined && config.trustDrafts !== true) {
+    const message = `Choose how drafts run: set \`runner\` to an isolated runner, or set \`trustDrafts: true\` to run them in workerRunner() with this process's permissions.${quickjsAdvice(path)}`;
+    console.error(JSON.stringify([{ kind: "invalid-document", pointer: "/runner", message }], null, 2));
+    return 2;
+  }
   const owned = config.runner === undefined;
   const runner: Runner & { close?(): void } = config.runner ?? workerRunner();
   let authoring: Authoring;
@@ -557,10 +563,10 @@ export async function mcp(path: string, load: () => Promise<Sdk> = loadSdk): Pro
     console.error(JSON.stringify(error.errors, null, 2));
     return 2;
   }
-  // Say plainly what the default runner means: agent-written code runs with this process's permissions.
+  // Say plainly what trusting drafts means: agent-written code runs with this process's permissions.
   if (owned)
     console.error(
-      `liveframe mcp: no runner configured, so drafts run in workerRunner() with this process's permissions. Give an untrusted agent an isolated runner (config.runner).${quickjsAdvice(path)}`,
+      `liveframe mcp: trustDrafts is true and no runner is configured, so drafts run in workerRunner() with this process's permissions. Give an untrusted agent an isolated runner (config.runner).${quickjsAdvice(path)}`,
     );
   const server = new sdk.McpServer({ name: "liveframe", version: pkg.version });
   // Include disk reads in arrival order, before the host-free authoring queue.

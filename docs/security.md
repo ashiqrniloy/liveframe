@@ -131,7 +131,7 @@ Each new surface was reviewed against the four laws ([spec §2](spec.md#2-the-mo
 - **Law 3 (widget code never sets colours or raw CSS).** Extension properties are set in recipes by the design system, with colours from theme roles only; a widget cannot name one. App-declared states and axes are catalog and design-system data. `url` rules constrain values, they do not add a style channel.
 - **Law 4 (a widget never holds authority).** `setLocal` is applied by the renderer and never reaches `onIntent`; `checkOffered` rejects it. `actions` results and `HostEvent`s are host facts the widget reads. `handleIntent()` calls your `authorize` before any write or dispatch. `meta`, `local` and `migrateState` expressions grant nothing.
 
-The remaining exposures are the ones named above: a hash is not authorship; the reference runners, the runner kit and `liveframe mcp`'s default runner are not isolation boundaries; the QuickJS runner has the limits listed for it; and a prop that does not declare `url` is a string you constrain yourself.
+The remaining exposures are the ones named above: a hash is not authorship; the reference runners, the runner kit and the `workerRunner()` that `liveframe mcp` runs under `trustDrafts: true` are not isolation boundaries (the server refuses to start with neither `runner` nor `trustDrafts: true`, so that choice is the operator's); the QuickJS runner has the limits listed for it; and a prop that does not declare `url` is a string you constrain yourself.
 
 ## 0.4.0 audit: interaction and rendering
 

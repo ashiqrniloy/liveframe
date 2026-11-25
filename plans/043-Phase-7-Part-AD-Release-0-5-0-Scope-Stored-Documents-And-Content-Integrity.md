@@ -584,7 +584,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Docs: spec §5 (relative-only rule) and §7.5 (the allowlist, the matcher, the backend contract); `docs/security.md` "Image, link and connection policy" (both layers, a CSP example matched to `urlHosts`, the capture default); `docs/security-checklist.md` "Image and link hosts" row now cites the `hosts`, `urlHosts` and capture tests; `docs/preview.md`, `docs/mcp.md`, `docs/formats.md`, `docs/adopters-0.5.md` (LF-20 row), `docs/migration-0.5.md`, `CHANGELOG.md`, the starter README and the skill's preview reference.
     - `bun run check`: the first full run hit load-average 30–44 and timed out in `conformance-renderer-browser` and `cli-mcp` (both pass alone, as in Task 8). It also caught `exports_list_preview_capture`, which pins the `/preview/capture` export list and now includes `captureRequestAllowed`. Final run: build, gen:check, typecheck, lint and format clean; 2,270 tests pass, 0 fail.
 
-- [ ] Task 10: Refuse to start authoring without an explicit runner or `trustDrafts` (LF-26, 0.5.0 half)
+- [x] Task 10: Refuse to start authoring without an explicit runner or `trustDrafts` (LF-26, 0.5.0 half)
   - Acceptance Criteria:
     - Functional:
       - `liveframe mcp <config>` exits 2 with a typed error when the config has neither `runner` nor `trustDrafts: true`. The error names both options. With `trustDrafts: true` and no `runner`, the server uses `workerRunner()` as today and prints the existing warning once.
@@ -623,6 +623,13 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `mcp_starts_with_trust_drafts_true`: uses `workerRunner()` and prints the warning.
     - `mcp_trust_drafts_must_be_exactly_true`: `"true"` and `1` are refused.
     - `mcp_starts_with_an_explicit_runner_and_no_flag`.
+  - Notes (executed 2026-11-25):
+    - `mcp()` checks `config.runner === undefined && config.trustDrafts !== true` right after the config loads and before the runner is chosen, printing one `invalid-document` at `/runner` that names both options and ends with `quickjsAdvice(path)`, then returns 2. The stderr notice now reads "trustDrafts is true and no runner is configured, …" and still prints once.
+    - `AuthoringConfig.trustDrafts?: boolean` is added; the `runner` comment says the CLI exits 2 without it. `AuthoringOptions.runner` (`createAuthoring()`) is unchanged and its comment says passing `workerRunner()` or `inProcessRunner()` is a choice to run drafts with the process's permissions.
+    - Two configs omitted `runner`: `src/__tests__/fixtures/mcp-worker.config.ts` and `proof/host/mcp.config.ts` now set `trustDrafts: true`. `examples/demo-host` already named a runner. A new `mcp-trust.config.ts` takes `trustDrafts` as JSON from `LF_TRUST_DRAFTS` for the four new tests; `"true"`, `1` and `false` are refused.
+    - Register: the comparator matches the first entry per `(subpath, name)`, so the existing `AuthoringConfig` entry (T9's `captureAllowHosts`) became `changed`, with both reasons, the migration heading "liveframe mcp needs a runner or trustDrafts" and behaviour evidence `mcp_refuses_to_start_without_runner_or_trust_drafts`. Its `hostAction` is in the LF-26 adopter row.
+    - Spec §13 (`liveframe mcp`), `docs/mcp.md`, `docs/security.md`, `roadmap.md` Phase 8 goal, the `liveframe-execution` preview reference, `docs/migration-0.5.md`, `docs/adopters-0.5.md` and `CHANGELOG.md` (a new "Changed" section) are updated. `docs/getting-started.md` has no `liveframe mcp` config, so it is unchanged. Task 1's decision already lists this break ("Authoring runner (043 T10)").
+    - Finding S3 is closed.
 
 - [ ] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:

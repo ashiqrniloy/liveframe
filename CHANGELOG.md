@@ -4,6 +4,10 @@ All notable changes to `@arnilo/liveframe` are recorded here. The project follow
 
 ## Unreleased
 
+Changed:
+
+- **`liveframe mcp` refuses to start without a runner or `trustDrafts: true` (LF-26).** A config with no `runner` used to run agent-written drafts in `workerRunner()` with the server's permissions, saying so only on stderr. It now exits 2 with `invalid-document` at `/runner`, naming both options, before any runner starts. `AuthoringConfig.trustDrafts` (exactly `true`) keeps the old behaviour and its stderr notice. `createAuthoring()` is unchanged: its `runner` was already required ([migration](docs/migration-0.5.md#liveframe-mcp-needs-a-runner-or-trustdrafts)).
+
 Added:
 
 - **Stored documents have a stability rule, and CI replays every released corpus (LF-63).** A `/1` document valid under 0.5.0 stays valid, with the same meaning, under every later release that reads that format version. A break to a stored format needs a registered break with a tested `liveframe migrate` step. `scripts/release/corpus-replay.ts` runs every case that a release from `v0.2.3` onward expected valid through the current validators. A case that is now invalid fails CI unless `scripts/release/corpus-replay.exceptions.json` names the register break that allowed it. The list is empty ([compatibility](docs/compatibility.md#stored-documents)).

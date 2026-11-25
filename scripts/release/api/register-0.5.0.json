@@ -178,10 +178,15 @@
   {
     "subpath": "./preview",
     "name": "AuthoringConfig",
-    "change": "widened",
-    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20).",
-    "hostAction": "None. Capture now blocks every request off the preview page's origin; list the hosts a preview page must reach (CDN images, fonts) with `allowHosts`, `--allow-host` or `captureAllowHosts`.",
-    "task": "043 T9"
+    "change": "changed",
+    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20). Adds optional `trustDrafts`; behavior: `liveframe mcp` exits 2 at `/runner` when a config has neither `runner` nor `trustDrafts: true`, instead of running drafts in `workerRunner()` (LF-26).",
+    "hostAction": "Give every `liveframe mcp` config a `runner`, or `trustDrafts: true` for an agent you trust with the server's permissions. List the hosts a preview page must reach with `captureAllowHosts`.",
+    "task": "043 T9, 043 T10",
+    "migration": "liveframe mcp needs a runner or trustDrafts",
+    "behavior": {
+      "file": "src/__tests__/cli-mcp.test.ts",
+      "test": "mcp_refuses_to_start_without_runner_or_trust_drafts"
+    }
   },
   {
     "subpath": "./preview/capture",

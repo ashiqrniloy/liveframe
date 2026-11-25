@@ -9,7 +9,7 @@
 | LF-22 | A `confirm` action can dispatch unconfirmed. | | | |
 | LF-23 | Intents have no identity or idempotency key. | | | |
 | LF-24 | `authorize` and `dispatch` receive no context. | | | |
-| LF-26 | Authoring runs drafts with host permissions by default. | | | |
+| LF-26 | Authoring runs drafts with host permissions by default. | `liveframe mcp` refuses a config with neither `runner` nor `trustDrafts: true`: it prints `invalid-document` at `/runner`, naming both options, and exits 2 before any runner starts. `AuthoringConfig.trustDrafts` must be exactly `true`; then drafts run in `workerRunner()` and the server prints its stderr notice once. `createAuthoring()` already required `runner`. Give every `liveframe mcp` config a `runner`, or `trustDrafts: true` for an agent you trust with the server's permissions. List the hosts a preview page must reach with `captureAllowHosts`. | §13 CLI | Start-up only: one check before the runner is chosen. |
 | LF-28 | `Served` cannot be persisted. | | | |
 | LF-30 | Store reads are serial and a page has no batch. | | | |
 | LF-33 | `Store` does not fit multi-tenant database hosts. | | | |

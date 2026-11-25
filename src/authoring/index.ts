@@ -39,6 +39,10 @@ import { boundedDirectoryDraft, MAX_DRAFT_BYTES } from "./draft-limits.ts";
 export type AuthoringOptions = {
   readonly catalog: Catalog;
   readonly capabilities: Capabilities;
+  /**
+   * Runs every draft. Passing `workerRunner()` or `inProcessRunner()` chooses to run agent-written code with this
+   * process's permissions; give an agent you do not trust an isolated runner such as `quickjsRunner()`.
+   */
   readonly runner: Runner;
   /** The deployment's URL hosts: every draft is checked as `compileValidator({ urlHosts })` checks it. */
   readonly urlHosts?: readonly string[];

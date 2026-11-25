@@ -916,6 +916,45 @@ test("default_runner_warns_on_stderr", async () => {
   expect(configured.stderr.toString()).not.toContain("workerRunner()");
 });
 
+const trustConfig = `${fixtures}/mcp-trust.config.ts`;
+
+test("mcp_refuses_to_start_without_runner_or_trust_drafts", () => {
+  const run = cli([trustConfig]);
+  expect(run.exitCode).toBe(2);
+  expect(run.stdout.toString()).toBe("");
+  const errors = JSON.parse(run.stderr.toString()) as LiveframeError[];
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toMatchObject({ kind: "invalid-document", pointer: "/runner" });
+  expect(errors[0]?.message).toContain("`runner`");
+  expect(errors[0]?.message).toContain("`trustDrafts: true`");
+  // The refusal comes before the runner is chosen, so the trust notice is never printed and no worker starts.
+  expect(run.stderr.toString()).not.toContain("liveframe mcp: trustDrafts is true");
+});
+
+test("mcp_starts_with_trust_drafts_true", () => {
+  const run = cli([trustConfig], undefined, { LF_TRUST_DRAFTS: "true" });
+  expect(run.exitCode).toBe(0);
+  const stderr = run.stderr.toString();
+  expect(stderr).toContain("workerRunner()");
+  expect(stderr).toContain("permissions");
+  expect(stderr.split("liveframe mcp: trustDrafts is true")).toHaveLength(2);
+});
+
+test("mcp_trust_drafts_must_be_exactly_true", () => {
+  for (const value of ['"true"', "1", "false"]) {
+    const run = cli([trustConfig], undefined, { LF_TRUST_DRAFTS: value });
+    expect(run.exitCode).toBe(2);
+    expect((JSON.parse(run.stderr.toString()) as LiveframeError[])[0]?.pointer).toBe("/runner");
+  }
+});
+
+test("mcp_starts_with_an_explicit_runner_and_no_flag", () => {
+  // `config` names `inProcessRunner()` and no `trustDrafts`: the app chose its runner, so no notice either.
+  const run = cli([config]);
+  expect(run.exitCode).toBe(0);
+  expect(run.stderr.toString()).not.toContain("workerRunner()");
+});
+
 test("mcp_notice_recommends_installed_quickjs_runner", async () => {
   // The workspace links the package into node_modules, so it resolves from the fixture config.
   const installed = cli([`${fixtures}/mcp-worker.config.ts`]).stderr.toString();

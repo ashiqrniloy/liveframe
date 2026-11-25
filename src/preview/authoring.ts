@@ -41,8 +41,13 @@ export type AuthoringConfig = {
   readonly capabilities: unknown;
   /** CLI only: allow draft directories beneath this existing root, resolved from the server working directory. */
   readonly draftRoot?: string;
-  /** The app's runner. Defaults to `workerRunner()`. */
+  /** The app's runner. Without one, `liveframe mcp` exits 2 unless `trustDrafts` is `true`. */
   readonly runner?: Runner;
+  /**
+   * CLI only: `true` runs drafts in `workerRunner()` with the server's permissions when `runner` is omitted. Only
+   * exactly `true` counts; give an agent you do not trust an isolated runner instead.
+   */
+  readonly trustDrafts?: boolean;
   /** Tree limits applied by both the runner and host validation. */
   readonly limits?: RenderLimits;
   /** Capture engine; the CLI lazily defaults to Playwright when omitted. */
