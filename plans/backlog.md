@@ -1193,3 +1193,11 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md Task 9 and Task 11, plans/evidence/043-impact-analysis.md F9
 - What: a custom `CaptureBackend` receives `open(url, { allowHosts })` and the docs say it must refuse what `captureRequestAllowed` refuses, but only `playwrightBackend` is tested (`capture_makes_no_request_to_an_off_list_host`). Export a small check, or a `/conformance` case, that serves a page reaching an off-list host by image, stylesheet, iframe, fetch and WebSocket, and fails a backend that lets any request through.
 - Why: a backend that ignores the argument fetches whatever a draft's page asks for, and nothing tells its author.
+
+## Let an operation cancel at `dispatchTimeoutMs`
+
+- Section: Host pipeline (spec §7.7 H6)
+- Priority: P4
+- Source: plans/044-Phase-7-Part-AE-Intent-Boundary.md Task 1, decision-logs/2026-11-26-0037-intent-boundary-for-0-5-0.md (ruling 8), plans/evidence/044-intent-boundary-design.md B.5
+- What: `dispatchTimeoutMs` records `failed` and ignores a late result, but the operation keeps running. Add an `AbortSignal` to `IntentContext` that aborts at the timeout, adding `AbortController` to the `host` row of the `README.md` globals table, if an adopter needs operations cancelled rather than made idempotent.
+- Why: declined for 0.5.0 because it adds a `/host` global for a signal an operation may ignore; revisit on adopter demand.

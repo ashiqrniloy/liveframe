@@ -1,0 +1,597 @@
+# Phase 7 Part AE: Intent Boundary
+
+Depends on: plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md) Task 1 (the 0.5.0 scope decision, `register-0.5.0*.json` and `docs/migration-0.5.md`) and plan [041](041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md) complete (LF-27 item 4 changes `refuseOffered`, which Tasks 4–6 also edit; LF-21 fixes what a `HostEvent` may carry). Followed by plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) (LF-28's session serialises calls per placement; LF-62's transport helper drives the emit queue built here) and released by plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md). Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md) LF-22, LF-23, LF-24, LF-42 and LF-64, and the backlog entry "Report a thrown or rejected `onIntent` through `SurfaceEvent`".
+
+## Objectives
+
+- Approve one design for the intent boundary before any of it is built.
+- Make a confirm-required action impossible to dispatch unconfirmed by accident, on the surface and on the host.
+- Give every emit an identity, so a host can dispatch an intent exactly once and hand the operation an idempotency key.
+- Tell `authorize` and `dispatch` which placement, package, node and event raised the intent.
+- Stop dropping the second of two quick inputs, and let an event declare a rate.
+- Let a host observe an `onIntent` that failed.
+- Give an app a conformance suite for its own intent endpoint.
+
+## Expected Outcome
+
+- `plans/evidence/044-intent-boundary-design.md` and an approved decision log fix the origin fields, the store method, the key derivation, the context argument, the queue rules, the rate fields and the spec text for every item below.
+- A surface mounted without `confirm` raises no host intent for a confirm-required action and reports why.
+- `handleIntent` refuses a confirm-required action whose origin is not confirmed, before `authorize`.
+- The same intent posted twice, in sequence or at once, dispatches once when the store implements `claimIntent`.
+- An action whose result key is still pending is refused as `busy`; a dispatch past `dispatchTimeoutMs` is recorded `failed`.
+- `authorize` and `dispatch` receive a third argument with the origin, placement, scope, package identity, result key and idempotency key.
+- Two fast emits under latency both take effect; an emit whose node no longer offers the event is reported and not sent.
+- A text field whose event declares `debounceMs` sends one intent per pause.
+- `hostSuite()` passes on the demo host and fails on a host that skips `checkOffered`.
+
+This plan implements the intent-boundary part of the proposed 0.5.0 work in roadmap Phase 7. It ships interfaces and reference behaviour only: authorisation, approval and the storage backend stay the app's (spec §14), and Task 1 restates that boundary instead of lifting it. The shapes written into Tasks 2–11 are the proposal Task 1 puts to the owner. If the decision changes a shape, the affected task's criteria, files and tests are amended before it starts. No version is bumped and nothing is published. Spec sections touched: §5 (events), §7.1 (capabilities), §7.4 (storage), §7.7 (host pipeline), §8 (interaction), §9 (wire format), §11 (renderer), §13 (conformance), §14 (non-goals, restated).
+
+### What the survey found
+
+The request's citations were opened and hold: `src/surface/core.ts:336` (no `confirm`, direct emit), `src/validate/offered.ts:34-35` (the revision is the only replay guard), `src/host/render.ts:251-254` (a skipped render returns `previous`, so the revision stays), `src/host/intent.ts:268-292` (`authorize` and `dispatch` get `(intent, viewer)`), `:295-319` (`admit` replaces a pending result key) and `docs/renderer.md:505-507`. Six points need a ruling in Task 1 before the work starts:
+
+| # | Finding | Where |
+|---|---|---|
+| S1 | LF-22's acceptance says "irreversible". The spec makes `confirm` the gate and `irreversible` presentation only: "it does not force the renderer's confirmation hook" (§7.1, `docs/spec.md:714`; §8, `:1263`; §11, `:1507`). | Task 1, Tasks 3–4 |
+| S2 | `origin.confirmed` is a claim made by the browser. It stops a renderer mounted without `confirm` and a transport that forgot the prompt. It is not proof to the host: a forged post can set it (law 4). | Task 1, Task 4 |
+| S3 | Spec §7.7 H2 says a stale origin is "never rewritten to the latest", and `docs/renderer.md:505` tells a transport the same. LF-42's queue raises the held emit again from the new tree. | Task 1, Task 8 |
+| S4 | The CI-checked globals table gives `/surface` no non-ECMAScript global and `/host` only `console` (`README.md:44-58`). Rate limiting and a dispatch timeout need timers; a strong intent id needs `crypto`. | Task 1, Tasks 3, 6, 9 |
+| S5 | LF-23 says a duplicate "returns the recorded outcome". The proposed `claimIntent` records only that an id was claimed; the outcome is in the `actions` map the host already stores. A duplicate that arrives while the first is in flight has no outcome yet. | Task 1, Task 5 |
+| S6 | `src/conformance/` has no confirmation case today; confirmation is tested only in `src/__tests__/fixtures/confirmation.tsx` and `react-intents.test.tsx`. | Task 10 |
+
+## Rules for every task
+
+1. **The four laws bound every design.** Nothing here gives a widget or a browser authority (law 4): `confirmed`, `intentId` and a queued emit are data the host re-checks, and `authorize` still decides. No addition lets a widget run code in the browser (law 1): `debounceMs` and `throttleMs` are numbers the core reads.
+2. **Compatibility.** Every declaration change has an entry in `scripts/release/api/register-0.5.0.json`. A break (`changed` or `removed`) adds its heading to `docs/migration-0.5.md`, a CHANGELOG line and an adopter checklist in the same task.
+3. **Format chores.** A format addition changes its TS type and JSON Schema together, adds corpus cases under `conformance/corpus/`, adds its rejections to the validator with a test each, and updates the generators in `src/sdk/gen.ts` where the form is authorable.
+4. **Events carry no values.** A new `SurfaceEvent` or `HostEvent` holds ids, event names, reasons and `LiveframeError`s, never intent arguments, state or an intent id's payload beyond the id itself.
+5. **No wall-clock assertion in `bun run check`.** Timing behaviour is tested with injected timers; budgets live in `bench/`.
+
+## Handoffs from sibling plans
+
+The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
+
+- **Plan [041](041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md)'s LF-27 fix to `refuseOffered` lands first.** Tasks 4 to 6 edit the same function.
+- **Leave `hostSuite()` and the refusal reasons open to additions.** Plan [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) (LF-48) adds a renderer-delivered `navigate` intent and a case "a posted `navigate` is refused". Plan [051](051-Phase-7-Part-AL-Resource-Handles-View-State-And-Upload.md) (LF-49) adds a `verifyHandle` hook, a refusal reason `handle` and a forged-handle case. Task 11 structures the cases as a list a later plan appends to, and the host guide says a minor release may add a reason.
+- **The missing-`confirm` refusal is a pattern others copy.** Plan 047 drops a `navigate` with a `SurfaceEvent` when no `onNavigate` is given, in the same way. Name the event kind so it fits both.
+- **State the `onIntent` promise contract in Task 8.** The emit queue is correct only if the promise settles after the answering frame is accepted. Plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md)'s client transport (LF-62) guarantees that; an app with its own transport must too.
+- **Plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) runs next and rebases on this plan's shapes.** It changes the `renderPlacement` and `handleIntent` result types, keeps `package: { id, version, hash }` and `scope` on the served record for Task 7's context and key, and relies on `Store.claimIntent` (on `Store`, not on the new `ServedStore`).
+- **Shortcuts and drops raise a node's own event** (plan [052](052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md), LF-46 and LF-47), so they inherit the intent id, the confirmation rule, the queue and any `debounceMs` or `throttleMs`. Write Task 9 so the rate belongs to the event, not to the input that raised it.
+- **Stored documents** (plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md), finding S2): this plan adds optional fields to the catalog format only (`debounceMs`, `throttleMs`). The origin and intents are not stored. Say so in Task 1's design.
+- **Plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md)'s acceptance map** must cover `conformance-host.test.ts` and the `demo:test` case `demo_host_passes_host_suite`.
+
+## Tasks
+
+- [x] Task 1: Design the intent boundary and record the decision
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/044-intent-boundary-design.md` states, for each of LF-22, LF-23, LF-24, LF-42, LF-64 and the `onIntent` backlog entry: the problem for any app, the wire or API form, the validation rule, the limits, the law it touches and the spec text.
+      - It rules on S1–S6. The proposal put to the owner:
+        - S1: the gate is the action's resolved `confirm`. The owner chooses whether `irreversible: true` also implies it (a `changed` entry for spec §7.1, §8 and §11) or stays presentation only. Tasks 3 and 4 use the words "confirm-required" for whichever set is chosen.
+        - S2: `confirmed` is documented as a renderer assertion. A host-minted, one-time confirmation token stays the app's (spec §14 "approval flows"), and the host guide shows where it plugs in (`authorize`, with Task 7's context).
+        - S3: the surface core, never the host or a transport, may raise a held emit from a newer tree, and only when the same node offers an equal intent for the same event. H2's rule is unchanged.
+        - S4: the core takes its id source and timers as options; `/react` and `/dom` supply the defaults. `/host` gains `setTimeout` and `clearTimeout` in the globals table only if `dispatchTimeoutMs` is approved.
+        - S5: `claimIntent` answers whether it claimed. A duplicate returns the frame and `actions` the host passed in and raises `intent-refused` (`duplicate`).
+      - It lists every declaration change with its register kind, and the migration headings Tasks 3 and 4 need.
+      - The decision log is written with `create-decision-log` only after the owner approves. It restates spec §14: the library adds an identity, an interface and a refusal order; `authorize`, approval and the claim's storage remain the app's. A declined item names who owns the problem, and its task is closed as declined.
+    - Performance: the design names the check each later task holds: the emit path's work counts in `surface_core_work_per_arrival_and_event_is_unchanged` (`src/__tests__/surface-core-work.test.ts`) and the host overhead in `bench/host.bench.ts` (0.2 ms).
+    - Code Quality: one design note and one decision log. No shape is left "to be decided" for a later task.
+    - Security: law 4. The design states, per addition, what a forged post can and cannot do, and the rejection test that holds it.
+  - Approach:
+    - Skills to Use:
+      - `create-decision-log` — the boundary with spec §14 and the confirmation rule are project decisions.
+      - `liveframe-execution` — routes to `references/formats.md`, `renderer.md` and `storage.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/surface/core.ts:321-453`, `src/host/intent.ts:52-345`, `src/validate/offered.ts:26-77`, `src/store/index.ts:14-30`.
+    - Documentation Reviewed:
+      - Spec §7.7 H1–H9 (`docs/spec.md:1163-1165`), §8 origin and confirmation (`:1242-1263`), §11 confirmation hook and observability (`:1488-1507`), §14.
+      - `docs/host.md:250-262` ("What stays yours": concurrency, double submits); `docs/renderer.md:498-507`.
+      - Plan 017 (LF-01 origin, LF-08 confirmation metadata) and plan 037 (`Store.putStateIf`), the precedents for an origin field and an optional store method.
+    - Options Considered:
+      - A host-minted confirmation challenge inside `handleIntent` (a second post carries a one-time token) — rejected as the default: it is an approval flow (spec §14), it needs storage and expiry, and Task 7's context lets an app build it in `authorize`.
+      - Keep double submits wholly the host's (`docs/host.md:260`) — rejected: every host then builds the same claim, and the surface is the only place that can mint the id.
+      - Rewrite a stale origin's revision on the host — rejected: it would accept an intent the current tree may not offer (spec §7.7 H2).
+    - Chosen Approach:
+      - One design before any code, as plans 029 and 037 did, with the six rulings above as its open questions.
+    - API Notes and Examples:
+      ```ts
+      type IntentOrigin = {
+        surfaceId: string; revision: number; nodeId: string; event: string;
+        intentId?: string;   // minted per emit by the surface core
+        confirmed?: true;    // set only after `confirm` resolved true
+      };
+      interface Store {
+        claimIntent?(placementId: string, scope: string, intentId: string, revision: number): Promise<boolean>;
+      }
+      type IntentContext = {
+        origin: IntentOrigin; placementId: string; scope: string;
+        package: { id: string; version: string; hash: string };
+        resultKey?: string; idempotencyKey?: string;
+      };
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/044-intent-boundary-design.md`: new.
+      - `decision-logs/<date>-intent-boundary-for-0-5-0.md`: new, after approval.
+      - This plan: amended tasks, if a ruling changes a shape.
+  - Test Cases to Write:
+    - n/a — design task.
+  - Notes (executed 2026-11-26):
+    - [Design note](evidence/044-intent-boundary-design.md) and [decision](../decision-logs/2026-11-26-0037-intent-boundary-for-0-5-0.md). The owner approved every proposed ruling. Rules `C.*`, `I.*`, `B.*`, `X.*`, `Q.*`, `R.*`, `F.*` and `S.*` in the note are the contract for Tasks 2–11.
+      - S1: "confirm-required" means resolved `confirm: true`. `irreversible` stays presentation only, and §7.1, §8 and §11 keep their wording. Task 4's irreversible criterion uses `confirm`.
+      - S2–S6 are ruled as proposed.
+      - S4: the adapters mint ids with `crypto.getRandomValues` (base64url, 22 characters), not `crypto.randomUUID`, which browsers give only to secure contexts. A bare core uses `Math.random`.
+      - `dispatchTimeoutMs` is approved: `/host` gains `setTimeout` and `clearTimeout` in the globals table. No `AbortSignal`; it went to `plans/backlog.md` ("Let an operation cancel at `dispatchTimeoutMs`").
+      - Host refusal order: offered (H2), confirmed (H2a), claimed (H2b), H7 limit, busy (H7a), `admit` load, `authorize`, `dispatch`.
+    - Nothing declined. No spec text changed in this task: Tasks 2–11 write the spec text the note gives.
+    - Amended below: Task 3 (id sources), Task 5 (claim bound, order), Task 6 (no signal, the globals row, timeout details), Task 8 (queue option range), Task 9 (confirmation of a delayed send), Task 11 (suite options).
+    - For plan 045: its helper's `onIntent` must resolve after the answering frame reaches the surface (design Q.2), not just when `send` resolves (plan 045, LF-62 task).
+    - For Task 12: `createPreview().intent` and MCP `set_state` send no `intentId` or `confirmed` and skip H2a and H2b. That is correct for authoring; record it in the impact analysis.
+
+- [ ] Task 2: Report a thrown or rejected `onIntent` through `SurfaceEvent` (backlog)
+  - Acceptance Criteria:
+    - Functional:
+      - `SurfaceEvent` gains `{ type: "intent-failed"; nodeId: string; event: string }`. The core raises it when `onIntent` throws synchronously or its promise rejects, on the direct path and the confirmed path (`src/surface/core.ts:336-343`, `:365-369`).
+      - `emit` still never throws for a host failure and its promise never rejects.
+      - With no `onEvent`, nothing is allocated.
+      - Spec §11 "Observability" lists the event; the backlog entry is closed.
+    - Performance: no added work on a successful emit; `surface_core_work_per_arrival_and_event_is_unchanged` holds its counts.
+    - Code Quality: `settled()` (`src/surface/core.ts:219-225`) takes the notifier; no second containment path.
+    - Security: the event carries the node id and event name only, never the intent or the error text (rule 4).
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`.
+      - `surgical-patch` — one event, two call sites.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/surface/core.ts:215-225`, `:307-314`, `:327-372`.
+    - Documentation Reviewed:
+      - `plans/backlog.md` "Report a thrown or rejected `onIntent` through `SurfaceEvent`"; plan 033 Task 8 (D7); spec §11 (`docs/spec.md:1488`): the set of `type`s is open.
+    - Options Considered:
+      - Reject `emit`'s promise — rejected: a primitive's handler would see a host failure (plan 033 D7).
+      - Carry the error's `name` — rejected: the surface event has no use for it and it is host text.
+    - Chosen Approach:
+      - One additive event raised where the failure is already contained. Task 8's queue reads the same signal.
+    - API Notes and Examples:
+      ```ts
+      | { type: "intent-failed"; nodeId: string; event: string }
+      ```
+    - Files to Create/Edit:
+      - `src/surface/core.ts`: the event type; `settled` and `raise`.
+      - `src/__tests__/surface-core.test.ts`: tests.
+      - `docs/spec.md` §11; `docs/renderer.md` (events table); `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` `SurfaceEvent`.
+      - `plans/backlog.md`: close the entry.
+  - Test Cases to Write:
+    - `on_intent_sync_throw_raises_intent_failed`: fails if the direct path swallows the throw silently.
+    - `on_intent_rejection_raises_intent_failed_after_confirm`: fails if the confirmed path does not report.
+    - `intent_failed_carries_no_values`: fails if the event holds the intent or an error message.
+
+- [ ] Task 3: Give every emit an identity, and refuse a confirm-required emit that no one can confirm (LF-22, LF-23)
+  - Acceptance Criteria:
+    - Functional:
+      - The origin `emit` hands to `onIntent` carries `intentId`: a fresh id per emit, 16 to 64 characters of `[A-Za-z0-9_-]`, from `SurfaceCoreOptions.intentId?: () => string`. `/react` and `/dom` default to 16 bytes of `crypto.getRandomValues`, base64url (22 characters); a bare core defaults to 22 characters from `Math.random`, documented as not unpredictable (S4, design I.2).
+      - When the node's event is confirm-required and no `confirm` is supplied, `emit` raises nothing and reports `{ type: "emit-rejected", nodeId, event, reason: "no-confirm" }`. Compound `local` writes are not applied.
+      - After `confirm` resolved true, the origin carries `confirmed: true`. A direct emit of an action that is not confirm-required carries no `confirmed`.
+      - `checkOffered` accepts the two optional fields and rejects a malformed one: `invalid-prop` at `/origin/intentId` or `/origin/confirmed`. An origin without them still passes, so `createPreview().intent` (`src/preview/session.ts:208`) and the MCP `set_state` tool keep working.
+      - Spec §8 and §9 define the fields; §11 replaces "Without the hook, emission is unchanged" with the refusal.
+    - Performance: one id per emit; the work-count test's event counts change only by that one call, and the test records the new count.
+    - Code Quality: the origin is still built in one place (`src/surface/core.ts:439-444`) and frozen; `raise` adds `confirmed` by building the confirmed origin, not by mutating.
+    - Security: law 4. A surface with no `confirm` cannot emit a confirm-required action (LF-22 acceptance). The fields grant nothing: Task 4 and Task 5 state what the host does with them.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`, `references/formats.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/surface/core.ts:327-372`, `:417-448`, `src/react/renderer.tsx:295-330`, `src/dom/renderer.ts:110-125`, `src/formats/tree.ts:58-64`.
+    - Documentation Reviewed:
+      - Spec §11 (`docs/spec.md:1497`, `:1507`); Task 1's rulings S1 and S4; `README.md:44-58` (the globals table, checked by `src/__tests__/portability.test.ts`).
+    - Options Considered:
+      - Warn and emit when `confirm` is missing — rejected: the action still dispatches with no prompt, which is the defect.
+      - Fail `createRenderer` at startup when the capabilities hold a confirm-required action and no `confirm` — rejected: `confirm` is a per-surface prop read when used (`src/surface/core.ts:112-116`).
+      - Use `crypto.randomUUID()` inside the core — rejected (Task 1, S4): the core is host-API-free, and browsers give `randomUUID` only to secure contexts.
+    - Chosen Approach:
+      - Mint in the core through an injectable source; refuse at the one branch that skips confirmation today.
+    - API Notes and Examples:
+      ```ts
+      createSurfaceCore({ catalog, validator, onIntent, intentId: myIdSource }); // adapters pass a getRandomValues source
+      // onEvent: { type: "emit-rejected", nodeId, event: "onPress", reason: "no-confirm" }
+      ```
+    - Files to Create/Edit:
+      - `src/formats/tree.ts`: `IntentOrigin` fields.
+      - `src/surface/core.ts`: options, the mint, the refusal, the confirmed origin; `emit-rejected` reason.
+      - `src/react/renderer.tsx`, `src/dom/renderer.ts`: default id source.
+      - `src/validate/offered.ts`: shape check of the two fields.
+      - `src/__tests__/surface-core.test.ts`, `react-intents.test.tsx`, `offered.test.ts`, `fixtures/confirmation.tsx`: tests and fixtures that mount without `confirm`.
+      - `examples/demo-host/`, `proof/host/`: pass `confirm` wherever a confirm-required action is offered (tentative — only if the survey in this task finds one).
+      - `docs/spec.md` §8, §9, §11; `docs/renderer.md`; `docs/migration-0.5.md` ("A confirm-required action needs `confirm`"); `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` `IntentOrigin`, `SurfaceCoreOptions`, `SurfaceEvent`; `changed` for the emission behaviour.
+  - Test Cases to Write:
+    - `emit_without_confirm_hook_refuses_a_confirm_required_action`: fails if `onIntent` is called.
+    - `refused_emit_applies_no_local_write`: fails if a compound `local` write lands.
+    - `confirmed_origin_is_marked_only_after_approval`: fails if a cancelled or direct emit carries `confirmed`.
+    - `each_emit_has_a_fresh_intent_id`: fails if two emits share an id or the id leaves the grammar.
+    - `check_offered_rejects_a_malformed_intent_id_or_confirmed`: fails if `confirmed: "yes"` or a 2,000-character id passes.
+    - `origin_without_identity_still_passes_check_offered`: fails if the preview session's partial origin is refused.
+
+- [ ] Task 4: Refuse an unconfirmed confirm-required action on the host (LF-22)
+  - Acceptance Criteria:
+    - Functional:
+      - After `checkOffered` and before `authorize`, `handleIntent` refuses an action that is confirm-required in the install's capabilities when `origin.confirmed !== true`. Nothing is authorised or dispatched.
+      - The refusal raises `intent-refused` with reason `unconfirmed`, records the action `refused` (reason `"Not confirmed"`) under the key the tree offered, and re-renders, as an action that fails the offered check does today.
+      - A posted intent for a `confirm: true` action without `confirmed` is refused before `authorize` (LF-22 acceptance, read with Task 1's S1 ruling: `irreversible` alone is not confirm-required, and a test proves an `irreversible`-only action is not refused).
+      - `docs/host.md` and `docs/security.md` say what `confirmed` proves and what it does not (S2), and show a host-minted token checked in `authorize`.
+      - Spec §7.7 gains the step between H2 and H4; §8 "Confirmation is UI, authorisation is the host's" is restated.
+    - Performance: one map lookup per action; `bench/host.bench.ts` overhead stays within 0.2 ms.
+    - Code Quality: the action's flags come from the validator's compiled facts (`actionFacts`, `src/validate/compile.ts:142`), the source the surface already reads; no second parse of the capabilities.
+    - Security: law 4. The order is fixed: offered check, confirmation check, `authorize`, `dispatch`. A spy proves `authorize` and `dispatch` were not called.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md` (host pipeline).
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/host/intent.ts:167-179`, `:295-343`, `src/validate/compile.ts:104-142`.
+    - Documentation Reviewed:
+      - Spec §7.7 H2–H4; `src/host/types.ts:95-100` (`intent-refused` reasons); plan 041's LF-27 item 4 (a refusal must not overwrite an existing entry for an intent the tree did not offer).
+    - Options Considered:
+      - Leave it to `authorize` — rejected: every host re-implements the same check, and a host that forgets it dispatches unconfirmed.
+      - An opt-out flag for hosts with 0.4 clients — rejected unless the owner asks: a host and its client upgrade together, and the migration entry says so.
+    - Chosen Approach:
+      - One refusal in `runAction` before `authorized`, reusing `finishRefusal`.
+    - API Notes and Examples:
+      ```ts
+      // HostEvent: { type: "intent-refused", placementId, reason: "unconfirmed" }
+      // actions[resultKey] = { status: "refused", action: "tasks.delete", reason: "Not confirmed" }
+      ```
+    - Files to Create/Edit:
+      - `src/host/intent.ts`: the check; `Reason` gains `unconfirmed`.
+      - `src/host/types.ts`: `HostEvent` reason.
+      - `src/__tests__/host-intent.test.ts`, `host-guide.test.ts`: tests; guide examples post `confirmed`.
+      - `examples/demo-host/server.ts`, `client.tsx`: carry the origin unchanged (verify, tentative).
+      - `docs/spec.md` §7.7, §8; `docs/host.md`; `docs/security.md`; `docs/migration-0.5.md` ("The host refuses an unconfirmed action"); `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` `HostEvent`; `changed` for the refusal.
+  - Test Cases to Write:
+    - `unconfirmed_confirm_required_action_is_refused_before_authorize`: fails if the `authorize` spy is called.
+    - `confirmed_action_reaches_authorize`: fails if a confirmed origin is refused.
+    - `action_that_needs_no_confirmation_ignores_the_flag`: fails if an ordinary action is refused for lacking `confirmed`.
+    - `unconfirmed_refusal_is_recorded_under_the_offered_key`: fails if a posted `resultKey` chooses the slot.
+
+- [ ] Task 5: Dispatch an intent exactly once with `Store.claimIntent` (LF-23)
+  - Acceptance Criteria:
+    - Functional:
+      - `Store` gains optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`: true for the first claim of an id within one placement and scope, false afterwards, atomic within that placement and scope. A store may drop claims made at a revision below the newest one it has seen, because `checkOffered` already refuses those origins, and may keep at most the newest 1,024 per placement and scope. `memoryStore` and `fileStore` do both (design I.5). The library guarantees at most one dispatch per id; the guide says exactly-once effects need the operation to honour the idempotency key (design I.7).
+      - When the store has the method, `handleIntent` claims after the offered and confirmation checks and before the H7 limit check, the busy check (Task 6) and `authorize`, for `action` and `setState`, so a concurrent duplicate is reported `duplicate`, not `busy`. An origin with no `intentId` is refused (`invalid-prop` at `/origin/intentId`), so the guard cannot be skipped by omitting the id.
+      - A duplicate returns `{ ok: true, value: { served, actions } }` as passed in, raises `intent-refused` (`duplicate`), and authorises, writes and dispatches nothing.
+      - The same intent posted twice, in sequence and concurrently, dispatches once under `memoryStore` and `fileStore` (LF-23 acceptance).
+      - A store without `claimIntent` behaves as today, and `docs/host.md` says so (LF-23 acceptance).
+      - `storeSuite` covers `claimIntent`: first claim, repeat, another scope, another placement, concurrent claims. A store without the method passes unchanged.
+      - Spec §7.4 defines the method; §7.7 gains the step; a confirmation is one-time because its intent id is (LF-22 proposal).
+    - Performance: one store round trip per intent when the method exists; none otherwise. `bench/host.bench.ts` records the row.
+    - Code Quality: the method follows `putStateIf` (`src/store/index.ts:23-27`): optional, one sentence of contract, one implementation per reference store. `fileStore` keeps its one-writer assumption (`src/store/fs/index.ts:76`).
+    - Security: law 4. The claim is scoped by placement and scope, so one scope cannot consume another's ids; the suite proves it.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/store/memory.ts:60-75`, `src/store/fs/index.ts:130-150`, `src/conformance/store.ts:104-120`.
+    - Documentation Reviewed:
+      - Plan 037 Task 6 (`putStateIf`); spec §7.4; `docs/host.md:250-262`; Task 1's ruling S5.
+    - Options Considered:
+      - Keep claims in the `actions` map — rejected: the map is passed in by value, so two concurrent calls both see the id unclaimed.
+      - Store the outcome with the claim — rejected as the default (S5): the host already stores `actions`, and a second copy can disagree with it.
+      - Claim after `authorize` — rejected: two concurrent posts would both authorise, and a policy with side effects would run twice.
+    - Chosen Approach:
+      - An atomic set-if-absent per placement and scope, pruned by revision.
+    - API Notes and Examples:
+      ```ts
+      if (store.claimIntent && !(await store.claimIntent(placementId, scope, origin.intentId, served.revision)))
+        return duplicate(run); // served and actions unchanged; nothing dispatched
+      ```
+    - Files to Create/Edit:
+      - `src/store/index.ts`: the method.
+      - `src/store/memory.ts`, `src/store/fs/index.ts`: implementations.
+      - `src/host/intent.ts`: the claim; `Reason` gains `duplicate`. `src/host/types.ts`: `HostEvent` reason.
+      - `src/conformance/store.ts`: cases.
+      - `src/__tests__/host-intent.test.ts`, `conformance-store.test.ts` (a store that always answers true must fail the suite).
+      - `examples/demo-host/`: no change expected; `fileStore` gains the method (verify).
+      - `docs/spec.md` §7.4, §7.7; `docs/host.md` ("Double submits" rewritten); `docs/conformance.md`; `docs/adopters-0.5.md`; `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `added` `Store.claimIntent`; `widened` `HostEvent`.
+  - Test Cases to Write:
+    - `same_intent_posted_twice_dispatches_once`: fails if the dispatch spy counts two, under each reference store.
+    - `concurrent_duplicates_dispatch_once`: two `handleIntent` calls started together; fails on two dispatches.
+    - `duplicate_returns_the_given_frame_and_actions`: fails if a duplicate re-renders or changes `actions`.
+    - `origin_without_intent_id_is_refused_when_the_store_claims`: fails if the guard is skippable.
+    - `store_without_claim_intent_behaves_as_before`: fails if a store lacking the method changes any outcome.
+    - `store_suite_catches_a_claim_that_is_not_scoped`: fails if a claim in one scope blocks another.
+
+- [ ] Task 6: Refuse an action whose result key is pending, and bound a dispatch (LF-23)
+  - Acceptance Criteria:
+    - Functional:
+      - An action whose result key holds a `pending` entry in the `actions` passed in is refused with reason `busy` before `authorize`. The pending entry is left as it is; nothing is dispatched.
+      - `handleIntent` takes `dispatchTimeoutMs?: number`, a positive integer up to 2,147,483,647; another value is `invalid-prop` at `/dispatchTimeoutMs` before H1. A dispatch that has not settled by then is recorded `failed` (reason `"The action timed out"`), raises `action-failed` with `error: "TimeoutError"`, and the call re-renders and returns. The timer is cleared when `dispatch` settles first. A late result is ignored.
+      - No `AbortSignal` (Task 1, declined to the backlog): the guide says the operation keeps running and must be idempotent, and points at Task 7's idempotency key.
+      - Without the option, no timer is created and behaviour is as today. The `host` row of the `README.md` globals table becomes `setTimeout`, `clearTimeout`, `console` (approved in Task 1).
+      - The busy check runs after the H7 limit check and before the `admit` load (design B.1).
+      - Spec §7.7 H6–H7 state both rules.
+    - Performance: no timer is created without the option; `bench/host.bench.ts` overhead holds.
+    - Code Quality: the pending check is one read in `runAction` before `admit` (`src/host/intent.ts:296-298`); the timeout is one race in `dispatched`.
+    - Security: law 4. `busy` is decided from the host's own `actions`, never from the posted intent. A timed-out action is never reported `ok`.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/host/intent.ts:57-66`, `:277-319`.
+    - Documentation Reviewed:
+      - Spec §7.7 H5–H7; `docs/host.md:196` ("Add your own timeout around `dispatch`"); `README.md:44-58`.
+    - Options Considered:
+      - Queue the second action behind the pending one — rejected: the pipeline is stateless and holds nothing between calls.
+      - Always apply a default timeout — rejected: it changes every host's outcome and adds a global to `/host` for hosts that never asked.
+    - Chosen Approach:
+      - Refuse on the host's own record; make the bound an option.
+    - API Notes and Examples:
+      ```ts
+      await handleIntent({ ...host, served, origin, intent, viewer, context, actions, authorize, dispatch, dispatchTimeoutMs: 30_000 });
+      // HostEvent: { type: "intent-refused", placementId, reason: "busy" }
+      ```
+    - Files to Create/Edit:
+      - `src/host/intent.ts`: both rules; `Reason` gains `busy`. `src/host/types.ts`: `HostEvent` reason.
+      - `src/__tests__/host-intent.test.ts`: tests with an injected clock.
+      - `README.md` globals table and `src/__tests__/portability.test.ts` data: `setTimeout`, `clearTimeout` on the `host` row.
+      - `docs/spec.md` §7.7; `docs/host.md`; `docs/migration-0.5.md` ("A pending action refuses a second run"); `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` `IntentArgs`, `HostEvent`; `changed` for the `busy` refusal.
+  - Test Cases to Write:
+    - `action_with_a_pending_result_key_is_busy`: fails if `dispatch` runs or the pending entry is replaced.
+    - `dispatch_past_the_timeout_is_recorded_failed`: fails if the call waits for ever or records `ok`.
+    - `late_result_after_a_timeout_is_ignored`: fails if the status flips after the call returned.
+    - `no_timeout_option_creates_no_timer`: fails if a timer is set without the option.
+
+- [ ] Task 7: Hand `authorize` and `dispatch` the intent's context and an idempotency key (LF-24, LF-23)
+  - Acceptance Criteria:
+    - Functional:
+      - Both callbacks receive a third, frozen argument `{ origin, placementId, scope, package: { id, version, hash }, resultKey?, idempotencyKey? }`. `resultKey` is present for an action. `idempotencyKey` is present when the origin has an `intentId`.
+      - The key is the lowercase hex SHA-256 of the canonical JSON of `[placementId, scope, package.hash, origin.nodeId, origin.event, origin.intentId]`. It holds no viewer identity and no arguments: the app adds its own subject if its policy needs one.
+      - Two-argument callbacks still work and still type-check (LF-24 acceptance). The host guide's example uses the context (LF-24 acceptance).
+      - A hash vector for the key joins `conformance/hash/`.
+    - Performance: one digest of six short strings per dispatched intent, computed after the checks; `bench/host.bench.ts` records the row.
+    - Code Quality: the digest is `src/pack/hash.ts`'s existing canonical hasher; the context is built once per call in `begin` (`src/host/intent.ts:120-162`).
+    - Security: law 4. The context is read from the host's own `served` record and the checked origin, never from the posted intent. It is information for the policy, not a grant.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`.
+      - `typescript-advanced-types` — the callback types stay assignable from two-argument functions.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/host/intent.ts:21-37`, `:268-292`, `src/host/types.ts:45-58`, `src/pack/hash.ts`.
+    - Documentation Reviewed:
+      - Spec §7.7 H4, H6; `docs/host.md` "Handle an intent"; LF-19 in plan 043 (the package hash a placement may pin is the one in this context).
+    - Options Considered:
+      - Put the fields on the intent — rejected: the intent is the widget's offer; mixing host facts into it blurs what `checkOffered` compared.
+      - Include the viewer in the key — rejected: `viewer` is opaque to the library (`src/host/intent.ts:26`).
+    - Chosen Approach:
+      - An additive third argument, built by the pipeline.
+    - API Notes and Examples:
+      ```ts
+      authorize: (intent, viewer, { package: pkg, origin }) => policy.allows(viewer, intent, pkg.hash, origin.nodeId),
+      dispatch: (intent, viewer, { idempotencyKey }) => api.run(intent, { as: viewer, idempotencyKey }),
+      ```
+    - Files to Create/Edit:
+      - `src/host/intent.ts`: `IntentContext`, the key, both call sites. `src/host/index.ts`: export the type.
+      - `conformance/hash/`: one vector file; `src/__tests__/` hash-vector test.
+      - `src/__tests__/host-intent.test.ts`, `host-guide.test.ts`: tests.
+      - `examples/demo-host/server.ts`: `dispatcher` reads the context.
+      - `docs/spec.md` §7.7; `docs/host.md`; `docs/adopters-0.5.md`; `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `added` `IntentContext`; `widened` `IntentArgs`.
+  - Test Cases to Write:
+    - `authorize_and_dispatch_receive_the_context`: fails if a field is missing or taken from the posted intent.
+    - `two_argument_callbacks_still_work`: a type-level and a runtime case.
+    - `idempotency_key_is_stable_for_one_intent_and_differs_per_emit`: fails if a retry of one intent id gets a new key.
+    - `idempotency_key_matches_its_vector`: fails if the derivation changes.
+
+- [ ] Task 8: Queue an emit made while another is in flight (LF-42)
+  - Acceptance Criteria:
+    - Functional:
+      - An emit is in flight from the call to `onIntent` until the promise it returned settles. A host whose `onIntent` returns no promise gets today's behaviour.
+      - A host intent emitted while one is in flight is held, in order, in a queue of at most `SurfaceCoreOptions.emitQueue` entries: an integer from 0 to 16, default 16, where 0 restores today's behaviour (design Q.3). `emit` returns a promise that settles when the held emit is sent and settled, or dropped.
+      - When the in-flight emit settles, the core takes the next held emit and looks at the tree it has accepted by then. If the same node offers, for the same event, an intent equal to the one held (`sameJson`), the core completes it again and raises it with that tree's `surfaceId` and `revision` and the emit's original `intentId`. Otherwise it drops the emit and reports `{ type: "emit-dropped", nodeId, event, reason }`, where the reason is `not-offered`, `surface-replaced`, `queue-full` or `unmounted`.
+      - Confirmation runs when the user acts, before the emit is held. `setLocal` and compound local writes are applied when the user acts, never held.
+      - A browser test fires two fast emits under simulated latency and both take effect (LF-42 acceptance). An emit whose node vanished is reported, not sent (LF-42 acceptance).
+      - Spec §11 states the rule and that only the surface core may do this; `docs/renderer.md:505-507` is rewritten. The contract for a transport is stated: resolve `onIntent`'s promise after the answering frame has been accepted.
+    - Performance: no allocation on an emit with nothing in flight; the work-count test holds its counts for that path.
+    - Code Quality: the queue is module-level code beside `raise` in `src/surface/core.ts`, with its state on `CoreState`; both adapters get it with no change of their own.
+    - Security: law 4. A held emit is sent only when the current tree offers the same intent, so the host's offered check sees nothing it would not accept from a fresh interaction. H2 is unchanged and still refuses a stale origin.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/surface/core.ts:257-290`, `:327-372`, `:417-448`, `:805-842`.
+    - Documentation Reviewed:
+      - Spec §7.7 H2, §11 (`docs/spec.md:1493-1507`); Task 1's ruling S3; LF-62 in plan 045 (the transport helper that satisfies the promise contract).
+    - Options Considered:
+      - Send at once and retry on `version-conflict` — rejected: the host would dispatch from a tree the user did not see, and the surface cannot tell a refusal from a transport error.
+      - Release the queue when the next revision arrives — rejected: a refusal or a skipped render brings no new revision, and the queue would stall.
+      - Match on node and event name only — rejected: a toggle whose offered value flips would send the opposite of what the user pressed.
+    - Chosen Approach:
+      - Serialise host emits per core and re-derive the held emit from the accepted tree under an equality rule.
+    - API Notes and Examples:
+      ```ts
+      // onEvent: { type: "emit-dropped", nodeId: "row-3/done", event: "onChange", reason: "not-offered" }
+      createSurfaceCore({ catalog, validator, onIntent, emitQueue: 16 }); // 0 turns it off
+      ```
+    - Files to Create/Edit:
+      - `src/surface/core.ts`: the queue, the option, the event.
+      - `src/__tests__/surface-core.test.ts`, `react-intents.test.tsx`, `dom-browser.test.ts`: tests.
+      - `docs/spec.md` §11; `docs/renderer.md`; `docs/host.md` (the promise contract); `docs/migration-0.5.md` ("Emits are sent one at a time"); `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` `SurfaceCoreOptions`, `SurfaceEvent`; `changed` for emit ordering.
+  - Test Cases to Write:
+    - `second_emit_waits_and_is_sent_with_the_new_revision`: fails if the second origin carries the old revision.
+    - `held_emit_whose_node_vanished_is_dropped_and_reported`: fails if `onIntent` is called.
+    - `held_emit_whose_offered_intent_changed_is_dropped`: fails if a flipped toggle is sent.
+    - `held_emit_keeps_its_intent_id`: fails if a new id is minted on send.
+    - `queue_overflow_drops_with_queue_full`: fails if a seventeenth emit is held or lost silently.
+    - `on_intent_without_a_promise_sends_at_once`: fails if a fire-and-forget host is serialised.
+    - `two_fast_emits_under_latency_both_take_effect` (browser): fails if either checkbox is lost.
+
+- [ ] Task 9: Let an event declare `debounceMs` or `throttleMs` (LF-42)
+  - Acceptance Criteria:
+    - Functional:
+      - A definition's event may declare one of `debounceMs` or `throttleMs`, an integer from 16 to 5,000. Both together, a value outside the bound, or either on an event that carries nothing a later value can replace is `invalid-document` at install.
+      - The core delays the host intent of a debounced event until the event has been quiet for that long, and sends the last value. A throttled event sends the first value at once and the last value at the end of each window.
+      - A debounced text field sends one intent per pause (LF-42 acceptance).
+      - A delayed send keeps the intent id minted for the act that supplied its value. If the action is confirm-required, confirmation runs when the delayed send fires, before the queue (design R.2).
+      - `setLocal` events and compound local writes are never delayed. A pending send is flushed through the queue of Task 8 and dropped with `emit-dropped` (`unmounted`) when the surface detaches.
+      - Timers come from `SurfaceCoreOptions.timers`; `/react` and `/dom` supply the platform's. A core without timers sends at once (S4).
+      - Spec §5 defines the fields; §11 defines the behaviour.
+    - Performance: one timer per node and event at most; no timer for an event that declares neither.
+    - Code Quality: the fields live on the definition, beside `carries`; the tree, patches and the host see nothing new.
+    - Security: law 1 and law 4. The fields are bounded numbers the core reads; they change when an offered intent is sent, never what is offered.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md`, `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/formats/catalog.ts:80-155`, `src/surface/core.ts:184-201`, `src/sdk/gen.ts` (`generateDefinitions`).
+    - Documentation Reviewed:
+      - Spec §5 (events); plan 037 "Format chores"; `README.md:44-58`.
+    - Options Considered:
+      - Put the rate on the tree, per node — rejected: a widget author would tune timers; the rate belongs to the primitive, which knows how it fires.
+      - Leave it to each implementation — rejected: every app's text field rebuilds it, and `/dom` and `/react` would differ.
+    - Chosen Approach:
+      - A catalog field the shared core enforces with injected timers.
+    - API Notes and Examples:
+      ```json
+      { "events": { "onInput": { "carries": "string", "debounceMs": 250 } } }
+      ```
+    - Files to Create/Edit:
+      - `src/formats/catalog.ts`: type, checker and JSON Schema; `schemas/`: regenerated.
+      - `conformance/corpus/catalog/`: valid and rejected cases.
+      - `src/surface/core.ts`: the delay and the flush. `src/react/renderer.tsx`, `src/dom/renderer.ts`: timers.
+      - `src/sdk/gen.ts` and the `gen:check` fixtures, if generated definitions carry the fields.
+      - `src/__tests__/surface-core.test.ts`, `corpus.test.ts`, `format-schema-differential.test.ts`.
+      - `packages/starter/src/catalog.json`: `debounceMs` on the text field's input event (tentative — only if the starter has a per-keystroke host event), with `register-0.5.0-starter.json`.
+      - `docs/spec.md` §5, §11; `docs/formats.md`; `docs/renderer.md`; `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `added` fields; `changed` schema hash for the catalog schema.
+  - Test Cases to Write:
+    - `debounced_event_sends_one_intent_per_pause`: fake timers; fails on one intent per keystroke.
+    - `throttled_event_sends_first_and_last_per_window`: fails if the trailing value is lost.
+    - `local_writes_are_never_delayed`: fails if a `setLocal` waits for the timer.
+    - `detach_drops_a_pending_send_and_reports_it`: fails if an intent is sent after unmount.
+    - `catalog_rejects_both_rates_or_a_rate_out_of_bounds`: one corpus case each.
+
+- [ ] Task 10: Cover confirmation, the queue and rates in the renderer conformance suites (LF-22, LF-42)
+  - Acceptance Criteria:
+    - Functional:
+      - The shared renderer cases (`src/conformance/renderer/`) gain: a renderer mounted without `confirm` raises no intent for a confirm-required action; an approved emit carries `confirmed` and an `intentId` and passes `checkOffered`; two emits under a delayed `onIntent` both arrive, the second at the newer revision; a debounced event sends once.
+      - `rendererBrowserSuite()` and `domRendererBrowserSuite()` run them, so both adapters are covered (LF-22 acceptance: "The renderer conformance suites cover both").
+      - The app's page host gets what the cases need: a confirm-required action in the fixture capabilities, and a delayed `onIntent`.
+      - A renderer that emits without confirmation fails the suite; a renderer that sends the second emit at the old revision fails it.
+      - `docs/conformance.md` lists the cases and what an app's page must supply. The demo host and the starter pass.
+    - Performance: n/a — conformance cases; no wall-clock assertion (rule 5).
+    - Code Quality: one case list for both adapters, as plan 038 arranged; no adapter-specific copy.
+    - Security: law 4. The cases prove the surface half of the confirmation and identity rules for an app's own renderer.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/conformance.md`.
+    - Library Documentation to Check Before Implementation:
+      - Playwright (the repo's `^1.64.1`): only the page APIs the existing browser cases use; read `src/conformance/renderer/browser.ts:90-110`.
+    - Documentation Reviewed:
+      - `docs/conformance.md` "Supply a browser page and renderer cases"; plan 037 Tasks 8 and 8b (new cases needed new fixtures in the demo host); finding S6.
+    - Options Considered:
+      - Test these only in `src/__tests__` — rejected: an app that writes its own primitives or adapter would have no proof.
+    - Chosen Approach:
+      - Extend the shared cases and the two page hosts together, and update every fixture owner in this task.
+    - API Notes and Examples:
+      ```bash
+      bun test --conditions liveframe:source ./src/__tests__/conformance-renderer-browser.test.tsx ./src/__tests__/conformance-dom-browser.test.ts
+      ```
+    - Files to Create/Edit:
+      - `src/conformance/renderer/browser.ts` (and a new `intents.ts` beside it if the list grows): cases.
+      - `src/conformance/fixture.ts`: the confirm-required action and the rate-declaring event.
+      - `src/conformance/react/page.tsx`, `src/conformance/dom/page.ts`: `confirm` and delayed `onIntent` controls.
+      - `src/__tests__/conformance-renderer-browser.test.tsx`, `conformance-dom-browser.test.ts`, `fixtures/conformance-client.tsx`, `fixtures/conformance-dom-client.ts`: mutants.
+      - `examples/demo-host/`, `packages/starter/`: fixtures the new cases need.
+      - `docs/conformance.md`; `CHANGELOG.md`; `scripts/release/api/register-0.5.0.json` (any widened page option).
+  - Test Cases to Write:
+    - `renderer_suite_catches_an_emit_without_confirmation`: a mutant page that ignores the gate fails.
+    - `renderer_suite_catches_a_second_emit_at_the_old_revision`: a mutant that bypasses the queue fails.
+    - `both_adapters_pass_the_intent_cases`: fails if either adapter lacks a case.
+
+- [ ] Task 11: Ship `hostSuite()`, conformance for an app's intent endpoint (LF-64)
+  - Acceptance Criteria:
+    - Functional:
+      - `@arnilo/liveframe/conformance` exports `hostSuite(options): ConformanceCase[]`. The app supplies `sessions` (two viewers' sessions), `open(session)` (load one surface for a session and return its tree), `post(intent, origin, session)` (send to the app's real endpoint and resolve `{ refused }`), `dispatched()` (how many operations started), `capabilities` (to find confirm-required actions), an optional `hold()` (the next dispatch waits until the returned release is called) and `skip` (design S.1).
+      - The pending case checks that `dispatched()` stays at one while the first dispatch is held, so a host that serialises calls passes.
+      - Each case posts one refusal and checks that it was refused and that `dispatched()` did not move: a stale revision; an intent the tree did not offer; changed arguments on an offered action; an unconfirmed confirm-required action; a duplicate intent id; a second run of a pending action; another session's surface.
+      - A case whose precondition the app cannot meet (no `claimIntent`, no confirm-required action) fails closed unless the app opts out by name, as `runnerSuite`'s isolation cases do.
+      - The demo host passes (LF-64 acceptance). A mutant host that skips `checkOffered` fails (LF-64 acceptance).
+      - `docs/conformance.md` gains "Prove your intent endpoint"; spec §13 lists the suite.
+    - Performance: n/a — a test suite. Cases use the case `timeout`, not wall-clock assertions.
+    - Code Quality: the suite is host-API-free and drives only the three callbacks; it imports nothing from `/host`, so it also proves a backend that is not written in TypeScript.
+    - Security: law 4. This is the adopter-side proof of the whole plan: refused means nothing ran.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/conformance.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/conformance/case.ts`, `src/conformance/store.ts:20-48`, `src/conformance/runner.ts` (opt-in cases), `examples/demo-host/server.ts:359-408`, `examples/demo-host/tests/host.ts:65-86`.
+    - Documentation Reviewed:
+      - Spec §13 (conformance); plan 010 (a failing mutant per suite); plan 031 (`runnerSuite` opt-in cases); `src/__tests__/conformance-store.test.ts:21` (`store_suite_catches_broken_stores`).
+    - Options Considered:
+      - Drive `handleIntent` directly — rejected: that tests the library, not the app's transport, session lookup and viewer binding, where the refusals are lost in practice.
+      - Ship an HTTP client in the suite — rejected: the transport is the app's; `post` keeps the suite free of host APIs.
+    - Chosen Approach:
+      - Runner-agnostic cases over app-supplied callbacks, proved by the demo host and a mutant.
+    - API Notes and Examples:
+      ```ts
+      for (const c of hostSuite({ sessions: [alice, bob], open, post, dispatched, capabilities, hold, skip: [] }))
+        test(c.name, c.run, c.timeout);
+      ```
+    - Files to Create/Edit:
+      - `src/conformance/host.ts`: new. `src/conformance/index.ts`: export.
+      - `src/__tests__/conformance-host.test.ts`: the reference host built on `handleIntent` passes; mutants fail.
+      - `examples/demo-host/tests/`: the demo's endpoint under the suite; a dispatch counter in the demo's test wiring.
+      - `docs/conformance.md`; `docs/host.md` (link); `docs/spec.md` §13; `docs/adopters-0.5.md`; `README.md` (suite list); `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `added` `hostSuite`.
+      - `src/__tests__/portability.test.ts` data, if the new file changes the `conformance` row.
+  - Test Cases to Write:
+    - `host_suite_passes_on_the_reference_host`: fails if a case is wrong about a conformant host.
+    - `host_suite_catches_a_host_that_skips_check_offered`: the LF-64 mutant.
+    - `host_suite_catches_a_host_that_dispatches_duplicates`: a mutant without the claim.
+    - `host_suite_catches_a_host_that_serves_another_sessions_surface`: a mutant with one shared `served`.
+    - `host_suite_fails_closed_on_a_missing_precondition`: fails if an unmet case passes silently.
+    - `demo_host_passes_host_suite` (in `bun run demo:test`).
+
+- [ ] Task 12: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional: `plans/evidence/044-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
+    - Performance: the sweep lists the emit-path work counts (`src/__tests__/surface-core-work.test.ts`) and the `bench/host.bench.ts` rows before and after.
+    - Code Quality: the sweep checks that every `register-0.5.0.json` entry of this plan has a CHANGELOG line, and every `changed` entry a heading in `docs/migration-0.5.md`.
+    - Security: the sweep states, per addition, the law it touches and the rejection test that holds it, and re-reads `docs/security.md` against rulings S1 and S2.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis".
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; Task 1's design and decision.
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One sweep after Task 11, including the preview session, the MCP `set_state` tool and the demo host as surfaces that carry an origin.
+    - API Notes and Examples:
+      ```bash
+      bun run check && bun run bench && bun run demo:test && bun run guide:test
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/044-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `bun run check`
+- `bun run bench`
+- `bun test --conditions liveframe:source ./src/__tests__/surface-core.test.ts ./src/__tests__/offered.test.ts ./src/__tests__/host-intent.test.ts ./src/__tests__/conformance-store.test.ts ./src/__tests__/conformance-host.test.ts ./src/__tests__/conformance-renderer-browser.test.tsx ./src/__tests__/conformance-dom-browser.test.ts`
+- `LIVEFRAME_BROWSER=webkit bun run test` and `LIVEFRAME_BROWSER=firefox bun run test`
+- `bun run demo:test` and `bun run guide:test`
+- `bun run release:gate`
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.
