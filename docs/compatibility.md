@@ -34,6 +34,17 @@ A later release may break a stored format only through a register `changed` or `
 
 The exception list is empty. The 0.3.0 breaks changed the expectations of already-invalid corpus cases and added new rejection cases, but no case that `v0.2.3` expected valid became invalid. The replay therefore proves only what the released corpora contain. It does not prove anything about documents that no corpus case represents.
 
+**Rewriting stored records.** `liveframe migrate <dir> --to <version> [--catalog <file> --capabilities <file>] [--write]` applies the record migrations registered up to `<version>` to a directory of stored documents. Without `--write` it prints the plan and exits 1 when there is work. With `--write` it validates every rewritten document before writing anything, writes each file through a temporary file renamed into place, and then runs `liveframe check`. A package is never rewritten, because its hash covers its content: a break that reaches a package is reported with its migration heading, and the author repacks it. The migrations are pure functions exported as `recordMigrations` from `@arnilo/liveframe/store`, so a host that stores records in a database applies the same rewrites. The registry is empty, and the command prints "nothing to migrate".
+
+## Criteria for 1.0
+
+The 0.x rule that a minor may break the public API ends at 1.0. 1.0 ships when all of these hold ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-24-2209-release-0-5-0-scope.md)):
+
+- two consecutive minor releases with no break to a stored format;
+- the corpus replay green across both of them;
+- both reference adopters rendering a production surface through Liveframe;
+- a clean quiet-host benchmark pass.
+
 ## Versions
 
 - **Patch (`0.x.y`)** never breaks the public API, the formats or the on-disk `fileStore` layout. Bug fixes, documentation, additive exports, error kinds, corpus cases, hash vectors and new optional format versions can ship here, as can widening a peer range (only with the proof the [release task](https://github.com/ashiqrniloy/liveframe/blob/main/plans/013-Phase-6-Part-B-Packaging-Demo-And-Release.md) describes). Existing format meanings, corpus expectations and hash vectors remain fixed under the rules below.

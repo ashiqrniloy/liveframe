@@ -164,6 +164,32 @@ async function checkCommand(args: string[]): Promise<number> {
   return failed > 0 ? 1 : 0;
 }
 
+const migrateUsage = "Usage: liveframe migrate <dir> --to <version> [--catalog <file> --capabilities <file>] [--write]";
+
+/**
+ * Plans the registered record migrations up to `--to` for a directory and, with `--write`, applies them.
+ * A dry run prints the plan and exits 1 when there is work; nothing to do prints "nothing to migrate" and
+ * exits 0. With `--write` it validates every rewritten document first and then runs `liveframe check`.
+ */
+async function migrateCommand(args: string[]): Promise<number> {
+  const rest = [...args];
+  const write = rest.includes("--write");
+  if (write) rest.splice(rest.indexOf("--write"), 1);
+  const at = rest.indexOf("--to");
+  const to = at > 0 ? rest[at + 1] : undefined;
+  if (!to || !/^\d+\.\d+\.\d+$/.test(to) || rest.includes("--write")) throw new Error(migrateUsage);
+  rest.splice(at, 2);
+  if (rest.includes("--to")) throw new Error(migrateUsage);
+  const { dir, catalogFile, capabilitiesFile } = installFlags(rest, migrateUsage, false);
+  const install = catalogFile && capabilitiesFile ? await readInstall(catalogFile, capabilitiesFile) : undefined;
+  if (catalogFile && !install) return 2;
+  const { migrateDirectory } = await import("./migrate.ts");
+  const result = await migrateDirectory(dir, { to, write, ...(install && { install }) });
+  if ("nothing" in result) console.log("nothing to migrate");
+  else console.log(JSON.stringify(result, (key, value) => (key === "code" ? undefined : value), 2));
+  return result.code;
+}
+
 /**
  * Reports every package a `fileStore` holds against a catalog and capabilities. Template packages
  * are verified and rendered (`templateRunner` runs no author code); code packages are only
@@ -326,6 +352,7 @@ async function main(args: string[]): Promise<number> {
   if (args[0] === "mcp") return mcpCommand(args.slice(1));
   if (args[0] === "check-packages") return checkPackagesCommand(args.slice(1));
   if (args[0] === "check") return checkCommand(args.slice(1));
+  if (args[0] === "migrate") return migrateCommand(args.slice(1));
   if (args[0] === "preview" && args[1] === "capture") return previewCapture(args.slice(2));
   const [command, catalogPath, ...flags] = args;
   const gen = genFlags(flags);

@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "subpath": "./store",
+    "name": "RecordMigration",
+    "change": "added",
+    "reason": "The type of one registered stored-record rewrite (`heading`, `release`, `format`, pure `migrate`), so a host with a database store applies the same functions as `liveframe migrate` (LF-63).",
+    "hostAction": "None.",
+    "task": "043 T4"
+  },
+  {
+    "subpath": "./store",
+    "name": "recordMigrations",
+    "change": "added",
+    "reason": "The registry of stored-record migrations that `liveframe migrate` applies. Empty: no stored-document break is registered (LF-63).",
+    "hostAction": "None.",
+    "task": "043 T4"
+  }
+]

@@ -30,8 +30,9 @@ export type DocumentBreak = {
   readonly migration: string;
 };
 
-type Install = { readonly catalog: Catalog; readonly capabilities: Capabilities };
-type Doc = { readonly file: string; readonly doc: unknown; readonly format: string | null };
+export type Install = { readonly catalog: Catalog; readonly capabilities: Capabilities };
+/** A parsed file, its path relative to the directory, and the format it is checked as. */
+export type Doc = { readonly file: string; readonly doc: unknown; readonly format: string | null };
 
 const formats = [
   "liveframe-catalog/1",
@@ -47,7 +48,7 @@ const invalid = (message: string): LiveframeError[] => [{ kind: "invalid-documen
 const fail = (message: string): Result<never> => ({ ok: false, errors: invalid(message) });
 
 /** The format a file is checked as: its `fileStore` position first, then its declared `format`. */
-function formatOf(file: string, doc: unknown): string | null {
+export function formatOf(file: string, doc: unknown): string | null {
   const [top, ...rest] = file.split("/");
   if (top === "placements" && rest.length === 1) return "placement";
   if (top === "styles" && rest.length === 3) return "style";
@@ -142,27 +143,30 @@ async function checkInstalled(item: Doc, docs: readonly Doc[], install: Install)
   return validateTemplate(doc, { ...install, manifest: manifest.value });
 }
 
-/**
- * Validates every JSON document under `dir` with its format's install-time validator, and, in a `fileStore`
- * layout, its placements, style records and states. It reads only: nothing is written and no widget code runs.
- */
-export async function checkDirectory(
-  dir: string,
-  options: { install?: Install; breaks?: readonly DocumentBreak[] } = {},
-): Promise<DocumentCheck[]> {
+/** Every JSON file under `dir`, sorted and parsed; a file that does not parse is reported, not returned. */
+export async function readDocuments(dir: string): Promise<{ docs: Doc[]; unreadable: DocumentCheck[] }> {
   const files = (await Array.fromAsync(new Bun.Glob("**/*.json").scan({ cwd: dir }))).sort();
   const docs: Doc[] = [];
-  const report: DocumentCheck[] = [];
+  const unreadable: DocumentCheck[] = [];
   for (const file of files) {
     let doc: unknown;
     try {
       doc = await Bun.file(`${dir}/${file}`).json();
     } catch {
-      report.push({ file, format: "", ok: false, errors: invalid("Invalid JSON") });
+      unreadable.push({ file, format: "", ok: false, errors: invalid("Invalid JSON") });
       continue;
     }
     docs.push({ file, doc, format: formatOf(file, doc) });
   }
+  return { docs, unreadable };
+}
+
+/** Checks `docs` as one directory: a template finds its manifest, and a design system its parents, among them. */
+export async function checkDocuments(
+  docs: readonly Doc[],
+  options: { install?: Install; breaks?: readonly DocumentBreak[] } = {},
+): Promise<DocumentCheck[]> {
+  const report: DocumentCheck[] = [];
   for (const item of docs) {
     if (item.format === null) {
       report.push({ file: item.file, format: null, skipped: true });
@@ -173,5 +177,18 @@ export async function checkDirectory(
     const migration = migrationFor(item.format, errors, options.breaks ?? []);
     report.push({ file: item.file, format: item.format, ok: result.ok, errors, ...(migration && { migration }) });
   }
+  return report;
+}
+
+/**
+ * Validates every JSON document under `dir` with its format's install-time validator, and, in a `fileStore`
+ * layout, its placements, style records and states. It reads only: nothing is written and no widget code runs.
+ */
+export async function checkDirectory(
+  dir: string,
+  options: { install?: Install; breaks?: readonly DocumentBreak[] } = {},
+): Promise<DocumentCheck[]> {
+  const { docs, unreadable } = await readDocuments(dir);
+  const report = [...unreadable, ...(await checkDocuments(docs, options))];
   return report.sort((a, b) => (a.file < b.file ? -1 : 1));
 }

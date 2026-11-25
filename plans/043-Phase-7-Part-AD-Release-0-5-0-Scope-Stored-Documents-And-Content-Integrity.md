@@ -238,7 +238,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Performance: `liveframe check` over a starter `fileStore` (one template package, one placement, one state) took 0.1 s wall time from source, including Bun start-up, against the 1 s budget. Recorded here, not asserted.
     - Verification: the new and touched tests pass (`cli-check`, `archive`, `workspace`, `api-stability`, `pack-check`, `docs-*`, `migration-guide`), as do build, `gen:check`, typecheck, lint and format. In three full `bun run check` runs only Playwright browser tests failed (proof host and renderer browser cases such as `open_dialog_locks_scroll_and_makes_background_inert`), and a different set each run. Both files pass alone (`proof/tests/host.test.ts` 11/11, `proof/tests/renderer-browser.test.tsx` 15/15), so this is load flakiness in a suite that takes about 14 minutes, not this change. It goes to Task 11 as a backlog candidate.
 
-- [ ] Task 4: Add `liveframe migrate` for stored records and state the criteria for 1.0 (LF-63)
+- [x] Task 4: Add `liveframe migrate` for stored records and state the criteria for 1.0 (LF-63)
   - Acceptance Criteria:
     - Functional:
       - `liveframe migrate <dir> --to <version> [--write]` applies the registered record migrations between the directory's documents and `<version>`. Without `--write` it prints the planned changes and exits 1 if any exist. With `--write` it rewrites the files and then runs the checks of Task 3 on the result.
@@ -278,6 +278,23 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `migrate_write_validates_before_it_writes`: a fixture migration that produces an invalid document writes nothing.
     - `migrate_never_rewrites_a_package`: a package under a registered break is reported with its heading and left byte-identical.
     - `migrate_with_no_registered_migration_exits_0`.
+  - Notes (executed 2026-11-25):
+    - `src/store/migrations.ts` (host-API-free) holds `RecordMigration` and the empty `recordMigrations` array, exported from `/store` as Task 1 approved. The plan's Code Quality line put the array in `src/cli/migrate.ts`, but the approved `/store` export wins, so the one array lives in `/store` and the CLI imports it.
+    - **Shape change: `RecordMigration` gains `release`.** Documents do not record which release wrote them, so `--to <version>` can only select migrations by the release that registered them. A migration applies when its `release` is at or before `--to`. `migrate` must return `undefined` (or an equal document) when there is nothing to change, so a rerun is a no-op. `format` uses the ids `liveframe check` dispatches on: a format id, or `placement`, `style` or `state` for `fileStore` records.
+    - `src/cli/migrate.ts` exports `migrateDirectory(dir, { to, write?, install?, migrations? })`. `liveframe.ts` routes `migrate <dir> --to <X.Y.Z> [--catalog <file> --capabilities <file>] [--write]` and reuses `installFlags`/`readInstall` from Task 3. `--catalog` and `--capabilities` were added beyond the plan: without them a rewritten theme, manifest or template cannot be validated, so it fails closed and nothing is written.
+    - Behaviour:
+      - Nothing to apply prints `nothing to migrate` and exits 0, with or without `--write`.
+      - A dry run prints `{ changes, packages }` and exits 1.
+      - `--write` validates the whole directory as rewritten before writing. Any rewritten document that fails is listed under `invalid` and nothing is written. Otherwise every temporary file is written first, then each is renamed into place, temporaries are removed in `finally`, and the Task 3 check runs over the directory (`check`).
+      - It exits 1 if a package needs repacking or the check fails.
+      - Rewritten files are written as two-space-indented JSON. `fileStore` reads either form.
+    - To share code, `check.ts` now exports `readDocuments` and `checkDocuments`, and `checkDirectory` is built from them. Task 3's behaviour is unchanged (`cli-check` 8/8).
+    - Atomicity: each file is replaced atomically, and a validation failure writes nothing. A crash part-way through the renames can still leave some files migrated and some not. Because migrations are idempotent, rerunning `--write` finishes the job. This is stated in the plan, not in the docs.
+    - The criteria for 1.0 are now in `docs/compatibility.md` "Criteria for 1.0", worded as the decision approved them. `docs/compatibility.md` also documents running `liveframe migrate`.
+    - Other docs: `docs/migration-0.5.md` gains "Checking and migrating stored documents", whose `ts` sample is parsed by the guide test. Spec §13 has a `migrate` bullet, and the `/store` row names the exports, as does the README subpath table. `docs/adopters-0.5.md` has the LF-63 row, and `CHANGELOG.md` is updated.
+    - `register-0.5.0.json` has two `added` entries (`./store` `RecordMigration`, `recordMigrations`). The API gate reads `dist/`, so `bun run build` must run before `api-stability` sees new exports.
+    - Tests: `src/__tests__/cli-migrate.test.ts` holds the four planned tests, plus `migrate_write_rewrites_then_checks_and_is_idempotent` and `migrate_usage_errors_exit_2`. The dry-run test also covers the `--to` filter (a migration from 0.6.0 does not apply with `--to 0.5.9`). The validation test breaks one of two placements and shows that neither is written. The package test uses `--write` and shows the package is byte-identical and reported.
+    - `src/__tests__/exports.test.ts` `subpath_export_surfaces` lists `recordMigrations` under `/store`. A full `bun run check` passed: 2221 pass, 0 fail. An earlier full run had one `cli-mcp` timeout (`set_state_tool_validates_and_applies_offered_events`), which passed 3/3 when run alone with `--conditions liveframe:source`. That is the same load flakiness noted in Task 3. Note: without that condition, `cli-mcp` fails `render_outcomes_over_mcp_matches_library` with `invalid-children`, because the source validator and the built SDK are separate module copies. Run single test files the way `bun run test` does.
 
 - [ ] Task 5: Let a placement pin its package's content (LF-19)
   - Acceptance Criteria:

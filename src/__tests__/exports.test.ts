@@ -395,6 +395,7 @@ test("subpath_export_surfaces", () => {
   expect(Object.keys(store).sort()).toEqual([
     "loadPlacement",
     "memoryStore",
+    "recordMigrations",
     "validatePlacement",
     "validateState",
     "validateStyleRecord",
