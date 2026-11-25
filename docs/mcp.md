@@ -105,6 +105,10 @@ export default config;
   default `[]` blocks every other request, so an agent's draft cannot use
   capture to reach your network. Invalid values report `invalid-document` at
   `/captureAllowHosts` and exit 2. The agent cannot change it.
+- `urlHosts` is the deployment's URL host list, the one your host passes to
+  `compileValidator`. Every draft is checked against it, so a draft that names a
+  host your production host would refuse fails here as `invalid-prop`. Invalid
+  values report `invalid-document` at `/urlHosts` and exit 2.
 - `maxCaptureCells` sets the per-call capture bound: an integer from 1 to 48,
   default 12. For example, add `maxCaptureCells: 36` to the config above.
   Invalid values report `invalid-document` at `/maxCaptureCells` and exit 2.

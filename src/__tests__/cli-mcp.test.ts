@@ -948,6 +948,20 @@ test("mcp_trust_drafts_must_be_exactly_true", () => {
   }
 });
 
+test("mcp_config_url_hosts_reach_authoring", () => {
+  // A well-formed list starts the server; a malformed one is checked by createAuthoring and exits 2 at its pointer.
+  const ok = cli([trustConfig], undefined, { LF_TRUST_DRAFTS: "true", LF_URL_HOSTS: '["assets.example.com"]' });
+  expect(ok.exitCode).toBe(0);
+  const bad = cli([trustConfig], undefined, {
+    LF_TRUST_DRAFTS: "true",
+    LF_URL_HOSTS: '["https://assets.example.com"]',
+  });
+  expect(bad.exitCode).toBe(2);
+  const stderr = bad.stderr.toString();
+  // The trust notice comes first; the errors are the JSON array after it.
+  expect((JSON.parse(stderr.slice(stderr.indexOf("["))) as LiveframeError[])[0]?.pointer).toBe("/urlHosts/0");
+});
+
 test("mcp_starts_with_an_explicit_runner_and_no_flag", () => {
   // `config` names `inProcessRunner()` and no `trustDrafts`: the app chose its runner, so no notice either.
   const run = cli([config]);

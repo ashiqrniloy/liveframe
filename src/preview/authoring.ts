@@ -57,6 +57,11 @@ export type AuthoringConfig = {
    * blocked. Invalid values exit 2 at /captureAllowHosts.
    */
   readonly captureAllowHosts?: readonly string[];
+  /**
+   * The deployment's URL hosts: every draft is checked as `compileValidator({ urlHosts })` checks it, so a draft
+   * the production host would refuse fails here too. Invalid values exit 2 at /urlHosts.
+   */
+  readonly urlHosts?: readonly string[];
   /** Per-call capture cell bound: integer 1–48, default 12. Invalid values exit 2 at /maxCaptureCells. */
   readonly maxCaptureCells?: number;
   /** Show host `meta` (capability and manifest) to the agent. Default false: `meta` is the host's, not the agent's. */

@@ -52,7 +52,7 @@
     "name": "UrlRule",
     "change": "widened",
     "reason": "Adds optional `hosts`: one to 64 lowercase ASCII hosts or `*.` wildcard forms. A value with a scheme then passes only as `scheme://host[:port]` naming a listed host; a relative reference is unaffected (LF-20).",
-    "hostAction": "None. To narrow a catalog's URL props, add `hosts` to their `url` rule; that is a catalog major for an installed catalog.",
+    "hostAction": "To narrow a catalog's URL props, add `hosts` to their `url` rule; that is a catalog major for an installed catalog.",
     "task": "043 T7"
   },
   {
@@ -100,7 +100,7 @@
     "name": "CompileValidatorOptions",
     "change": "widened",
     "reason": "Adds optional `urlHosts`: a deployment's host list in the `hosts` grammar (at most 64). Every `url` rule the validator compiles, in catalog props and the manifest's schemas, then also requires a listed host for a value with a scheme; a rule's own `hosts` is intersected, never widened, and `[]` allows no absolute URL. The list is part of the catalog-work cache key (LF-20).",
-    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
     "task": "043 T8"
   },
   {
@@ -108,7 +108,7 @@
     "name": "Installs",
     "change": "widened",
     "reason": "Each entry accepts optional `urlHosts`, used for the host's validator and passed to the runner (LF-20).",
-    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
     "task": "043 T8"
   },
   {
@@ -116,7 +116,7 @@
     "name": "RunnerOptions",
     "change": "widened",
     "reason": "Adds optional `urlHosts`, the deployment's list, so a runner's own check matches the host's (LF-20).",
-    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
     "task": "043 T8"
   },
   {
@@ -124,7 +124,7 @@
     "name": "createPreview",
     "change": "widened",
     "reason": "Accepts optional `urlHosts`, checked at creation and applied to every draft render and the runner (LF-20).",
-    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
     "task": "043 T8"
   },
   {
@@ -132,7 +132,7 @@
     "name": "AuthoringOptions",
     "change": "widened",
     "reason": "Adds optional `urlHosts`, applied to every draft render and the runner (LF-20). Also adds optional `captureAllowHosts`, checked at creation and passed to every capture (LF-20).",
-    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
     "task": "043 T8, 043 T9"
   },
   {
@@ -140,7 +140,7 @@
     "name": "RenderModuleOptions",
     "change": "widened",
     "reason": "Adds optional `urlHosts`; the validator cache keys by it, so two deployments never share a validator (LF-20).",
-    "hostAction": "None. To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
+    "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
     "task": "043 T8"
   },
   {
@@ -148,7 +148,7 @@
     "name": "CaptureOptions",
     "change": "widened",
     "reason": "Adds optional `allowHosts`: the hosts a captured page may reach besides its own origin, default none (LF-20).",
-    "hostAction": "None. Capture now blocks every request off the preview page's origin; list the hosts a preview page must reach (CDN images, fonts) with `allowHosts`, `--allow-host` or `captureAllowHosts`.",
+    "hostAction": "None.",
     "task": "043 T9"
   },
   {
@@ -179,9 +179,9 @@
     "subpath": "./preview",
     "name": "AuthoringConfig",
     "change": "changed",
-    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20). Adds optional `trustDrafts`; behavior: `liveframe mcp` exits 2 at `/runner` when a config has neither `runner` nor `trustDrafts: true`, instead of running drafts in `workerRunner()` (LF-26).",
-    "hostAction": "Give every `liveframe mcp` config a `runner`, or `trustDrafts: true` for an agent you trust with the server's permissions. List the hosts a preview page must reach with `captureAllowHosts`.",
-    "task": "043 T9, 043 T10",
+    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20). Adds optional `trustDrafts`; behavior: `liveframe mcp` exits 2 at `/runner` when a config has neither `runner` nor `trustDrafts: true`, instead of running drafts in `workerRunner()` (LF-26). Adds optional `urlHosts`, passed to `createAuthoring` so drafts are checked against the deployment's hosts (LF-20).",
+    "hostAction": "Give every `liveframe mcp` config a `runner`, or `trustDrafts: true` for an agent you trust with the server's permissions. List the hosts a preview page must reach with `captureAllowHosts`, and pass the deployment's `urlHosts`.",
+    "task": "043 T9, 043 T10, 043 T11a",
     "migration": "liveframe mcp needs a runner or trustDrafts",
     "behavior": {
       "file": "src/__tests__/cli-mcp.test.ts",
