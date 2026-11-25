@@ -1169,3 +1169,27 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/042-Phase-7-Part-AC-Release-0-4-1.md Task 11, plans/evidence/042-impact-analysis.md F3
 - What: a companion's `~X.Y.Z` range admits every later core patch, so npm installs a previous patch's companions beside a new core without a warning. No gate runs that pairing: `scripts/release/peer-floors.ts` and `archive-gate.ts --package` pair each companion with its own core version. On 2026-11-24 the 0.4.0 QuickJS runner on core 0.4.1 failed three of its own tests (memory and stack limits reported as `render-failed`); A2UI and starter 0.4.0 passed. Add the pairing to a release gate (for example, the previous patch's companion archives from the registry against the candidate core), or record that a companion older than the core is unsupported and say so in `docs/compatibility.md`.
 - Why: the 0.4.1 docs now tell hosts to upgrade all four packages together, but nothing finds the next patch that breaks an old companion before it ships.
+
+## Add valid corpus cases for every stored format
+
+- Section: Conformance corpus and compatibility (spec §13 rule 5)
+- Priority: P3
+- Source: plans/043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md Task 2 and Task 11, plans/evidence/043-impact-analysis.md F7
+- What: the corpus replay (`scripts/release/corpus-replay.ts`) replays only the cases each release expected valid: 12 at `v0.2.3`, 32 at `v0.3.0`, 44 at `v0.4.0` and 46 at `v0.4.1`. Most cases are rejections. Add valid cases for each of the twelve stored formats in `docs/compatibility.md` "Stored documents" (catalog, capabilities, theme, design system, manifest, package, template, placement, style record, state, UI tree, tree patch), including the optional fields each release adds, so the replay from 0.5.0 onward covers every stored shape.
+- Why: the stored-document rule binds from 0.5.0, and the replay is its only automated proof. It proves only what the released corpora hold.
+
+## Stop browser and timing tests timing out under load in `bun run check`
+
+- Section: Test infrastructure
+- Priority: P3
+- Source: plans/043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md Tasks 3, 8, 9 and 11, plans/evidence/043-impact-analysis.md F8
+- What: full `bun run check` runs (14–31 minutes at load 8–44) fail a different Playwright or timing test each time: proof host and renderer browser cases, `conformance-renderer-browser`, starter `browser.test.ts`, `render_module_caches_validator_bounded`, a `cli-mcp` case, and on 2026-11-25 `dom_law_4_a_renderer_that_forwards_set_local_fails_only_its_rule` (`goto: Timeout 10000ms exceeded`). Each file passes alone. Find what the parallel run starves (browser launches, a shared port, fixed `goto` timeouts) and make the suite deterministic under load, for example by bounding concurrent browsers or scaling timeouts with measured start-up.
+- Why: every plan task needs a green `bun run check`. Rerunning flaky files by hand hides a real regression the day one appears.
+
+## Give custom capture backends a conformance check for `allowHosts`
+
+- Section: Preview capture (spec §7.5)
+- Priority: P4
+- Source: plans/043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md Task 9 and Task 11, plans/evidence/043-impact-analysis.md F9
+- What: a custom `CaptureBackend` receives `open(url, { allowHosts })` and the docs say it must refuse what `captureRequestAllowed` refuses, but only `playwrightBackend` is tested (`capture_makes_no_request_to_an_off_list_host`). Export a small check, or a `/conformance` case, that serves a page reaching an off-list host by image, stylesheet, iframe, fetch and WebSocket, and fails a backend that lets any request through.
+- Why: a backend that ignores the argument fetches whatever a draft's page asks for, and nothing tells its author.

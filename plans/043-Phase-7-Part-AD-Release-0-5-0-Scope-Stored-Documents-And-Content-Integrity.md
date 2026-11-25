@@ -631,7 +631,43 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Spec §13 (`liveframe mcp`), `docs/mcp.md`, `docs/security.md`, `roadmap.md` Phase 8 goal, the `liveframe-execution` preview reference, `docs/migration-0.5.md`, `docs/adopters-0.5.md` and `CHANGELOG.md` (a new "Changed" section) are updated. `docs/getting-started.md` has no `liveframe mcp` config, so it is unchanged. Task 1's decision already lists this break ("Authoring runner (043 T10)").
     - Finding S3 is closed.
 
-- [ ] Task 11: Analyze architectural impact and dispose of every finding
+- [x] Task 11a: Fix the docs and the MCP config gaps the impact analysis found (F1–F5)
+  - Acceptance Criteria:
+    - Functional:
+      - F1: the `docs/security-checklist.md` row "Agent drafts under `liveframe mcp`" states Task 10's refusal and `trustDrafts`, and cites its tests. The "Package authorship and content pinning" row names `admit` and cites its tests.
+      - F2: the capture-default break is a `Changed:` entry in `CHANGELOG.md`.
+      - F3: no register `hostAction` begins with "None. ", none repeats another's, and the LF-20 row of `docs/adopters-0.5.md` states each action once.
+      - F4: `AuthoringConfig.urlHosts?: readonly string[]` is passed to `createAuthoring`, so a malformed list exits 2 at `/urlHosts/<i>`. Spec §13's config list names every field.
+      - F5: `docs/compatibility.md` says that a crash part-way through `migrate --write` can leave a mix, and that rerunning finishes the job.
+    - Performance: n/a — docs and one optional config field.
+    - Code Quality: one optional field. `mcp()` already spreads the config into `createAuthoring`, so the runtime path is unchanged.
+    - Security: law 2 at authoring time. Drafts are checked against the same host list as production. A malformed list fails closed (exit 2).
+  - Approach:
+    - Skills to Use:
+      - `surgical-patch` — one field and doc corrections.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - [`plans/evidence/043-impact-analysis.md`](evidence/043-impact-analysis.md) F1–F5.
+    - Options Considered:
+      - Backlog F4 — rejected: a typed `liveframe mcp` config is the authoring path the docs recommend, and the fix is one field.
+    - Chosen Approach:
+      - Fix each finding at its source.
+    - API Notes and Examples:
+      ```ts
+      export default { catalog, capabilities, runner: await quickjsRunner(), urlHosts: ["assets.example.com"] } satisfies AuthoringConfig;
+      ```
+    - Files to Create/Edit:
+      - `src/preview/authoring.ts`, `src/__tests__/fixtures/mcp-trust.config.ts`, `src/__tests__/cli-mcp.test.ts`.
+      - `docs/spec.md` §13, `docs/mcp.md`, `docs/security-checklist.md`, `docs/adopters-0.5.md`, `docs/compatibility.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: the `AuthoringConfig` reason and the `hostAction` strings.
+  - Test Cases to Write:
+    - `mcp_config_url_hosts_reach_authoring`: a well-formed list starts the server, and a malformed one exits 2 at `/urlHosts/0`. Fails if the config stops reaching `createAuthoring`.
+  - Notes (executed 2026-11-25):
+    - All five findings were fixed as specified. Register: the `AuthoringConfig` entry gains the `urlHosts` reason and task `043 T11a`. The six `urlHosts` entries and `UrlRule` lose the "None. " prefix. `CaptureOptions` becomes "None.", because `capture` holds that action. `api-stability`, the docs, security and migration-guide tests and the MCP tests pass.
+    - The new test proves the runtime path, which the spread already carried. The type field is the fix: a config written with `satisfies AuthoringConfig` could not name `urlHosts` before.
+
+- [x] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/043-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists the `bench/host.bench.ts` and `bench/validator.bench.ts` rows before and after Tasks 5 to 8.
@@ -656,6 +692,18 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/043-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-11-25):
+    - The sweep is in [`plans/evidence/043-impact-analysis.md`](evidence/043-impact-analysis.md). It covers the twelve impact areas, the law and rejection test for each addition, `docs/security.md` re-read against the pin, `admit`, `hosts`, capture blocking and `trustDrafts`, the CHANGELOG, migration heading and adopter checks, and S1–S7, all closed.
+    - Benches: `bench/host.bench.ts` and `bench/validator.bench.ts` ran once at `c80afa3` (before Task 5) and at `3b14a49`, at load 7–10. No row moved beyond the noise of its stage. The quiet-host pass stays with plan 049 Task 10.
+    - The owner approved every recommended disposition ("Approve all (Recommended)"):
+      - F1–F5 were executed in Task 11a.
+      - F6 (plan 045's `admit` handoff) was amended in plan 045 during the sweep.
+      - F7 and F8 are P3 backlog entries, and F9 is P4.
+    - Whole-plan verification:
+      - The corpus replay from `v0.2.3` passed (0 exceptions, 0.4 s).
+      - `liveframe check packages/starter/src` and `liveframe migrate packages/starter/src --to 0.5.0` exited 0.
+      - `bun run check` before Task 11a failed one test, a Playwright `goto` timeout at load 8–10 (F8); the file passed alone, 23 of 23. After Task 11a: build, gen:check, typecheck, lint and format clean. Tests: 2,265 pass, 6 skip, 10 fail at load 12–17, all browser or timing cases ("Target page, context or browser has been closed", timeouts) in `conformance-renderer-browser`, `proof/tests/conformance-browser`, `proof/tests/mcp-capture` and `validator-bundle`. Each file passed alone (30, 3, 10 and 6 of each), so this is F8, not Task 11a, which changed docs and one optional type field.
+      - Not run here: `bun run bench` in full, the WebKit and Firefox suites, `demo:test` and `release:gate`. They belong to plan 049's release run on a quiet host and are listed in Further Actions.
 
 ## Verification (whole plan)
 
@@ -670,8 +718,16 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **No stored-document break, so `liveframe migrate` ships with an empty registry.** The command, the `RecordMigration` shape and `recordMigrations` exist so that an adopter has the path before it stores documents (Task 4). Nothing exercises a real migration until a later release registers one.
+- **`migrate --write` is atomic per file, not per directory.** A crash during the renames can leave a mix. Rerunning finishes the job, because migrations are idempotent (Task 4; documented in Task 11a).
+- **An unpinned placement still accepts a recomputed hash.** Making `widget.hash` required would break every stored placement. A host that does not pin relies on `admit` or on controlling who writes its store (Task 5).
+- **With `admit`, an action loads the stored placement.** The two admissions per action trade an extra load for coverage of libraries, which an action could not name otherwise (Task 6).
+- **`link.href` in `starter.ui@2` still allows `https`.** The decision narrowed only `image.src`, the fetch-on-draw channel (Task 9).
+- **Benchmarks ran on a loaded host.** Tasks 5, 7 and 8 and this sweep record noisy single runs and an inconclusive A/B. The quiet-host pass is plan 049's.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **P3 — Add valid corpus cases for every stored format** (backlog). The replay is the stored-document rule's only automated proof, and it holds 12–46 valid cases per release.
+- **P3 — Stop browser and timing tests timing out under load in `bun run check`** (backlog). Each full run failed a different browser test, and every file passed alone.
+- **P4 — Give custom capture backends a conformance check for `allowHosts`** (backlog). Only `playwrightBackend` is proved to block.
+- **Plan 049 (no new backlog entry).** It runs the rest of the whole-plan verification: the full `bun run bench` under its quiet rule, `LIVEFRAME_BROWSER=webkit` and `firefox` suites, `demo:test`, `guide:test --registry` and `release:gate`.
