@@ -166,3 +166,24 @@ test("checklist_is_linked_from_the_readme_and_the_host_guide", () => {
   expect(read("docs/host.md")).toContain("](security-checklist.md)");
   expect(read("docs/security.md")).toContain("](security-checklist.md)");
 });
+
+test("security_guide_csp_example_matches_url_hosts", () => {
+  const section = read("docs/security.md").split("## Image, link and connection policy")[1]?.split("\n## ")[0] ?? "";
+  const block = (language: string) => new RegExp(`\`\`\`${language}\\n([\\s\\S]*?)\`\`\``).exec(section)?.[1] ?? "";
+  const urlHosts: unknown = JSON.parse(/const urlHosts = (\[[^\]]*\]);/.exec(block("ts"))?.[1] ?? "null");
+  expect(Array.isArray(urlHosts) && urlHosts.length > 0).toBe(true);
+  const policy = /^Content-Security-Policy: (.+)$/m.exec(block("http"))?.[1] ?? "";
+  const directives = new Map(
+    policy.split(";").map((directive) => {
+      const [name, ...sources] = directive.trim().split(/\s+/);
+      return [name, sources] as const;
+    }),
+  );
+  for (const name of ["img-src", "connect-src"]) {
+    const sources = directives.get(name) ?? [];
+    expect(sources).toContain("'self'");
+    // Each host source is `https://<entry>`, and together they are exactly the documented `urlHosts`.
+    const hosts = sources.filter((source) => source !== "'self'").map((source) => source.replace(/^https:\/\//, ""));
+    expect(hosts, name).toEqual(urlHosts as string[]);
+  }
+});

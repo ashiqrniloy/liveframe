@@ -197,7 +197,7 @@ Equivalent JSON Schema value validators use `oneOf` with a required `const` tag 
 
 A schema outside the language is rejected at install.
 
-**URL strings.** A `string` may carry `url: { schemes, relative?, hosts? }`: one to sixteen lowercase schemes (RFC 3986 `scheme`, at most 32 characters, unique), an optional `relative` flag and an optional host allowlist. `hosts` holds one to 64 unique entries of at most 253 characters, each a lowercase ASCII host of dot-separated letters, digits and hyphens (`cdn.example.com`, `127.0.0.1`) or a leading-wildcard form (`*.example.com`) that matches one or more labels below it and not the apex. A malformed entry is `invalid-document` at install.
+**URL strings.** A `string` may carry `url: { schemes, relative?, hosts? }`: up to sixteen lowercase schemes (RFC 3986 `scheme`, at most 32 characters, unique), an optional `relative` flag and an optional host allowlist. An empty `schemes` is a relative-only rule and needs `relative: true`; without it the rule is `invalid-document` at `url/schemes`. `hosts` holds one to 64 unique entries of at most 253 characters, each a lowercase ASCII host of dot-separated letters, digits and hyphens (`cdn.example.com`, `127.0.0.1`) or a leading-wildcard form (`*.example.com`) that matches one or more labels below it and not the apex. A malformed entry is `invalid-document` at install.
 
 The check is closed and linear, and uses no `URL` global.
 It rejects any C0 control character or space anywhere in the value, which removes every input a browser strips or trims before it reads the scheme (`java\tscript:`).
@@ -210,7 +210,7 @@ An internationalised host is written in its `xn--` form in both the rule and the
 What the strict grammar does not recognise is rejected, so a browser's more lenient parser cannot widen the rule.
 
 A value without one is a relative reference and passes only with `relative: true`, whether or not `hosts` is set; a value that starts `//`, `/\` or `\` is never accepted, since a browser reads each as a host.
-Failure is `invalid-prop` with `expected` naming the schemes and any hosts.
+Failure is `invalid-prop` with `expected` naming the schemes and any hosts (for a relative-only rule, "a relative reference").
 
 A deployment narrows every rule further with `compileValidator({ urlHosts })` (§10): it is deployment data, never part of a catalog or schema document.
 
@@ -1047,7 +1047,7 @@ For capture, `data-lf-preview` holds JSON axes `{ scenarios, widths, themes, des
 **Capture** is for agents:
 
 ```sh
-liveframe preview capture <url> [--scenario <a,b>] [--width <n,m>] [--theme <id@v,…>] [--design-system <id@v,…>] [--layout] [--text-scale <n,m>] [--forced-colors <none,active>] [--reduced-motion <no-preference,reduce>] --out <dir>
+liveframe preview capture <url> [--scenario <a,b>] [--width <n,m>] [--theme <id@v,…>] [--design-system <id@v,…>] [--layout] [--text-scale <n,m>] [--forced-colors <none,active>] [--reduced-motion <no-preference,reduce>] [--allow-host <a,b>] --out <dir>
 ```
 
 It opens the app's preview page in headless Chromium and captures all declared cells unless flags narrow the axes. It navigates once per scenario, setting `<urlKey>.scenario` for a keyed preview, waits for `data-lf-ready`, and captures each requested cell element as `<dir>/<cell>.png` and `<dir>/<cell>.aria.yml` (the YAML accessibility snapshot from `locator.ariaSnapshot()`). A controlled preview ignores the URL, so capture sets nothing, captures only the scenario the page shows, and reports `CaptureError("not-found")` when a flag asks for another. Cell filenames are derived from their coordinates, sanitised to stay under `--out` and made unique with a numeric suffix if two cells sanitise alike. `<dir>/index.json` contains paths relative to that directory and the cell's `LiveframeError`s:
@@ -1056,11 +1056,13 @@ It opens the app's preview page in headless Chromium and captures all declared c
 { "url": "…", "cells": [{ "scenario": "…", "width": 360, "theme": "…", "designSystem": "…", "png": "…", "snapshot": "…", "errors": [] }] }
 ```
 
-The host-API-free `/preview/capture` exports `capture(url, { backend, scenarios?, widths?, themes?, designSystems?, maxCells?, layout?, media? })`, `playwrightBackend(playwright)`, `CaptureError` and the capture types.
+The host-API-free `/preview/capture` exports `capture(url, { backend, scenarios?, widths?, themes?, designSystems?, maxCells?, layout?, media?, allowHosts? })`, `playwrightBackend(playwright)`, `captureRequestAllowed`, `CaptureError` and the capture types.
 
 Capture returns `{ index, files: Map<string, Uint8Array> }`, including `index.json`, takes no `out` and writes nothing.
 
-`CaptureBackend<Handle>.open(url)` returns a session with `waitReady(selector)`, `axes()`, `cells()`, `screenshot(handle)` (PNG bytes), `ariaSnapshot(handle)` (YAML or null), an optional `layout(handle)`, an optional `emulate(media)` and `close()`.
+A captured page reaches only its own origin and the hosts in `allowHosts` (`--allow-host`, `AuthoringConfig.captureAllowHosts`): at most 64 entries in the `hosts` grammar, default `[]`, a malformed list `CaptureError("unknown-name")` at `/allowHosts`. `captureRequestAllowed(pageUrl, requestUrl, allowHosts)` is the rule: the page's origin (`ws:` and `wss:` as `http:` and `https:`), `data:` and `blob:`, and an `http`, `https`, `ws` or `wss` URL whose host passes the `url` rule's host check on any port; anything else, including a URL it cannot parse, is refused. `playwrightBackend` routes every request and WebSocket of the context through it before the first page opens, aborts the rest and blocks service workers, so a draft or an agent cannot use capture to reach internal addresses or carry data out.
+
+`CaptureBackend<Handle>.open(url, { allowHosts })` must enforce the list (the argument is optional in the type only for older backends) and returns a session with `waitReady(selector)`, `axes()`, `cells()`, `screenshot(handle)` (PNG bytes), `ariaSnapshot(handle)` (YAML or null), an optional `layout(handle)`, an optional `emulate(media)` and `close()`.
 
 Axes include `shown` for controlled previews; cells include handles, coordinates and errors.
 

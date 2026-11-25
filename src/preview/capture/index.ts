@@ -1,4 +1,5 @@
 import type { LiveframeError } from "../../index.ts";
+import { checkUrl, hostListProblem, MAX_HOST_LIST } from "../../url.ts";
 
 export { playwrightBackend } from "./playwright.ts";
 export type CaptureAxes = {
@@ -66,8 +67,18 @@ export interface CaptureSession<Handle = unknown> {
   emulate?(media: CaptureMedia): Promise<void>;
   close(): Promise<void>;
 }
+/** What `capture()` asks of every page a backend opens. */
+export type CaptureOpenOptions = {
+  /**
+   * Hosts the page may reach besides its own origin; `[]` allows only the origin. A backend must refuse every
+   * other request, including WebSocket connections, and any request it cannot classify
+   * (`captureRequestAllowed`).
+   */
+  readonly allowHosts: readonly string[];
+};
 export interface CaptureBackend<Handle = unknown> {
-  open(url: string): Promise<CaptureSession<Handle>>;
+  /** `options` is always passed by `capture()`; it is optional only so a 0.4 backend still type-checks. */
+  open(url: string, options?: CaptureOpenOptions): Promise<CaptureSession<Handle>>;
   close?(): Promise<void>;
 }
 export type CaptureOptions<Handle = unknown> = {
@@ -82,6 +93,11 @@ export type CaptureOptions<Handle = unknown> = {
   readonly layout?: boolean | undefined;
   /** Media axes to capture. Each requested value multiplies the cells; omitted axes are untouched. */
   readonly media?: CaptureMediaOptions | undefined;
+  /**
+   * Hosts the page may reach besides its own origin (`cdn.example.com`, `*.example.com`). Default `[]`: only the
+   * preview page's origin.
+   */
+  readonly allowHosts?: readonly string[] | undefined;
 };
 export type CapturedCell = {
   readonly scenario: string;
@@ -111,6 +127,42 @@ export class CaptureError extends Error {
   ) {
     super(message);
   }
+}
+
+const NETWORK_SCHEMES = ["http", "https", "ws", "wss"];
+/** `ws:` and `wss:` share the origin of the page that serves them over `http:` and `https:`. */
+const httpOrigin = (url: URL) => `${url.protocol.replace(/^ws/, "http")}//${url.host}`;
+
+/**
+ * Whether a page opened at `pageUrl` may make a request to `requestUrl`: the page's own origin, a `data:` or
+ * `blob:` URL (no network), or an `http`, `https`, `ws` or `wss` URL on a listed host (any port), matched by the
+ * same host check as a URL rule's `hosts`. Anything else, including a URL that cannot be parsed, is refused.
+ */
+export function captureRequestAllowed(pageUrl: string, requestUrl: string, allowHosts: readonly string[]): boolean {
+  try {
+    const request = new URL(requestUrl);
+    if (request.protocol === "data:" || request.protocol === "blob:") return true;
+    if (!NETWORK_SCHEMES.includes(request.protocol.slice(0, -1))) return false;
+    if (httpOrigin(request) === httpOrigin(new URL(pageUrl))) return true;
+    return allowHosts.length > 0 && checkUrl(request.href, { schemes: NETWORK_SCHEMES, hosts: allowHosts });
+  } catch {
+    return false;
+  }
+}
+
+/** The `allowHosts` option checked as data and copied. */
+function allowList(value: unknown): readonly string[] {
+  if (value === undefined) return Object.freeze([]);
+  const problem = hostListProblem(value);
+  if (problem !== undefined)
+    throw new CaptureError(
+      "unknown-name",
+      problem
+        ? "allowHosts entries must be lowercase ASCII hosts or *.suffix forms."
+        : `allowHosts must be a list of at most ${MAX_HOST_LIST} hosts.`,
+      `/allowHosts${problem}`,
+    );
+  return Object.freeze([...(value as string[])]);
 }
 
 /** A serialized layout record larger than this is refused rather than truncated. */
@@ -336,12 +388,13 @@ async function captureCells<Handle>(
 /** Captures an app's preview page as bytes; the caller owns persistence. */
 export async function capture<Handle>(url: string, options: CaptureOptions<Handle>): Promise<CaptureResult> {
   const { backend } = options;
+  const allowHosts = allowList(options.allowHosts);
   let session: CaptureSession<Handle> | undefined;
   const open = async (target: string, media?: CaptureMedia) => {
     const previous = session;
     session = undefined;
     await previous?.close();
-    session = await backend.open(target);
+    session = await backend.open(target, { allowHosts });
     if (media !== undefined) await session.emulate?.(media);
     await session.waitReady("[data-lf-ready]");
     return session;

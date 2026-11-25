@@ -17,6 +17,7 @@ import { catalog, implementations, themes, designSystem, styles } from "@arnilo/
 | --- | --- |
 | `catalog` | `starter.ui@1`: 30 generic primitives (below), validated. Its source of truth is `catalog.json` (`@arnilo/liveframe-starter/catalog.json`), which `liveframe gen` and the MCP config read |
 | `implementations` | One React implementation per kind, built on React Aria Components. Pass them to `createRenderer({ catalog, implementations })` |
+| `catalogV2`, `implementationsV2` | `starter.ui@2`: the same kinds with `image.src` relative-only, so images load only from the host's own origin. Use the pair together; the themes, design system and styles serve both. Its documents are `catalog.v2.json`, `catalog.v2.digest.md`, `…/v2/ui` and `…/v2/definitions`. `starter.ui@1` stays unchanged for trees already stored against it |
 | `themes` | `starter-light`, `starter-dark`, `starter-high-contrast`. Colours live only here (law 3) |
 | `designSystem` | `starter@1.0.0`: values and recipes for every kind. A `tone` axis on `button` (`neutral`, `critical`) is two role aliases, not product variants; the `sheen` extension property shows how an app adds a look the library does not name |
 | `styles()` | `{ base, primitives, themes, designSystem }`: the four sheets to serve, in that order. Each theme and design system scopes itself to the surface that names it, so all three themes load at once and a switch is an attribute change |

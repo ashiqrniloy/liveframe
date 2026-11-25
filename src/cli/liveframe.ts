@@ -16,7 +16,7 @@ import {
 import { CaptureError } from "./capture.ts";
 
 const captureUsage =
-  "Usage: liveframe preview capture <url> --out <dir> [--scenario <a,b>] [--width <n,m>] [--theme <id@v,…>] [--design-system <id@v,…>] [--layout] [--text-scale <n,m>] [--forced-colors <none,active>] [--reduced-motion <no-preference,reduce>]";
+  "Usage: liveframe preview capture <url> --out <dir> [--scenario <a,b>] [--width <n,m>] [--theme <id@v,…>] [--design-system <id@v,…>] [--layout] [--text-scale <n,m>] [--forced-colors <none,active>] [--reduced-motion <no-preference,reduce>] [--allow-host <a,b>]";
 
 /** `--name value` pairs and the bare `--layout` flag; anything repeated or unknown is a usage error. */
 function captureFlags(flags: string[]): { values: Map<string, string>; layout: boolean } {
@@ -29,6 +29,7 @@ function captureFlags(flags: string[]): { values: Map<string, string>; layout: b
     "--text-scale",
     "--forced-colors",
     "--reduced-motion",
+    "--allow-host",
   ];
   const values = new Map<string, string>();
   let layout = false;
@@ -86,6 +87,7 @@ async function previewCapture(args: string[]): Promise<number> {
       designSystems: list("--design-system"),
       ...(layout && { layout }),
       ...(Object.keys(media).length > 0 && { media }),
+      allowHosts: list("--allow-host"),
     });
     const failed = index.cells.filter((cell) => cell.errors.length > 0);
     for (const cell of failed) console.error(`${cell.png}: ${cell.errors.length} render error(s)`);

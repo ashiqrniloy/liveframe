@@ -364,3 +364,73 @@ test("cli_layout_flag_writes_layout_files", async () => {
     await rm(dir, { recursive: true });
   }
 }, 120000);
+
+test("capture_of_a_tree_with_an_off_list_image_makes_no_request", async () => {
+  let connections = 0;
+  // Raw TCP: counts any connection, TLS included, and answers none.
+  const listener = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      open(socket) {
+        connections++;
+        socket.end();
+      },
+      data() {},
+    },
+  });
+  const dir = await temp();
+  try {
+    const html = await (await fetch(page())).text();
+    const session = /"session":"([^"]+)"/.exec(html)?.[1];
+    const original = drafts[0];
+    if (!original) throw new Error("no draft");
+    const draft = {
+      ...original,
+      entry: "image.tsx",
+      files: {
+        ...original.files,
+        "image.tsx": `/** @jsxImportSource @arnilo/liveframe/sdk */
+import { Image } from "./ui.gen.ts";
+export default function Widget() { return <Image src="https://127.0.0.1:${listener.port}/off-list.png" alt="Off list" />; }`,
+      },
+    };
+    const posted = await fetch(`${server.url}preview/draft?session=${session}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(draft),
+    });
+    expect((await posted.json()).ok).toBe(true);
+    const target = page(`?session=${session}`);
+    const index = await capture(target, { out: dir, scenarios: ["ready"], widths: [360] });
+    expect(index.cells.length).toBeGreaterThan(0);
+    expect(index.cells.every((cell) => cell.errors.length === 0)).toBe(true);
+    expect(connections).toBe(0);
+    // The control, through the CLI flag: a listed host is reached by the same page.
+    const run = Bun.spawn(
+      [
+        "bun",
+        "--conditions",
+        "liveframe:source",
+        "src/cli/liveframe.ts",
+        "preview",
+        "capture",
+        target,
+        "--out",
+        dir,
+        "--scenario",
+        "ready",
+        "--width",
+        "360",
+        "--allow-host",
+        "127.0.0.1",
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    expect(await run.exited).toBe(0);
+    expect(connections).toBeGreaterThan(0);
+  } finally {
+    listener.stop(true);
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 180000);

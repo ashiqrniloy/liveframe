@@ -719,6 +719,37 @@ test("capture_bound_rejects_invalid_config", () => {
   }
 });
 
+test("capture_allow_hosts_reach_the_backend_and_default_to_none", async () => {
+  for (const captureAllowHosts of [undefined, ["cdn.example.com"]]) {
+    const fake = fakeCapture();
+    const a = createAuthoring({
+      ...options(),
+      ...(captureAllowHosts && { captureAllowHosts }),
+      capture: fake.backend,
+      preview: async () => ({ url: "https://example.test", async close() {} }),
+    });
+    try {
+      value(await a.packDraft(draft));
+      value(await a.capturePreview({ scenarios: ["ready"] }));
+      expect(fake.openOptions).not.toHaveLength(0);
+      for (const opened of fake.openOptions) expect(opened).toEqual({ allowHosts: captureAllowHosts ?? [] });
+    } finally {
+      await a.close();
+    }
+  }
+  for (const [captureAllowHosts, pointer] of [
+    ["cdn.example.com", "/captureAllowHosts"],
+    [["https://cdn.example.com"], "/captureAllowHosts/0"],
+  ] as const) {
+    expect(() => createAuthoring({ ...options(), captureAllowHosts } as never)).toThrow(LiveframeFailure);
+    try {
+      createAuthoring({ ...options(), captureAllowHosts } as never);
+    } catch (error) {
+      expect((error as LiveframeFailure).errors).toMatchObject([{ kind: "invalid-document", pointer }]);
+    }
+  }
+});
+
 test("capture_layout_is_returned_only_when_requested", async () => {
   const layout = { width: 360, height: 50, overflowX: false, overflowing: [], nodes: [] };
   const a = createAuthoring({

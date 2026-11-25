@@ -190,7 +190,8 @@ and rejects a request for any other (see below).
 ```sh
 liveframe preview capture <url> --out <dir> \
   [--scenario a,b] [--width 360,768] [--theme id@v,...] [--design-system id@v,...] \
-  [--layout] [--text-scale 1,1.5,2] [--forced-colors none,active] [--reduced-motion reduce]
+  [--layout] [--text-scale 1,1.5,2] [--forced-colors none,active] [--reduced-motion reduce] \
+  [--allow-host cdn.example.com,*.img.example.com]
 ```
 
 The command opens your preview page in headless Chromium, reads the axes that
@@ -216,6 +217,15 @@ missing Playwright or Chromium with the install command. Inside the library that
 failure is a `CaptureError` carrying a `kind`, so `liveframe mcp` maps it to a
 typed tool error instead of parsing the message.
 
+The captured page reaches only its own origin. Every other request, from the
+page, a subframe or a WebSocket, is aborted, and service workers are blocked, so
+a draft cannot make capture fetch an internal address or carry data out. Name the
+hosts a preview page must reach, such as a CDN for images or fonts, with
+`--allow-host` (library: `allowHosts`; `liveframe mcp` config:
+`captureAllowHosts`). Entries use the `url` rule's host grammar: lowercase ASCII
+hosts or `*.example.com`, at most 64. A request off the list fails as the browser
+reports it, so the cell shows a broken image rather than a capture error.
+
 Cell filenames come from the coordinates with unsafe characters replaced; if two
 cells sanitise to the same name, later ones get a `-2`, `-3` suffix. Read the
 paths from `index.json`, not from the coordinates. A coding agent reaches the same
@@ -237,7 +247,9 @@ const { index, files } = await capture(url, {
 ```
 
 The library writes nothing and takes no `out`. Importing it does not load
-Playwright. Supply any `CaptureBackend<Handle>`: `open(url)` returns a session
+Playwright. Supply any `CaptureBackend<Handle>`: `open(url, { allowHosts })` must
+refuse every request `captureRequestAllowed(url, request, allowHosts)` refuses,
+and returns a session
 with `waitReady(selector)`, `axes()`, `cells()`, `screenshot(handle)`,
 `ariaSnapshot(handle)`, optional `layout(handle)`, optional `emulate(media)` and
 `close()`. Cells carry their opaque handle, coordinates, errors and — when media was

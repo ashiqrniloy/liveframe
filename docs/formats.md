@@ -76,6 +76,8 @@ The check rejects any control character or space (so `java\tscript:` fails),
 reads the scheme and compares it case-insensitively with the allowlist, accepts
 a value without a scheme only with `relative: true`, and always rejects `//host`
 and backslash-led values. A failure is `invalid-prop` naming the schemes.
+`url: { schemes: [], relative: true }` is relative-only: every value with a
+scheme fails, so the browser fetches only from the page's own origin.
 
 Add `hosts` to also name the hosts a value with a scheme may reach:
 

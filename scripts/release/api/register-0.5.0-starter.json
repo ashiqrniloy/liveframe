@@ -1,1 +1,578 @@
-[]
+[
+  {
+    "subpath": ".",
+    "name": "catalogV2",
+    "change": "added",
+    "reason": "The `starter.ui@2` catalog: `image.src` is relative-only; `starter.ui@1` is unchanged (LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": ".",
+    "name": "implementationsV2",
+    "change": "added",
+    "reason": "The starter's components bound to `starter.ui@2`'s definitions (LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Box",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Button",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Chart",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Checkbox",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "DateField",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Dialog",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Disclosure",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Grid",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Heading",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Hint",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Icon",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Image",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Inline",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Link",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Menu",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "MenuItem",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Popover",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Progress",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Radio",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "RadioGroup",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "RichText",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Scroll",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Select",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Separator",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Slider",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Stack",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Switch",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Tab",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Table",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "TableCell",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "TableRow",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Tabs",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Text",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "TextField",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Tooltip",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Box",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Button",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Chart",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Checkbox",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "DateField",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Dialog",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Disclosure",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Grid",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Heading",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Hint",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Icon",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Image",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Inline",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Link",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Menu",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "MenuItem",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Popover",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Progress",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Radio",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "RadioGroup",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "RichText",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Scroll",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Select",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Separator",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Slider",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Stack",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Switch",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Tab",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Table",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "TableCell",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "TableRow",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Tabs",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Text",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "TextField",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Tooltip",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "hostAction": "None.",
+    "task": "043 T9"
+  }
+]

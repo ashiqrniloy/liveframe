@@ -6,7 +6,7 @@ import { type Manifest, NO_LOCAL, validateManifest } from "../formats/manifest.t
 import { type Json, treeSchema } from "../formats/tree.ts";
 import { realmError } from "../internal.ts";
 import type { LanguageSchema } from "../schema.ts";
-import { HOST_ENTRY } from "../url.ts";
+import { hostListProblem, MAX_HOST_LIST } from "../url.ts";
 import { actionsSchema, compileActions } from "./actions.ts";
 import { type BindingCheck, compileBindings } from "./bindings.ts";
 import { closed, field, reject } from "./checks.ts";
@@ -320,25 +320,24 @@ export function compileValidator(options: CompileValidatorOptions): CompiledVali
   return compile(work, manifestResult.value);
 }
 
-const MAX_URL_HOSTS = 64;
-const hostEntry = new RegExp(HOST_ENTRY);
-
 /**
  * @internal The `urlHosts` option checked as data and copied, so a later change by the caller cannot reach a
  * validator. Throws `LiveframeFailure` (`invalid-document` at `/urlHosts`) when it is malformed.
  */
 export function checkUrlHosts(value: unknown): readonly string[] | undefined {
   if (value === undefined) return undefined;
-  const refuse = (pointer: string, message: string): never => {
-    throw new LiveframeFailure([{ kind: "invalid-document", pointer, message }]);
-  };
-  if (!Array.isArray(value) || value.length > MAX_URL_HOSTS)
-    refuse("/urlHosts", `Expected an array of at most ${MAX_URL_HOSTS} hosts`);
-  const hosts = [...(value as unknown[])];
-  hosts.forEach((entry, i) => {
-    if (typeof entry !== "string" || entry.length > 253 || !hostEntry.test(entry))
-      refuse(`/urlHosts/${i}`, "Expected a lowercase ASCII host or a *.suffix form");
-  });
+  const problem = hostListProblem(value);
+  if (problem !== undefined)
+    throw new LiveframeFailure([
+      {
+        kind: "invalid-document",
+        pointer: `/urlHosts${problem}`,
+        message: problem
+          ? "Expected a lowercase ASCII host or a *.suffix form"
+          : `Expected an array of at most ${MAX_HOST_LIST} hosts`,
+      },
+    ]);
+  const hosts = [...(value as string[])];
   return Object.freeze(hosts as string[]);
 }
 

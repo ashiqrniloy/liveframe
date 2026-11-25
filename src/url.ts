@@ -14,6 +14,20 @@ export type UrlRule = {
  */
 export const HOST_ENTRY = "^(?:\\*\\.)?[a-z0-9-]+(?:\\.[a-z0-9-]+)*$";
 
+/** At most this many entries in a deployment's host list (`urlHosts`, `allowHosts`). */
+export const MAX_HOST_LIST = 64;
+const hostEntry = new RegExp(HOST_ENTRY);
+
+/**
+ * Where a deployment's host list is malformed, as a pointer suffix: `""` for the list itself, `/<i>` for an entry.
+ * Undefined when it is an array of at most `MAX_HOST_LIST` `HOST_ENTRY` hosts of at most 253 characters.
+ */
+export function hostListProblem(value: unknown): string | undefined {
+  if (!Array.isArray(value) || value.length > MAX_HOST_LIST) return "";
+  const bad = value.findIndex((entry) => typeof entry !== "string" || entry.length > 253 || !hostEntry.test(entry));
+  return bad === -1 ? undefined : `/${bad}`;
+}
+
 const isLetter = (code: number): boolean => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 const isDigit = (code: number): boolean => code >= 48 && code <= 57;
 /** `ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )` (RFC 3986 §3.1); the first character must be a letter. */
@@ -96,6 +110,7 @@ export function checkUrl(value: string, rule: UrlRule): boolean {
 
 /** What a failing value should have been, for `expected`. */
 export function urlExpected(rule: UrlRule): string {
+  if (rule.schemes.length === 0) return "a relative reference";
   const hosts = rule.hosts ? ` on host ${rule.hosts.join(", ")}` : "";
   return `a URL with scheme ${rule.schemes.join(", ")}${hosts}${rule.relative === true ? " or a relative reference" : ""}`;
 }
@@ -139,7 +154,10 @@ function authorityPattern(hosts: readonly string[]): string {
  */
 export function urlPattern(rule: UrlRule): string {
   const authority = rule.hosts ? authorityPattern(rule.hosts) : "";
-  const schemes = `(?:${rule.schemes.map(caseless).join("|")}):${authority}`;
   const relative = "(?![A-Za-z][A-Za-z0-9+.-]*:)(?!\\\\)(?!/[/\\\\])";
-  return `^(?![\\s\\S]*[\\x00-\\x20])(?:${schemes}${rule.relative === true ? `|${relative}` : ""})[\\s\\S]*$`;
+  const forms = [
+    ...(rule.schemes.length ? [`(?:${rule.schemes.map(caseless).join("|")}):${authority}`] : []),
+    ...(rule.relative === true ? [relative] : []),
+  ];
+  return `^(?![\\s\\S]*[\\x00-\\x20])(?:${forms.length ? forms.join("|") : "(?!)"})[\\s\\S]*$`;
 }

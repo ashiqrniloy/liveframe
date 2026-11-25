@@ -8,14 +8,17 @@ const annotations = {
 } as const;
 const bound = { type: "integer", minimum: 0 } as const;
 const schemaRef = { $ref: "#/$defs/schema" } as const;
-/** The `url` keyword (spec §5). Widget schemas keep it: it is a closed check, not a regular expression. `hosts` entries follow `HOST_ENTRY`. */
+/**
+ * The `url` keyword (spec §5). Widget schemas keep it: it is a closed check, not a regular expression. `hosts`
+ * entries follow `HOST_ENTRY`. An empty `schemes` is a relative-only rule, so it needs `relative: true`.
+ */
 const urlRule = {
   type: "object",
   properties: {
     schemes: {
       type: "array",
       items: { type: "string", maxLength: 32, pattern: "^[a-z][a-z0-9+.-]*$" },
-      minItems: 1,
+      minItems: 0,
       maxItems: 16,
       uniqueItems: true,
     },

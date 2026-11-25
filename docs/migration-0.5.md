@@ -33,4 +33,28 @@ for (const migration of recordMigrations) {
 
 ## Breaking changes
 
-None yet. Each 0.5.0 task that makes a break adds its heading here.
+Each 0.5.0 task that makes a break adds its heading here.
+
+### Capture blocks requests off the preview page's origin
+
+Before: `capture()`, `liveframe preview capture` and the `capture_preview` tool
+let a captured page fetch from any host.
+
+After: the reference Playwright backend aborts every request, subframe and
+WebSocket connection that leaves the preview page's origin, and blocks service
+workers, so a draft cannot use capture to reach your network. Nothing about the
+call changes, but a preview page that loads images, fonts or scripts from another
+host now captures them broken. List each host the page must reach:
+
+```sh
+liveframe preview capture http://localhost:3000/preview --out captures --allow-host cdn.example.com,*.img.example.com
+```
+
+Adopter checklist:
+
+- [ ] For each preview page that loads from another host, list that host with
+  `--allow-host`, `allowHosts` on `capture()`, or `captureAllowHosts` in a
+  `liveframe mcp` config or `createAuthoring()`.
+- [ ] Make a custom `CaptureBackend` refuse what
+  `captureRequestAllowed(url, request, allowHosts)` refuses; it now receives
+  `open(url, { allowHosts })`.

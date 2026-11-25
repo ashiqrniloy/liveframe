@@ -44,8 +44,20 @@
       "types": "./dist/ui.definitions.gen.d.ts",
       "default": "./dist/ui.definitions.gen.js"
     },
+    "./v2/ui": {
+      "liveframe:source": "./src/ui.v2.gen.ts",
+      "types": "./dist/ui.v2.gen.d.ts",
+      "default": "./dist/ui.v2.gen.js"
+    },
+    "./v2/definitions": {
+      "liveframe:source": "./src/ui.v2.definitions.gen.ts",
+      "types": "./dist/ui.v2.definitions.gen.d.ts",
+      "default": "./dist/ui.v2.definitions.gen.js"
+    },
     "./catalog.json": "./dist/catalog.json",
     "./catalog.digest.md": "./dist/catalog.digest.md",
+    "./catalog.v2.json": "./dist/catalog.v2.json",
+    "./catalog.v2.digest.md": "./dist/catalog.v2.digest.md",
     "./package.json": "./package.json"
   },
   "files": [

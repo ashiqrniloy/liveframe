@@ -414,7 +414,12 @@ test("package_license_is_mit", async () => {
 });
 
 test("exports_list_preview_capture", () => {
-  expect(Object.keys(capture).sort()).toEqual(["CaptureError", "capture", "playwrightBackend"]);
+  expect(Object.keys(capture).sort()).toEqual([
+    "CaptureError",
+    "capture",
+    "captureRequestAllowed",
+    "playwrightBackend",
+  ]);
 });
 
 test("authoring_export_surface", () => {

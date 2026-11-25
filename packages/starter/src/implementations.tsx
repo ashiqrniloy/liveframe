@@ -31,6 +31,7 @@ import {
   TextField,
   Tooltip,
 } from "./ui.definitions.gen.ts";
+import { Image as ImageV2 } from "./ui.v2.definitions.gen.ts";
 import { useValue } from "./use-value.ts";
 
 const tags = {
@@ -177,6 +178,11 @@ function ScrollView({ props, slot, style, children, items, emit, events }: Imple
   );
 }
 
+const ImageView = ({ props, slot, style }: ImplementationProps<typeof Image>) => (
+  <img src={props.src} alt={props.alt} className={slot("root")} style={style} />
+);
+const image = implement(Image, ImageView);
+
 /** One React implementation for every primitive of the starter catalog, built on React Aria Components. */
 export const implementations: Implementation[] = [
   implement(Box, ({ props, slot, style, children }) =>
@@ -223,9 +229,7 @@ export const implementations: Implementation[] = [
       {glyph(props.name)}
     </span>
   )),
-  implement(Image, ({ props, slot, style }) => (
-    <img src={props.src} alt={props.alt} className={slot("root")} style={style} />
-  )),
+  image,
   implement(Link, ({ props, slot, style }) => (
     <Aria.Link href={props.href} className={`${slot("root")} starter-link`} style={style}>
       <span className={slot("label")}>{props.label}</span>
@@ -521,3 +525,9 @@ export const implementations: Implementation[] = [
   ...controls,
   ...content,
 ];
+
+/** `starter.ui@1`'s implementations whose definitions `starter.ui@2` narrows, each with its `@2` binding. */
+const narrowed = new Map<Implementation, Implementation>([[image, implement(ImageV2, ImageView)]]);
+
+/** The same components bound to `starter.ui@2`: only the kinds whose definitions it narrows are rebound. */
+export const implementationsV2: Implementation[] = implementations.map((entry) => narrowed.get(entry) ?? entry);

@@ -4,6 +4,7 @@ import {
   CaptureError,
   type CellLayout,
   capture,
+  captureRequestAllowed,
   playwrightBackend,
 } from "@arnilo/liveframe/preview/capture";
 import { fakeCapture } from "./fixtures/capture-backend.ts";
@@ -339,7 +340,8 @@ test("capture_errors_hold_no_host_text", async () => {
   };
   const fake = (launch: () => Promise<unknown>) => playwrightBackend({ chromium: { launch } } as never);
   const missing = fake(() => Promise.reject(new Error(`Executable doesn't exist at ${hostText}`)));
-  const unreachable = fake(async () => ({ contexts: () => [{ newPage: async () => page }] }));
+  const context = { route: async () => {}, routeWebSocket: async () => {}, newPage: async () => page };
+  const unreachable = fake(async () => ({ newContext: async () => context }));
   for (const backend of [missing, unreachable]) {
     const error = await backend.open(`http://127.0.0.1:4321/secret`).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(CaptureError);
@@ -347,3 +349,156 @@ test("capture_errors_hold_no_host_text", async () => {
     expect((error as Error).message).not.toMatch(/\/home|127\.0\.0\.1|secret|net::/);
   }
 });
+
+test("capture_backend_receives_the_allowlist", async () => {
+  const fake = fakeCapture(axes);
+  await capture(url, { backend: fake.backend, scenarios: ["a b"], allowHosts: ["cdn.example.com", "*.img.test"] });
+  expect(fake.openOptions.length).toBeGreaterThan(1);
+  for (const options of fake.openOptions) expect(options).toEqual({ allowHosts: ["cdn.example.com", "*.img.test"] });
+  const defaults = fakeCapture(axes);
+  await capture(url, { backend: defaults.backend, scenarios: ["a b"] });
+  for (const options of defaults.openOptions) expect(options).toEqual({ allowHosts: [] });
+});
+
+test("capture_refuses_a_malformed_allowlist_before_opening", async () => {
+  for (const [allowHosts, pointer] of [
+    ["cdn.example.com", "/allowHosts"],
+    [["CDN.example.com"], "/allowHosts/0"],
+    [["ok.test", "http://x.test"], "/allowHosts/1"],
+    [Array.from({ length: 65 }, (_, i) => `h${i}.test`), "/allowHosts"],
+  ] as const) {
+    const fake = fakeCapture(axes);
+    const error = await capture(url, { backend: fake.backend, allowHosts: allowHosts as never }).catch((e) => e);
+    expect(error).toBeInstanceOf(CaptureError);
+    expect(error).toMatchObject({ kind: "unknown-name", pointer });
+    expect(fake.opened).toEqual([]);
+  }
+});
+
+test("capture_request_matcher_allows_the_origin_and_listed_hosts_only", () => {
+  const page = "http://127.0.0.1:4000/preview?scenario=a";
+  const allowed = (request: string, hosts: readonly string[] = []) => captureRequestAllowed(page, request, hosts);
+  expect(allowed("http://127.0.0.1:4000/app.js")).toBe(true);
+  expect(allowed("ws://127.0.0.1:4000/hmr")).toBe(true);
+  expect(allowed("data:image/png;base64,AAAA")).toBe(true);
+  expect(allowed("blob:http://127.0.0.1:4000/1")).toBe(true);
+  expect(allowed("http://127.0.0.1:4001/app.js")).toBe(false);
+  expect(allowed("https://127.0.0.1:4000/app.js")).toBe(false);
+  expect(allowed("https://cdn.example.com/a.png")).toBe(false);
+  expect(allowed("https://cdn.example.com/a.png", ["cdn.example.com"])).toBe(true);
+  expect(allowed("wss://a.img.test/s", ["*.img.test"])).toBe(true);
+  expect(allowed("https://img.test/a.png", ["*.img.test"])).toBe(false);
+  expect(allowed("https://user@cdn.example.com/a.png", ["cdn.example.com"])).toBe(false);
+  expect(allowed("ftp://cdn.example.com/a", ["cdn.example.com"])).toBe(false);
+  expect(allowed("not a url", ["cdn.example.com"])).toBe(false);
+});
+
+/** A raw TCP listener that counts connections: it sees any request, plain or TLS, and answers none. */
+function counter() {
+  let connections = 0;
+  const listener = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      open(socket) {
+        connections++;
+        socket.end();
+      },
+      data() {},
+    },
+  });
+  return {
+    origin: `127.0.0.1:${listener.port}`,
+    get connections() {
+      return connections;
+    },
+    stop: () => listener.stop(true),
+  };
+}
+
+/**
+ * A preview page that reaches `elsewhere` by image, stylesheet, iframe, fetch and WebSocket, and its own origin by
+ * stylesheet and image. It becomes ready only after each attempt settles, so a request that is let through has
+ * reached its server by then.
+ */
+function reachingPage(elsewhere: string) {
+  const axes = { scenarios: ["one"], widths: [360], themes: ["light"], designSystems: ["plain"] };
+  const cell = { scenario: "one", width: 360, theme: "light", designSystem: "plain" };
+  const own: string[] = [];
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      own.push(path);
+      if (path === "/own.css")
+        return new Response("main{color:rgb(1, 2, 3)}", { headers: { "content-type": "text/css" } });
+      if (path === "/own.svg")
+        return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>', {
+          headers: { "content-type": "image/svg+xml" },
+        });
+      return new Response(
+        `<!doctype html><link rel="stylesheet" href="/own.css"><link rel="stylesheet" href="http://${elsewhere}/x.css">
+<main data-lf-preview='${JSON.stringify(axes)}'><div data-lf-cell='${JSON.stringify(cell)}'>Hello<img id="own" src="/own.svg"><iframe src="http://${elsewhere}/frame"></iframe></div></main>
+<script>
+const settle = (src) => new Promise((done) => { const image = new Image(); image.onload = image.onerror = done; image.src = src; });
+const socket = new Promise((done) => { try { const ws = new WebSocket("ws://${elsewhere}/ws"); ws.onopen = ws.onerror = ws.onclose = done; } catch { done(); } });
+Promise.allSettled([fetch("http://${elsewhere}/data").catch(() => {}), settle("http://${elsewhere}/i.png"), settle("https://${elsewhere}/tls.png"), settle("/own.svg"), socket])
+  .then(() => new Promise((done) => setTimeout(done, 200)))
+  .then(() => document.querySelector("main").setAttribute("data-lf-ready", ""));
+</script>`,
+        { headers: { "content-type": "text/html" } },
+      );
+    },
+  });
+  servers.push(server);
+  return { url: server.url.href, own };
+}
+
+const oneCell = { scenarios: ["one"], widths: [360], themes: ["light"], designSystems: ["plain"] } as const;
+
+test("capture_makes_no_request_to_an_off_list_host", async () => {
+  const listening = counter();
+  try {
+    const page = reachingPage(listening.origin);
+    const backend = playwrightBackend(await import("playwright"));
+    try {
+      await capture(page.url, { backend, ...oneCell });
+    } finally {
+      await backend.close?.();
+    }
+    expect(listening.connections).toBe(0);
+    // The control: listing the host lets the same page reach it, so a zero above is the routing's doing.
+    const allowing = playwrightBackend(await import("playwright"));
+    try {
+      await capture(page.url, { backend: allowing, ...oneCell, allowHosts: ["127.0.0.1"] });
+    } finally {
+      await allowing.close?.();
+    }
+    expect(listening.connections).toBeGreaterThan(0);
+  } finally {
+    listening.stop();
+  }
+}, 120000);
+
+test("capture_allows_the_preview_page_origin_by_default", async () => {
+  const listening = counter();
+  const page = reachingPage(listening.origin);
+  const backend = playwrightBackend(await import("playwright"));
+  try {
+    const session = await backend.open(page.url, { allowHosts: [] });
+    await session.waitReady("[data-lf-ready]");
+    const [cell] = await session.cells();
+    const loaded = await cell!.handle.evaluate(() => ({
+      color: getComputedStyle(document.querySelector("main") as Element).color,
+      image: (document.getElementById("own") as HTMLImageElement).naturalWidth,
+    }));
+    expect(loaded).toEqual({ color: "rgb(1, 2, 3)", image: 4 });
+    expect(page.own).toContain("/own.css");
+    await session.close();
+  } finally {
+    await backend.close?.();
+    listening.stop();
+  }
+  expect(listening.connections).toBe(0);
+}, 60000);

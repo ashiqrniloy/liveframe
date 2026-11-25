@@ -232,6 +232,10 @@ function checkSchemaKeywords(
     onError?.(at(pointer, schema.type === "string" ? "minLength" : "minItems"), `a nonnegative integer <= ${maximum}`);
     return false;
   }
+  if (schema.type === "string" && schema.url?.schemes.length === 0 && schema.url.relative !== true) {
+    onError?.(at(at(pointer, "url"), "schemes"), "at least one scheme, or relative: true");
+    return false;
+  }
   if (schema.type === "string" && schema.url && schema.pattern !== undefined) {
     onError?.(at(pointer, "url"), "no pattern beside url");
     return false;

@@ -95,6 +95,11 @@ export default config;
   It must name an existing directory; relative roots resolve from the server's
   working directory. Startup canonicalizes it and reports `invalid-document` at
   `/draftRoot` with exit 2 if invalid. Omit it to keep inline-only transport.
+- `captureAllowHosts` lists the hosts a captured preview page may reach besides
+  its own origin, for example `captureAllowHosts: ["cdn.example.com"]`. The
+  default `[]` blocks every other request, so an agent's draft cannot use
+  capture to reach your network. Invalid values report `invalid-document` at
+  `/captureAllowHosts` and exit 2. The agent cannot change it.
 - `maxCaptureCells` sets the per-call capture bound: an integer from 1 to 48,
   default 12. For example, add `maxCaptureCells: 36` to the config above.
   Invalid values report `invalid-document` at `/maxCaptureCells` and exit 2.

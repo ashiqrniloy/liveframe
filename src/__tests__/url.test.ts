@@ -108,9 +108,12 @@ test("url_allowed_in_widget_schema", () => {
 test("url_keyword_is_closed", () => {
   const url = (rule: unknown) => ({ type: "string", maxLength: 10, url: rule });
   expect(isLanguageSchema(url({ schemes: ["https"] }))).toBe(true);
+  // An empty scheme list is a relative-only rule, so it needs `relative: true`.
+  expect(isLanguageSchema(url({ schemes: [], relative: true }))).toBe(true);
   for (const rule of [
     {},
     { schemes: [] },
+    { schemes: [], relative: false },
     { schemes: ["HTTPS"] },
     { schemes: ["1x"] },
     { schemes: ["a b"] },
@@ -169,6 +172,7 @@ test("url_json_schema_agrees_with_checker", () => {
     { schemes: ["https"], relative: true },
     { schemes: ["https", "mailto"], relative: true },
     { schemes: ["a+b", "c.d", "e-f"], relative: true },
+    { schemes: [], relative: true },
   ]) {
     const pattern = urlPattern(rule);
     const expression = new RegExp(pattern, "u");
@@ -330,6 +334,16 @@ test("url_pattern_agrees_with_check_url_on_hosts", () => {
   const expression = new RegExp(pattern, "u");
   expect(expression.test(`https://${"a.".repeat(100_000)}cdn.example.co/`)).toBe(false);
   expect(expression.test(`https://${"a.".repeat(100_000)}cdn.example.com/`)).toBe(true);
+});
+
+test("relative_only_rule_refuses_every_scheme_and_says_so", () => {
+  const src = str({ maxLength: 2048, url: { schemes: [], relative: true } });
+  for (const value of ["https://cdn.example.com/a.png", "HTTP://a", "data:image/png,x", "//evil.example"]) {
+    const result = compiled(src, value);
+    expect(result.ok, value).toBe(false);
+    expect(result.errors[0]?.expected).toBe("a relative reference");
+  }
+  for (const value of ["/logo.png", "logo.png", "../a.png", "#x"]) expect(compiled(src, value).ok, value).toBe(true);
 });
 
 test("url_rule_rejects_a_malformed_host_entry_at_install", () => {

@@ -1,11 +1,22 @@
 import type * as Playwright from "playwright";
-import { type CaptureAxes, type CaptureBackend, CaptureError, type CaptureMedia, type CellLayout } from "./index.ts";
+import {
+  type CaptureAxes,
+  type CaptureBackend,
+  CaptureError,
+  type CaptureMedia,
+  type CellLayout,
+  captureRequestAllowed,
+} from "./index.ts";
 
 /** Uses the caller's Playwright module; importing this adapter never loads the peer. */
 export function playwrightBackend(playwright: typeof Playwright): CaptureBackend<Playwright.Locator> {
   let browser: Playwright.Browser | undefined;
+  let context: Playwright.BrowserContext | undefined;
+  // The page being captured decides what its requests may reach; nothing is allowed before the first open.
+  let allowed = (_request: string) => false;
   return {
-    async open(url) {
+    async open(url, { allowHosts } = { allowHosts: [] }) {
+      allowed = (request) => captureRequestAllowed(url, request, allowHosts);
       // Fixed messages: Playwright's text names host paths and URLs an MCP client must not see.
       browser ??= await playwright.chromium.launch({ headless: true }).catch((error: Error) => {
         // Playwright has no dedicated missing-browser error class.
@@ -15,8 +26,10 @@ export function playwrightBackend(playwright: typeof Playwright): CaptureBackend
           "Chromium is not installed for Playwright: run `bun add -d playwright && bunx playwright install chromium`.",
         );
       });
-      // Keep cookies and storage across the per-scenario sessions.
-      const context = browser.contexts()[0] ?? (await browser.newContext());
+      // One context keeps cookies and storage across the per-scenario sessions. Its routes are set before any
+      // page opens, so every request of every frame and socket passes `allowed`; service workers, which would
+      // bypass routing, are blocked.
+      context ??= await routedContext(browser, (request) => allowed(request));
       const page = await context.newPage();
       try {
         await page.goto(url).catch(() => {
@@ -119,7 +132,26 @@ export function playwrightBackend(playwright: typeof Playwright): CaptureBackend
     async close() {
       const previous = browser;
       browser = undefined;
+      context = undefined;
       await previous?.close();
     },
   };
+}
+
+/** A context whose every request and WebSocket is refused unless `allowed` says otherwise (fails closed). */
+async function routedContext(
+  browser: Playwright.Browser,
+  allowed: (url: string) => boolean,
+): Promise<Playwright.BrowserContext> {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  // A route settled after its page closed rejects; that request is gone either way.
+  const ignore = () => {};
+  await context.route("**/*", (route) =>
+    (allowed(route.request().url()) ? route.continue() : route.abort("blockedbyclient")).catch(ignore),
+  );
+  await context.routeWebSocket(/.*/, (socket) => {
+    if (allowed(socket.url())) socket.connectToServer();
+    else socket.close().catch(ignore);
+  });
+  return context;
 }

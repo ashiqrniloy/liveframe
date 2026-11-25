@@ -1,4 +1,10 @@
-import type { CaptureAxes, CaptureBackend, CaptureMedia, CellLayout } from "../../preview/capture/index.ts";
+import type {
+  CaptureAxes,
+  CaptureBackend,
+  CaptureMedia,
+  CaptureOpenOptions,
+  CellLayout,
+} from "../../preview/capture/index.ts";
 
 export function fakeCapture(
   axes: CaptureAxes = {
@@ -11,14 +17,16 @@ export function fakeCapture(
   layout?: (width: number) => CellLayout | null,
 ) {
   const opened: string[] = [];
+  const openOptions: (CaptureOpenOptions | undefined)[] = [];
   const waited: string[] = [];
   const emulated: CaptureMedia[] = [];
   const closed: string[] = [];
   let shots = 0;
   let backendClosed = 0;
   const backend: CaptureBackend<number> = {
-    async open(url) {
+    async open(url, options) {
       opened.push(url);
+      openOptions.push(options);
       const scenario = axes.controlled
         ? axes.shown!
         : (new URL(url).searchParams.get(axes.urlKey ? `${axes.urlKey}.scenario` : "scenario") ?? axes.scenarios[0]!);
@@ -66,6 +74,7 @@ export function fakeCapture(
   return {
     backend,
     opened,
+    openOptions,
     waited,
     emulated,
     closed,

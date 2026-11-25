@@ -32,6 +32,7 @@ import type { RenderLimits } from "../sdk/render.ts";
 import { complete } from "../validate/complete.ts";
 import { findNode } from "../validate/patch.ts";
 import { type JsonWalk, walkJson } from "../validate/structure.ts";
+import { hostListProblem } from "../url.ts";
 import { checkAll, type ScenarioStatus } from "./checks.ts";
 import { boundedDirectoryDraft, MAX_DRAFT_BYTES } from "./draft-limits.ts";
 
@@ -44,6 +45,11 @@ export type AuthoringOptions = {
   readonly limits?: RenderLimits;
   readonly preview?: (binding: PreviewBinding) => Promise<{ readonly url: string; close(): Promise<void> }>;
   readonly capture?: CaptureBackend;
+  /**
+   * Hosts a captured preview page may reach besides its own origin. Default `[]`: every other request is
+   * blocked. Invalid values throw LiveframeFailure at /captureAllowHosts.
+   */
+  readonly captureAllowHosts?: readonly string[];
   /** Per-call capture cell bound: integer 1–48, default 12. Invalid values throw LiveframeFailure. */
   readonly maxCaptureCells?: number;
   readonly exposeMeta?: boolean;
@@ -508,6 +514,7 @@ async function capturePreview(
       ...input,
       backend: options.capture,
       maxCells: maxCaptureCells,
+      allowHosts: options.captureAllowHosts,
     });
     return success(index.cells.map((cell) => authoringCell(cell, files)));
   } catch (error) {
@@ -520,6 +527,11 @@ export function createAuthoring(options: AuthoringOptions) {
   const maxCaptureCells = options.maxCaptureCells === undefined ? 12 : options.maxCaptureCells;
   if (!Number.isInteger(maxCaptureCells) || maxCaptureCells < 1 || maxCaptureCells > 48)
     throw new LiveframeFailure([at("/maxCaptureCells", "Expected maxCaptureCells to be an integer from 1 to 48")]);
+  const allowProblem = options.captureAllowHosts === undefined ? undefined : hostListProblem(options.captureAllowHosts);
+  if (allowProblem !== undefined)
+    throw new LiveframeFailure([
+      at(`/captureAllowHosts${allowProblem}`, "Expected at most 64 lowercase ASCII hosts or *.suffix forms"),
+    ]);
   const { catalog, capabilities, runner } = options;
   const exposeMeta = options.exposeMeta === true;
   const session = createPreview(options);
@@ -529,6 +541,7 @@ export function createAuthoring(options: AuthoringOptions) {
     // `createPreview` checked the list above.
     ...(options.urlHosts ? { urlHosts: Object.freeze([...options.urlHosts]) } : {}),
     ...(options.libraries ? { libraries: Object.freeze([...options.libraries]) } : {}),
+    ...(options.captureAllowHosts ? { captureAllowHosts: Object.freeze([...options.captureAllowHosts]) } : {}),
   };
   const exclusive = queue();
   const state: AuthoringState = {

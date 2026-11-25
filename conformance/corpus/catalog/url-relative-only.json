@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/url-relative-only.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

@@ -71,6 +71,30 @@ At the largest tree the validator accepts (about 1,200 rows each with a `when` a
 
 `pack()` and `verifyPackage()` return deeply frozen copies, and `render()` hands the widget a frozen structural copy of its inputs while leaving yours writable, so neither side can change what the other has checked. A widget's library dependencies are exact `{ id, version, hash }` pins covered by the package hash; a runner loads each library by hash and a hash that differs is `hash-mismatch` ([`runner-dependencies.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/runner-dependencies.test.ts), `pin_mismatch_hash_mismatch`). As with any hash, this is integrity, not authorship ([below](#what-is-not-protected)). Every public document validator rejects an object created in another realm with `invalid-document`, so a crafted cross-realm prototype cannot reach a validator through its shape: transport text and parse it inside the receiving realm.
 
+## Image, link and connection policy
+
+A tree that draws an image makes the browser fetch it, and its URL can carry data. Two layers stop a tree from reaching a host the app did not choose, and you need both:
+
+- **The validator** refuses the tree. Declare `url` on every URL-valued prop, and narrow the deployment's hosts with `urlHosts` on `compileValidator`, each `Installs` entry, `createPreview` and `createAuthoring`. An off-list value is `invalid-prop` at the prop, so the tree is never drawn ([`validator-rules.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/validator-rules.test.ts), `url_hosts_option_rejects_an_off_list_host_the_catalog_allows`).
+- **The browser's Content Security Policy** refuses the request. It covers what the validator cannot see: your own implementations, a URL found inside text, a stylesheet, a third-party script, and a tree drawn by a page that skipped validation. Give `img-src` and `connect-src` the same hosts as `urlHosts`, and `'self'` for the app's own origin.
+
+The validator is the only layer that names the failing node to an agent or a log; the CSP is the only layer that holds when code you did not validate makes the request. One list feeds both:
+
+```ts
+const urlHosts = ["assets.example.com", "*.cdn.example.com"];
+const validator = compileValidator({ catalog, capabilities, manifest, urlHosts });
+```
+
+```http
+Content-Security-Policy: default-src 'self'; img-src 'self' https://assets.example.com https://*.cdn.example.com; connect-src 'self' https://assets.example.com https://*.cdn.example.com
+```
+
+A CSP `*.example.com` source, like a `*.example.com` hosts entry, matches the hosts below `example.com` and not `example.com` itself.
+
+`starter.ui@2` makes `image.src` relative-only, so a starter host draws images only from its own origin with no host list at all; `starter.ui@1` keeps `https` images for trees already stored against it.
+
+**Capture.** `liveframe preview capture`, `capture()` and the `capture_preview` tool run a real browser beside your data. By default a captured page reaches only its own origin: the reference Playwright backend aborts every other request, including those of subframes and WebSocket connections, and blocks service workers. A request it cannot classify is aborted. List the hosts a preview page must reach with `--allow-host`, `allowHosts` or `captureAllowHosts`; a draft or an agent cannot add one ([`preview-capture.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/preview-capture.test.ts), `capture_makes_no_request_to_an_off_list_host`). A custom `CaptureBackend` receives the list in `open(url, { allowHosts })` and must enforce it with `captureRequestAllowed`.
+
 ## What is not protected
 
 The [security checklist](security-checklist.md) turns this list and the host's duties into one table of what the library checks and what your app must do.

@@ -47,6 +47,11 @@ export type AuthoringConfig = {
   readonly limits?: RenderLimits;
   /** Capture engine; the CLI lazily defaults to Playwright when omitted. */
   readonly capture?: CaptureBackend;
+  /**
+   * Hosts a captured preview page may reach besides its own origin. Default `[]`: every other request is
+   * blocked. Invalid values exit 2 at /captureAllowHosts.
+   */
+  readonly captureAllowHosts?: readonly string[];
   /** Per-call capture cell bound: integer 1–48, default 12. Invalid values exit 2 at /maxCaptureCells. */
   readonly maxCaptureCells?: number;
   /** Show host `meta` (capability and manifest) to the agent. Default false: `meta` is the host's, not the agent's. */
