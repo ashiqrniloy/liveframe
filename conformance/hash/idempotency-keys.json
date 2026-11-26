@@ -1,0 +1,38 @@
+[
+  {
+    "value": [
+      "p1",
+      "user:alice",
+      "sha256-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "claim-1",
+      "onPress",
+      "AAAAAAAAAAAAAAAAAAAAAA"
+    ],
+    "canonical": "[\"p1\",\"user:alice\",\"sha256-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"claim-1\",\"onPress\",\"AAAAAAAAAAAAAAAAAAAAAA\"]",
+    "sha256": "d20f88b7e30ab95694f37b46b96f90fe7d9f232147a7a52140e73201203ae0b8"
+  },
+  {
+    "value": [
+      "p1",
+      "user:alice",
+      "sha256-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "claim-1",
+      "onPress",
+      "AAAAAAAAAAAAAAAAAAAAAB"
+    ],
+    "canonical": "[\"p1\",\"user:alice\",\"sha256-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"claim-1\",\"onPress\",\"AAAAAAAAAAAAAAAAAAAAAB\"]",
+    "sha256": "b07964c6eaf53d0b05a3b950c33ea695ac0fd29c7bf787a87d8fe0af5eb2ad82"
+  },
+  {
+    "value": [
+      "tasks",
+      "",
+      "sha256-fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "né-\"1\"",
+      "onChange",
+      "x-_9"
+    ],
+    "canonical": "[\"tasks\",\"\",\"sha256-fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210\",\"né-\\\"1\\\"\",\"onChange\",\"x-_9\"]",
+    "sha256": "ce77e60ddeabc5a4c9dc46c6bf2e865bf7fa09f338a886819ff562869d53206a"
+  }
+]

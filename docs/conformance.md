@@ -107,6 +107,11 @@ code units including non-BMP keys, escapes, non-BMP strings and rejected inputs.
 `sha256` is the key `renderKey` returns. A host that omits `actions` hashes it
 as `{}`.
 
+`idempotency-keys.json` holds idempotency-key vectors: `value` is
+`[placementId, scope, package.hash, origin.nodeId, origin.event, origin.intentId]`
+and `sha256` is the `idempotencyKey` `handleIntent` hands `authorize` and
+`dispatch` for it (spec §7.7).
+
 `packages.json` holds package vectors, `{ package, hash }`: `hash` is `sha256-`
 plus the lowercase hex SHA-256 of the UTF-8 canonical text of
 `{ format, manifest, code, scenarios }` (the package without its `hash`). The

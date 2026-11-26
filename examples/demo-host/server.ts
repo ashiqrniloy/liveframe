@@ -12,6 +12,7 @@ import {
   dependents,
   type HostEvent,
   handleIntent,
+  type IntentContext,
   renderPlacement,
   type Served,
   type SourceCall,
@@ -190,21 +191,19 @@ export async function startHost({
     );
 
   /** The host's operations, run as the viewer after `checkOffered` and `authorize`. Add a timeout to real ones. */
-  const dispatcher =
-    (placement: string) =>
-    async (intent: Intent, who: Viewer): Promise<DispatchResult> => {
-      if (intent.type !== "action" || !isRecord(intent.args)) return { ok: false };
-      const { id, message } = intent.args;
-      if (intent.name === "demo.notify") console.log(`demo.notify: ${String(message)}`);
-      else if (intent.name === "selection.select") selected.set(who.name, String(id));
-      else if (intent.name === "tasks.claim") {
-        if (latencyMs) await Bun.sleep(latencyMs);
-        if (owners.has(String(id))) return { ok: false, reason: "Already claimed" };
-        owners.set(String(id), who.name);
-      } else return { ok: false };
-      actions.push({ placement, name: intent.name, args: intent.args });
-      return intent.name === "tasks.claim" ? { ok: true, value: { owner: who.name } } : { ok: true };
-    };
+  const dispatch = async (intent: Intent, who: Viewer, { placementId }: IntentContext): Promise<DispatchResult> => {
+    if (intent.type !== "action" || !isRecord(intent.args)) return { ok: false };
+    const { id, message } = intent.args;
+    if (intent.name === "demo.notify") console.log(`demo.notify: ${String(message)}`);
+    else if (intent.name === "selection.select") selected.set(who.name, String(id));
+    else if (intent.name === "tasks.claim") {
+      if (latencyMs) await Bun.sleep(latencyMs);
+      if (owners.has(String(id))) return { ok: false, reason: "Already claimed" };
+      owners.set(String(id), who.name);
+    } else return { ok: false };
+    actions.push({ placement: placementId, name: intent.name, args: intent.args });
+    return intent.name === "tasks.claim" ? { ok: true, value: { owner: who.name } } : { ok: true };
+  };
 
   // Injected once, spread into every call (spec §7.7).
   const wiring = {
@@ -378,7 +377,7 @@ export async function startHost({
         context: {},
         actions: results.get(id) ?? {},
         authorize,
-        dispatch: dispatcher(id),
+        dispatch,
         publish: async (next) => {
           served.set(id, next);
           emit(await frame(next, accepted));

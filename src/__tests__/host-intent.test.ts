@@ -14,12 +14,14 @@ import {
   validateCapabilities,
   validateCatalog,
 } from "@arnilo/liveframe";
-import { type DispatchResult, handleIntent, renderPlacement } from "@arnilo/liveframe/host";
+import { type DispatchResult, handleIntent, type IntentContext, renderPlacement } from "@arnilo/liveframe/host";
 import { pack, type Scenario } from "@arnilo/liveframe/pack";
 import { type Runner, templateRunner } from "@arnilo/liveframe/preview";
 import { memoryStore, type Store } from "@arnilo/liveframe/store";
 import { fileStore } from "@arnilo/liveframe/store/fs";
 import type { HostEvent, Served } from "../host/index.ts";
+import { idempotencyKey } from "../host/intent.ts";
+import idempotencyVectors from "../../conformance/hash/idempotency-keys.json" with { type: "json" };
 import catalogDoc from "./fixtures/proof/catalog.json" with { type: "json" };
 
 function value<T>(result: Result<T>): T {
@@ -1163,4 +1165,98 @@ test("invalid_dispatch_timeout_is_refused_before_anything_runs", async () => {
   }
   expect(f.log).toEqual([]);
   expect(f.events).toEqual([]);
+});
+
+/** Run `handle` with callbacks that record the third argument each receives. */
+async function contexts(f: Fixture, node: UiNode, event: string, extra: Parameters<typeof handle>[3] = {}) {
+  const seen: { authorize: IntentContext[]; dispatch: IntentContext[] } = { authorize: [], dispatch: [] };
+  const result = await handle(f, node, event, {
+    authorize: async (_intent: Intent, _viewer: string, context: IntentContext) => {
+      seen.authorize.push(context);
+      return true;
+    },
+    dispatch: async (_intent: Intent, _viewer: string, context: IntentContext) => {
+      seen.dispatch.push(context);
+      return { ok: true, value: { owner: "alice" } };
+    },
+    ...extra,
+  });
+  return { result, ...seen };
+}
+
+test("authorize_and_dispatch_receive_the_context", async () => {
+  const f = await fixture();
+  const note = nodeOf(f.first.tree, "button", "tasks.note");
+  const origin = { ...originOf(f.first, note, "onPress"), confirmed: true as const };
+  const { authorize, dispatch } = await contexts(f, note, "onPress", { origin });
+  expect(authorize).toHaveLength(1);
+  // One context per call, shared by both callbacks.
+  expect(dispatch).toEqual([authorize[0] as IntentContext]);
+  const context = authorize[0] as IntentContext;
+  expect(context).toBe(dispatch[0] as IntentContext);
+  const { id, version, hash } = f.first.package;
+  expect(context).toEqual({
+    origin,
+    placementId: "p1",
+    scope: "",
+    package: { id, version, hash },
+    resultKey: "note:t1",
+    idempotencyKey: idempotencyKey("p1", "", hash, { ...origin, intentId: origin.intentId as string }),
+  });
+  // Read from `served` and the checked origin, never from the posted intent: no intent field leaks in.
+  expect(Object.keys(context).sort()).toEqual(
+    ["idempotencyKey", "origin", "package", "placementId", "resultKey", "scope"].sort(),
+  );
+  expect(context.origin).not.toBe(origin);
+  expect(Object.isFrozen(context) && Object.isFrozen(context.origin) && Object.isFrozen(context.package)).toBe(true);
+  expect(context.package).not.toBe(f.first.package);
+
+  // A `setState` is authorised with no result key; an origin without an id gets no idempotency key.
+  delete (f.host.store as Partial<Store>).claimIntent;
+  const field = nodeOf(f.first.tree, "textField");
+  const { intentId: _, ...bare } = originOf(f.first, field, "onChange");
+  const state = await contexts(f, field, "onChange", {
+    origin: bare,
+    intent: { type: "setState", key: "label", value: "second" },
+  });
+  expect(state.dispatch).toEqual([]);
+  expect(state.authorize).toEqual([{ origin: bare, placementId: "p1", scope: "", package: { id, version, hash } }]);
+});
+
+test("two_argument_callbacks_still_work", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const authorize = async (intent: Intent, viewer: string) => intent.type === "action" && viewer === "alice";
+  const dispatch = async (_intent: Intent, _viewer: string): Promise<DispatchResult> => ({
+    ok: true,
+    value: { owner: "alice" },
+  });
+  // Type level: a two-argument function is assignable to each callback.
+  const args: Pick<Parameters<typeof handleIntent<string>>[0], "authorize" | "dispatch"> = { authorize, dispatch };
+  const result = value(await handle(f, claim, "onPress", args));
+  expect(result.actions["tasks.claim"]?.status).toBe("ok");
+});
+
+test("idempotency_key_is_stable_for_one_intent_and_differs_per_emit", async () => {
+  const f = await fixture();
+  // Without a claiming store, so the retry of one id reaches `dispatch` again.
+  delete (f.host.store as Partial<Store>).claimIntent;
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const origin = originOf(f.first, claim, "onPress");
+  const first = await contexts(f, claim, "onPress", { origin });
+  const retry = await contexts(f, claim, "onPress", { origin: { ...origin } });
+  const next = await contexts(f, claim, "onPress");
+  const key = first.dispatch[0]?.idempotencyKey;
+  expect(key).toMatch(/^[0-9a-f]{64}$/);
+  expect(retry.dispatch[0]?.idempotencyKey).toBe(key as string);
+  expect(next.dispatch[0]?.idempotencyKey).not.toBe(key as string);
+});
+
+type Six = [string, string, string, string, string, string];
+test("idempotency_key_matches_its_vector", () => {
+  expect(idempotencyVectors.length).toBeGreaterThanOrEqual(3);
+  for (const { value: input, sha256 } of idempotencyVectors) {
+    const [placementId, scope, hash, nodeId, event, intentId] = input as Six;
+    expect(idempotencyKey(placementId, scope, hash, { nodeId, event, intentId })).toBe(sha256);
+  }
 });

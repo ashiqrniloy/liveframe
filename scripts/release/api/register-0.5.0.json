@@ -297,9 +297,9 @@
     "subpath": "./host",
     "name": "IntentArgs",
     "change": "changed",
-    "reason": "An action whose result key holds a `pending` entry in the `actions` passed in is refused with `intent-refused` (`busy`) before `authorize`; the call returns the `served` and `actions` it was given and dispatches nothing (LF-23). Adds the optional `dispatchTimeoutMs`, a positive integer up to 2,147,483,647: a dispatch not settled by then is recorded `failed` (`\"The action timed out\"`) with an `action-failed` event carrying `error: \"TimeoutError\"`, and its late result is ignored; without it no timer is set (LF-23).",
+    "reason": "An action whose result key holds a `pending` entry in the `actions` passed in is refused with `intent-refused` (`busy`) before `authorize`; the call returns the `served` and `actions` it was given and dispatches nothing (LF-23). Adds the optional `dispatchTimeoutMs`, a positive integer up to 2,147,483,647: a dispatch not settled by then is recorded `failed` (`\"The action timed out\"`) with an `action-failed` event carrying `error: \"TimeoutError\"`, and its late result is ignored; without it no timer is set (LF-23). `authorize` and `dispatch` gain an optional third argument, the frozen `IntentContext`; two-argument callbacks still work (LF-24).",
     "hostAction": "Store the `actions` every call returns, so a settled key can run again.",
-    "task": "044 T6",
+    "task": "044 T6, 044 T7",
     "migration": "A pending action refuses a second run",
     "behavior": {
       "file": "src/__tests__/host-intent.test.ts",
@@ -313,5 +313,21 @@
     "reason": "Adds the optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`, an atomic first-claim check within one placement and scope, implemented by `memoryStore()` and `fileStore()` (LF-23).",
     "hostAction": "None.",
     "task": "044 T5"
+  },
+  {
+    "subpath": "./host",
+    "name": "IntentContext",
+    "change": "added",
+    "reason": "The third argument of `authorize` and `dispatch`: the checked `origin`, `placementId`, `scope`, `package` (`id`, `version`, `hash`), an action's `resultKey` and, when the origin has an `intentId`, an `idempotencyKey`, all read from the host's `served` record (LF-24, LF-23).",
+    "hostAction": "None.",
+    "task": "044 T7"
+  },
+  {
+    "subpath": "./conformance/hash/*",
+    "name": "conformance/hash/idempotency-keys.json",
+    "change": "added",
+    "reason": "Idempotency-key vectors: the SHA-256 of the canonical JSON of `[placementId, scope, package.hash, origin.nodeId, origin.event, origin.intentId]` (LF-23).",
+    "hostAction": "None.",
+    "task": "044 T7"
   }
 ]

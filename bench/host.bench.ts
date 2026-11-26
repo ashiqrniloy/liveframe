@@ -9,6 +9,7 @@ import catalogDoc from "../examples/demo-host/catalog.json" with { type: "json" 
 import { drafts, packageOptions } from "../src/__tests__/fixtures/widgets/drafts.ts";
 import { frozenJsonCopy, sameJson } from "../src/formats/json.ts";
 import { dependents, handleIntent, renderPlacement, type Served } from "../src/host/index.ts";
+import { idempotencyKey } from "../src/host/intent.ts";
 import { bindSources, diffTrees, obj, type Result, str, validateCapabilities, validateCatalog } from "../src/index.ts";
 import { renderKey } from "../src/pack/hash.ts";
 import { checkPackages, pack } from "../src/pack/index.ts";
@@ -187,6 +188,9 @@ const handled = await time(post(acting));
 const { claimIntent: _, ...unclaimed } = store;
 const unclaimedMs = await time(post({ ...acting, store: unclaimed }));
 const claimMs = handled - unclaimedMs;
+// Plan 044 T7: the idempotency key, one digest of six short strings per authorised intent (inside `intentMs`).
+const keyed = { nodeId: button.id as string, event: "onPress", intentId: "bench-0000000000000000" };
+const idempotencyMs = await time(() => idempotencyKey("q", "", shown.package.hash, keyed));
 const baseline = await time(() => renderPlacement({ ...acting, previous: shown, actions: settled }));
 const intentOverhead = handled - baseline;
 
@@ -207,6 +211,7 @@ console.log(
     intentPipelineMs: intentOverhead,
     intentUnclaimedMs: unclaimedMs,
     intentClaimMs: claimMs,
+    intentIdempotencyKeyMs: idempotencyMs,
     inputBytes: JSON.stringify({ label }).length,
     renderMs: full,
     skippedMs: skipped,
@@ -225,6 +230,7 @@ metric("host_intent_ms", handled);
 metric("host_dependents_1000_ms", scanned);
 metric("host_intent_pipeline_ms", intentOverhead);
 metric("host_intent_claim_ms", claimMs);
+metric("host_intent_idempotency_key_ms", idempotencyMs);
 budget(overhead <= 0.2, `renderPlacement pipeline overhead ${overhead.toFixed(3)} ms exceeds the 0.2 ms budget`);
 budget(
   intentOverhead <= 0.2,

@@ -380,7 +380,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `bun run check` passed (2,313 passed, six skipped). In an earlier run, cut off at 600 s while other local servers were running, some Playwright and fixture tests failed with "browser has been closed"; they pass in this run.
     - For Task 7: the timeout race in `dispatched` is where the context argument reaches `dispatch`. For Task 11: `hostSuite` can reuse the busy case, which needs only a pending `actions` map.
 
-- [ ] Task 7: Hand `authorize` and `dispatch` the intent's context and an idempotency key (LF-24, LF-23)
+- [x] Task 7: Hand `authorize` and `dispatch` the intent's context and an idempotency key (LF-24, LF-23)
   - Acceptance Criteria:
     - Functional:
       - Both callbacks receive a third, frozen argument `{ origin, placementId, scope, package: { id, version, hash }, resultKey?, idempotencyKey? }`. `resultKey` is present for an action. `idempotencyKey` is present when the origin has an `intentId`.
@@ -420,6 +420,15 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `two_argument_callbacks_still_work`: a type-level and a runtime case.
     - `idempotency_key_is_stable_for_one_intent_and_differs_per_emit`: fails if a retry of one intent id gets a new key.
     - `idempotency_key_matches_its_vector`: fails if the derivation changes.
+  - Notes (executed 2026-11-26):
+    - `src/host/intent.ts`: `IntentContext` and an internal `idempotencyKey(placementId, scope, hash, origin)` (`digest` of the six-string array). `begin` gives `Run` a `context(resultKey?)` that builds one frozen object on first use (after the offered, confirmation and claim checks) and returns the same object to `authorize` and `dispatch`; `origin` and `package` are frozen copies from the checked origin and `served.package`. `authorized` takes the `Run`, and `dispatched` takes the offered key. `IntentContext` is exported from `/host`.
+    - `conformance/hash/idempotency-keys.json`: three vectors. `hash_vectors_match` checks them through `canonicalJson` plus `sha256`, and `idempotency_key_matches_its_vector` checks them through the streaming `digest`, so the two hashers check each other. `docs/conformance.md` describes the file.
+    - Tests in `host-intent.test.ts`: the four named cases. The retry case and the `setState` without an `intentId` delete `claimIntent` from the fixture store, because a claiming store refuses both before `authorize`. The guide test now checks that the example's `authorize` binds the approval to `idempotencyKey`, and that `dispatch` hands the operation the same key.
+    - `docs/host.md`: the "Handle an intent" example reads the context, with a paragraph on its fields. The timeout and double-submit bullets point at `idempotencyKey` and its missing viewer. Spec §7.7: H3, H4 and H6 name `context`, and a new "Intent context" bullet gives the shape, the source and the key. The LF-24 row in `docs/adopters-0.5.md` is filled. CHANGELOG has an "Added" entry.
+    - `register-0.5.0.json`: `added` `IntentContext` and `conformance/hash/idempotency-keys.json`. The existing `IntentArgs` entry (one entry per name) extends its reason and lists `044 T6, 044 T7`.
+    - `examples/demo-host/server.ts`: the curried `dispatcher(placement)` became one `dispatch` that reads `placementId` from the context. `bun run demo:test` passes (81 tests). The demo runs against the packed archive, so the repo tests alone do not exercise it.
+    - Bench: `bench/host.bench.ts` adds `intentIdempotencyKeyMs` and the metric `host_intent_idempotency_key_ms`, about 0.004 ms per key. This machine is noisy: over three runs `pipelineMs` (`renderPlacement`, untouched here) ranged from 0.13 to 0.36 ms and crossed its 0.2 ms budget twice, and `intentPipelineMs` stayed at or below 0.2 ms. The 0.2 ms `pipelineMs` budget needs a quiet run before release.
+    - No later task changes.
 
 - [ ] Task 8: Queue an emit made while another is in flight (LF-42)
   - Acceptance Criteria:

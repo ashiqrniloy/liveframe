@@ -203,7 +203,13 @@ to the origin after its confirmation hook approves. Send the whole origin. The
 flag is a browser assertion that a caller can forge. To enforce server-side
 approval, mint a short-lived token after your app approves the specific operation.
 Pass it separately from the Liveframe intent and verify and consume it atomically
-in `authorize`, bound to the viewer, placement, scope, offered event, and matching intent.
+in `authorize`, bound to the viewer and the intent's context: placement, scope, offered
+event and idempotency key.
+
+Both callbacks get a third argument, the frozen `IntentContext`: the checked `origin`,
+`placementId`, `scope`, `package` (`id`, `version`, `hash`), an action's offered `resultKey`, and
+`idempotencyKey` when the origin has an `intentId`. It is read from your `served` record, never from
+the post. A callback that takes two arguments still works.
 
 ```ts
 const handled = await handleIntent({
@@ -213,15 +219,13 @@ const handled = await handleIntent({
   viewer: session.user,
   context: { locale: "en" },
   actions: actionsByPlacement.get("tasks"), // the statuses you stored last time
-  authorize: async (intent, viewer) => {
+  authorize: async (intent, viewer, { placementId, scope, origin, idempotencyKey }) => {
     if ((await policy.allows(viewer, intent)) !== true) return false;
     if (!policy.requiresApproval(intent)) return true;
-    return consumeApprovalToken(approvalToken, {
-      viewer, placementId: served.placementId, scope: served.scope, origin, intent,
-    });
+    return consumeApprovalToken(approvalToken, { viewer, placementId, scope, origin, intent, idempotencyKey });
   },
-  dispatch: async (intent, viewer) => {
-    const task = await claim(intent.args.id, viewer);
+  dispatch: async (intent, viewer, { idempotencyKey }) => {
+    const task = await claim(intent.args.id, viewer, idempotencyKey); // the same key on a retry of one emit
     return { ok: true, value: { owner: task.owner } }; // or { ok: false, reason: "Taken" }
   },
   publish: (frame) => { // optional: push hosts only
@@ -261,8 +265,8 @@ if (handled.ok) {
 - **Bound `dispatch` with `dispatchTimeoutMs`.** A positive integer of milliseconds, up to 2,147,483,647.
   A dispatch still unsettled by then is recorded `failed` (`"The action timed out"`), raises
   `action-failed` with `error: "TimeoutError"`, and the call re-renders and returns. The operation is not
-  cancelled: it keeps running and its late result is ignored, so make it idempotent (honour an idempotency
-  key). Without the option no timer is set.
+  cancelled: it keeps running and its late result is ignored, so make it idempotent (honour the context's
+  `idempotencyKey`). Without the option no timer is set.
 - **A pending action is not run twice.** When the `actions` you pass in hold a `pending` entry under the
   action's result key, the call raises `intent-refused` (`busy`) before `authorize` and returns the `served`
   and `actions` you gave, untouched. Store the `actions` each call returns: a settled key runs again.
@@ -336,7 +340,10 @@ The library never holds these, on purpose. The [security checklist](security-che
   so forward the whole origin. In your own store, `claimIntent` is an atomic insert-if-absent keyed by
   placement, scope and id. This is at most once, not exactly once: if your process dies between the claim and
   `dispatch`, the retry is a duplicate and the user acts again. An operation with external effects should
-  still honour an idempotency key. A store without `claimIntent` behaves as before: nothing stops the same
+  still honour the context's `idempotencyKey`: the SHA-256 of placement, scope, package hash, node, event
+  and intent id, so a retry of one emit gets the same key and the next emit a new one. It holds no viewer:
+  where one scope is shared between viewers, combine it with your own subject before you store a result
+  under it. A store without `claimIntent` behaves as before: nothing stops the same
   action arriving twice, so make `dispatch` idempotent or de-duplicate on your side.
 - **`served` is trusted.** `handleIntent` checks an intent against the frame you hand back and, for an
   action, reads no store before `authorize` unless you give `admit`. When you replace, delete or disable a placement, drop its

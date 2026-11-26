@@ -377,6 +377,7 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
   expect(sent).toHaveLength(2);
 
   // 3b. A real action sends `pending` (rev 3) and `ok` (rev 4), each patching cleanly.
+  let approvedKey: string | undefined;
   const claimButton = nodeByKind(servedBefore.tree, "button");
   await runIntentExample(
     handleIntent,
@@ -402,11 +403,17 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
         scope: servedBefore.scope,
         origin: { revision: servedBefore.revision, nodeId: claimButton.id, event: "onPress" },
         intent: claimButton.events!.onPress,
+        idempotencyKey: expect.stringMatching(/^[0-9a-f]{64}$/),
       });
+      approvedKey = (binding as { idempotencyKey: string }).idempotencyKey;
       return true;
     },
     "one-time-approval",
-    async () => ({ owner: session.user }),
+    async (_id: unknown, _viewer: unknown, key: unknown) => {
+      // The example's `dispatch` hands the operation the same key `authorize` bound the approval to.
+      expect(key).toBe(approvedKey);
+      return { owner: session.user };
+    },
     servedByPlacement,
     (target: unknown, payload: UiTree | TreePatch) => sent.push({ target, payload }),
     "client-1",

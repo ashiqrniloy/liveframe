@@ -1,7 +1,7 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import type { WidgetPackage } from "../formats/package.ts";
 import type { ActionStatus, Intent, IntentOrigin, Json, UiTree } from "../formats/tree.ts";
-import { canonicalJson } from "../pack/hash.ts";
+import { canonicalJson, digest } from "../pack/hash.ts";
 import { checkValue } from "../schema.ts";
 import { verifyPlacementInputs } from "../store/load.ts";
 import { actionFacts } from "../validate/compile.ts";
@@ -19,6 +19,35 @@ export type DispatchResult =
   | { readonly ok: true; readonly value?: Json }
   | { readonly ok: false; readonly reason?: string };
 
+/**
+ * What `authorize` and `dispatch` are told about an intent, read from the host's `served` record and the origin the
+ * offered check accepted, never from the posted intent. Information for the policy, not a grant (law 4).
+ */
+export type IntentContext = {
+  readonly origin: IntentOrigin;
+  readonly placementId: string;
+  readonly scope: string;
+  readonly package: { readonly id: string; readonly version: string; readonly hash: string };
+  /** For an action: the result key the tree offered. */
+  readonly resultKey?: string;
+  /**
+   * Present when the origin has an `intentId`: the lowercase hex SHA-256 of the canonical JSON of
+   * `[placementId, scope, package.hash, origin.nodeId, origin.event, origin.intentId]`. It holds no viewer and no
+   * arguments; bind it to your own subject when one scope is shared between viewers.
+   */
+  readonly idempotencyKey?: string;
+};
+
+/** The idempotency key of one emit (spec §7.7 H6). */
+export function idempotencyKey(
+  placementId: string,
+  scope: string,
+  hash: string,
+  { nodeId, event, intentId }: Pick<IntentOrigin, "nodeId" | "event"> & { readonly intentId: string },
+): string {
+  return digest([placementId, scope, hash, nodeId, event, intentId]);
+}
+
 export type IntentArgs<V> = HostWiring<V> & {
   /** The last accepted surface for the placement and scope the intent came from, as the host stored it. */
   readonly served: Served;
@@ -30,9 +59,9 @@ export type IntentArgs<V> = HostWiring<V> & {
   /** The host's stored statuses; the call returns the next map. */
   readonly actions?: Actions;
   /** The host's policy for an action or a `setState` write: anything but `true` (including a throw) refuses it. */
-  readonly authorize: (intent: Intent, viewer: V) => boolean | Promise<boolean>;
+  readonly authorize: (intent: Intent, viewer: V, context: IntentContext) => boolean | Promise<boolean>;
   /** The host's operation, run as the viewer after `checkOffered` and `authorize`. */
-  readonly dispatch: (intent: Intent, viewer: V) => Promise<DispatchResult>;
+  readonly dispatch: (intent: Intent, viewer: V, context: IntentContext) => Promise<DispatchResult>;
   /**
    * A bound on `dispatch`, a positive integer of milliseconds up to 2,147,483,647. A dispatch still unsettled by then
    * is recorded `failed`; the operation is not cancelled and its late result is ignored. Without it no timer is set.
@@ -121,6 +150,8 @@ type Run<V> = {
   readonly finish: (actions: Actions, previous?: Served) => Promise<HandleResult>;
   /** H8–H9 for a refusal: no effect ran, so a map that says what it said before has nothing new to show. */
   readonly finishRefusal: (actions: Actions) => Promise<HandleResult>;
+  /** The frozen context for `authorize` and `dispatch`, built on first use, after the checks. */
+  readonly context: (resultKey?: string) => IntentContext;
 };
 
 function begin<V>(args: IntentArgs<V>, install: Installs[string], notify: Notify): Run<V> {
@@ -150,10 +181,27 @@ function begin<V>(args: IntentArgs<V>, install: Installs[string], notify: Notify
     await send(next.value);
     return { ok: true, value: { served: next.value, actions } };
   };
+  let context: IntentContext | undefined;
   return {
     args,
     install,
     notify,
+    context: (resultKey) => {
+      if (context) return context;
+      const { origin } = args;
+      const { id, version, hash } = served.package;
+      context = Object.freeze({
+        origin: Object.freeze({ ...origin }),
+        placementId,
+        scope,
+        package: Object.freeze({ id, version, hash }),
+        ...(resultKey === undefined ? {} : { resultKey }),
+        ...(origin.intentId === undefined
+          ? {}
+          : { idempotencyKey: idempotencyKey(placementId, scope, hash, { ...origin, intentId: origin.intentId }) }),
+      });
+      return context;
+    },
     refused: (reason, errors) =>
       notify?.({ type: "intent-refused", placementId, reason, ...(errors ? { errors } : {}) }),
     render,
@@ -236,7 +284,7 @@ async function applyState<V>(run: Run<V>, intent: Extract<Intent, { type: "setSt
   const duplicate = await claimed(run);
   if (duplicate) return duplicate;
   // H3, first (law 4): a state write is an effect like any other. A refusal leaves everything as the host stored it.
-  if (!(await authorized(args, intent))) {
+  if (!(await authorized(run, intent))) {
     run.refused("unauthorized");
     return { ok: true, value: { served: args.served, actions: args.actions ?? {} } };
   }
@@ -297,9 +345,9 @@ async function applyState<V>(run: Run<V>, intent: Extract<Intent, { type: "setSt
 }
 
 /** H4. Only `true` passes; a policy that throws grants nothing. */
-async function authorized<V>(args: IntentArgs<V>, intent: Intent): Promise<boolean> {
+async function authorized<V>(run: Run<V>, intent: Intent, resultKey?: string): Promise<boolean> {
   try {
-    return (await args.authorize(intent, args.viewer)) === true;
+    return (await run.args.authorize(intent, run.args.viewer, run.context(resultKey))) === true;
   } catch {
     return false;
   }
@@ -313,12 +361,16 @@ const TIMED_OUT = Symbol("timed out");
  * H6. Dispatch as the viewer, bounded by `dispatchTimeoutMs` when given. The host's error text and stack never
  * reach the widget or the transport.
  */
-async function dispatched<V>(run: Run<V>, intent: Extract<Intent, { type: "action" }>): Promise<ActionStatus> {
+async function dispatched<V>(
+  run: Run<V>,
+  intent: Extract<Intent, { type: "action" }>,
+  key: string,
+): Promise<ActionStatus> {
   const { placementId } = run.args.served;
   const ms = run.args.dispatchTimeoutMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const call = run.args.dispatch(intent, run.args.viewer);
+    const call = run.args.dispatch(intent, run.args.viewer, run.context(key));
     const answer =
       ms === undefined
         ? await call
@@ -374,7 +426,7 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
     const loaded = await loadAdmitted(run.args, run.install, placementId, { scope });
     if (!loaded.ok) return loaded;
   }
-  if (!(await authorized(run.args, intent))) {
+  if (!(await authorized(run, intent, key))) {
     run.refused("unauthorized");
     return run.finishRefusal(put(pending, key, refusal(intent.name, "Not allowed")));
   }
@@ -388,7 +440,7 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
     }
   }
   // H6–H9. Dispatch, record, re-render against the latest frame, deliver, answer.
-  return run.finish(put(pending, key, await dispatched(run, intent)), latest);
+  return run.finish(put(pending, key, await dispatched(run, intent, key)), latest);
 }
 
 /**
