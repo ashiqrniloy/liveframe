@@ -12,7 +12,8 @@ import {
   validateDesignSystem,
   validateTheme,
 } from "../../index.ts";
-import { capabilities, catalog, manifest as formManifest } from "./object-events.ts";
+import { catalog, conformanceCapabilities, conformanceCatalog, removeAction } from "./conformance-intents.ts";
+import { manifest as formManifest } from "./object-events.ts";
 import certifiedSystem from "./proof/certified.design-system.json" with { type: "json" };
 import certifiedTheme from "./proof/certified.theme.json" with { type: "json" };
 import rackSystem from "./proof/rack.design-system.json" with { type: "json" };
@@ -74,6 +75,9 @@ function textField(node: Node, element: Element | undefined, mode: string): Elem
       last = input.value;
     });
     input.addEventListener("blur", () => void node.emit("onChange", input.value));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") void node.emit("onCommit", input.value);
+    });
   }
   if (mode === "no-dom-id") input.removeAttribute("id");
   else input.id = node.domId;
@@ -199,7 +203,7 @@ function box(node: Node, element: Element | undefined, mode: string): Element {
 const stale = new WeakMap<Element, Map<string, Element>>();
 
 export function domImplementations(mode = ""): DomImplementation[] {
-  return catalog.definitions.map((definition) =>
+  return conformanceCatalog(mode !== "no-rate").definitions.map((definition) =>
     implement<Definition, Record<string, Json>>(
       definition,
       (node, element) => {
@@ -218,12 +222,13 @@ export function domImplementations(mode = ""): DomImplementation[] {
 // Local state for the local, compound and fromLocal fixtures, as `conformance-browser.tsx` declares it.
 const manifest = {
   ...formManifest,
+  actions: [...formManifest.actions, removeAction],
   local: obj({ open: bool(), title: str({ maxLength: 80 }) }),
   initialLocal: { open: false, title: "" },
 };
 export const domPageOptions = {
   catalog,
-  capabilities,
+  capabilities: conformanceCapabilities,
   manifest,
   themes: [certifiedTheme, rackTheme].map((theme) => value(validateTheme(theme, catalog.vocabulary))),
   designSystems: [certifiedSystem, rackSystem].map((system) =>

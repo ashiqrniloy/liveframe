@@ -13,7 +13,7 @@ import {
 import { binding } from "../../react/implement.ts";
 import { createRenderer, type Implementation, implement } from "../../react/index.ts";
 import type { SurfaceEvent } from "../../surface/index.ts";
-import type { ConformancePageApi, Styles, SuiteOptions } from "../renderer/page.ts";
+import type { ConformancePageApi, PageSettings, Styles, SuiteOptions } from "../renderer/page.ts";
 
 export type { Styles };
 export type PageOptions = SuiteOptions & {
@@ -79,8 +79,12 @@ export function conformancePage(options: PageOptions) {
   let invalid: "fallback" | "keep-last" = "fallback";
   let recorded: { intent: Intent; origin: IntentOrigin }[] = [];
   let events: SurfaceEvent[] = [];
+  let settings: PageSettings = {};
+  let held: (() => void)[] = [];
+  const approve = async () => true;
   const onIntent = (intent: Intent, origin: IntentOrigin) => {
     recorded.push({ intent, origin });
+    if (settings.hold) return new Promise<void>((resolve) => held.push(resolve));
   };
   const onEvent = (event: SurfaceEvent) => {
     events.push(event);
@@ -122,6 +126,7 @@ export function conformancePage(options: PageOptions) {
       {...styles}
       fallback={options.fallback}
       onIntent={onIntent}
+      {...(settings.confirm ? { confirm: approve } : {})}
       onEvent={onEvent}
       invalid={invalid}
     />
@@ -156,6 +161,14 @@ export function conformancePage(options: PageOptions) {
     switch(nextStyles: Styles) {
       accept(tree, nextStyles);
       draw();
+    },
+    configure(next: PageSettings) {
+      settings = { ...next };
+    },
+    release() {
+      const pending = held;
+      held = [];
+      for (const resolve of pending) resolve();
     },
     intents: () => structuredClone(recorded.map(({ intent }) => intent)),
     emissions: () => structuredClone(recorded),

@@ -26,10 +26,20 @@ export type Structure = {
   readonly events: readonly SurfaceEvent[];
 };
 
+/**
+ * How the page answers intents, from the next mount. `confirm: true` passes a `confirm` that approves every
+ * request; absent, the surface has no `confirm`. `hold: true` makes `onIntent` return a promise that settles on
+ * `release()`, as a host does while its answer is in flight.
+ */
+export type PageSettings = { readonly confirm?: boolean; readonly hold?: boolean };
+
 /** The API a conformance page puts on `window.liveframeConformance`; the suites drive it through Playwright. */
 export type ConformancePageApi = {
   mount(input: unknown, styles: Styles, mode?: "fallback" | "keep-last"): void;
   switch(styles: Styles): void;
+  configure(settings: PageSettings): void;
+  /** Settles every promise a held `onIntent` returned. */
+  release(): void;
   intents(): Intent[];
   emissions(): { intent: Intent; origin: IntentOrigin }[];
   /** What the surface reported to `onEvent`, such as `focus-missed`. */

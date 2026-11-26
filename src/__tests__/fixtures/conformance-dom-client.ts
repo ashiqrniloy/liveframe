@@ -1,11 +1,17 @@
 // Browser half of `conformance-dom-browser.test.ts`: the app-owned page for `/conformance/dom`.
 import { domConformancePage } from "../../conformance/dom/index.ts";
 import { domImplementations, domPageOptions, forwarded } from "./conformance-dom.ts";
+import { conformanceCatalog, removeAction } from "./conformance-intents.ts";
 
 const compoundAction = "tasks.claim";
 const fromLocalAction = "tasks.escalate";
 const mode = new URL(location.href).searchParams.get("mutant") ?? "";
-const page = domConformancePage({ ...domPageOptions, implementations: domImplementations(mode) });
+// `no-rate`: a renderer that ignores `debounceMs`, as one built from the catalog without it would.
+const page = domConformancePage({
+  ...domPageOptions,
+  catalog: conformanceCatalog(mode !== "no-rate"),
+  implementations: domImplementations(mode),
+});
 const emissions = page.emissions;
 // Broken pages: each changes what the host channel receives, or what the page draws, as a renderer with that
 // defect would.
@@ -27,4 +33,26 @@ if (mode === "unfilled")
 if (mode === "ignore-keep-last") {
   const mount = page.mount;
   page.mount = (input, styles) => mount(input, styles);
+}
+// Intent-boundary subjects: one that sends a confirm-required action no one confirmed, one that drops the
+// confirmed mark, and one whose host answers at once so the second emit goes out at the old revision.
+if (mode === "ungated")
+  page.emissions = () => [
+    ...emissions(),
+    ...page.events().flatMap((e) =>
+      e.type === "emit-rejected" && e.reason === "no-confirm"
+        ? [
+            {
+              intent: { type: "action" as const, name: removeAction, args: { id: "t1" } },
+              origin: { surfaceId: "confirm", revision: 1, nodeId: e.nodeId, event: e.event },
+            },
+          ]
+        : [],
+    ),
+  ];
+if (mode === "unconfirmed")
+  page.emissions = () => emissions().map(({ intent, origin: { confirmed: _c, ...origin } }) => ({ intent, origin }));
+if (mode === "no-queue") {
+  const configure = page.configure;
+  page.configure = (settings) => configure({ ...settings, hold: false });
 }

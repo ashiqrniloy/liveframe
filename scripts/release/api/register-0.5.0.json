@@ -338,5 +338,39 @@
     "reason": "Idempotency-key vectors: the SHA-256 of the canonical JSON of `[placementId, scope, package.hash, origin.nodeId, origin.event, origin.intentId]` (LF-23).",
     "hostAction": "None.",
     "task": "044 T7"
+  },
+  {
+    "subpath": "./conformance/react",
+    "name": "BrowserFixtures",
+    "change": "changed",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42).",
+    "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
+    "task": "044 T10",
+    "migration": "The renderer suites need a queue fixture"
+  },
+  {
+    "subpath": "./conformance/dom",
+    "name": "BrowserFixtures",
+    "change": "changed",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42).",
+    "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
+    "task": "044 T10",
+    "migration": "The renderer suites need a queue fixture"
+  },
+  {
+    "subpath": "./conformance/react",
+    "name": "conformancePage",
+    "change": "widened",
+    "reason": "The page API gains `configure({ confirm?, hold? })`, which sets from the next mount whether the surface has an approving `confirm` and whether `onIntent` returns a promise held until `release()`, and `release()` (LF-22, LF-42).",
+    "hostAction": "None.",
+    "task": "044 T10"
+  },
+  {
+    "subpath": "./conformance/dom",
+    "name": "domConformancePage",
+    "change": "widened",
+    "reason": "The page API gains `configure({ confirm?, hold? })`, which sets from the next mount whether the surface has an approving `confirm` and whether `onIntent` returns a promise held until `release()`, and `release()` (LF-22, LF-42).",
+    "hostAction": "None.",
+    "task": "044 T10"
   }
 ]

@@ -72,6 +72,10 @@ test("dom_suite_runs_the_shared_cases", () => {
     "focus_scroll_and_local_state_survive_revisions",
     "switching_keeps_nodes_and_focus_and_rerenders_nothing",
     stateRule,
+    "confirm_required_action_without_confirm_raises_nothing",
+    "approved_emit_carries_confirmed_and_an_intent_id",
+    "held_emit_is_sent_at_the_newer_revision",
+    "debounced_event_sends_once",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -83,6 +87,18 @@ test("dom_fixture_registry_passes_every_shared_case", async () => {
   // The styled-state case needs a fixture per projected state; `conformance-states.test.ts` covers it for both.
   for (const c of suite().filter((c) => c.name !== stateRule)) await c.run();
 }, 600000);
+
+test("both_adapters_pass_the_intent_cases: dom", async () => {
+  const rules = [
+    "confirm_required_action_without_confirm_raises_nothing",
+    "approved_emit_carries_confirmed_and_an_intent_id",
+    "held_emit_is_sent_at_the_newer_revision",
+    "debounced_event_sends_once",
+  ];
+  const cases = suite().filter((c) => rules.includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual(rules);
+  for (const c of cases) await c.run();
+}, 120000);
 
 test("dom_overlay_keeps_surface_scope", async () => {
   const rule = "overlay_keeps_surface_scope";
@@ -115,6 +131,10 @@ for (const [mode, name] of [
   ["instant-exit", "overlay_exit_finishes_before_unmount"],
   ["no-lock", "open_overlay_locks_scroll_and_makes_background_inert"],
   ["utf16", "text_input_counts_code_points"],
+  ["ungated", "confirm_required_action_without_confirm_raises_nothing"],
+  ["unconfirmed", "approved_emit_carries_confirmed_and_an_intent_id"],
+  ["no-queue", "held_emit_is_sent_at_the_newer_revision"],
+  ["no-rate", "debounced_event_sends_once"],
 ] as const)
   test(`dom_suite_fails_a_broken_subject_on_its_named_rule: ${mode}`, async () => {
     const c = suite(mode, domImplementations(mode)).find((c) => c.name === name);

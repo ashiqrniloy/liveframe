@@ -194,6 +194,12 @@ export const fixtures = {
     },
   ],
   states: stateFixtures(),
+  // Pressed twice while the first answer is in flight: the second is sent at the answer's revision.
+  queue: {
+    tree,
+    act: (p: Page) => p.getByRole("button", { name: "Save", exact: true }).click(),
+    intents: [{ type: "action", name: "save", args: {} }],
+  },
   interactions: [
     {
       tree,

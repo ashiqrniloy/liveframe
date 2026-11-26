@@ -13,7 +13,8 @@ import {
   validateTheme,
 } from "../../index.ts";
 import { implement } from "../../react/index.ts";
-import { capabilities, catalog, formTree, manifest as formManifest } from "./object-events.ts";
+import { catalog, conformanceCapabilities, conformanceCatalog, removeAction } from "./conformance-intents.ts";
+import { manifest as formManifest, formTree } from "./object-events.ts";
 import { ObjectForm } from "./object-form.tsx";
 import certifiedSystem from "./proof/certified.design-system.json" with { type: "json" };
 import certifiedTheme from "./proof/certified.theme.json" with { type: "json" };
@@ -31,7 +32,7 @@ function StaleChildren({ items }: { items: readonly { id: string; render(): Reac
   return [...seen.current].map(([id, element]) => <div key={id}>{element}</div>);
 }
 export function implementations(mode = "") {
-  return catalog.definitions.map((definition) =>
+  return conformanceCatalog(mode !== "no-rate").definitions.map((definition) =>
     // biome-ignore lint/correctness/noComponentHookFactories: Test bindings are created once before mounting.
     implement<Definition>(definition, function Primitive(input) {
       const [draft, setDraft] = useState(String(input.props.value ?? ""));
@@ -70,6 +71,9 @@ export function implementations(mode = "") {
             }}
             onBlur={() => {
               if (mode !== "live-change") input.emit("onChange", mode === "text-intent" ? "wrong" : draft);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") input.emit("onCommit", e.currentTarget.value);
             }}
             className={input.slot("root")}
             style={input.style}
@@ -157,12 +161,13 @@ function value<T>(result: Result<T>): T {
 // Local state for the local, compound and fromLocal fixtures.
 const manifest = {
   ...formManifest,
+  actions: [...formManifest.actions, removeAction],
   local: obj({ open: bool(), title: str({ maxLength: 80 }) }),
   initialLocal: { open: false, title: "" },
 };
 export const pageOptions = {
   catalog,
-  capabilities,
+  capabilities: conformanceCapabilities,
   manifest,
   implementations: implementations(),
   themes: [certifiedTheme, rackTheme].map((theme) => value(validateTheme(theme, catalog.vocabulary))),
@@ -333,7 +338,63 @@ const fromLocalTree: UiTree = {
     ],
   },
 };
+const confirmTree: UiTree = {
+  ...current,
+  surfaceId: "confirm",
+  root: {
+    id: "root",
+    kind: "stack",
+    props: {},
+    children: [
+      {
+        id: "root/remove",
+        kind: "button",
+        props: { label: "Remove" },
+        events: { onPress: { type: "action", name: removeAction, args: { id: "t1" } } },
+      },
+    ],
+  },
+};
+const debouncedTree: UiTree = {
+  ...current,
+  surfaceId: "debounced",
+  root: {
+    id: "root",
+    kind: "stack",
+    props: {},
+    children: [
+      {
+        id: "root/commit",
+        kind: "textField",
+        props: { label: "Commit", value: "" },
+        events: { onCommit: { type: "setState", key: "reason" } },
+      },
+    ],
+  },
+};
 export const fixtures = {
+  confirmation: {
+    tree: confirmTree,
+    act: press("Remove"),
+    intents: [{ type: "action", name: removeAction, args: { id: "t1" } }],
+  },
+  queue: {
+    tree: current,
+    act: press("Save"),
+    intents: [{ type: "setState", key: "reason", value: "saved" }],
+  },
+  debounced: {
+    tree: debouncedTree,
+    async act(p: Page) {
+      // Three commits inside the event's `debounceMs`: one send, carrying the last.
+      const field = p.getByRole("textbox", { name: "Commit" });
+      for (const text of ["a", "ab", "abc"]) {
+        await field.fill(text);
+        await field.press("Enter");
+      }
+    },
+    intents: [{ type: "setState", key: "reason", value: "abc" }],
+  },
   local: { tree: localTree, show: press("Show"), hide: press("Hide"), gated },
   compound: {
     tree: compoundTree,

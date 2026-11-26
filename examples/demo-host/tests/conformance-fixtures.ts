@@ -145,6 +145,8 @@ export const fixtures = {
     next: { ...interaction, revision: 2, focus: "root/draft" },
     target: draftBox,
   },
+  // Pressed twice while the first answer is in flight: the second is sent at the answer's revision.
+  queue: { tree: interaction, act: click("Save"), intents: [notify("saved")] },
   interactions: [
     {
       tree: interaction,

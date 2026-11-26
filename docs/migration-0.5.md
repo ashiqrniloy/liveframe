@@ -203,3 +203,35 @@ Adopter checklist:
 - [ ] Resolve `onIntent`'s promise after the answering frame has been passed to the surface.
 - [ ] Resolve or reject it on a refusal or transport error too, or the queue waits.
 - [ ] Handle `emit-dropped` if you log surface events.
+
+### The renderer suites need a queue fixture
+
+Before: `rendererBrowserSuite()` and `domRendererBrowserSuite()` checked no part
+of the intent boundary, and `BrowserFixtures` had no field for it.
+
+After: both suites run four more cases. `held_emit_is_sent_at_the_newer_revision`
+always runs and needs the new `queue` fixture: `{ tree, act(page), intents }`,
+where `act` raises one host intent. Without it the case fails with "Missing queue
+fixture". `confirm_required_action_without_confirm_raises_nothing` and
+`approved_emit_carries_confirmed_and_an_intent_id` need a `confirmation` fixture
+only when your capabilities mark an action `confirm: true`.
+`debounced_event_sends_once` needs a `debounced` fixture only when a catalog
+event declares `debounceMs`. `conformancePage()` and `domConformancePage()`
+gain `configure(settings)` and `release()`, which the cases drive.
+
+```ts
+import type { BrowserFixtures } from "@arnilo/liveframe/conformance/react";
+
+const save = (page: Page) => page.getByRole("button", { name: "Save" }).click();
+export const fixtures: BrowserFixtures = {
+  ...existing,
+  queue: { tree, act: save, intents: [{ type: "action", name: "notes.save", args: {} }] },
+};
+```
+
+Adopter checklist:
+
+- [ ] Add a `queue` fixture whose `act` raises one host intent.
+- [ ] If an action sets `confirm: true`, add a `confirmation` fixture that raises it.
+- [ ] If an event declares `debounceMs`, add a `debounced` fixture that raises it several times inside the window.
+- [ ] If you replace the page API, implement `configure` and `release`.

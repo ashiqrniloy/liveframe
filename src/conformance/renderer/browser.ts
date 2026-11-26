@@ -11,25 +11,26 @@ import {
   validateCatalog,
 } from "../../index.ts";
 import { type ConformanceCase, ConformanceFailure, check } from "../case.ts";
+import { type IntentFixtures, type Interaction, intentCases } from "./intents.ts";
 import { type LifecycleFixtures, lifecycleCases } from "./overlays.ts";
-import type { Styles, SuiteOptions } from "./page.ts";
+import type { PageSettings, Styles, SuiteOptions } from "./page.ts";
 import { type StateFixtures, styledStates } from "./states.ts";
 
 type Target = (page: Page) => Locator;
-type Interaction = { tree: UiTree; act(page: Page): Promise<unknown>; intents: readonly unknown[] };
-export type BrowserFixtures = LifecycleFixtures & {
-  states?: StateFixtures;
-  interactions: readonly Interaction[];
-  survival: { tree: UiTree; next: UiTree; focus: Target; scroll?: Target; input?: Target };
-  /** A node gated by `when` on local state, hidden at first; `show` and `hide` raise `setLocal` events that draw and remove it. */
-  local?: { tree: UiTree; show(page: Page): Promise<unknown>; hide(page: Page): Promise<unknown>; gated: Target };
-  /** `act` raises a host intent that carries `local` writes; one of them draws the hidden node `gated` locates. */
-  compound?: Interaction & { gated: Target };
-  /** `act` writes local state, then raises an action that reads arguments `fromLocal`. */
-  fromLocal?: Interaction;
-  /** `next` is a later revision of `tree` whose `focus` names a different node: the one `target` locates. */
-  focus?: { tree: UiTree; next: UiTree; target: Target };
-};
+export type BrowserFixtures = LifecycleFixtures &
+  IntentFixtures & {
+    states?: StateFixtures;
+    interactions: readonly Interaction[];
+    survival: { tree: UiTree; next: UiTree; focus: Target; scroll?: Target; input?: Target };
+    /** A node gated by `when` on local state, hidden at first; `show` and `hide` raise `setLocal` events that draw and remove it. */
+    local?: { tree: UiTree; show(page: Page): Promise<unknown>; hide(page: Page): Promise<unknown>; gated: Target };
+    /** `act` raises a host intent that carries `local` writes; one of them draws the hidden node `gated` locates. */
+    compound?: Interaction & { gated: Target };
+    /** `act` writes local state, then raises an action that reads arguments `fromLocal`. */
+    fromLocal?: Interaction;
+    /** `next` is a later revision of `tree` whose `focus` names a different node: the one `target` locates. */
+    focus?: { tree: UiTree; next: UiTree; target: Target };
+  };
 
 /** Every intent of every node in a tree. */
 function intentsOf(tree: UiTree): TreeIntent[] {
@@ -84,8 +85,10 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
     rule: string,
     fixture: Interaction,
     before?: () => Promise<void>,
+    settings?: PageSettings,
   ) {
     await open(page);
+    if (settings) await page.evaluate((settings) => window.liveframeConformance.configure(settings), settings);
     await mount(page, fixture.tree, styles);
     await before?.();
     const errors: string[] = [];
@@ -353,6 +356,11 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
         () => settle(page),
       );
     },
+    ...intentCases(options, {
+      mount: (page, tree, styles) => mount(page, tree, styles),
+      settle,
+      interact: (page, styles, rule, fixture, settings) => interact(page, styles, rule, fixture, undefined, settings),
+    }),
     ...lifecycleCases(
       options,
       async (page, tree, styles) => {

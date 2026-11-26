@@ -44,12 +44,54 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "focus_scroll_and_local_state_survive_revisions",
     "switching_keeps_nodes_and_focus_and_rerenders_nothing",
     "every_styled_state_is_reachable",
+    "confirm_required_action_without_confirm_raises_nothing",
+    "approved_emit_carries_confirmed_and_an_intent_id",
+    "held_emit_is_sent_at_the_newer_revision",
+    "debounced_event_sends_once",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
     "text_input_counts_code_points",
   ]);
 });
+
+const intentRules = [
+  "confirm_required_action_without_confirm_raises_nothing",
+  "approved_emit_carries_confirmed_and_an_intent_id",
+  "held_emit_is_sent_at_the_newer_revision",
+  "debounced_event_sends_once",
+] as const;
+test("both_adapters_pass_the_intent_cases: react", async () => {
+  const cases = suite().filter((c) => (intentRules as readonly string[]).includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual([...intentRules]);
+  for (const c of cases) await c.run();
+}, 120000);
+/** Runs `rule` against the subject `mode`: it must fail on that rule. */
+async function catches(mode: string, rule: string) {
+  const c = suite(mode).find((c) => c.name === rule);
+  await expect(c?.run()).rejects.toMatchObject({ rule });
+}
+test("renderer_suite_catches_an_emit_without_confirmation", async () => {
+  await catches("ungated", intentRules[0]);
+  await catches("unconfirmed", intentRules[1]);
+}, 120000);
+test("renderer_suite_catches_a_second_emit_at_the_old_revision", async () => {
+  await catches("no-queue", intentRules[2]);
+}, 120000);
+test("renderer_suite_catches_an_ignored_debounce", async () => {
+  await catches("no-rate", intentRules[3]);
+}, 120000);
+test("intent_cases_name_missing_fixtures", async () => {
+  const { confirmation: _c, queue: _q, debounced: _d, ...rest } = fixtures;
+  for (const c of rendererBrowserSuite({
+    ...pageOptions,
+    examples,
+    fixtures: rest,
+    page: () => browser.newPage(),
+    url: server.url.href,
+  }).filter((c) => (intentRules as readonly string[]).includes(c.name)))
+    await expect(c.run()).rejects.toMatchObject({ rule: c.name, details: [expect.stringContaining("fixture")] });
+}, 120000);
 
 test("conformance_form_fixture", async () => {
   await suite()

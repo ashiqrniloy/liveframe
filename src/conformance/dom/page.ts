@@ -1,6 +1,6 @@
 import { baseCss, designSystemCss, surfaceAttributes, themeCss } from "../../css/index.ts";
-import { createDomRenderer, type DomImplementation, type DomSurface, implement } from "../../dom/index.ts";
 import { domBinding } from "../../dom/implement.ts";
+import { createDomRenderer, type DomImplementation, type DomSurface, implement } from "../../dom/index.ts";
 import {
   compileValidator,
   type Intent,
@@ -12,7 +12,7 @@ import {
   validateCatalog,
 } from "../../index.ts";
 import type { SurfaceEvent } from "../../surface/index.ts";
-import type { ConformancePageApi, DrawCall, Styles, SuiteOptions } from "../renderer/page.ts";
+import type { ConformancePageApi, DrawCall, PageSettings, Styles, SuiteOptions } from "../renderer/page.ts";
 
 export type DomPageOptions = SuiteOptions & {
   implementations: readonly DomImplementation[];
@@ -95,6 +95,9 @@ export function domConformancePage(options: DomPageOptions) {
   let invalid: "fallback" | "keep-last" = "fallback";
   const recorded: { intent: Intent; origin: IntentOrigin }[] = [];
   let events: SurfaceEvent[] = [];
+  let settings: PageSettings = {};
+  let held: (() => void)[] = [];
+  const approve = async () => true;
   function accept(input: unknown, nextStyles: Styles) {
     // Malformed arrivals go to the surface's validator; non-tree commands never mount.
     if (
@@ -131,7 +134,9 @@ export function domConformancePage(options: DomPageOptions) {
       invalid,
       onIntent: (intent, origin) => {
         recorded.push({ intent, origin });
+        if (settings.hold) return new Promise<void>((resolve) => held.push(resolve));
       },
+      ...(settings.confirm ? { confirm: approve } : {}),
       onEvent: (event) => {
         events.push(event);
       },
@@ -159,6 +164,17 @@ export function domConformancePage(options: DomPageOptions) {
       const before = styles;
       accept(tree, nextStyles);
       if (surface) restyle(surface, before);
+    },
+    configure(next: PageSettings) {
+      // `confirm` is a mount option: the next mount starts a fresh surface that reads it.
+      settings = { ...next };
+      surface?.dispose();
+      surface = undefined;
+    },
+    release() {
+      const pending = held;
+      held = [];
+      for (const resolve of pending) resolve();
     },
     structure(input: unknown, nextStyles: Styles) {
       accept(input, nextStyles);
