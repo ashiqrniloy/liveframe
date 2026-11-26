@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/event-rates.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

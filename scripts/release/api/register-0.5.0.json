@@ -67,9 +67,17 @@
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42).",
     "hostAction": "None.",
-    "task": "043 T7"
+    "task": "043 T7, 044 T9"
+  },
+  {
+    "subpath": ".",
+    "name": "Definition",
+    "change": "widened",
+    "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42).",
+    "hostAction": "None.",
+    "task": "044 T9"
   },
   {
     "subpath": "./schemas/*",
@@ -229,9 +237,9 @@
     "subpath": "./surface",
     "name": "SurfaceCoreOptions",
     "change": "changed",
-    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23). Adds optional `emitQueue`, an integer from 0 to 16 (default 16; else a `RangeError`): how many host emits are held while one is in flight; 0 sends every emit at once (LF-42). Behavior: a host emit made while another is in flight is held and sent from the newer tree, or dropped with `emit-dropped` (LF-42).",
+    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23). Adds optional `emitQueue`, an integer from 0 to 16 (default 16; else a `RangeError`): how many host emits are held while one is in flight; 0 sends every emit at once (LF-42). Behavior: a host emit made while another is in flight is held and sent from the newer tree, or dropped with `emit-dropped` (LF-42). Adds optional `timers` (`setTimeout`, `clearTimeout`), the timers behind an event's `debounceMs` or `throttleMs`; `/react` and `/dom` pass the platform's, and a core without them sends a rated event at once (LF-42).",
     "hostAction": "Resolve `onIntent`'s promise after the answering frame has been passed to the surface.",
-    "task": "044 T3, 044 T8",
+    "task": "044 T3, 044 T8, 044 T9",
     "migration": "Emits are sent one at a time"
   },
   {

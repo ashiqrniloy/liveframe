@@ -283,7 +283,11 @@ counts, where `min <= max`.
 An event map has at most 256 entries. Names match `^on[A-Z][A-Za-z]*$` and have
 at most 64 characters. Each event requires `carries` (`none`, `string`,
 `boolean`, `number`, `integer`, `{ object: ObjectSchema }` or
-`{ array: { items, maxItems } }`) and a description.
+`{ array: { items, maxItems } }`) and a description. An event may declare one
+rate for its host intent, `debounceMs` or `throttleMs`, an integer from 16 to
+5,000; both together, a value out of bounds, or a rate on a `carries: "none"`
+event is rejected at the field. The renderer applies it (spec §11); trees never
+see it, and changing it is not a catalog change.
 Unknown fields and invalid schemas fail closed.
 Numeric events carry finite values only; `integer` also requires an integer.
 For `bind` and implicit `setState`, `number` fills only a `number` schema, while

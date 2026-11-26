@@ -973,6 +973,202 @@ describe("emit queue", () => {
   });
 });
 
+describe("event rates", () => {
+  // The proof catalog with a debounced text field and a throttled select.
+  const ratedJson = {
+    ...catalogJson,
+    definitions: catalogJson.definitions.map((definition) =>
+      definition.kind === "textField"
+        ? {
+            ...definition,
+            events: { ...definition.events, onChange: { ...definition.events.onChange, debounceMs: 250 } },
+          }
+        : definition.kind === "select"
+          ? { ...definition, events: { onChange: { ...definition.events.onChange, throttleMs: 100 } } }
+          : definition,
+    ),
+  };
+  const ratedChecked = validateCatalog(ratedJson);
+  if (!ratedChecked.ok) throw new Error("rated catalog");
+  const rated = ratedChecked.value;
+  const ratedValidator = compileValidator({ catalog: ratedJson, capabilities, manifest });
+  const ratedConfirming = compileValidator({
+    catalog: ratedJson,
+    capabilities: {
+      ...capabilities,
+      actions: {
+        ...capabilities.actions,
+        "tasks.escalate": { ...capabilities.actions["tasks.escalate"], confirm: true },
+      },
+    },
+    manifest,
+  });
+  const typed = (events: NonNullable<UiNode["events"]>): UiNode => ({
+    id: "root/field",
+    kind: "textField",
+    props: { label: "Filter" },
+    events,
+  });
+  const picker: UiNode = {
+    id: "root/picker",
+    kind: "select",
+    props: { label: "View", options: [{ value: "x", label: "X" }] },
+    events: { onChange: { type: "setState", key: "selected" } },
+  };
+  /** Timers the test runs by hand. */
+  function fakeTimers() {
+    const due = new Set<{ run: () => void; ms: number }>();
+    return {
+      due,
+      timers: {
+        setTimeout: (run: () => void, ms: number) => {
+          const entry = { run, ms };
+          due.add(entry);
+          return entry;
+        },
+        clearTimeout: (handle: unknown) => void due.delete(handle as { run: () => void; ms: number }),
+      },
+      /** Runs every timer due now; timers they set wait for the next call. */
+      elapse() {
+        const now = [...due];
+        due.clear();
+        for (const entry of now) entry.run();
+      },
+    };
+  }
+  function rig(extra: Partial<SurfaceCoreOptions> = {}) {
+    const clock = fakeTimers();
+    const intents: { intent: Intent; origin: IntentOrigin }[] = [];
+    const seen: SurfaceEvent[] = [];
+    let n = 0;
+    const core = createSurfaceCore({
+      catalog: rated,
+      validator: ratedValidator,
+      onIntent: (intent, origin) => void intents.push({ intent, origin }),
+      onEvent: (event) => void seen.push(event),
+      intentId: () => `id-${String(++n).padStart(14, "0")}`,
+      timers: clock.timers,
+      ...extra,
+    });
+    const item = (id: string) => core.snapshot().root?.items.find((entry) => entry.id === id);
+    return { core, clock, intents, seen, item };
+  }
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test("debounced_event_sends_one_intent_per_pause", async () => {
+    const { core, clock, intents, item } = rig();
+    core.accept(tree([typed({ onChange: { type: "setState", key: "selected" } })]));
+    const acts = ["a", "ab", "abc"].map((value) => item("root/field")?.emit("onChange", value));
+    expect(intents).toEqual([]);
+    expect(clock.due.size).toBe(1);
+    expect([...clock.due][0]?.ms).toBe(250);
+    clock.elapse();
+    expect(intents.map((entry) => entry.intent)).toEqual([{ type: "setState", key: "selected", value: "abc" }]);
+    // The send keeps the id minted for the act that supplied its value.
+    expect(intents[0]?.origin.intentId).toBe("id-00000000000003");
+    await Promise.all(acts);
+    item("root/field")?.emit("onChange", "abcd");
+    clock.elapse();
+    expect(intents.map((entry) => entry.intent.type === "setState" && entry.intent.value)).toEqual(["abc", "abcd"]);
+    expect(clock.due.size).toBe(0);
+  });
+
+  test("throttled_event_sends_first_and_last_per_window", () => {
+    const { core, clock, intents, item } = rig();
+    core.accept(tree([picker]));
+    const value = () => intents.map((entry) => entry.intent.type === "setState" && entry.intent.value);
+    item("root/picker")?.emit("onChange", "x");
+    expect(value()).toEqual(["x"]);
+    item("root/picker")?.emit("onChange", "y");
+    item("root/picker")?.emit("onChange", "z");
+    expect(value()).toEqual(["x"]);
+    clock.elapse();
+    expect(value()).toEqual(["x", "z"]);
+    // The window stays open after a trailing send, and closes when one passes with no act.
+    expect(clock.due.size).toBe(1);
+    clock.elapse();
+    expect(clock.due.size).toBe(0);
+    item("root/picker")?.emit("onChange", "w");
+    expect(value()).toEqual(["x", "z", "w"]);
+  });
+
+  test("local_writes_are_never_delayed", () => {
+    const { core, clock, intents, item } = rig();
+    core.accept(tree([typed({ onChange: { type: "setLocal", key: "q" } })]));
+    item("root/field")?.emit("onChange", "now");
+    expect(core.snapshot().local.q).toBe("now");
+    expect(clock.due.size).toBe(0);
+    core.accept(
+      tree([typed({ onChange: { type: "setState", key: "selected", local: [{ key: "count", value: 1 }] } })], {
+        revision: 2,
+      }),
+    );
+    item("root/field")?.emit("onChange", "later");
+    expect(core.snapshot().local.count).toBe(1);
+    expect(intents).toEqual([]);
+    clock.elapse();
+    expect(intents).toHaveLength(1);
+  });
+
+  test("detach_drops_a_pending_send_and_reports_it", async () => {
+    const { core, clock, intents, seen, item } = rig();
+    const detach = core.attach();
+    core.accept(tree([typed({ onChange: { type: "setState", key: "selected" } })]));
+    const act = item("root/field")?.emit("onChange", "gone");
+    detach();
+    expect(clock.due.size).toBe(0);
+    clock.elapse();
+    await expect(act).resolves.toBeUndefined();
+    expect(intents).toEqual([]);
+    expect(seen).toEqual([{ type: "emit-dropped", nodeId: "root/field", event: "onChange", reason: "unmounted" }]);
+  });
+
+  test("delayed_send_is_confirmed_when_it_fires", async () => {
+    const asked: Intent[] = [];
+    const { core, clock, intents, item } = rig({
+      validator: ratedConfirming,
+      confirm: async (intent) => {
+        asked.push(intent);
+        return true;
+      },
+    });
+    core.attach();
+    core.accept(
+      tree([typed({ onChange: { type: "action", name: "tasks.escalate", args: { id: "t1" }, bind: "reason" } })]),
+    );
+    item("root/field")?.emit("onChange", "r");
+    item("root/field")?.emit("onChange", "re");
+    expect(asked).toEqual([]);
+    clock.elapse();
+    await flush();
+    expect(asked).toHaveLength(1);
+    expect(intents[0]?.intent).toEqual({ type: "action", name: "tasks.escalate", args: { id: "t1", reason: "re" } });
+    expect(intents[0]?.origin).toMatchObject({ intentId: "id-00000000000002", confirmed: true });
+  });
+
+  test("delayed_send_is_raised_from_the_tree_accepted_by_then", () => {
+    const { core, clock, intents, seen, item } = rig();
+    core.accept(tree([typed({ onChange: { type: "setState", key: "selected" } })]));
+    item("root/field")?.emit("onChange", "kept");
+    core.accept(tree([typed({ onChange: { type: "setState", key: "selected" } })], { revision: 2 }));
+    clock.elapse();
+    expect(intents[0]?.origin.revision).toBe(2);
+    item("root/field")?.emit("onChange", "lost");
+    core.accept(tree([], { revision: 3 }));
+    clock.elapse();
+    expect(intents).toHaveLength(1);
+    expect(seen).toEqual([{ type: "emit-dropped", nodeId: "root/field", event: "onChange", reason: "not-offered" }]);
+  });
+
+  test("a_core_without_timers_sends_a_rated_event_at_once", () => {
+    const { core, intents, item } = rig({ timers: undefined });
+    core.accept(tree([typed({ onChange: { type: "setState", key: "selected" } })]));
+    item("root/field")?.emit("onChange", "a");
+    item("root/field")?.emit("onChange", "ab");
+    expect(intents).toHaveLength(2);
+  });
+});
+
 describe("observability events", () => {
   const button = (events: NonNullable<UiNode["events"]>): UiNode => ({
     id: "root/b",

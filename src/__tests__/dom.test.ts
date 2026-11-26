@@ -96,6 +96,7 @@ test("dom_adapter_sets_no_inner_html_and_evaluates_nothing", async () => {
     "place.ts",
     "renderer.ts",
     "switching.ts",
+    "timers.ts",
   ]);
   for (const path of files) {
     const source = await Bun.file(`${root}${path}`).text();

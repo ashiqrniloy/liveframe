@@ -153,6 +153,16 @@ export type SurfaceCoreOptions = {
    */
   readonly emitQueue?: number;
   /**
+   * The timers behind an event's `debounceMs` or `throttleMs` (spec §11). Read when used. `/react` and `/dom` pass
+   * the platform's; without them a rated event sends at once.
+   */
+  readonly timers?:
+    | {
+        setTimeout(run: () => void, ms: number): unknown;
+        clearTimeout(handle: unknown): void;
+      }
+    | undefined;
+  /**
    * Receives a frozen event for each decision the core makes that a host would want to see. Read when used,
    * like the callbacks; a throw or a rejected promise is contained. Nothing is built while it is absent.
    */
@@ -210,7 +220,15 @@ const UNKNOWN_VALIDATOR: readonly LiveframeError[] = Object.freeze([
   }),
 ]);
 
-type KindSpec = { readonly definition: Definition; readonly eventChecks: ReadonlyMap<string, SchemaCheck | undefined> };
+/** An event's declared rate (spec §5): its period, and whether it throttles rather than debounces. */
+type EventRate = { readonly ms: number; readonly throttle: boolean };
+
+type KindSpec = {
+  readonly definition: Definition;
+  readonly eventChecks: ReadonlyMap<string, SchemaCheck | undefined>;
+  /** The kind's rated events only. */
+  readonly rates: ReadonlyMap<string, EventRate>;
+};
 
 const kindSpecs = new WeakMap<Catalog, ReadonlyMap<string, KindSpec>>();
 
@@ -224,6 +242,12 @@ function specsFor(catalog: Catalog): ReadonlyMap<string, KindSpec> {
           definition,
           eventChecks: new Map(
             Object.entries(definition.events).map(([event, { carries }]) => [event, carriesCheck(carries)]),
+          ),
+          rates: new Map(
+            Object.entries(definition.events).flatMap(([event, { debounceMs, throttleMs }]) => {
+              const ms = throttleMs ?? debounceMs;
+              return ms === undefined ? [] : [[event, { ms, throttle: throttleMs !== undefined }] as const];
+            }),
           ),
         },
       ]),
@@ -307,6 +331,18 @@ type Held = {
 };
 
 /** The facts the core reads from its validator, looked up once on first use. */
+/** A rated event's latest act, waiting for its timer: everything `raise` needs, with the id minted for that act. */
+type Pending = {
+  readonly intent: Intent;
+  readonly origin: IntentOrigin;
+  readonly value: Json | undefined;
+  readonly meta: EventMeta | undefined;
+  readonly apply: (() => Intent | undefined) | undefined;
+};
+
+/** One node's rated event: its timer, the act it will send, and the `emit` promises that send settles. */
+type Rate = { handle: unknown; pending: Pending | undefined; waiters: (() => void)[] };
+
 type CoreFacts = { readonly actions: ActionFacts; readonly local: LocalFacts; readonly keys: readonly string[] };
 
 /**
@@ -328,6 +364,8 @@ type CoreState = {
   ) => (() => void) | undefined;
   /** Pre-write local values keyed by name for `until: "revision"` writes, restored on next accepted revision. */
   readonly pendingRevert: Map<string, Json | undefined>;
+  /** Rated events with a timer running, keyed by event and node id; created on the first rated emit. */
+  rates: Map<string, Rate> | undefined;
   /** The validator's facts: read when first needed, so a core over a validator that never accepts a tree does no lookup. */
   known: CoreFacts | undefined;
   /** The most host emits held while one is in flight; 0 turns the queue off. */
@@ -453,7 +491,7 @@ function drawn(item: NodeContext | undefined, id: string): NodeContext | undefin
  */
 function reoffered(
   core: CoreState,
-  held: Held,
+  held: Pick<Held, "intent" | "origin" | "value">,
 ): { intent: Intent; origin: IntentOrigin } | "not-offered" | "surface-replaced" | "unmounted" {
   const { tree } = core;
   const { origin } = held;
@@ -530,6 +568,90 @@ function raise(
   })();
 }
 
+/**
+ * Delays a rated host emit (spec §11). Debounce keeps the latest act and restarts the timer on each one; throttle
+ * sends the first act at once and the latest act at the end of each window in which one arrived. Confirmation and
+ * the queue apply when the delayed act is sent, against the tree accepted by then.
+ */
+function delay(
+  core: CoreState,
+  timers: NonNullable<SurfaceCoreOptions["timers"]>,
+  { ms, throttle }: EventRate,
+  act: Pending,
+): Promise<void> | undefined {
+  const key = `${act.origin.event} ${act.origin.nodeId}`;
+  core.rates ??= new Map();
+  const rates = core.rates;
+  const open = rates.get(key);
+  const run = () => tick(core, key, ms, throttle);
+  if (throttle && !open) {
+    rates.set(key, { handle: timers.setTimeout(run, ms), pending: undefined, waiters: [] });
+    return raise(core, act.intent, act.origin, act.meta, act.value, act.apply);
+  }
+  const rate = open ?? { handle: undefined, pending: undefined, waiters: [] };
+  rate.pending = act;
+  if (!throttle) {
+    if (open) timers.clearTimeout(rate.handle);
+    rate.handle = timers.setTimeout(run, ms);
+  }
+  rates.set(key, rate);
+  return new Promise((done) => void rate.waiters.push(done));
+}
+
+/** Raises an act's host intent, through its event's rate when the kind declares one and the core has timers. */
+function offer(
+  core: CoreState,
+  rates: ReadonlyMap<string, EventRate>,
+  intent: Intent,
+  origin: IntentOrigin,
+  meta: EventMeta | undefined,
+  value: Json | undefined,
+  apply: (() => Intent | undefined) | undefined,
+): Promise<void> | undefined {
+  const { timers } = core.options;
+  const rate = timers && rates.size ? rates.get(origin.event) : undefined;
+  if (!timers || !rate) return raise(core, intent, origin, meta, value, apply);
+  return delay(core, timers, rate, { intent, origin, value, meta, apply });
+}
+
+/** A rated event's timer ran: send its pending act, and keep a throttle window open while acts arrive. */
+function tick(core: CoreState, key: string, ms: number, throttle: boolean): void {
+  const rate = core.rates?.get(key);
+  const timers = core.options.timers;
+  if (!rate) return;
+  const { pending, waiters } = rate;
+  if (throttle && pending && timers) {
+    rate.pending = undefined;
+    rate.waiters = [];
+    rate.handle = timers.setTimeout(() => tick(core, key, ms, throttle), ms);
+  } else core.rates?.delete(key);
+  if (!pending) return;
+  const done = () => {
+    for (const waiter of waiters) waiter();
+  };
+  const found = reoffered(core, pending);
+  if (typeof found === "string") {
+    dropped(core, pending.origin, found);
+    done();
+    return;
+  }
+  const sent = raise(core, found.intent, found.origin, pending.meta, pending.value, pending.apply);
+  if (sent) sent.then(done);
+  else done();
+}
+
+/** The surface unmounted: stop every rated timer and drop what each would have sent. */
+function dropRates(core: CoreState): void {
+  const { rates } = core;
+  if (!rates) return;
+  core.rates = undefined;
+  for (const rate of rates.values()) {
+    core.options.timers?.clearTimeout(rate.handle);
+    if (rate.pending) dropped(core, rate.pending.origin, "unmounted");
+    for (const waiter of rate.waiters) waiter();
+  }
+}
+
 /** The context of one node; `emit` reads the surface as it is when the event is raised, not when it was built. */
 function context(
   core: CoreState,
@@ -540,7 +662,7 @@ function context(
 ): NodeContext {
   const { prefix } = core;
   const { catalog } = core.options;
-  const { definition, eventChecks } = spec(core, node.kind);
+  const { definition, eventChecks, rates } = spec(core, node.kind);
   const projected = styleDeclarations(node.style ?? {}, catalog);
   // Validated props are enum members, so the axis values are catalog names, never free strings.
   const axes = definition.axes ? nodeAxisValues(definition, props) : undefined;
@@ -610,7 +732,7 @@ function context(
         event,
         intentId: (core.options.intentId ?? weakIntentId)(),
       });
-      return raise(core, complete(intent, value, core.local), origin, meta, value, apply);
+      return offer(core, rates, complete(intent, value, core.local), origin, meta, value, apply);
     },
     items,
     fault,
@@ -640,6 +762,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     writeLocal,
     pendingRevert: new Map(),
     known: undefined,
+    rates: undefined,
     limit,
     settle: limit ? () => release(core) : undefined,
     mounted: false,
@@ -1008,6 +1131,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       return () => {
         core.mounted = false;
         core.detached = true;
+        dropRates(core);
       };
     },
     fail(node) {

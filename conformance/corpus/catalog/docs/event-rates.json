@@ -1,0 +1,90 @@
+{
+  "format": "liveframe-catalog/1",
+  "catalogId": "corpus.ui@1",
+  "description": "Corpus primitives.",
+  "vocabulary": {
+    "colourRoles": [
+      "ink",
+      "focus"
+    ],
+    "typographyRoles": [
+      "body"
+    ],
+    "surfaceTypography": "body",
+    "surfaceRoles": [],
+    "fillableRoles": [],
+    "tones": {},
+    "space": [
+      "space.1"
+    ],
+    "radius": [],
+    "size": [],
+    "breakpoints": []
+  },
+  "definitions": [
+    {
+      "kind": "button",
+      "description": "Runs an intent.",
+      "variants": [
+        "default",
+        "primary"
+      ],
+      "defaultVariant": "default",
+      "slots": [
+        "root",
+        "label"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onPress": {
+          "carries": "none",
+          "description": "Pressed."
+        }
+      },
+      "styleProps": [],
+      "a11y": {
+        "role": "button"
+      }
+    },
+    {
+      "kind": "field",
+      "description": "A text input.",
+      "variants": [
+        "default"
+      ],
+      "defaultVariant": "default",
+      "slots": [
+        "root"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onInput": {
+          "carries": "string",
+          "description": "Typed text.",
+          "debounceMs": 250
+        },
+        "onScroll": {
+          "carries": "number",
+          "description": "Scroll offset.",
+          "throttleMs": 100
+        }
+      },
+      "styleProps": [],
+      "a11y": {
+        "role": "textbox"
+      }
+    }
+  ]
+}

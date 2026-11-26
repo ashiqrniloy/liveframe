@@ -221,6 +221,16 @@
               "^on[A-Z][A-Za-z]*$": {
                 "type": "object",
                 "properties": {
+                  "debounceMs": {
+                    "minimum": 16,
+                    "maximum": 5000,
+                    "type": "integer"
+                  },
+                  "throttleMs": {
+                    "minimum": 16,
+                    "maximum": 5000,
+                    "type": "integer"
+                  },
                   "carries": {
                     "oneOf": [
                       {

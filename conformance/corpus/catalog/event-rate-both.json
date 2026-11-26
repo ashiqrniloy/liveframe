@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/event-rate-both.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/1/events/onInput/throttleMs"
+      }
+    ]
+  }
+}

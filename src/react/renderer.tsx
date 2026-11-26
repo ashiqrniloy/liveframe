@@ -26,6 +26,7 @@ import {
 } from "../dom/focus.ts";
 import { createMotion, type MotionPlan } from "../dom/motion.ts";
 import { randomIntentId } from "../dom/intent-id.ts";
+import { platformTimers } from "../dom/timers.ts";
 import { beginSwitch } from "../dom/switching.ts";
 import { createStagedCore } from "../surface/core.ts";
 import type { NodeContext, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
@@ -317,6 +318,7 @@ export function createRenderer(
             validator: compiled,
             domIdPrefix,
             intentId: randomIntentId,
+            timers: platformTimers,
             get limits() {
               return host.current.limits;
             },

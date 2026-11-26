@@ -79,6 +79,22 @@ test("catalog_rejects_each_malformed_definition", () => {
   );
 });
 
+test("catalog_rejects_both_rates_or_a_rate_out_of_bounds", () => {
+  const typed = (rates: Record<string, number>, carries = "string") => ({
+    ...catalog,
+    definitions: [{ ...button, events: { onPress: { carries, description: "Pressed.", ...rates } } }],
+  });
+  const at = "/definitions/0/events/onPress";
+  expect(validateCatalog(typed({ debounceMs: 16 })).ok).toBe(true);
+  expect(validateCatalog(typed({ throttleMs: 5000 })).ok).toBe(true);
+  rejects(typed({ debounceMs: 250, throttleMs: 250 }), `${at}/throttleMs`);
+  rejects(typed({ debounceMs: 15 }), `${at}/debounceMs`);
+  rejects(typed({ throttleMs: 5001 }), `${at}/throttleMs`);
+  rejects(typed({ debounceMs: 2.5 }), `${at}/debounceMs`);
+  rejects(typed({ debounceMs: 250 }, "none"), `${at}/debounceMs`);
+  rejects(typed({ throttleMs: 250 }, "none"), `${at}/throttleMs`);
+});
+
 test("catalog_change_classification", () => {
   const changes: readonly [Partial<typeof button> | Record<string, unknown>, "major" | "minor" | "none"][] = [
     [{ props: obj({}) }, "major"],

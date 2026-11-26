@@ -13,10 +13,15 @@ import { type Vocabulary, validateVocabulary, vocabularySchema } from "./vocabul
 const token = str({ maxLength: 64, pattern: "^[a-z][A-Za-z0-9-]*$" });
 const description = str({ maxLength: 500 });
 const eventName = str({ maxLength: 64, pattern: "^on[A-Z][A-Za-z]*$" });
-const event = obj({
-  carries: bool(),
-  description,
-});
+/** A host intent's rate bound in milliseconds (spec §5): at least one frame, at most five seconds. */
+const rate = int({ minimum: 16, maximum: 5000 });
+const event = obj(
+  {
+    carries: bool(),
+    description,
+  },
+  { debounceMs: rate, throttleMs: rate },
+);
 const child = obj({ kind: token, min: int({ minimum: 0 }), max: int({ minimum: 0 }) });
 const childRules = arr(child, { maxItems: 256 });
 const definitionFields = obj(
@@ -273,6 +278,23 @@ function checkDefinitionReferences(value: Catalog, c: Checks): void {
   }
 }
 
+/** An event's carried schema, and its rate: one at most, on an event with a value to keep (spec §5). */
+function checkEvents(definition: Definition, i: number, c: Checks): void {
+  for (const [name, event] of Object.entries(definition.events)) {
+    const pointer = at(`/definitions/${i}/events`, name);
+    if (typeof event.carries === "object") {
+      const path = `${pointer}/carries`;
+      if ("object" in event.carries) c.schemaRelationships(event.carries.object, `${path}/object`);
+      else c.schemaRelationships(event.carries.array.items, `${path}/array/items`);
+    }
+    const rated = event.throttleMs === undefined ? "debounceMs" : "throttleMs";
+    if (event.debounceMs !== undefined && event.throttleMs !== undefined)
+      c.reject(`${pointer}/throttleMs`, "An event declares debounceMs or throttleMs, not both");
+    else if (event[rated] !== undefined && event.carries === "none")
+      c.reject(`${pointer}/${rated}`, "A rate needs an event that carries a value");
+  }
+}
+
 /** Validates structure first, then references; returns at most 20 pointed errors. */
 export function validateCatalog(doc: unknown): Result<Catalog> {
   const json = validateJson(doc, true);
@@ -293,12 +315,7 @@ export function validateCatalog(doc: unknown): Result<Catalog> {
   c.collect(validateVocabulary(doc.vocabulary), "/vocabulary");
   for (const [i, definition] of (doc as Catalog).definitions.entries()) {
     c.schemaRelationships(definition.props, `/definitions/${i}/props`);
-    for (const [name, event] of Object.entries(definition.events))
-      if (typeof event.carries === "object") {
-        const path = `${at(`/definitions/${i}/events`, name)}/carries`;
-        if ("object" in event.carries) c.schemaRelationships(event.carries.object, `${path}/object`);
-        else c.schemaRelationships(event.carries.array.items, `${path}/array/items`);
-      }
+    checkEvents(definition, i, c);
   }
   if (c.errors.length) return { ok: false, errors: c.errors };
   const value = doc as Catalog;

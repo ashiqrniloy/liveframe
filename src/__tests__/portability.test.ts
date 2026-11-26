@@ -74,11 +74,20 @@ const nonEcmascriptGlobals = new Set([
   "console",
 ]);
 
+const globalObjects = new Set(["globalThis", "self", "window", "global"]);
+
 function matrixGlobals(source: string): string[] {
+  const tokens = [...tokenizer(source, { ecmaVersion: "latest", sourceType: "module" })];
   return [
     ...new Set(
-      [...tokenizer(source, { ecmaVersion: "latest", sourceType: "module" })]
-        .filter((token) => token.type.label === "name")
+      tokens
+        // A property access such as `timers.setTimeout` reads a member, not the global; one on a global object does.
+        .filter(
+          (token, i) =>
+            token.type.label === "name" &&
+            (!/^\??\.$/.test(tokens[i - 1]?.type.label ?? "") ||
+              globalObjects.has(source.slice(tokens[i - 2]?.start, tokens[i - 2]?.end))),
+        )
         .map((token) => source.slice(token.start, token.end))
         .filter((name) => nonEcmascriptGlobals.has(name)),
     ),
@@ -113,6 +122,8 @@ test("matrix_global_scan_rejects_unlisted_identifiers", () => {
     expect(matrixGlobals(`${name}();`)).toEqual([name]);
   }
   expect(matrixGlobals(`/* URL */ "console"; \`URL \${TextEncoder}\``)).toEqual(["TextEncoder"]);
+  expect(matrixGlobals("timers.setTimeout(run, 1); timers?.clearTimeout(handle);")).toEqual([]);
+  expect(matrixGlobals("globalThis.setTimeout(run); new self.TextEncoder();")).toEqual(["TextEncoder", "setTimeout"]);
 });
 
 test("sdk_bundles_for_browser_without_host_apis", async () => {

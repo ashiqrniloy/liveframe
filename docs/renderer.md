@@ -523,6 +523,15 @@ sends the opposite of what the user pressed. Only the surface does this, because
 only it knows what the user now sees. An `onIntent` that returns no promise sends
 every emit at once.
 
+An event whose catalog definition declares `debounceMs` sends its host intent once
+the user pauses for that long, with the last value; `throttleMs` sends the first
+value at once and the last value at the end of each window. The delayed send keeps
+the `intentId` of the act that supplied its value, is taken against the tree shown
+when it fires (like a held emit), and asks `confirm` then if the action needs it.
+`setLocal` and compound `local` writes are never delayed. Unmounting drops a pending
+send with `emit-dropped` (`unmounted`). `<Surface>` and `mount()` use the platform's
+timers; a bare core takes `timers` and, without them, sends at once.
+
 For `setState`, the host updates placement state, re-runs the widget on the backend,
 and returns a validated tree with a newer revision. Pass that new object to
 `Surface`. For an action, authorize and dispatch through the app's capability
@@ -574,7 +583,7 @@ Each event is frozen and has a `type`:
 | `implementation-failed` | An implementation threw | `nodeId`, `kind` |
 | `binding-failed` | A `when` or `bind` failed to evaluate, or a bound value failed its prop schema | `nodeId`, `prop?`, `errors` |
 | `confirm-dropped` | A confirmation-requiring emit was dropped (another is pending, or approval came after unmount) | `nodeId` |
-| `emit-dropped` | An emit held while another was in flight was not sent: the tree no longer offers an equal intent there (`not-offered`), another surface replaced it (`surface-replaced`), the hold was full (`queue-full`), or the surface unmounted (`unmounted`) | `nodeId`, `event`, `reason` |
+| `emit-dropped` | An emit held while another was in flight, or delayed by its event's rate, was not sent: the tree no longer offers an equal intent there (`not-offered`), another surface replaced it (`surface-replaced`), the hold was full (`queue-full`), or the surface unmounted (`unmounted`) | `nodeId`, `event`, `reason` |
 | `intent-failed` | The host's `onIntent` threw or its promise rejected, with or without a confirmation. `emit` still never throws for it and its promise still resolves | `nodeId`, `event` |
 | `focus-missed` | A changed `focus` mark found no element with the node's `domId` in the surface (`no-element`), or the element did not take focus (`not-focusable`) | `nodeId`, `reason` |
 
