@@ -63,6 +63,11 @@ test("confirmation_is_single_flight_preserves_origin_and_drops_after_unmount", a
     expect(await page.evaluate(() => window.confirmationTest.emissions().map(({ origin }) => origin.revision))).toEqual(
       [2, 2, 1],
     );
+    // Only the approved emit is marked confirmed; every emit carries a fresh intent id from `getRandomValues`.
+    const origins = await page.evaluate(() => window.confirmationTest.emissions().map(({ origin }) => origin));
+    expect(origins.map(({ confirmed }) => confirmed === true)).toEqual([false, false, true]);
+    expect(new Set(origins.map(({ intentId }) => intentId)).size).toBe(3);
+    for (const { intentId } of origins) expect(intentId).toMatch(/^[A-Za-z0-9_-]{22}$/);
     await page.getByRole("button", { name: /^Confirm / }).click();
     await page.evaluate(() => {
       window.confirmationTest.unmount();
@@ -91,9 +96,8 @@ test("unconfirmed_action_never_reaches_on_intent_and_confirm_throw_raises_nothin
         if (outcome === "false") window.confirmationTest.approve(false);
         if (outcome === "reject") window.confirmationTest.reject();
       }, outcome);
-      expect(await page.evaluate(() => window.confirmationTest.emissions().length)).toBe(
-        outcome === "disabled" ? 1 : 0,
-      );
+      // Without `confirm`, a confirm-required action is refused, not sent unprompted (spec §11).
+      expect(await page.evaluate(() => window.confirmationTest.emissions().length)).toBe(0);
       expect(errors).toEqual([]);
       if (outcome !== "disabled") {
         await page.getByRole("button", { name: /^Confirm / }).click();
@@ -363,6 +367,7 @@ test("interrupted_transition_keeps_core_and_screen_in_step", async () => {
         revision: 1,
         nodeId: "root/second",
         event: "onPress",
+        intentId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
       });
     } finally {
       await page.close();
@@ -1091,7 +1096,13 @@ test("origin_for_portal_nodes_uses_the_accepted_revision", async () => {
     });
     await page.locator("[data-lf-portal]").getByRole("button", { name: "Portal action" }).click();
     expect(await page.evaluate(() => window.surfaceTest.origins())).toEqual([
-      { surfaceId: "test", revision: 7, nodeId: "root/press", event: "onPress" },
+      {
+        surfaceId: "test",
+        revision: 7,
+        nodeId: "root/press",
+        event: "onPress",
+        intentId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
+      },
     ]);
   } finally {
     await page.close();
@@ -1250,6 +1261,7 @@ test("whole_tree_arrival_reuses_unchanged_nodes", async () => {
       revision: 2,
       nodeId: "root/second",
       event: "onPress",
+      intentId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
     });
   } finally {
     await page.close();

@@ -205,8 +205,71 @@
     "subpath": "./surface",
     "name": "SurfaceEvent",
     "change": "widened",
-    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error.",
+    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22).",
     "hostAction": "None.",
-    "task": "044 T2"
+    "task": "044 T2, 044 T3"
+  },
+  {
+    "subpath": ".",
+    "name": "IntentOrigin",
+    "change": "widened",
+    "reason": "Adds optional `intentId` (16 to 64 characters of `[A-Za-z0-9_-]`, minted per emit by the surface core) and `confirmed` (only `true`, set after the confirmation hook approved). `checkOffered` rejects a malformed field as `invalid-prop` at `/origin/intentId` or `/origin/confirmed`; an origin without them still passes (LF-22, LF-23).",
+    "hostAction": "Send the whole origin to the host, `intentId` and `confirmed` included.",
+    "task": "044 T3"
+  },
+  {
+    "subpath": "./preview",
+    "name": "IntentOrigin",
+    "change": "widened",
+    "reason": "Re-exported from the root: adds optional `intentId` and `confirmed` (LF-22, LF-23). `createPreview().intent` accepts an origin with or without them.",
+    "hostAction": "Send the whole origin to the host, `intentId` and `confirmed` included.",
+    "task": "044 T3"
+  },
+  {
+    "subpath": "./surface",
+    "name": "SurfaceCoreOptions",
+    "change": "widened",
+    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23).",
+    "hostAction": "None.",
+    "task": "044 T3"
+  },
+  {
+    "subpath": "./surface",
+    "name": "createSurfaceCore",
+    "change": "changed",
+    "reason": "Behavior: a confirm-required action emitted on a core without `confirm` calls no `onIntent`, applies no compound `local` write and reports `emit-rejected` (`no-confirm`); every origin carries a fresh `intentId`, and an approved one `confirmed: true` (LF-22, LF-23).",
+    "hostAction": "Pass `confirm` to every surface whose capabilities hold an action with `confirm: true`.",
+    "task": "044 T3",
+    "migration": "A confirm-required action needs `confirm`",
+    "behavior": {
+      "file": "src/__tests__/surface-core.test.ts",
+      "test": "emit_without_confirm_hook_refuses_a_confirm_required_action"
+    }
+  },
+  {
+    "subpath": "./react",
+    "name": "createRenderer",
+    "change": "changed",
+    "reason": "Behavior: a `<Surface>` without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23).",
+    "hostAction": "Pass `confirm` to every surface whose capabilities hold an action with `confirm: true`.",
+    "task": "044 T3",
+    "migration": "A confirm-required action needs `confirm`",
+    "behavior": {
+      "file": "src/__tests__/react-browser.test.tsx",
+      "test": "unconfirmed_action_never_reaches_on_intent_and_confirm_throw_raises_nothing"
+    }
+  },
+  {
+    "subpath": "./dom",
+    "name": "createDomRenderer",
+    "change": "changed",
+    "reason": "Behavior: a surface mounted without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23).",
+    "hostAction": "Pass `confirm` to every surface whose capabilities hold an action with `confirm: true`.",
+    "task": "044 T3",
+    "migration": "A confirm-required action needs `confirm`",
+    "behavior": {
+      "file": "src/__tests__/dom-browser.test.ts",
+      "test": "dom_refuses_a_confirm_required_action_without_confirm_and_mints_intent_ids"
+    }
   }
 ]

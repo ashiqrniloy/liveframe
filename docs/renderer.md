@@ -431,8 +431,11 @@ sets `confirm: true`. False, a throw or a rejected promise raises nothing. While
 it is pending, further confirmation-requiring emits on that surface are dropped;
 other actions and `setState` still emit. Approval after unmount is discarded.
 Otherwise `onIntent` receives the origin captured at emit time, even if a newer
-tree arrived meanwhile. The host must reject a stale origin with `checkOffered`.
-Without the hook, emission is unchanged. `irreversible: true` alone does not gate
+tree arrived meanwhile, with `confirmed: true` added. The host must reject a stale
+origin with `checkOffered`. Without the hook, a confirm-required action is refused:
+`onIntent` is not called, no compound `local` write is applied, and `onEvent`
+receives `emit-rejected` with reason `no-confirm`. Mount every surface that can
+offer such an action with `confirm`. `irreversible: true` alone does not gate
 emission: primitives can use `events.onPress?.irreversible` to label their control,
 as the proof button does with an “(irreversible)” suffix.
 
@@ -459,9 +462,13 @@ value as `readonly Infer<items>[]`, so a multi-select emits
 `emit("onChange", ["t1", "t2"])`. The emitted array is copied before freezing.
 
 `onIntent(intent, origin)` receives a fresh, frozen, complete intent and a frozen
-`{ surfaceId, revision, nodeId, event }` from the accepted tree. This also identifies
-the child for collection `items[i].emit` and events inside portals. Existing
-one-argument callbacks keep working:
+`{ surfaceId, revision, nodeId, event, intentId }` from the accepted tree. This also
+identifies the child for collection `items[i].emit` and events inside portals.
+`intentId` is fresh for every emit: 22 characters from `crypto.getRandomValues` in
+`/react` and `/dom`, and from `SurfaceCoreOptions.intentId` when you build on the bare
+core (its default uses `Math.random`, which is not unpredictable). After an approved
+confirmation the origin also carries `confirmed: true`. Both are claims the host
+re-checks, never grants. Existing one-argument callbacks keep working:
 
 - `{ type: "setState", key: "reason" }` emitted with `"Ready"` becomes
   `{ type: "setState", key: "reason", value: "Ready" }`. An explicit value is preserved.
@@ -553,7 +560,7 @@ Each event is frozen and has a `type`:
 | --- | --- | --- |
 | `arrival-rejected` | A tree failed validation (a tree for another catalog is `catalog-mismatch` at `/catalogId`) | `surfaceId?` (the surface on screen, if any), `errors` |
 | `stale-revision` | A lower revision of the same surface arrived and was ignored | `surfaceId`, `revision`, `current` |
-| `emit-rejected` | An implementation called `emit` with a value its event does not carry, or a `setLocal` / intent `local` write failed the local schema | `nodeId`, `event`, `reason` (`invalid-value` or `invalid-local`) |
+| `emit-rejected` | An implementation called `emit` with a value its event does not carry, a `setLocal` / intent `local` write failed the local schema, or nobody can confirm a confirm-required action | `nodeId`, `event`, `reason` (`invalid-value`, `invalid-local`, or `no-confirm` when a confirm-required action is emitted on a surface without `confirm`) |
 | `implementation-failed` | An implementation threw | `nodeId`, `kind` |
 | `binding-failed` | A `when` or `bind` failed to evaluate, or a bound value failed its prop schema | `nodeId`, `prop?`, `errors` |
 | `confirm-dropped` | A confirmation-requiring emit was dropped (another is pending, or approval came after unmount) | `nodeId` |

@@ -69,11 +69,15 @@ export type SurfaceEvent = Readonly<
     }
   | { type: "stale-revision"; surfaceId: string; revision: number; current: number }
   | {
-      /** `invalid-value`: the value does not fit the event's `carries`; `invalid-local`: it does not fit the local schema. */
+      /**
+       * `invalid-value`: the value does not fit the event's `carries`; `invalid-local`: it does not fit the local
+       * schema; `no-confirm`: the action is confirm-required and the surface has no `confirm` hook, so nothing was
+       * sent and no local write applied. The set of reasons may grow in a minor release.
+       */
       type: "emit-rejected";
       nodeId: string;
       event: string;
-      reason: "invalid-value" | "invalid-local";
+      reason: "invalid-value" | "invalid-local" | "no-confirm";
     }
   | { type: "implementation-failed"; nodeId: string; kind: string }
   | { type: "binding-failed"; nodeId: string; prop?: string; errors: readonly LiveframeError[] }
@@ -125,6 +129,12 @@ export type SurfaceCoreOptions = {
     | undefined;
   /** Prefix of every node's `domId`; unique per surface instance on a page. Default `lf`. */
   readonly domIdPrefix?: string;
+  /**
+   * Mints the `intentId` of each emit's origin: 16 to 64 characters of `[A-Za-z0-9_-]`, fresh per call. Read when
+   * used. `/react` and `/dom` pass one built on `crypto.getRandomValues`; the bare core's default uses
+   * `Math.random`, which is not unpredictable, so an app that embeds the core directly should pass its own.
+   */
+  readonly intentId?: (() => string) | undefined;
   /**
    * Receives a frozen event for each decision the core makes that a host would want to see. Read when used,
    * like the callbacks; a throw or a rejected promise is contained. Nothing is built while it is absent.
@@ -216,6 +226,20 @@ function referencedProps(
   const out: Record<string, unknown> = { ...props };
   for (const name of refProps) if (typeof out[name] === "string") out[name] = `${prefix}:${out[name]}`;
   return out as UiNode["props"];
+}
+
+const ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/** A 22-character intent id over the base64url alphabet, one character from the low six bits of each byte. */
+export function intentIdFrom(bytes: ArrayLike<number>): string {
+  let id = "";
+  for (let i = 0; i < 22; i++) id += ID_ALPHABET[(bytes[i] ?? 0) & 63];
+  return id;
+}
+
+/** The bare core's id source: unique enough for one page, not unpredictable (spec §8). */
+function weakIntentId(): string {
+  return intentIdFrom(Array.from({ length: 22 }, () => Math.floor(Math.random() * 64)));
 }
 
 /**
@@ -342,9 +366,10 @@ function hand(options: SurfaceCoreOptions, intent: Intent, origin: IntentOrigin)
 }
 
 /**
- * Hands a completed intent to the host. Confirmation gates only this call: with `confirm` set and the action
- * asking for it, the host's `confirm` decides first, one confirmation at a time, and a surface unmounted
- * meanwhile drops the intent. The returned promise never rejects.
+ * Hands a completed intent to the host. Confirmation gates only this call: for an action asking for it, the
+ * host's `confirm` decides first, one confirmation at a time, a surface unmounted meanwhile drops the intent, and
+ * an approved intent's origin carries `confirmed: true`. `emit` has already refused a confirm-required action on a
+ * surface without `confirm`. The returned promise never rejects.
  */
 function raise(
   core: CoreState,
@@ -377,7 +402,7 @@ function raise(
       return;
     }
     const final = (core.tree?.surfaceId === origin.surfaceId ? onApprove?.() : undefined) ?? intent;
-    await hand(options, final, origin);
+    await hand(options, final, Object.freeze({ ...origin, confirmed: true as const }));
   })();
 }
 
@@ -438,8 +463,14 @@ function context(
         return;
       }
       const meta = events[event];
+      // Nobody can confirm: send nothing and write nothing (spec §11).
+      if (meta?.confirm && !core.options.confirm) {
+        if (core.options.onEvent)
+          notify(core.options, { type: "emit-rejected", nodeId: node.id, event, reason: "no-confirm" });
+        return undefined;
+      }
       const written = intent.local?.length
-        ? core.writeLocal(node, event, intent.local, value, Boolean(core.options.confirm && meta?.confirm))
+        ? core.writeLocal(node, event, intent.local, value, Boolean(meta?.confirm))
         : undefined;
       // A confirmed event applies its writes after approval, so a `fromLocal` read is completed again then (spec §8).
       const apply = written
@@ -453,6 +484,7 @@ function context(
         revision: tree.revision,
         nodeId: node.id,
         event,
+        intentId: (core.options.intentId ?? weakIntentId)(),
       });
       return raise(core, complete(intent, value, core.local), origin, meta, apply);
     },

@@ -107,6 +107,60 @@ test("dom_keeps_elements_for_unchanged_nodes_across_revisions_and_reorders", asy
   });
 }, 30000);
 
+test("dom_refuses_a_confirm_required_action_without_confirm_and_mints_intent_ids", async () => {
+  await withPage(async (page) => {
+    const outcome = await page.evaluate(async () => {
+      const t = window.domTest;
+      const button = (id: string, name: string, args: Record<string, string>) => ({
+        id: `root/${id}`,
+        kind: "button",
+        props: { label: id },
+        events: { onPress: { type: "action" as const, name, args } },
+      });
+      const tree = (revision: number) => ({
+        format: "liveframe/1",
+        catalogId: "proof.ui@1",
+        surfaceId: "s",
+        revision,
+        root: {
+          id: "root",
+          kind: "stack",
+          props: {},
+          children: [
+            button("escalate", "tasks.escalate", { id: "t1", reason: "r" }),
+            button("claim", "tasks.claim", { id: "t1" }),
+          ],
+        },
+      });
+      t.mount({ validator: t.confirming });
+      t.updateRaw(tree(1));
+      t.emit("root/escalate", "onPress");
+      t.emit("root/claim", "onPress");
+      t.emit("root/claim", "onPress");
+      const refused = {
+        origins: t.origins.map(({ nodeId, confirmed }) => [nodeId, confirmed === true]),
+        events: [...t.events],
+      };
+      const ids = t.origins.map(({ intentId }) => intentId);
+      // With `confirm`, the approved emit is marked.
+      t.mount({ validator: t.confirming, confirm: async () => true });
+      t.updateRaw(tree(1));
+      await t.emit("root/escalate", "onPress");
+      return { refused, ids, approved: t.origins.map(({ nodeId, confirmed }) => [nodeId, confirmed === true]) };
+    });
+    expect(outcome.refused).toEqual({
+      origins: [
+        ["root/claim", false],
+        ["root/claim", false],
+      ],
+      events: [{ type: "emit-rejected", nodeId: "root/escalate", event: "onPress", reason: "no-confirm" }],
+    });
+    expect(outcome.ids[0]).not.toBe(outcome.ids[1]);
+    for (const id of outcome.ids) expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(outcome.approved).toEqual([["root/escalate", true]]);
+  });
+}, 30000);
+
 test("dom_invalid_arrival_draws_only_the_fallback", async () => {
   await withPage(async (page) => {
     const outcome = await page.evaluate(() => {

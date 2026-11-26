@@ -17,6 +17,9 @@ export type OfferedEvent = { carries: Definition["events"][string]["carries"]; c
  */
 const validated = new WeakMap<UiTree, WeakSet<CompiledValidator>>();
 
+/** The intent id grammar (spec §8). */
+const INTENT_ID = /^[A-Za-z0-9_-]{16,64}$/;
+
 const failure = (kind: LiveframeError["kind"], pointer: string, message: string): Result<never> => ({
   ok: false,
   errors: [{ kind, pointer, message }],
@@ -29,10 +32,8 @@ export function checkOffered(
   intent: Intent,
   validator: CompiledValidator,
 ): Result<void> {
-  if (!isRecord(origin) || origin.surfaceId !== tree.surfaceId)
-    return failure("version-conflict", "/origin/surfaceId", "Origin surface differs from the served tree");
-  if (origin.revision !== tree.revision)
-    return failure("version-conflict", "/origin/revision", "Origin revision differs from the served tree");
+  const fields = checkOrigin(tree, origin);
+  if (!fields.ok) return fields;
   const checks = factsOf(validator)?.offered;
   if (!checks) return failure("invalid-prop", "/validator", UNKNOWN_VALIDATOR);
   if (!validated.get(tree)?.has(validator)) {
@@ -74,6 +75,19 @@ export function checkOffered(
   const event = checks.events.get(node.kind)?.get(origin.event);
   if (!event) return failure("undeclared-event", "/origin/event", "Unknown catalog event");
   return checkCompletion(offered, event, intent);
+}
+
+/** The origin names the served surface and revision; `intentId` and `confirmed` are well formed and grant nothing (spec §8). */
+function checkOrigin(tree: UiTree, origin: IntentOrigin): Result<void> {
+  if (!isRecord(origin) || origin.surfaceId !== tree.surfaceId)
+    return failure("version-conflict", "/origin/surfaceId", "Origin surface differs from the served tree");
+  if (origin.revision !== tree.revision)
+    return failure("version-conflict", "/origin/revision", "Origin revision differs from the served tree");
+  if (origin.intentId !== undefined && !(typeof origin.intentId === "string" && INTENT_ID.test(origin.intentId)))
+    return failure("invalid-prop", "/origin/intentId", "Expected 16 to 64 characters of [A-Za-z0-9_-]");
+  if (origin.confirmed !== undefined && origin.confirmed !== true)
+    return failure("invalid-prop", "/origin/confirmed", "Expected true");
+  return { ok: true, value: undefined };
 }
 
 function extractActionFromLocal(

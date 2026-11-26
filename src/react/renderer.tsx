@@ -25,6 +25,7 @@ import {
   restoreFocus,
 } from "../dom/focus.ts";
 import { createMotion, type MotionPlan } from "../dom/motion.ts";
+import { randomIntentId } from "../dom/intent-id.ts";
 import { beginSwitch } from "../dom/switching.ts";
 import { createStagedCore } from "../surface/core.ts";
 import type { NodeContext, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
@@ -315,6 +316,7 @@ export function createRenderer(
             catalog: found.catalog,
             validator: compiled,
             domIdPrefix,
+            intentId: randomIntentId,
             get limits() {
               return host.current.limits;
             },

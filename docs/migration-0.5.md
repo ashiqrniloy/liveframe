@@ -98,3 +98,32 @@ Adopter checklist:
 - [ ] Give every `liveframe mcp` config a `runner`, or `trustDrafts: true` if
   the agent may run code with the server's permissions.
 - [ ] Use the same runner in the config as in production.
+
+### A confirm-required action needs `confirm`
+
+Before: a surface mounted without a `confirm` hook sent an action whose
+capability sets `confirm: true` straight to `onIntent`, with no prompt, and
+applied its compound `local` writes.
+
+```tsx
+<Surface {...props} onIntent={send} />
+```
+
+After: that emit sends nothing and writes nothing. `onEvent` receives
+`{ type: "emit-rejected", nodeId, event, reason: "no-confirm" }`. Pass `confirm`
+to every surface (`<Surface>`, `mount()` in `/dom`, or `createSurfaceCore`) that
+can offer such an action. After approval the origin carries `confirmed: true`,
+and every origin now carries a fresh `intentId`. `irreversible: true` alone still
+gates nothing.
+
+```tsx
+<Surface {...props} onIntent={send} confirm={(intent, meta) => ask(intent, meta.irreversible)} />
+```
+
+Adopter checklist:
+
+- [ ] Pass `confirm` to every surface whose capabilities hold an action with
+  `confirm: true`, or remove `confirm: true` from actions that need no prompt.
+- [ ] Send the whole origin to the host, `intentId` and `confirmed` included; a
+  transport that rebuilds it from four fields drops them.
+- [ ] Watch `onEvent` for `emit-rejected` with reason `no-confirm` in development.

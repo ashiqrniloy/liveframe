@@ -4,6 +4,7 @@ import { surfaceAttributes } from "../css/index.ts";
 import type { Result } from "../errors.ts";
 import type { CompiledValidator, Intent, IntentOrigin, Json, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createSurfaceCore } from "../surface/core.ts";
+import { randomIntentId } from "./intent-id.ts";
 import type { NodeContext, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
 import { type CatalogBinding, checkRegistries, refusal, refusedCore } from "../surface/registry.ts";
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
@@ -109,6 +110,7 @@ export function createDomRenderer(
           catalog: found.catalog,
           validator,
           domIdPrefix,
+          intentId: randomIntentId,
           get limits() {
             return options.limits;
           },

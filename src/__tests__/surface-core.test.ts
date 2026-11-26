@@ -364,8 +364,89 @@ describe("intents", () => {
     core.snapshot().root?.items[0]?.emit("onChange", "hi");
     expect(intents).toHaveLength(1);
     expect(intents[0]?.intent).toEqual({ type: "setState", key: "selected", value: "hi" });
-    expect(intents[0]?.origin).toEqual({ surfaceId: "s", revision: 1, nodeId: "root/f", event: "onChange" });
+    expect(intents[0]?.origin).toEqual({
+      surfaceId: "s",
+      revision: 1,
+      nodeId: "root/f",
+      event: "onChange",
+      intentId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
+    });
     expect(Object.isFrozen(intents[0]?.intent)).toBe(true);
+  });
+
+  const escalate = (extra: Partial<Extract<Intent, { type: "action" }>> = {}) =>
+    button({ onPress: { type: "action", name: "tasks.escalate", args: { id: "t1", reason: "r" }, ...extra } });
+
+  test("emit_without_confirm_hook_refuses_a_confirm_required_action", () => {
+    const seen: SurfaceEvent[] = [];
+    const { core, intents } = open({ validator: confirming, onEvent: (event) => void seen.push(event) });
+    core.attach();
+    core.accept(tree([escalate()]));
+    expect(core.snapshot().root?.items[0]?.emit("onPress")).toBeUndefined();
+    expect(intents).toEqual([]);
+    expect(seen).toEqual([{ type: "emit-rejected", nodeId: "root/b", event: "onPress", reason: "no-confirm" }]);
+    // An action that needs no confirmation still goes straight through.
+    core.accept(
+      tree([button({ onPress: { type: "action", name: "tasks.claim", args: { id: "t1" } } })], { revision: 2 }),
+    );
+    core.snapshot().root?.items[0]?.emit("onPress");
+    expect(intents).toHaveLength(1);
+  });
+
+  test("refused_emit_applies_no_local_write", () => {
+    const { core, intents } = open({ validator: confirming });
+    core.attach();
+    core.accept(tree([escalate({ local: [{ key: "expanded", value: true }] })]));
+    core.snapshot().root?.items[0]?.emit("onPress");
+    expect(core.snapshot().local.expanded).toBe(false);
+    expect(intents).toEqual([]);
+  });
+
+  test("confirmed_origin_is_marked_only_after_approval", async () => {
+    let answer = false;
+    const { core, intents } = open({ validator: confirming, confirm: async () => answer });
+    core.attach();
+    core.accept(
+      tree([
+        escalate(),
+        {
+          ...row("x"),
+          id: "root/c",
+          kind: "button",
+          props: { label: "C" },
+          events: { onPress: { type: "action", name: "tasks.claim", args: { id: "t1" } } },
+        },
+      ]),
+    );
+    const [press, claim] = core.snapshot().root?.items ?? [];
+    await press?.emit("onPress");
+    expect(intents).toEqual([]);
+    answer = true;
+    await press?.emit("onPress");
+    await claim?.emit("onPress");
+    const [approved, direct] = intents.map(({ origin }) => origin as Record<string, unknown>);
+    expect(approved?.confirmed).toBe(true);
+    expect(Object.isFrozen(approved)).toBe(true);
+    expect(direct && "confirmed" in direct).toBe(false);
+  });
+
+  test("each_emit_has_a_fresh_intent_id", async () => {
+    const { core, intents } = open({ validator: confirming, confirm: async () => true });
+    core.attach();
+    core.accept(tree([escalate()]));
+    const item = core.snapshot().root?.items[0];
+    await item?.emit("onPress");
+    await item?.emit("onPress");
+    const minted = intents.map(({ origin }) => (origin as { intentId: string }).intentId);
+    expect(minted).toHaveLength(2);
+    expect(minted[0]).not.toBe(minted[1]);
+    for (const id of minted) expect(id).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+    // An app's own source is used as given, read when used.
+    let next = 0;
+    const own = open({ intentId: () => `app-id-${String(++next).padStart(9, "0")}` });
+    own.core.accept(tree([button({ onPress: { type: "action", name: "tasks.claim", args: { id: "t1" } } })]));
+    own.core.snapshot().root?.items[0]?.emit("onPress");
+    expect(own.intents[0]?.origin).toMatchObject({ intentId: "app-id-000000001" });
   });
 
   test("emit_checks_the_carried_value_and_raises_nothing_on_mismatch", () => {
@@ -535,7 +616,7 @@ describe("intents", () => {
     expect(intents).toEqual([
       {
         intent: { type: "action", name: "tasks.claim", args: { id: "t1" } },
-        origin: { surfaceId: "s", revision: 1, nodeId: "root/b", event: "onPress" },
+        origin: { surfaceId: "s", revision: 1, nodeId: "root/b", event: "onPress", intentId: expect.any(String) },
       },
     ]);
     expect("local" in (intents[0]?.intent ?? {})).toBe(false);

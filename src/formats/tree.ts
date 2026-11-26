@@ -61,6 +61,10 @@ export type IntentOrigin = {
   readonly revision: number;
   readonly nodeId: string;
   readonly event: string;
+  /** Minted by the surface core per emit: 16 to 64 characters of `[A-Za-z0-9_-]` (spec §8). */
+  readonly intentId?: string;
+  /** Set by the renderer only after its confirmation hook approved: a claim, not proof (spec §8). */
+  readonly confirmed?: true;
 };
 
 const nodeFields = obj(

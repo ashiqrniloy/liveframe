@@ -6,11 +6,15 @@ All notable changes to `@arnilo/liveframe` are recorded here. The project follow
 
 Changed:
 
+- **A confirm-required action is not emitted without `confirm` (LF-22).** A surface with no `confirm` hook used to send an action whose capability sets `confirm: true` straight to `onIntent`. It now sends nothing, applies no compound `local` write and reports `emit-rejected` with the new reason `no-confirm`, in `/react`, `/dom` and the bare core ([migration](docs/migration-0.5.md#a-confirm-required-action-needs-confirm)).
+
 - **`liveframe mcp` refuses to start without a runner or `trustDrafts: true` (LF-26).** A config with no `runner` used to run agent-written drafts in `workerRunner()` with the server's permissions, saying so only on stderr. It now exits 2 with `invalid-document` at `/runner`, naming both options, before any runner starts. `AuthoringConfig.trustDrafts` (exactly `true`) keeps the old behaviour and its stderr notice. `createAuthoring()` is unchanged: its `runner` was already required ([migration](docs/migration-0.5.md#liveframe-mcp-needs-a-runner-or-trustdrafts)).
 
 - **Capture reaches only the preview page's origin (LF-20).** `capture(url, { allowHosts })`, `liveframe preview capture --allow-host <a,b>` and `AuthoringConfig.captureAllowHosts` (also on `createAuthoring`) list the hosts a captured page may reach besides its own origin; the default is none. `playwrightBackend` routes every request and WebSocket of its context through `captureRequestAllowed` before the first page opens, aborts the rest and blocks service workers. `CaptureBackend.open(url, { allowHosts })` hands the list to custom backends. Behavior change: a preview page that loaded images or fonts from a CDN during capture now needs that host listed ([migration](docs/migration-0.5.md#capture-blocks-requests-off-the-preview-pages-origin)).
 
 Added:
+
+- **Every emit carries an intent id, and an approved one says so (LF-22, LF-23).** `IntentOrigin` gains optional `intentId` (16 to 64 characters of `[A-Za-z0-9_-]`) and `confirmed` (only `true`). The surface core mints a fresh id per emit through `SurfaceCoreOptions.intentId`; `/react` and `/dom` use 22 characters from `crypto.getRandomValues`, and a bare core falls back to `Math.random`, which is not unpredictable. After `confirm` resolves true the origin carries `confirmed: true`, a renderer's claim the host re-checks. `checkOffered` rejects a malformed field as `invalid-prop` at `/origin/intentId` or `/origin/confirmed`; an origin without them still passes ([renderer](docs/renderer.md)).
 
 - **A failed `onIntent` is reported as `intent-failed`.** When the host's `onIntent` throws or its promise rejects, on the direct or the confirmed path, `onEvent` receives `{ type: "intent-failed", nodeId, event }`. The intent and the error are not carried. `emit` still never throws for a host failure and its promise never rejects; with no `onEvent` nothing is built ([renderer](docs/renderer.md#watch-what-the-surface-rejects)).
 

@@ -100,6 +100,31 @@ test("check_offered_rejects_each_forgery", () => {
   expect(checkOffered(bound, origin(bound), intent, surfaceProps.validator)).toEqual({ ok: true, value: undefined });
 });
 
+test("check_offered_rejects_a_malformed_intent_id_or_confirmed", () => {
+  for (const [field, value] of [
+    ["intentId", "x".repeat(2000)],
+    ["intentId", "short"],
+    ["intentId", "has spaces in it, sixteen+"],
+    ["intentId", 1234567890123456],
+    ["confirmed", "yes"],
+    ["confirmed", false],
+  ] as const) {
+    const source = { ...origin(bound), [field]: value } as unknown as IntentOrigin;
+    const result = checkOffered(bound, source, intent, surfaceProps.validator);
+    expect(result.ok, `${field}: ${String(value).slice(0, 20)}`).toBe(false);
+    if (!result.ok) expect(result.errors[0]).toMatchObject({ kind: "invalid-prop", pointer: `/origin/${field}` });
+  }
+  const full = { ...origin(bound), intentId: "A".repeat(16), confirmed: true } as const;
+  expect(checkOffered(bound, full, intent, surfaceProps.validator).ok).toBe(true);
+  expect(checkOffered(bound, { ...full, intentId: "a_-9".repeat(16) }, intent, surfaceProps.validator).ok).toBe(true);
+});
+
+test("origin_without_identity_still_passes_check_offered", () => {
+  // The preview session and the MCP `set_state` tool post an origin with neither field.
+  const { surfaceId, revision, nodeId, event } = origin(bound);
+  expect(checkOffered(bound, { surfaceId, revision, nodeId, event }, intent, surfaceProps.validator).ok).toBe(true);
+});
+
 test("check_offered_checks_state_literals_and_schema", () => {
   for (const offered of [
     { type: "setState", key: "reason" },

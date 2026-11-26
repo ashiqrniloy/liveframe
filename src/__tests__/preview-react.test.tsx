@@ -107,6 +107,7 @@ test("selected_cell_round_trips_through_the_url_and_intents_reach_host", async (
       revision: 1,
       nodeId: "root/second",
       event: "onPress",
+      intentId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
     });
     await page.locator('select[aria-label="Scenario"]').selectOption("empty");
     await page.waitForSelector("[data-lf-ready]");

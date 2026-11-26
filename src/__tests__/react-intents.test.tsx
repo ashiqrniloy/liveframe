@@ -274,7 +274,13 @@ test("origin_for_nested_and_collection_nodes", () => {
   });
   context.items[0]?.items[0]?.emit("onPress");
   expect(origins).toEqual([
-    { surfaceId: input.surfaceId, revision: input.revision, nodeId: "root/menu/item", event: "onPress" },
+    {
+      surfaceId: input.surfaceId,
+      revision: input.revision,
+      nodeId: "root/menu/item",
+      event: "onPress",
+      intentId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
+    },
   ]);
   expect(intents).toHaveLength(1);
 });

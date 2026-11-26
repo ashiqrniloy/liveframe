@@ -1,9 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { randomIntentId } from "../dom/intent-id.ts";
 import { createDomRenderer, implement as implementDom, RendererError as DomRendererError } from "../dom/index.ts";
 import type { LiveframeError } from "../errors.ts";
 import { type Catalog, type Definition, defineComponent, obj, str } from "../index.ts";
 import { createRenderer, implement as implementReact } from "../react/index.ts";
 import { RendererError } from "../react/renderer.tsx";
+import { intentIdFrom } from "../surface/core.ts";
 import vocabulary from "./fixtures/vocabulary.json" with { type: "json" };
 
 const button = defineComponent({
@@ -89,6 +91,7 @@ test("dom_adapter_sets_no_inner_html_and_evaluates_nothing", async () => {
     "focus.ts",
     "implement.ts",
     "index.ts",
+    "intent-id.ts",
     "motion.ts",
     "place.ts",
     "renderer.ts",
@@ -104,4 +107,23 @@ test("dom_adapter_sets_no_inner_html_and_evaluates_nothing", async () => {
   // The scan catches what it looks for.
   for (const sample of ['el.innerHTML = "x";', 'eval("1")', 'document.createElement("script")', "new Function()"])
     expect(sample).toMatch(forbidden);
+});
+
+test("browser_adapters_mint_intent_ids_from_get_random_values", () => {
+  const drawn: number[] = [];
+  const real = crypto.getRandomValues.bind(crypto);
+  const spy = spyOn(crypto, "getRandomValues").mockImplementation(((array: Uint8Array) => {
+    drawn.push(array.length);
+    return real(array);
+  }) as typeof crypto.getRandomValues);
+  try {
+    const ids = Array.from({ length: 64 }, randomIntentId);
+    expect(drawn).toEqual(Array.from({ length: 64 }, () => 22));
+    for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(new Set(ids).size).toBe(64);
+  } finally {
+    spy.mockRestore();
+  }
+  // One character per byte's low six bits: the whole alphabet, and nothing outside it.
+  expect(intentIdFrom(Array.from({ length: 22 }, (_, i) => i * 3 + 256))).toBe("ADGJMPSVYbehknqtwz258_");
 });
