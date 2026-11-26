@@ -39,6 +39,7 @@ const capabilities = value(
     actions: {
       "tasks.claim": {
         description: "Claim a task",
+        confirm: true,
         args: obj({ id: str({ maxLength: 20 }) }),
         result: obj({ owner: str({ maxLength: 20 }) }),
       },
@@ -338,6 +339,8 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
     "session",
     "actionsByPlacement",
     "policy",
+    "consumeApprovalToken",
+    "approvalToken",
     "claim",
     "servedByPlacement",
     "send",
@@ -360,7 +363,11 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
     { type: "setState", key: "label", value: "second" } satisfies Intent,
     session,
     actionsByPlacement,
-    { allows: () => true },
+    { allows: () => true, requiresApproval: () => false },
+    () => {
+      throw new Error("State writes do not require an approval token in this example");
+    },
+    undefined,
     async () => ({ owner: session.user }),
     servedByPlacement,
     (target: unknown, payload: UiTree | TreePatch) => sent.push({ target, payload }),
@@ -379,11 +386,24 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
       revision: servedBefore.revision,
       nodeId: claimButton.id as string,
       event: "onPress",
+      confirmed: true,
     } satisfies IntentOrigin,
     claimButton.events!.onPress as Intent,
     session,
     actionsByPlacement,
-    { allows: () => true },
+    { allows: () => true, requiresApproval: () => true },
+    (token: unknown, binding: unknown) => {
+      expect(token).toBe("one-time-approval");
+      expect(binding).toMatchObject({
+        viewer: session.user,
+        placementId: servedBefore.placementId,
+        scope: servedBefore.scope,
+        origin: { revision: servedBefore.revision, nodeId: claimButton.id, event: "onPress" },
+        intent: claimButton.events!.onPress,
+      });
+      return true;
+    },
+    "one-time-approval",
     async () => ({ owner: session.user }),
     servedByPlacement,
     (target: unknown, payload: UiTree | TreePatch) => sent.push({ target, payload }),

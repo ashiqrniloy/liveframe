@@ -36,8 +36,9 @@ const capabilities = value(
         description: "Claim a task",
         args: obj({ id: str({ maxLength: 20, pattern: "^[a-z0-9]+$" }) }),
         result: obj({ owner: str({ maxLength: 20 }) }),
+        irreversible: true,
       },
-      "tasks.note": { description: "Note a task", args: obj({ id: str({ maxLength: 20 }) }) },
+      "tasks.note": { description: "Note a task", args: obj({ id: str({ maxLength: 20 }) }), confirm: true },
     },
     sources: {},
   }),
@@ -63,11 +64,11 @@ const manifest = {
   sources: {},
   actions: ["tasks.claim", "tasks.note"],
 };
-const press = (name: string) => ({
+const press = (name: string, resultKey?: string) => ({
   key: name,
   kind: "button",
   props: { label: name },
-  events: { onPress: { type: "action", name, args: { id: "t1" } } },
+  events: { onPress: { type: "action", name, args: { id: "t1" }, ...(resultKey === undefined ? {} : { resultKey }) } },
 });
 const template = {
   format: "liveframe-template/1",
@@ -76,7 +77,7 @@ const template = {
     children: [
       { key: "title", kind: "text", props: { text: { $path: "state.label" } } },
       press("tasks.claim"),
-      press("tasks.note"),
+      press("tasks.note", "note:t1"),
       {
         key: "field",
         kind: "textField",
@@ -216,6 +217,58 @@ test("stale_revision_refused", async () => {
   // A newer revision is no more welcome than an older one: it is never rewritten to the latest.
   const ahead = { ...originOf(f.first, claim, "onPress"), revision: f.first.revision + 1 };
   expect(errorsOf(await handle(f, claim, "onPress", { origin: ahead }))[0]?.kind).toBe("version-conflict");
+});
+
+test("unconfirmed_confirm_required_action_is_refused_before_authorize", async () => {
+  const f = await fixture();
+  const note = nodeOf(f.first.tree, "button", "tasks.note");
+  const result = value(await handle(f, note, "onPress"));
+  expect(f.log).toEqual([]);
+  expect(result.actions).toEqual({ "note:t1": { status: "refused", action: "tasks.note", reason: "Not confirmed" } });
+  expect(f.rendered).toEqual([result.actions]);
+  expect(f.events).toEqual([{ type: "intent-refused", placementId: "p1", reason: "unconfirmed" }]);
+});
+
+test("confirmed_action_reaches_authorize", async () => {
+  const f = await fixture();
+  const note = nodeOf(f.first.tree, "button", "tasks.note");
+  const result = value(
+    await handle(f, note, "onPress", {
+      origin: { ...originOf(f.first, note, "onPress"), confirmed: true },
+    }),
+  );
+  expect(f.log).toEqual(["authorize", "dispatch"]);
+  expect(result.actions["note:t1"]?.status).toBe("ok");
+});
+
+test("action_that_needs_no_confirmation_ignores_the_flag", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const result = value(await handle(f, claim, "onPress"));
+  expect(f.log).toEqual(["authorize", "dispatch"]);
+  expect(result.actions["tasks.claim"]?.status).toBe("ok");
+});
+
+test("unconfirmed_refusal_is_recorded_under_the_offered_key", async () => {
+  const f = await fixture();
+  const note = nodeOf(f.first.tree, "button", "tasks.note");
+  const posted = { ...offered(note, "onPress"), resultKey: "evil" } as Intent;
+  const result = value(await handle(f, note, "onPress", { intent: posted }));
+  expect(result.actions).toEqual({ "note:t1": { status: "refused", action: "tasks.note", reason: "Not accepted" } });
+  expect(f.log).toEqual([]);
+  expect(f.events).toEqual([expect.objectContaining({ type: "intent-refused", reason: "not-offered" })]);
+});
+
+test("unconfirmed_refusal_preserves_an_existing_status_without_rendering", async () => {
+  const f = await fixture();
+  const note = nodeOf(f.first.tree, "button", "tasks.note");
+  const actions = { "note:t1": { status: "pending", action: "tasks.note" } } as const;
+  const result = value(await handle(f, note, "onPress", { actions }));
+  expect(result.served).toBe(f.first);
+  expect(result.actions).toBe(actions);
+  expect(f.log).toEqual([]);
+  expect(f.rendered).toEqual([]);
+  expect(f.events).toEqual([{ type: "intent-refused", placementId: "p1", reason: "unconfirmed" }]);
 });
 
 test("authorize_false_refused", async () => {
@@ -396,9 +449,12 @@ test("value_dropped_without_result_schema", async () => {
   const f = await fixture();
   const note = nodeOf(f.first.tree, "button", "tasks.note");
   const result = value(
-    await handle(f, note, "onPress", { dispatch: async () => ({ ok: true, value: { secret: "internal" } }) }),
+    await handle(f, note, "onPress", {
+      origin: { ...originOf(f.first, note, "onPress"), confirmed: true },
+      dispatch: async () => ({ ok: true, value: { secret: "internal" } }),
+    }),
   );
-  expect(result.actions["tasks.note"]).toEqual({ status: "ok", action: "tasks.note" });
+  expect(result.actions["note:t1"]).toEqual({ status: "ok", action: "tasks.note" });
   expect(JSON.stringify(f.rendered)).not.toContain("internal");
 });
 

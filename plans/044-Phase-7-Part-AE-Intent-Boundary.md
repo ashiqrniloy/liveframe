@@ -227,7 +227,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Register: `widened` `.` and `./preview` `IntentOrigin` (the preview subpath re-exports it, so the API diff needs both), `widened` `./surface` `SurfaceCoreOptions`, the existing `SurfaceEvent` entry extended (task "044 T2, 044 T3"), and `changed` `createSurfaceCore`, `createRenderer` and `createDomRenderer`, each with a behaviour test and the migration heading.
     - For Task 4: the confirmed origin is the only path that sets `confirmed`, so a host-side test can post the origin a confirmed `emit` produced. For Task 10: the DOM fixture's `emit`/`origins` hooks may be reused.
 
-- [ ] Task 4: Refuse an unconfirmed confirm-required action on the host (LF-22)
+- [x] Task 4: Refuse an unconfirmed confirm-required action on the host (LF-22)
   - Acceptance Criteria:
     - Functional:
       - After `checkOffered` and before `authorize`, `handleIntent` refuses an action that is confirm-required in the install's capabilities when `origin.confirmed !== true`. Nothing is authorised or dispatched.
@@ -267,6 +267,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `confirmed_action_reaches_authorize`: fails if a confirmed origin is refused.
     - `action_that_needs_no_confirmation_ignores_the_flag`: fails if an ordinary action is refused for lacking `confirmed`.
     - `unconfirmed_refusal_is_recorded_under_the_offered_key`: fails if a posted `resultKey` chooses the slot.
+  - Notes (executed 2026-11-26):
+    - H2a checks the served validator's compiled action flags after `checkOffered` and before admission, authorization or dispatch. The refusal records `"Not confirmed"` under the matched result key and re-renders. It preserves an existing status and frame, as the offered-check refusal does. With all 64 slots pending and no existing status for the key, it reports `unconfirmed` and returns `limit-exceeded` at `/actions`.
+    - The host tests cover both callbacks, a confirmed action, an irreversible-only action, a forged result key, and an existing pending status. The compiled host-guide example passes a host-issued approval token into `authorize`. The demo client and server already forward the whole origin.
+    - Updated spec §7.7 and §8, the host and security guides, the migration and adopter notes, CHANGELOG, and the release register for `HostEvent` and `handleIntent`.
+    - `bun run check --retry=2` passed (2,292 passed, six skipped). One CSS test passed on its second attempt. The focused host, offered and API tests and `bun run demo:test` passed. `bench/host.bench.ts` measured intent overhead below 0.2 ms before and after the change. The separate render overhead exceeded 0.2 ms on both runs (0.242 ms before, 0.290 ms after).
 
 - [ ] Task 5: Dispatch an intent exactly once with `Store.claimIntent` (LF-23)
   - Acceptance Criteria:

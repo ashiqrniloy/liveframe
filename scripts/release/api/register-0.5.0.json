@@ -271,5 +271,26 @@
       "file": "src/__tests__/dom-browser.test.ts",
       "test": "dom_refuses_a_confirm_required_action_without_confirm_and_mints_intent_ids"
     }
+  },
+  {
+    "subpath": "./host",
+    "name": "HostEvent",
+    "change": "widened",
+    "reason": "Adds the `unconfirmed` reason to `intent-refused` for a confirm-required action lacking the confirmation assertion (LF-22).",
+    "hostAction": "Handle `unconfirmed` if you switch on refusal reasons.",
+    "task": "044 T4"
+  },
+  {
+    "subpath": "./host",
+    "name": "handleIntent",
+    "change": "changed",
+    "reason": "An offered action with `confirm: true` requires `origin.confirmed === true` before it reaches `authorize` or `dispatch` (LF-22).",
+    "hostAction": "Upgrade host and client together and forward the whole renderer origin.",
+    "task": "044 T4",
+    "migration": "The host refuses an unconfirmed action",
+    "behavior": {
+      "file": "src/__tests__/host-intent.test.ts",
+      "test": "unconfirmed_confirm_required_action_is_refused_before_authorize"
+    }
   }
 ]

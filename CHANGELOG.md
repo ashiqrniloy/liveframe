@@ -6,6 +6,8 @@ All notable changes to `@arnilo/liveframe` are recorded here. The project follow
 
 Changed:
 
+- **The host refuses an unconfirmed action (LF-22).** After the offered check, `handleIntent` requires `origin.confirmed: true` for actions whose capability sets `confirm: true`. A missing flag raises `intent-refused` (`unconfirmed`) before `authorize` or `dispatch` and records `"Not confirmed"` in the offered slot when available. [Migration](docs/migration-0.5.md#the-host-refuses-an-unconfirmed-action).
+
 - **A confirm-required action is not emitted without `confirm` (LF-22).** A surface with no `confirm` hook used to send an action whose capability sets `confirm: true` straight to `onIntent`. It now sends nothing, applies no compound `local` write and reports `emit-rejected` with the new reason `no-confirm`, in `/react`, `/dom` and the bare core ([migration](docs/migration-0.5.md#a-confirm-required-action-needs-confirm)).
 
 - **`liveframe mcp` refuses to start without a runner or `trustDrafts: true` (LF-26).** A config with no `runner` used to run agent-written drafts in `workerRunner()` with the server's permissions, saying so only on stderr. It now exits 2 with `invalid-document` at `/runner`, naming both options, before any runner starts. `AuthoringConfig.trustDrafts` (exactly `true`) keeps the old behaviour and its stderr notice. `createAuthoring()` is unchanged: its `runner` was already required ([migration](docs/migration-0.5.md#liveframe-mcp-needs-a-runner-or-trustdrafts)).

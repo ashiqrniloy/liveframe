@@ -127,3 +127,28 @@ Adopter checklist:
 - [ ] Send the whole origin to the host, `intentId` and `confirmed` included; a
   transport that rebuilds it from four fields drops them.
 - [ ] Watch `onEvent` for `emit-rejected` with reason `no-confirm` in development.
+
+### The host refuses an unconfirmed action
+
+Before: an offered action with `confirm: true` could reach `authorize` without
+confirmation in its origin.
+
+After: `handleIntent` checks the offer, then requires `origin.confirmed === true`
+for a confirm-required action. A missing flag raises `intent-refused` with reason
+`unconfirmed` before `authorize` or `dispatch`. Forward the whole renderer origin
+in the request body.
+
+```ts
+import type { Intent, IntentOrigin } from "@arnilo/liveframe";
+
+function intentBody(intent: Intent, origin: IntentOrigin): string {
+  return JSON.stringify({ intent, origin });
+}
+```
+
+Adopter checklist:
+
+- [ ] Upgrade the host and its clients together.
+- [ ] Forward the original renderer origin on approval. Use the full origin in
+  test fixtures for approved actions and check for `unconfirmed` in host telemetry.
+- [ ] Keep any server-side approval checks in `authorize`. [Host example](host.md#handle-an-intent).

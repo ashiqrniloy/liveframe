@@ -112,7 +112,7 @@ export type HostEvent = Readonly<
   | {
       type: "intent-refused";
       placementId: string;
-      reason: "stale" | "not-offered" | "unauthorized" | "invalid-state" | "limit" | "conflict";
+      reason: "stale" | "not-offered" | "unconfirmed" | "unauthorized" | "invalid-state" | "limit" | "conflict";
       errors?: readonly LiveframeError[];
     }
   | { type: "action-failed"; placementId: string; action: string; error?: string }

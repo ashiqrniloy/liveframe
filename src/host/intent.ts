@@ -4,11 +4,12 @@ import type { ActionStatus, Intent, IntentOrigin, Json, UiTree } from "../format
 import { canonicalJson } from "../pack/hash.ts";
 import { checkValue } from "../schema.ts";
 import { verifyPlacementInputs } from "../store/load.ts";
+import { actionFacts } from "../validate/compile.ts";
 import { checkOffered } from "../validate/offered.ts";
 import { findNode } from "../validate/patch.ts";
 import { notifier } from "./events.ts";
 import { cut, loadAdmitted, renderLoaded, renderPlacement } from "./render.ts";
-import type { Actions, HostWiring, Installs, Served } from "./types.ts";
+import type { Actions, HostEvent, HostWiring, Installs, Served } from "./types.ts";
 
 /** The most results one surface carries (spec §8); the oldest settled ones make room. */
 const MAX_ACTIONS = 64;
@@ -89,7 +90,7 @@ function outcome(answer: unknown, name: string, install: Installs[string]): { st
     : failed("Invalid result");
 }
 
-type Reason = "stale" | "not-offered" | "unauthorized" | "invalid-state" | "limit" | "conflict";
+type Reason = Extract<HostEvent, { type: "intent-refused" }>["reason"];
 type Notify = ReturnType<typeof notifier>;
 
 /** Whether two status maps say the same thing; the order of their entries does not matter. */
@@ -165,20 +166,33 @@ const tooManyPending = () => refuse("limit-exceeded", "/actions", "Too many pend
 
 /** H2, failure. A stale origin is refused as it is; an offered action is told to the widget as refused. */
 function refuseOffered<V>(run: Run<V>, errors: readonly LiveframeError[]): Promise<HandleResult> | HandleResult {
-  const { served, origin, actions = {} } = run.args;
+  const { served, origin } = run.args;
   if (errors.some((error) => error.kind === "version-conflict")) {
     run.refused("stale", errors);
     return { ok: false, errors };
   }
   // Under the key the tree offered, never the posted one.
   const action = offeredAction(served.tree, origin);
-  if (action && Object.hasOwn(actions, action.key)) {
+  if (!action) {
     run.refused("not-offered", errors);
+    return { ok: false, errors };
+  }
+  return refuseAction(run, action, "not-offered", errors);
+}
+
+function refuseAction<V>(
+  run: Run<V>,
+  { name, key }: { name: string; key: string },
+  reason: "not-offered" | "unconfirmed",
+  errors?: readonly LiveframeError[],
+): Promise<HandleResult> | HandleResult {
+  const { served, actions = {} } = run.args;
+  if (Object.hasOwn(actions, key)) {
+    run.refused(reason, errors);
     return { ok: true, value: { served, actions } };
   }
-  const recorded = action && admit(actions, action.key, refusal(action.name, "Not accepted"));
-  run.refused(action && !recorded ? "limit" : "not-offered", errors);
-  if (!action) return { ok: false, errors };
+  const recorded = admit(actions, key, refusal(name, reason === "unconfirmed" ? "Not confirmed" : "Not accepted"));
+  run.refused(!recorded && reason === "not-offered" ? "limit" : reason, errors);
   return recorded ? run.finishRefusal(recorded) : { ok: false, errors: tooManyPending() };
 }
 
@@ -291,6 +305,10 @@ async function dispatched<V>(run: Run<V>, intent: Extract<Intent, { type: "actio
 /** H4–H9 for an action. */
 async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action" }>): Promise<HandleResult> {
   const key = intent.resultKey ?? intent.name;
+  // H2a. The offered check already matched the name and result key to the served tree.
+  const { served, origin } = run.args;
+  if (origin.confirmed !== true && actionFacts(served.validator).get(intent.name)?.confirm)
+    return refuseAction(run, { name: intent.name, key }, "unconfirmed");
   // H7, first: a surface with every slot pending runs nothing.
   const pending = admit(run.args.actions ?? {}, key, { status: "pending", action: intent.name });
   if (!pending) {

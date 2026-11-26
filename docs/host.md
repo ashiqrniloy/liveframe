@@ -195,9 +195,15 @@ hand it back as `previous`.
 
 ## Handle an intent
 
-`handleIntent` takes the `served` frame the intent came from and does, in this order:
-`checkOffered`, then `authorize`, then the effect, for a state write as for an action. Nothing else can
-reach your store or your operations.
+`handleIntent` checks the intent against the `served` frame it came from. It then
+checks confirmation for actions and calls `authorize` before any state write or dispatch.
+
+For an action whose capability sets `confirm: true`, the renderer adds `confirmed: true`
+to the origin after its confirmation hook approves. Send the whole origin. The
+flag is a browser assertion that a caller can forge. To enforce server-side
+approval, mint a short-lived token after your app approves the specific operation.
+Pass it separately from the Liveframe intent and verify and consume it atomically
+in `authorize`, bound to the viewer, placement, scope, offered event, and matching intent.
 
 ```ts
 const handled = await handleIntent({
@@ -207,7 +213,13 @@ const handled = await handleIntent({
   viewer: session.user,
   context: { locale: "en" },
   actions: actionsByPlacement.get("tasks"), // the statuses you stored last time
-  authorize: (intent, viewer) => policy.allows(viewer, intent.name), // only `true` passes
+  authorize: async (intent, viewer) => {
+    if ((await policy.allows(viewer, intent)) !== true) return false;
+    if (!policy.requiresApproval(intent)) return true;
+    return consumeApprovalToken(approvalToken, {
+      viewer, placementId: served.placementId, scope: served.scope, origin, intent,
+    });
+  },
   dispatch: async (intent, viewer) => {
     const task = await claim(intent.args.id, viewer);
     return { ok: true, value: { owner: task.owner } }; // or { ok: false, reason: "Taken" }
@@ -228,6 +240,10 @@ if (handled.ok) {
 
 - **A stale intent is refused, never rewritten.** An origin from another revision is a
   `version-conflict`; refetch the surface. Nothing was written.
+- **A confirm-required action needs `origin.confirmed: true`.** Without it, the host
+  raises `intent-refused` (`unconfirmed`) before `authorize`. It records `refused`
+  (`"Not confirmed"`) under the offered result key and re-renders when that slot has
+  no recorded status. `irreversible` alone is a presentation flag.
 - **`setState`** asks `authorize` first (a viewer who may not write gets the `served` frame back, nothing
   loaded or written, and an `intent-refused` event), then re-checks `{ ...storedState, [key]: value }` against
   the manifest (`invalid-prop` at `/value`), writes it, and renders it. With a store that implements
@@ -327,7 +343,7 @@ The library never holds these, on purpose. The [security checklist](security-che
 `onEvent` receives frozen objects: `render-skipped`, `state-reset`, `state-migrated`, `source-failed`
 (with `reason` `unauthorized`, `unavailable`, `stale`, `failed` or `invalid-result`), `source-pending`,
 `tree-rejected`, `load-failed` and `render-failed`, and from `handleIntent` `intent-refused`
-(with `reason` `stale`, `not-offered`, `unauthorized`, `invalid-state`, `limit` or `conflict`),
+(with `reason` `stale`, `not-offered`, `unconfirmed`, `unauthorized`, `invalid-state`, `limit` or `conflict`),
 `action-failed` and `publish-failed`. They carry ids, kinds, reasons
 and `LiveframeError`s. Default render failure diagnostics omit thrown widget text. A handler
 that throws or rejects is contained, and nothing is built when you pass none.
