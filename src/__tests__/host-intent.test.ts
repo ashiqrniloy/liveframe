@@ -1038,3 +1038,129 @@ test("store_without_claim_intent_behaves_as_before", async () => {
   expect(f.log).toEqual(["authorize", "dispatch", "authorize", "dispatch", "authorize", "dispatch"]);
   expect(f.events.filter((event) => event.type === "intent-refused")).toEqual([]);
 });
+
+test("action_with_a_pending_result_key_is_busy", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const actions = { "tasks.claim": { status: "pending", action: "tasks.claim" } } as const;
+  const result = value(await handle(f, claim, "onPress", { actions }));
+  expect(result.served).toBe(f.first);
+  expect(result.actions).toBe(actions);
+  expect(f.log).toEqual([]);
+  expect(f.rendered).toEqual([]);
+  expect(f.events).toEqual([{ type: "intent-refused", placementId: "p1", reason: "busy" }]);
+  // A settled entry under the key does not block a new run.
+  const settled = { "tasks.claim": { status: "ok", action: "tasks.claim" } } as const;
+  value(await handle(f, claim, "onPress", { actions: settled }));
+  expect(f.log).toEqual(["authorize", "dispatch"]);
+});
+
+/** Replace the global timers for one test: `fire()` runs every timer still set. */
+function fakeTimers() {
+  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  const timers = new Map<number, () => void>();
+  const delays: number[] = [];
+  let next = 0;
+  globalThis.setTimeout = ((run: (...a: unknown[]) => void, ms: number, ...rest: unknown[]) => {
+    delays.push(ms);
+    timers.set(++next, () => run(...rest));
+    return next;
+  }) as never;
+  globalThis.clearTimeout = ((id: number) => void timers.delete(id)) as never;
+  return {
+    delays,
+    timers,
+    fire: () => {
+      for (const [id, run] of [...timers]) {
+        timers.delete(id);
+        run();
+      }
+    },
+    restore: () => Object.assign(globalThis, real),
+  };
+}
+
+/** A dispatch that settles only when the test says so. */
+function held() {
+  let settle: (result: DispatchResult) => void = () => {};
+  const promise = new Promise<DispatchResult>((done) => (settle = done));
+  return { dispatch: () => promise, settle: (result: DispatchResult) => settle(result) };
+}
+
+test("dispatch_past_the_timeout_is_recorded_failed", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const clock = fakeTimers();
+  try {
+    const op = held();
+    const call = handle(f, claim, "onPress", { dispatch: op.dispatch, dispatchTimeoutMs: 30_000 });
+    while (clock.timers.size === 0) await Promise.resolve();
+    expect(clock.delays).toEqual([30_000]);
+    clock.fire();
+    const result = value(await call);
+    expect(result.actions["tasks.claim"]).toEqual({
+      status: "failed",
+      action: "tasks.claim",
+      reason: "The action timed out",
+    });
+    expect(result.served.revision).toBe(2);
+    expect(f.events).toEqual([
+      { type: "action-failed", placementId: "p1", action: "tasks.claim", error: "TimeoutError" },
+    ]);
+    // A dispatch that settles first clears its timer.
+    value(await handle(f, claim, "onPress", { dispatchTimeoutMs: 30_000 }));
+    expect(clock.delays).toHaveLength(2);
+    expect(clock.timers.size).toBe(0);
+  } finally {
+    clock.restore();
+  }
+});
+
+test("late_result_after_a_timeout_is_ignored", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const clock = fakeTimers();
+  try {
+    const op = held();
+    const call = handle(f, claim, "onPress", { dispatch: op.dispatch, dispatchTimeoutMs: 5 });
+    while (clock.timers.size === 0) await Promise.resolve();
+    clock.fire();
+    const result = value(await call);
+    const recorded = structuredClone(result.actions);
+    const renders = f.rendered.length;
+    f.events.length = 0;
+    op.settle({ ok: true, value: { owner: "alice" } });
+    await Bun.sleep(0);
+    expect(result.actions).toEqual(recorded);
+    expect(result.actions["tasks.claim"]?.status).toBe("failed");
+    expect(f.rendered).toHaveLength(renders);
+    expect(f.events).toEqual([]);
+  } finally {
+    clock.restore();
+  }
+});
+
+test("no_timeout_option_creates_no_timer", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const clock = fakeTimers();
+  try {
+    value(await handle(f, claim, "onPress"));
+    expect(clock.delays).toEqual([]);
+  } finally {
+    clock.restore();
+  }
+});
+
+test("invalid_dispatch_timeout_is_refused_before_anything_runs", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  for (const dispatchTimeoutMs of [0, -1, 1.5, Number.NaN, 2_147_483_648, "10" as never]) {
+    const result = await handle(f, claim, "onPress", { dispatchTimeoutMs });
+    expect(errorsOf(result)).toEqual([
+      expect.objectContaining({ kind: "invalid-prop", pointer: "/dispatchTimeoutMs" }),
+    ]);
+  }
+  expect(f.log).toEqual([]);
+  expect(f.events).toEqual([]);
+});

@@ -50,7 +50,7 @@ The backend subpaths (`/store/fs`, `/preview/worker`, the in-process package loa
 | `runner-kit` | none |
 | `template` | none |
 | `surface` | none |
-| `host` | `console` |
+| `host` | `setTimeout`, `clearTimeout`, `console` |
 | `preview/capture` | `TextEncoder`, `TextDecoder`, `URL` |
 | `conformance` | `setTimeout`, `clearTimeout`, `TextDecoder`, `console` |
 | `pack` | `TextDecoder`, `console` |

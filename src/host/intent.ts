@@ -31,8 +31,13 @@ export type IntentArgs<V> = HostWiring<V> & {
   readonly actions?: Actions;
   /** The host's policy for an action or a `setState` write: anything but `true` (including a throw) refuses it. */
   readonly authorize: (intent: Intent, viewer: V) => boolean | Promise<boolean>;
-  /** The host's operation, run as the viewer after `checkOffered` and `authorize`. Wrap it with your own timeout. */
+  /** The host's operation, run as the viewer after `checkOffered` and `authorize`. */
   readonly dispatch: (intent: Intent, viewer: V) => Promise<DispatchResult>;
+  /**
+   * A bound on `dispatch`, a positive integer of milliseconds up to 2,147,483,647. A dispatch still unsettled by then
+   * is recorded `failed`; the operation is not cancelled and its late result is ignored. Without it no timer is set.
+   */
+  readonly dispatchTimeoutMs?: number;
   /** Push delivery of each rendered frame (`pending`, then the result). Without it no `pending` frame is rendered. */
   readonly publish?: (served: Served) => unknown;
 };
@@ -300,11 +305,32 @@ async function authorized<V>(args: IntentArgs<V>, intent: Intent): Promise<boole
   }
 }
 
-/** H6. Dispatch as the viewer. The host's error text and stack never reach the widget or the transport. */
+/** The largest delay `setTimeout` honours. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+const TIMED_OUT = Symbol("timed out");
+
+/**
+ * H6. Dispatch as the viewer, bounded by `dispatchTimeoutMs` when given. The host's error text and stack never
+ * reach the widget or the transport.
+ */
 async function dispatched<V>(run: Run<V>, intent: Extract<Intent, { type: "action" }>): Promise<ActionStatus> {
   const { placementId } = run.args.served;
+  const ms = run.args.dispatchTimeoutMs;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const result = outcome(await run.args.dispatch(intent, run.args.viewer), intent.name, run.install);
+    const call = run.args.dispatch(intent, run.args.viewer);
+    const answer =
+      ms === undefined
+        ? await call
+        : await Promise.race([
+            call,
+            new Promise<typeof TIMED_OUT>((done) => (timer = setTimeout(done, ms, TIMED_OUT))),
+          ]);
+    if (answer === TIMED_OUT) {
+      run.notify?.({ type: "action-failed", placementId, action: intent.name, error: "TimeoutError" });
+      return { status: "failed", action: intent.name, reason: "The action timed out" };
+    }
+    const result = outcome(answer, intent.name, run.install);
     if (result.error) run.notify?.({ type: "action-failed", placementId, action: intent.name });
     return result.status;
   } catch (error) {
@@ -315,6 +341,8 @@ async function dispatched<V>(run: Run<V>, intent: Extract<Intent, { type: "actio
       ...(error instanceof Error ? { error: error.name } : {}),
     });
     return outcome(undefined, intent.name, run.install).status;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 
@@ -333,6 +361,12 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
     const errors = tooManyPending();
     run.refused("limit", errors);
     return { ok: false, errors };
+  }
+  // H7a. A key still pending in the host's own map is not run again; its entry stays as it is.
+  const { actions = {} } = run.args;
+  if (Object.hasOwn(actions, key) && actions[key]?.status === "pending") {
+    run.refused("busy");
+    return { ok: true, value: { served, actions } };
   }
   // With `admit`, the stored package is loaded and admitted before anything is dispatched.
   if (run.args.admit) {
@@ -365,6 +399,10 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
 export async function handleIntent<V>(args: IntentArgs<V>): Promise<HandleResult> {
   const { served, origin, intent, installs } = args;
   const notify = notifier(args.onEvent);
+
+  const ms = args.dispatchTimeoutMs;
+  if (ms !== undefined && !(Number.isInteger(ms) && ms >= 1 && ms <= MAX_TIMEOUT_MS))
+    return { ok: false, errors: refuse("invalid-prop", "/dispatchTimeoutMs", "Invalid dispatch timeout") };
 
   // H1. The install the served tree was validated against.
   const catalogId = served.tree.catalogId;

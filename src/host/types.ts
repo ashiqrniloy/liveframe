@@ -117,6 +117,7 @@ export type HostEvent = Readonly<
         | "not-offered"
         | "unconfirmed"
         | "duplicate"
+        | "busy"
         | "unauthorized"
         | "invalid-state"
         | "limit"

@@ -276,9 +276,9 @@
     "subpath": "./host",
     "name": "HostEvent",
     "change": "widened",
-    "reason": "Adds the `unconfirmed` reason to `intent-refused` for a confirm-required action lacking the confirmation assertion (LF-22), and the `duplicate` reason for an intent id the store already claimed (LF-23).",
+    "reason": "Adds the `unconfirmed` reason to `intent-refused` for a confirm-required action lacking the confirmation assertion (LF-22), the `duplicate` reason for an intent id the store already claimed (LF-23), and the `busy` reason for an action whose result key is still pending (LF-23).",
     "hostAction": "Handle `unconfirmed` if you switch on refusal reasons.",
-    "task": "044 T4, 044 T5"
+    "task": "044 T4, 044 T5, 044 T6"
   },
   {
     "subpath": "./host",
@@ -291,6 +291,19 @@
     "behavior": {
       "file": "src/__tests__/host-intent.test.ts",
       "test": "unconfirmed_confirm_required_action_is_refused_before_authorize"
+    }
+  },
+  {
+    "subpath": "./host",
+    "name": "IntentArgs",
+    "change": "changed",
+    "reason": "An action whose result key holds a `pending` entry in the `actions` passed in is refused with `intent-refused` (`busy`) before `authorize`; the call returns the `served` and `actions` it was given and dispatches nothing (LF-23). Adds the optional `dispatchTimeoutMs`, a positive integer up to 2,147,483,647: a dispatch not settled by then is recorded `failed` (`\"The action timed out\"`) with an `action-failed` event carrying `error: \"TimeoutError\"`, and its late result is ignored; without it no timer is set (LF-23).",
+    "hostAction": "Store the `actions` every call returns, so a settled key can run again.",
+    "task": "044 T6",
+    "migration": "A pending action refuses a second run",
+    "behavior": {
+      "file": "src/__tests__/host-intent.test.ts",
+      "test": "action_with_a_pending_result_key_is_busy"
     }
   },
   {

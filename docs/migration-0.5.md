@@ -152,3 +152,26 @@ Adopter checklist:
 - [ ] Forward the original renderer origin on approval. Use the full origin in
   test fixtures for approved actions and check for `unconfirmed` in host telemetry.
 - [ ] Keep any server-side approval checks in `authorize`. [Host example](host.md#handle-an-intent).
+
+### A pending action refuses a second run
+
+Before: an action whose result key was already `pending` in the `actions` you
+passed in ran again, and its new `pending` entry replaced the first.
+
+After: `handleIntent` raises `intent-refused` with reason `busy` before
+`authorize` or `dispatch`, and returns the `served` and `actions` you passed in,
+with the pending entry unchanged. Only a host that stores the map published by
+the `pending` frame sees this; a host that serialises calls per placement and
+stores each returned `actions` is unaffected.
+
+```ts
+const handled = await handleIntent({ ...host, served, origin, intent, viewer, context, actions, authorize, dispatch });
+if (handled.ok) actions = handled.value.actions; // a settled key can run again
+```
+
+Adopter checklist:
+
+- [ ] Store the `actions` every call returns, including after a failed dispatch.
+- [ ] Handle `busy` if you switch on refusal reasons.
+- [ ] Do not leave an entry `pending` after a crash: drop it from the next `actions`, or pass
+  `dispatchTimeoutMs` so a hung dispatch settles as `failed`.

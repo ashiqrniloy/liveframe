@@ -258,7 +258,14 @@ if (handled.ok) {
 - **`dispatch`** runs as the viewer. A throw becomes `failed` with the fixed reason
   `"The action failed"`. A `value` reaches the widget only when the action's capability declares a `result`
   schema and the value fits it; otherwise it is dropped (or, when it does not fit, the action is `failed`).
-  Add your own timeout around `dispatch`.
+- **Bound `dispatch` with `dispatchTimeoutMs`.** A positive integer of milliseconds, up to 2,147,483,647.
+  A dispatch still unsettled by then is recorded `failed` (`"The action timed out"`), raises
+  `action-failed` with `error: "TimeoutError"`, and the call re-renders and returns. The operation is not
+  cancelled: it keeps running and its late result is ignored, so make it idempotent (honour an idempotency
+  key). Without the option no timer is set.
+- **A pending action is not run twice.** When the `actions` you pass in hold a `pending` entry under the
+  action's result key, the call raises `intent-refused` (`busy`) before `authorize` and returns the `served`
+  and `actions` you gave, untouched. Store the `actions` each call returns: a settled key runs again.
 - **Pending needs a `publish`.** With `publish`, the widget first gets a `pending` frame; without it nobody
   could see one, so none is rendered. A request/response host uses the returned `served`; a push host uses
   `publish`. Use one or the other to avoid sending a frame twice.
@@ -349,7 +356,7 @@ The library never holds these, on purpose. The [security checklist](security-che
 `onEvent` receives frozen objects: `render-skipped`, `state-reset`, `state-migrated`, `source-failed`
 (with `reason` `unauthorized`, `unavailable`, `stale`, `failed` or `invalid-result`), `source-pending`,
 `tree-rejected`, `load-failed` and `render-failed`, and from `handleIntent` `intent-refused`
-(with `reason` `stale`, `not-offered`, `unconfirmed`, `duplicate`, `unauthorized`, `invalid-state`, `limit` or `conflict`),
+(with `reason` `stale`, `not-offered`, `unconfirmed`, `duplicate`, `busy`, `unauthorized`, `invalid-state`, `limit` or `conflict`),
 `action-failed` and `publish-failed`. They carry ids, kinds, reasons
 and `LiveframeError`s. Default render failure diagnostics omit thrown widget text. A handler
 that throws or rejects is contained, and nothing is built when you pass none.

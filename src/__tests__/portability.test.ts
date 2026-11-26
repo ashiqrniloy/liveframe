@@ -17,7 +17,7 @@ const subpaths = [
   { path: "runner-kit", dependencies: false, loader: false, host: "none", globals: [] },
   { path: "template", dependencies: false, loader: false, host: "none", globals: [] },
   { path: "surface", dependencies: false, loader: false, host: "none", globals: [] },
-  { path: "host", dependencies: true, loader: false, host: "none", globals: ["console"] },
+  { path: "host", dependencies: true, loader: false, host: "none", globals: ["setTimeout", "clearTimeout", "console"] },
   {
     path: "preview/capture",
     dependencies: false,

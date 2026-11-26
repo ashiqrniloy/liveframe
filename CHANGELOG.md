@@ -6,6 +6,8 @@ All notable changes to `@arnilo/liveframe` are recorded here. The project follow
 
 Changed:
 
+- **A pending action refuses a second run (LF-23).** When the `actions` passed to `handleIntent` hold a `pending` entry under an action's result key, the call raises `intent-refused` (`busy`) before `authorize` and returns the `served` and `actions` it was given; nothing is dispatched. [Migration](docs/migration-0.5.md#a-pending-action-refuses-a-second-run).
+
 - **The host refuses an unconfirmed action (LF-22).** After the offered check, `handleIntent` requires `origin.confirmed: true` for actions whose capability sets `confirm: true`. A missing flag raises `intent-refused` (`unconfirmed`) before `authorize` or `dispatch` and records `"Not confirmed"` in the offered slot when available. [Migration](docs/migration-0.5.md#the-host-refuses-an-unconfirmed-action).
 
 - **A confirm-required action is not emitted without `confirm` (LF-22).** A surface with no `confirm` hook used to send an action whose capability sets `confirm: true` straight to `onIntent`. It now sends nothing, applies no compound `local` write and reports `emit-rejected` with the new reason `no-confirm`, in `/react`, `/dom` and the bare core ([migration](docs/migration-0.5.md#a-confirm-required-action-needs-confirm)).
@@ -15,6 +17,8 @@ Changed:
 - **Capture reaches only the preview page's origin (LF-20).** `capture(url, { allowHosts })`, `liveframe preview capture --allow-host <a,b>` and `AuthoringConfig.captureAllowHosts` (also on `createAuthoring`) list the hosts a captured page may reach besides its own origin; the default is none. `playwrightBackend` routes every request and WebSocket of its context through `captureRequestAllowed` before the first page opens, aborts the rest and blocks service workers. `CaptureBackend.open(url, { allowHosts })` hands the list to custom backends. Behavior change: a preview page that loaded images or fonts from a CDN during capture now needs that host listed ([migration](docs/migration-0.5.md#capture-blocks-requests-off-the-preview-pages-origin)).
 
 Added:
+
+- **`handleIntent` can bound a dispatch (LF-23).** `dispatchTimeoutMs`, a positive integer up to 2,147,483,647 (else `invalid-prop` at `/dispatchTimeoutMs`), records a dispatch not settled by then as `failed` (`"The action timed out"`) with an `action-failed` event carrying `error: "TimeoutError"`. The operation is not cancelled and its late result is ignored. Without the option no timer is set. `/host` now uses `setTimeout` and `clearTimeout` ([host](docs/host.md#handle-an-intent)).
 
 - **An intent dispatches at most once per intent id (LF-23).** `Store` gains optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`, an atomic claim within one placement and scope. When the store has it, `handleIntent` claims `origin.intentId` after the offered and confirmation checks and before `authorize`: a repeat, in sequence or concurrent, raises `intent-refused` (`duplicate`) and returns the `served` and `actions` it was given, with nothing authorised, written or dispatched. An origin without `intentId` is then refused (`invalid-prop` at `/origin/intentId`). `memoryStore` and `fileStore` implement it, keeping the newest revision's claims (at most 1,024 per placement and scope). `storeSuite` checks it when present. A store without the method behaves as before.
 
