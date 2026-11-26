@@ -227,3 +227,13 @@ test("file_store_readers_only_see_complete_replacements", async () => {
   await expect(store.putState("blocked", "", next)).rejects.toBeDefined();
   expect((await readdir(join(dir, "states"))).sort()).toEqual(["blocked.json", "home.json"]);
 });
+
+test("file_store_claims_survive_reopen_and_deletion_clears_them", async () => {
+  const dir = await directory();
+  const store = fileStore(dir);
+  expect(await store.claimIntent?.("home", "viewer:42", "intent-0000000001", 3)).toBe(true);
+  expect(await fileStore(dir).claimIntent?.("home", "viewer:42", "intent-0000000001", 3)).toBe(false);
+  expect(await store.claimIntent?.("home", "viewer:42", "intent-0000000002", 2)).toBe(false);
+  await store.deletePlacement("home");
+  expect(await store.claimIntent?.("home", "viewer:42", "intent-0000000001", 3)).toBe(true);
+});

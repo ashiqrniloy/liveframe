@@ -2,6 +2,7 @@ import { LiveframeFailure } from "../errors.ts";
 import type { WidgetPackage } from "../formats/package.ts";
 import type { Placement, StyleRecord } from "../formats/records.ts";
 import type { Json } from "../formats/tree.ts";
+import { type Claims, claim } from "./claims.ts";
 import type { Store } from "./index.ts";
 import { sameState } from "./same.ts";
 import { assertScope } from "./scope.ts";
@@ -16,6 +17,7 @@ export function memoryStore(): Store {
   const placements = new Map<string, Placement>();
   const states = new Map<string, Map<string, Json>>();
   const styles = new Map<string, StyleRecord>();
+  const claims = new Map<string, Map<string, Claims>>();
   const setState = (id: string, scope: string, state: Json) => {
     let scoped = states.get(id);
     if (!scoped) {
@@ -53,6 +55,7 @@ export function memoryStore(): Store {
     async deletePlacement(id) {
       placements.delete(id);
       states.delete(id);
+      claims.delete(id);
     },
     async listPlacements() {
       return copy([...placements.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
@@ -67,6 +70,18 @@ export function memoryStore(): Store {
       if (!sameState(states.get(id)?.get(scope), expected)) return false;
       setState(id, scope, next);
       return true;
+    },
+    // As with `putStateIf`, no await between the check and the write.
+    async claimIntent(id, scope, intentId, revision) {
+      assertScope(scope);
+      let scoped = claims.get(id);
+      if (!scoped) {
+        scoped = new Map();
+        claims.set(id, scoped);
+      }
+      const next = claim(scoped.get(scope), intentId, revision);
+      if (next) scoped.set(scope, next);
+      return next !== undefined;
     },
     async getState(id, scope) {
       assertScope(scope);

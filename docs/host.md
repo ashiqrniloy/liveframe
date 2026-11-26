@@ -322,9 +322,15 @@ The library never holds these, on purpose. The [security checklist](security-che
   update in your database): then concurrent `setState` calls keep each other's
   keys. A store without it is safe only when one process writes each placement's
   state, which is what `fileStore()` assumes.
-- **Double submits.** Nothing stops the same action arriving twice, and `pending` is visible only to a push
-  host. Make `dispatch` idempotent or de-duplicate on your side (a claim that is already taken answers
-  `{ ok: false, reason: "Taken" }`).
+- **Double submits.** Every emit carries a fresh `origin.intentId`. When your `Store` implements
+  `claimIntent` (both reference stores do), `handleIntent` claims that id before `authorize`: the same post
+  sent twice, in sequence or at once, dispatches once, and the duplicate gets back the `served` and `actions`
+  you passed in with an `intent-refused` (`duplicate`) event. An origin without `intentId` is then refused,
+  so forward the whole origin. In your own store, `claimIntent` is an atomic insert-if-absent keyed by
+  placement, scope and id. This is at most once, not exactly once: if your process dies between the claim and
+  `dispatch`, the retry is a duplicate and the user acts again. An operation with external effects should
+  still honour an idempotency key. A store without `claimIntent` behaves as before: nothing stops the same
+  action arriving twice, so make `dispatch` idempotent or de-duplicate on your side.
 - **`served` is trusted.** `handleIntent` checks an intent against the frame you hand back and, for an
   action, reads no store before `authorize` unless you give `admit`. When you replace, delete or disable a placement, drop its
   `served` (and revoke what it offered) so a stale tab cannot act on the old tree.
@@ -343,7 +349,7 @@ The library never holds these, on purpose. The [security checklist](security-che
 `onEvent` receives frozen objects: `render-skipped`, `state-reset`, `state-migrated`, `source-failed`
 (with `reason` `unauthorized`, `unavailable`, `stale`, `failed` or `invalid-result`), `source-pending`,
 `tree-rejected`, `load-failed` and `render-failed`, and from `handleIntent` `intent-refused`
-(with `reason` `stale`, `not-offered`, `unconfirmed`, `unauthorized`, `invalid-state`, `limit` or `conflict`),
+(with `reason` `stale`, `not-offered`, `unconfirmed`, `duplicate`, `unauthorized`, `invalid-state`, `limit` or `conflict`),
 `action-failed` and `publish-failed`. They carry ids, kinds, reasons
 and `LiveframeError`s. Default render failure diagnostics omit thrown widget text. A handler
 that throws or rejects is contained, and nothing is built when you pass none.

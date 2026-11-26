@@ -23,6 +23,8 @@ export type Snapshot = {
 export type Frame = Omit<Snapshot, "tree"> & { tree?: UiTree; patch?: TreePatch; error?: string };
 export type Host = Awaited<ReturnType<typeof startHost>>;
 
+let minted = 0;
+
 /** Every frame of an intent's answer, in the order the host sent them. */
 export async function frames(response: Response): Promise<Frame[]> {
   return (await response.text())
@@ -80,8 +82,13 @@ export function client(host: Host) {
     refetch: async (id: string, base: number) =>
       (await send(`/surfaces/${id}?base=${base}`, "GET")).json() as Promise<Frame>,
     /** `accepted` names the revisions the client holds, so the host may answer with a patch for each. */
+    // As the browser sends it: a fresh `intentId` per post unless the test names one.
     intent: (id: string, intent: unknown, origin: IntentOrigin, accepted?: Record<string, number>) =>
-      send(`/placements/${id}/intents`, "POST", { intent, origin, ...(accepted ? { accepted } : {}) }),
+      send(`/placements/${id}/intents`, "POST", {
+        intent,
+        origin: { intentId: `demo-${String(++minted).padStart(16, "0")}`, ...origin },
+        ...(accepted ? { accepted } : {}),
+      }),
   };
 }
 

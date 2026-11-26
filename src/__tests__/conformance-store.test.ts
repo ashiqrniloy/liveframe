@@ -64,11 +64,11 @@ test("store_suite_catches_broken_stores", async () => {
 
 test("store_suite_cases_are_independent_and_runner_agnostic", async () => {
   const cases: ConformanceCase[] = storeSuite({ create: async () => memoryStore() });
-  expect(cases).toHaveLength(22);
-  expect(new Set(cases.map((c) => c.name)).size).toBe(22);
+  expect(cases).toHaveLength(24);
+  expect(new Set(cases.map((c) => c.name)).size).toBe(24);
   await Promise.all(cases.map((c) => c.run()));
   const reopened = storeSuite({ create: memoryStore, reopen: async (store) => store });
-  expect(reopened).toHaveLength(23);
+  expect(reopened).toHaveLength(25);
   await Promise.all(reopened.map((c) => c.run()));
 });
 
@@ -175,6 +175,23 @@ test("store_suite_checks_compare_and_set_when_present", async () => {
   // A store without the method passes both cases.
   const { putStateIf: _, ...plain } = memoryStore();
   for (const c of storeSuite({ create: () => plain }).filter((c) => c.name.startsWith("store_put_state_if")))
+    await c.run();
+});
+
+test("store_suite_catches_a_claim_that_is_not_scoped", async () => {
+  // Always answers true: nothing is ever a duplicate.
+  await fails(() => ({ ...memoryStore(), claimIntent: async () => true }), "claim_intent_claims_once");
+  // Claims across scopes and placements.
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      claimIntent: (_id, _scope, intentId, revision) => store.claimIntent!("all", "", intentId, revision),
+    };
+  }, "claim_intent_is_scoped");
+  // A store without the method passes both cases.
+  const { claimIntent: _, ...plain } = memoryStore();
+  for (const c of storeSuite({ create: () => plain }).filter((c) => c.name.startsWith("store_claim_intent")))
     await c.run();
 });
 

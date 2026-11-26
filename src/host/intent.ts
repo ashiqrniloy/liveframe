@@ -196,6 +196,20 @@ function refuseAction<V>(
   return recorded ? run.finishRefusal(recorded) : { ok: false, errors: tooManyPending() };
 }
 
+/**
+ * H2b. With `claimIntent`, an intent id is claimed once, before the H7 limit, the busy check and `authorize`: a
+ * duplicate answers with the frame and `actions` as given, and nothing runs. `undefined` lets the intent go on.
+ */
+async function claimed<V>(run: Run<V>): Promise<HandleResult | undefined> {
+  const { store, served, origin, actions = {} } = run.args;
+  if (!store.claimIntent) return undefined;
+  if (origin.intentId === undefined)
+    return refuseOffered(run, refuse("invalid-prop", "/origin/intentId", "Intent id required"));
+  if (await store.claimIntent(served.placementId, served.scope, origin.intentId, served.revision)) return undefined;
+  run.refused("duplicate");
+  return { ok: true, value: { served, actions } };
+}
+
 /** Attempts at a contended compare-and-set before `version-conflict` (spec §7.7). */
 const STATE_ATTEMPTS = 4;
 
@@ -214,6 +228,8 @@ function withKey(
 async function applyState<V>(run: Run<V>, intent: Extract<Intent, { type: "setState" }>): Promise<HandleResult> {
   const { args, install } = run;
   const { placementId, scope } = args.served;
+  const duplicate = await claimed(run);
+  if (duplicate) return duplicate;
   // H3, first (law 4): a state write is an effect like any other. A refusal leaves everything as the host stored it.
   if (!(await authorized(args, intent))) {
     run.refused("unauthorized");
@@ -309,6 +325,8 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
   const { served, origin } = run.args;
   if (origin.confirmed !== true && actionFacts(served.validator).get(intent.name)?.confirm)
     return refuseAction(run, { name: intent.name, key }, "unconfirmed");
+  const duplicate = await claimed(run);
+  if (duplicate) return duplicate;
   // H7, first: a surface with every slot pending runs nothing.
   const pending = admit(run.args.actions ?? {}, key, { status: "pending", action: intent.name });
   if (!pending) {

@@ -359,6 +359,7 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
       revision: servedBefore.revision,
       nodeId: field.id as string,
       event: "onChange",
+      intentId: "guide-state-0000001",
     } satisfies IntentOrigin,
     { type: "setState", key: "label", value: "second" } satisfies Intent,
     session,
@@ -387,6 +388,7 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
       nodeId: claimButton.id as string,
       event: "onPress",
       confirmed: true,
+      intentId: "guide-claim-0000001",
     } satisfies IntentOrigin,
     claimButton.events!.onPress as Intent,
     session,
@@ -442,6 +444,7 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
     "context",
     "send",
   ]);
+  let coordinated = 0;
   const callCoordinate = (listServed: Served, nextSelection: string) => {
     const selectButton = nodeByKind(listServed.tree, "button");
     const intentHost = {
@@ -451,6 +454,7 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
         revision: listServed.revision,
         nodeId: selectButton.id as string,
         event: "onPress",
+        intentId: `guide-order-${String(++coordinated).padStart(8, "0")}`,
       } satisfies IntentOrigin,
       intent: selectButton.events!.onPress as Intent,
       viewer: "alice",

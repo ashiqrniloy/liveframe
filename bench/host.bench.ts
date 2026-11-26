@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import capabilitiesDoc from "../examples/demo-host/capabilities.json" with { type: "json" };
 import catalogDoc from "../examples/demo-host/catalog.json" with { type: "json" };
+import { drafts, packageOptions } from "../src/__tests__/fixtures/widgets/drafts.ts";
 import { frozenJsonCopy, sameJson } from "../src/formats/json.ts";
 import { dependents, handleIntent, renderPlacement, type Served } from "../src/host/index.ts";
 import { bindSources, diffTrees, obj, type Result, str, validateCapabilities, validateCatalog } from "../src/index.ts";
@@ -17,7 +18,6 @@ import { fileStore } from "../src/store/fs/index.ts";
 import { loadPlacement, memoryStore, verifiedPackages, verifyPlacementInputs } from "../src/store/index.ts";
 import { verifyStoredPackage } from "../src/store/verified.ts";
 import { compileSchema } from "../src/validate/schema.ts";
-import { drafts, packageOptions } from "../src/__tests__/fixtures/widgets/drafts.ts";
 import { budget, metric } from "./metrics.ts";
 
 const runsFlag = Bun.argv.indexOf("--runs");
@@ -165,16 +165,28 @@ const shown = value(await renderPlacement(acting));
 const button = shown.tree.root.children?.[0];
 if (!button?.id) throw new Error("The bench tree has no button");
 const settled = { "demo.notify": { status: "ok" as const, action: "demo.notify" } };
-const handled = await time(() =>
+// Each post carries a fresh intent id, as a surface sends it; `memoryStore` claims it (H2b).
+let minted = 0;
+const post = (wired: typeof acting) => () =>
   handleIntent({
-    ...acting,
+    ...wired,
     served: shown,
-    origin: { surfaceId: "q", revision: shown.revision, nodeId: button.id as string, event: "onPress" },
+    origin: {
+      surfaceId: "q",
+      revision: shown.revision,
+      nodeId: button.id as string,
+      event: "onPress",
+      intentId: `bench-${String(++minted).padStart(16, "0")}`,
+    },
     intent: button.events?.onPress as never,
     authorize: () => true,
     dispatch: async () => ({ ok: true }),
-  }),
-);
+  });
+const handled = await time(post(acting));
+// Plan 044 T5: the same post with a store that has no `claimIntent`, so the claim's cost is the difference.
+const { claimIntent: _, ...unclaimed } = store;
+const unclaimedMs = await time(post({ ...acting, store: unclaimed }));
+const claimMs = handled - unclaimedMs;
 const baseline = await time(() => renderPlacement({ ...acting, previous: shown, actions: settled }));
 const intentOverhead = handled - baseline;
 
@@ -193,6 +205,8 @@ console.log(
     intentMs: handled,
     intentBaselineMs: baseline,
     intentPipelineMs: intentOverhead,
+    intentUnclaimedMs: unclaimedMs,
+    intentClaimMs: claimMs,
     inputBytes: JSON.stringify({ label }).length,
     renderMs: full,
     skippedMs: skipped,
@@ -210,6 +224,7 @@ metric("host_load_ms", load);
 metric("host_intent_ms", handled);
 metric("host_dependents_1000_ms", scanned);
 metric("host_intent_pipeline_ms", intentOverhead);
+metric("host_intent_claim_ms", claimMs);
 budget(overhead <= 0.2, `renderPlacement pipeline overhead ${overhead.toFixed(3)} ms exceeds the 0.2 ms budget`);
 budget(
   intentOverhead <= 0.2,
@@ -259,7 +274,13 @@ const httpServer = Bun.serve({
     const result = await handleIntent({
       ...httpWiring,
       served: httpServed,
-      origin: { surfaceId: "h", revision: httpServed.revision, nodeId: node.id, event: "onPress" },
+      origin: {
+        surfaceId: "h",
+        revision: httpServed.revision,
+        nodeId: node.id,
+        event: "onPress",
+        intentId: `http-${String(++minted).padStart(16, "0")}`,
+      },
       intent: node.events.onPress,
       authorize: () => true,
       dispatch: async () => ({ ok: true }),

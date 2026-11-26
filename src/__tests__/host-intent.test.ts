@@ -1,4 +1,7 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type Intent,
   type IntentOrigin,
@@ -14,7 +17,8 @@ import {
 import { type DispatchResult, handleIntent, renderPlacement } from "@arnilo/liveframe/host";
 import { pack, type Scenario } from "@arnilo/liveframe/pack";
 import { type Runner, templateRunner } from "@arnilo/liveframe/preview";
-import { memoryStore } from "@arnilo/liveframe/store";
+import { memoryStore, type Store } from "@arnilo/liveframe/store";
+import { fileStore } from "@arnilo/liveframe/store/fs";
 import type { HostEvent, Served } from "../host/index.ts";
 import catalogDoc from "./fixtures/proof/catalog.json" with { type: "json" };
 
@@ -102,20 +106,22 @@ function nodeOf(tree: UiTree, kind: string, label?: string): UiNode {
   if (!found) throw new Error(`No ${kind}`);
   return found;
 }
+let minted = 0;
+/** As a surface sends it: every call mints a fresh `intentId`. */
 const originOf = (served: Served, node: UiNode, event: string): IntentOrigin => ({
   surfaceId: served.tree.surfaceId,
   revision: served.tree.revision,
   nodeId: node.id as string,
   event,
+  intentId: `intent-${String(++minted).padStart(10, "0")}`,
 });
 const offered = (node: UiNode, event: string) => node.events?.[event] as Intent & { type: string };
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 /** A store with one placement, a runner recording each render's `actions`, and a log of every effect in order. */
-async function fixture(doc: { template: unknown; manifest: unknown } = { template, manifest }) {
+async function fixture(doc: { template: unknown; manifest: unknown } = { template, manifest }, store = memoryStore()) {
   const scenario: Scenario = { name: "default", params: {}, state: { label: "first" }, context: {}, data: {} };
   const pkg = value(pack({ ...doc, scenarios: [scenario] } as never, install));
-  const store = memoryStore();
   await store.putPackage(pkg);
   await store.putPlacement({ id: "p1", slot: "main", widget: { id: "tasks", version: "1.0.0" }, params: {} });
   const log: string[] = [];
@@ -934,4 +940,101 @@ test("admit_refuses_an_intent_before_dispatch", async () => {
   expect(f.written).toEqual([]);
   expect(f.rendered).toEqual([]);
   expect(f.events.map((event) => event.type)).toEqual(["load-failed", "load-failed"]);
+});
+
+const dirs: string[] = [];
+afterAll(() => Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))));
+const referenceStores: [string, () => Promise<Store>][] = [
+  ["memoryStore", async () => memoryStore()],
+  [
+    "fileStore",
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), "liveframe-claim-"));
+      dirs.push(dir);
+      return fileStore(dir);
+    },
+  ],
+];
+
+for (const [label, create] of referenceStores) {
+  test(`same_intent_posted_twice_dispatches_once (${label})`, async () => {
+    const f = await fixture(undefined, (await create()) as ReturnType<typeof memoryStore>);
+    const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+    const origin = originOf(f.first, claim, "onPress");
+    const once = value(await handle(f, claim, "onPress", { origin }));
+    // The revision the origin names is still served, as when a render is skipped.
+    await handle(f, claim, "onPress", { origin, actions: once.actions });
+    expect(f.log).toEqual(["authorize", "dispatch"]);
+    expect(f.events.filter((event) => event.type === "intent-refused")).toEqual([
+      { type: "intent-refused", placementId: "p1", reason: "duplicate" },
+    ]);
+    const field = nodeOf(f.first.tree, "textField");
+    const write = {
+      origin: originOf(f.first, field, "onChange"),
+      intent: { type: "setState", key: "label", value: "x" },
+    };
+    await handle(f, field, "onChange", write as never);
+    await handle(f, field, "onChange", write as never);
+    expect(f.log).toEqual(["authorize", "dispatch", "authorize", f.host.store.putStateIf ? "putStateIf" : "putState"]);
+  });
+
+  test(`concurrent_duplicates_dispatch_once (${label})`, async () => {
+    const f = await fixture(undefined, (await create()) as ReturnType<typeof memoryStore>);
+    const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+    const origin = originOf(f.first, claim, "onPress");
+    const results = await Promise.all([1, 2, 3].map(() => handle(f, claim, "onPress", { origin })));
+    expect(results.every((result) => result.ok)).toBe(true);
+    expect(f.log.filter((entry) => entry === "dispatch")).toEqual(["dispatch"]);
+    expect(f.log.filter((entry) => entry === "authorize")).toEqual(["authorize"]);
+  });
+}
+
+test("duplicate_returns_the_given_frame_and_actions", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const origin = originOf(f.first, claim, "onPress");
+  value(await handle(f, claim, "onPress", { origin }));
+  f.rendered.length = 0;
+  f.reads.length = 0;
+  f.events.length = 0;
+  const actions = { "tasks.claim": { status: "pending", action: "tasks.claim" } } as const;
+  const again = value(await handle(f, claim, "onPress", { origin, actions }));
+  expect(again.served).toBe(f.first);
+  expect(again.actions).toBe(actions);
+  expect(f.rendered).toEqual([]);
+  expect(f.reads).toEqual([]);
+  expect(f.events).toEqual([{ type: "intent-refused", placementId: "p1", reason: "duplicate" }]);
+});
+
+test("origin_without_intent_id_is_refused_when_the_store_claims", async () => {
+  const f = await fixture();
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const { intentId: _, ...bare } = originOf(f.first, claim, "onPress");
+  const result = value(await handle(f, claim, "onPress", { origin: bare }));
+  expect(result.actions).toEqual({
+    "tasks.claim": { status: "refused", action: "tasks.claim", reason: "Not accepted" },
+  });
+  const field = nodeOf(f.first.tree, "textField");
+  const { intentId: __, ...write } = originOf(f.first, field, "onChange");
+  const refused = await handle(f, field, "onChange", {
+    origin: write,
+    intent: { type: "setState", key: "label", value: "x" },
+  });
+  expect(errorsOf(refused)).toEqual([expect.objectContaining({ kind: "invalid-prop", pointer: "/origin/intentId" })]);
+  expect(f.log).toEqual([]);
+  expect(f.events.map((event) => event.type === "intent-refused" && event.reason)).toEqual([
+    "not-offered",
+    "not-offered",
+  ]);
+});
+
+test("store_without_claim_intent_behaves_as_before", async () => {
+  const f = await fixture();
+  delete (f.host.store as Partial<Store>).claimIntent;
+  const claim = nodeOf(f.first.tree, "button", "tasks.claim");
+  const { intentId: _, ...bare } = originOf(f.first, claim, "onPress");
+  const origin = originOf(f.first, claim, "onPress");
+  for (const posted of [bare, origin, origin]) value(await handle(f, claim, "onPress", { origin: posted }));
+  expect(f.log).toEqual(["authorize", "dispatch", "authorize", "dispatch", "authorize", "dispatch"]);
+  expect(f.events.filter((event) => event.type === "intent-refused")).toEqual([]);
 });

@@ -276,21 +276,29 @@
     "subpath": "./host",
     "name": "HostEvent",
     "change": "widened",
-    "reason": "Adds the `unconfirmed` reason to `intent-refused` for a confirm-required action lacking the confirmation assertion (LF-22).",
+    "reason": "Adds the `unconfirmed` reason to `intent-refused` for a confirm-required action lacking the confirmation assertion (LF-22), and the `duplicate` reason for an intent id the store already claimed (LF-23).",
     "hostAction": "Handle `unconfirmed` if you switch on refusal reasons.",
-    "task": "044 T4"
+    "task": "044 T4, 044 T5"
   },
   {
     "subpath": "./host",
     "name": "handleIntent",
     "change": "changed",
-    "reason": "An offered action with `confirm: true` requires `origin.confirmed === true` before it reaches `authorize` or `dispatch` (LF-22).",
+    "reason": "An offered action with `confirm: true` requires `origin.confirmed === true` before it reaches `authorize` or `dispatch` (LF-22). With a store that has `claimIntent`, an intent id is claimed before `authorize`: a duplicate runs nothing, and an origin without `intentId` is refused (LF-23).",
     "hostAction": "Upgrade host and client together and forward the whole renderer origin.",
-    "task": "044 T4",
+    "task": "044 T4, 044 T5",
     "migration": "The host refuses an unconfirmed action",
     "behavior": {
       "file": "src/__tests__/host-intent.test.ts",
       "test": "unconfirmed_confirm_required_action_is_refused_before_authorize"
     }
+  },
+  {
+    "subpath": "./store",
+    "name": "Store",
+    "change": "widened",
+    "reason": "Adds the optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`, an atomic first-claim check within one placement and scope, implemented by `memoryStore()` and `fileStore()` (LF-23).",
+    "hostAction": "None.",
+    "task": "044 T5"
   }
 ]

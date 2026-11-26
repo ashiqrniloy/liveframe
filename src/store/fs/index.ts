@@ -9,13 +9,14 @@ import type { Json } from "../../formats/tree.ts";
 import { queue } from "../../internal.ts";
 import { sha256 } from "../../pack/hash.ts";
 import { isRecord } from "../../schema.ts";
+import { type Claims, claim } from "../claims.ts";
 import type { Store } from "../index.ts";
 import { sameState } from "../same.ts";
 import { assertScope } from "../scope.ts";
 
 // Serialize package checks and writes across store instances in this writing process.
 const packages = queue();
-// Serialize state compare-and-set, so a check and its write are never interleaved in this process.
+// Serialize state compare-and-set and intent claims, so a check and its write are never interleaved in this process.
 const states = queue();
 
 // A file name's encoded form, keeping "name.json" inside NAME_MAX (255 bytes).
@@ -73,13 +74,17 @@ async function write(file: string, source: string): Promise<void> {
   }
 }
 
-/** One JSON file per record, replaced atomically. Assumes one writing process; `putStateIf` is atomic within it. */
+/**
+ * One JSON file per record, replaced atomically. Assumes one writing process; `putStateIf` and `claimIntent` are
+ * atomic within it.
+ */
 export function fileStore(dir: string): Store {
   const path = (kind: string, ...keys: string[]) => join(dir, kind, `${keys.map(fileName).join("/")}.json`);
-  const statePath = (id: string, scope: string) => {
+  const scoped = (kind: string, id: string, scope: string) => {
     assertScope(scope);
-    return scope === "" ? path("states", id) : path("states", id, scope);
+    return scope === "" ? path(kind, id) : path(kind, id, scope);
   };
+  const statePath = (id: string, scope: string) => scoped("states", id, scope);
   return {
     putPackage(pkg) {
       const source = JSON.stringify(pkg);
@@ -109,6 +114,8 @@ export function fileStore(dir: string): Store {
       await rm(path("placements", id), { force: true });
       await rm(path("states", id), { force: true });
       await rm(join(dir, "states", fileName(id)), { recursive: true, force: true });
+      await rm(path("claims", id), { force: true });
+      await rm(join(dir, "claims", fileName(id)), { recursive: true, force: true });
     },
     async listPlacements() {
       const directory = join(dir, "placements");
@@ -144,6 +151,14 @@ export function fileStore(dir: string): Store {
         if (!sameState(await read<Json>(file), expected)) return false;
         await write(file, source);
         return true;
+      });
+    },
+    claimIntent(id, scope, intentId, revision) {
+      const file = scoped("claims", id, scope);
+      return states(async () => {
+        const next = claim(await read<Claims>(file), intentId, revision);
+        if (next) await write(file, JSON.stringify(next));
+        return next !== undefined;
       });
     },
     putStyle: (style) => write(path("styles", style.kind, style.id, style.version), JSON.stringify(style)),

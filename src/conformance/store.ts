@@ -144,6 +144,36 @@ export function storeSuite({
     ]);
     equal(failure.errors[0]?.pointer, "/scope", "Scope failure must identify /scope");
   });
+  // Optional method (spec §7.4): a store without `claimIntent` passes these cases unchanged.
+  add("claim_intent_claims_once", async (store, equal) => {
+    if (!store.claimIntent) return;
+    equal(await store.claimIntent("home", "", "intent-0000000001", 1), true, "A first claim must succeed");
+    equal(await store.claimIntent("home", "", "intent-0000000001", 1), false, "A repeated claim must fail");
+    equal(await store.claimIntent("home", "", "intent-0000000002", 1), true, "Another id must be claimable");
+    const claims = await Promise.all(
+      Array.from({ length: 8 }, () => store.claimIntent?.("home", "", "intent-0000000003", 1)),
+    );
+    equal(claims.filter(Boolean).length, 1, "Concurrent claims of one id must succeed exactly once");
+  });
+  add("claim_intent_is_scoped", async (store, equal) => {
+    if (!store.claimIntent) return;
+    const id = "intent-0000000001";
+    equal(await store.claimIntent("home", "viewer:42", id, 1), true, "A first claim must succeed");
+    equal(await store.claimIntent("home", "viewer:43", id, 1), true, "Another scope's claim must not block");
+    equal(await store.claimIntent("home", "", id, 1), true, "The shared scope must not see a viewer's claim");
+    equal(await store.claimIntent("other", "viewer:42", id, 1), true, "Another placement's claim must not block");
+    equal(await store.claimIntent("home", "viewer:42", id, 1), false, "The claim must hold within its scope");
+    let failure: unknown;
+    try {
+      await store.claimIntent("home", "a".repeat(129), id, 1);
+    } catch (error) {
+      failure = error;
+    }
+    check(failure instanceof LiveframeFailure, "store_claim_intent_is_scoped", "§7.4", [
+      "An invalid scope must reject, never fall back to shared claims",
+    ]);
+    equal(failure.errors[0]?.pointer, "/scope", "Scope failure must identify /scope");
+  });
   add("opens_empty_and_returns_undefined_for_missing_records", async (store, equal) => {
     equal(await store.listPlacements(), [], "A new scope must have no placements");
     equal(await store.getPackage("missing", "1"), undefined, "Missing package must be undefined");

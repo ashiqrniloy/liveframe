@@ -25,6 +25,12 @@ export interface Store {
    * JSON (`undefined`: none stored), atomically within one `(placementId, scope)`, and resolves whether it wrote.
    */
   putStateIf?(placementId: string, scope: string, expected: Json | undefined, next: Json): Promise<boolean>;
+  /**
+   * Optional (spec §7.4): records `intentId` as claimed within one `(placementId, scope)`, atomically, and resolves
+   * `true` only for its first claim. A store may forget claims made at a revision below the newest it has seen for
+   * that placement and scope, and may keep at most the newest 1,024.
+   */
+  claimIntent?(placementId: string, scope: string, intentId: string, revision: number): Promise<boolean>;
   putStyle(style: StyleRecord): Promise<void>;
   getStyle(kind: StyleRecord["kind"], id: string, version: string): Promise<StyleRecord | undefined>;
 }
