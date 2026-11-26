@@ -83,6 +83,17 @@ export type SurfaceEvent = Readonly<
   | { type: "binding-failed"; nodeId: string; prop?: string; errors: readonly LiveframeError[] }
   | { type: "confirm-dropped"; nodeId: string }
   | {
+      /**
+       * An emit held while another was in flight was not sent (spec §11): `not-offered` when the tree accepted by
+       * then no longer offers an equal intent at that node and event, `surface-replaced` when another surface is
+       * on screen, `queue-full` when the hold was full, `unmounted` when the surface was unmounted.
+       */
+      type: "emit-dropped";
+      nodeId: string;
+      event: string;
+      reason: "not-offered" | "surface-replaced" | "queue-full" | "unmounted";
+    }
+  | {
       /** The host's `onIntent` threw or its promise rejected. The intent and the error are not carried. */
       type: "intent-failed";
       nodeId: string;
@@ -135,6 +146,12 @@ export type SurfaceCoreOptions = {
    * `Math.random`, which is not unpredictable, so an app that embeds the core directly should pass its own.
    */
   readonly intentId?: (() => string) | undefined;
+  /**
+   * How many host emits are held while one is in flight (spec §11): an integer from 0 to 16, default 16. An emit is
+   * in flight from the call to `onIntent` until the promise it returned settles, so `onIntent` should resolve once
+   * the answering frame has been accepted. 0 sends every emit at once, as before 0.5.0.
+   */
+  readonly emitQueue?: number;
   /**
    * Receives a frozen event for each decision the core makes that a host would want to see. Read when used,
    * like the callbacks; a throw or a rejected promise is contained. Nothing is built while it is absent.
@@ -244,13 +261,16 @@ function weakIntentId(): string {
 
 /**
  * The host's promise, when it returns one, with rejection contained: a failed intent must not
- * surface as an unhandled rejection from a primitive's `emit`. `failed` is told of a rejection.
+ * surface as an unhandled rejection from a primitive's `emit`. `failed` is told of a rejection, `after` of either.
  */
-function settled(result: unknown, failed?: () => void): Promise<void> | undefined {
+function settled(result: unknown, failed?: () => void, after?: () => void): Promise<void> | undefined {
   if (!isThenable(result)) return undefined;
   return Promise.resolve(result).then(
-    () => undefined,
-    () => failed?.(),
+    () => after?.(),
+    () => {
+      failed?.();
+      after?.();
+    },
   );
 }
 
@@ -277,6 +297,15 @@ type Subtree = {
   readonly readers: ReadonlySet<UiNode>;
 };
 
+/** A host emit held while another is in flight: sent from a later tree only if it offers the same intent. */
+type Held = {
+  readonly intent: Intent;
+  readonly origin: IntentOrigin;
+  readonly value: Json | undefined;
+  /** Settles the promise the held `emit` returned. */
+  readonly done: () => void;
+};
+
 /** The facts the core reads from its validator, looked up once on first use. */
 type CoreFacts = { readonly actions: ActionFacts; readonly local: LocalFacts; readonly keys: readonly string[] };
 
@@ -301,8 +330,18 @@ type CoreState = {
   readonly pendingRevert: Map<string, Json | undefined>;
   /** The validator's facts: read when first needed, so a core over a validator that never accepts a tree does no lookup. */
   known: CoreFacts | undefined;
+  /** The most host emits held while one is in flight; 0 turns the queue off. */
+  readonly limit: number;
+  /** Called when an in-flight emit settles: sends what is held. Absent when the queue is off. */
+  readonly settle: (() => void) | undefined;
   /** True while the surface is mounted: a confirmed intent dispatches only then. */
   mounted: boolean;
+  /** True once the surface was unmounted and not mounted again: a held emit is dropped. */
+  detached: boolean;
+  /** True from the call to `onIntent` until the promise it returned settles. */
+  inFlight: boolean;
+  /** Host emits waiting, in order; created on the first hold. */
+  held: Held[] | undefined;
   /** True while a confirmation is pending: a second confirmed intent is dropped. */
   confirming: boolean;
   local: LocalState;
@@ -353,15 +392,99 @@ function rejected(core: CoreState, node: UiNode, event: string, reason: "invalid
  * Calls the host's `onIntent`, containing a throw or a rejection and reporting either as `intent-failed`:
  * the host's failure is not the primitive's, so `emit` never throws for it and its promise never rejects.
  */
-function hand(options: SurfaceCoreOptions, intent: Intent, origin: IntentOrigin): Promise<void> | undefined {
+function hand(core: CoreState, intent: Intent, origin: IntentOrigin): Promise<void> | undefined {
+  const { options } = core;
   const failed = options.onEvent
     ? () => notify(options, { type: "intent-failed", nodeId: origin.nodeId, event: origin.event })
     : undefined;
   try {
-    return settled(options.onIntent(intent, origin), failed);
+    const sent = settled(options.onIntent(intent, origin), failed, core.settle);
+    if (sent && core.settle) core.inFlight = true;
+    return sent;
   } catch {
     failed?.();
     return undefined;
+  }
+}
+
+function dropped(
+  core: CoreState,
+  origin: IntentOrigin,
+  reason: "not-offered" | "surface-replaced" | "queue-full" | "unmounted",
+) {
+  const { options } = core;
+  if (options.onEvent) notify(options, { type: "emit-dropped", nodeId: origin.nodeId, event: origin.event, reason });
+}
+
+/**
+ * Sends a host emit, or holds it while another is in flight (spec §11). A held emit's promise settles once it is
+ * sent and settled, or dropped; it never rejects.
+ */
+function send(
+  core: CoreState,
+  intent: Intent,
+  origin: IntentOrigin,
+  value: Json | undefined,
+): Promise<void> | undefined {
+  if (!core.inFlight && !core.held?.length) return hand(core, intent, origin);
+  core.held ??= [];
+  if (core.held.length >= core.limit) {
+    dropped(core, origin, "queue-full");
+    return undefined;
+  }
+  const { held } = core;
+  return new Promise((done) => void held.push({ intent, origin, value, done }));
+}
+
+/** The drawn context of node `id`, or undefined when no drawn node has it. */
+function drawn(item: NodeContext | undefined, id: string): NodeContext | undefined {
+  if (!item || item.id === id) return item;
+  for (const child of item.items) {
+    const found = drawn(child, id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * A held emit against the tree accepted by now: its node must still offer, for the same event, an intent equal to
+ * the held one, which is then raised with this tree's revision and the held id and confirmation. Only the surface
+ * core does this; a host or a transport never rewrites an origin (spec §7.7 H2).
+ */
+function reoffered(
+  core: CoreState,
+  held: Held,
+): { intent: Intent; origin: IntentOrigin } | "not-offered" | "surface-replaced" | "unmounted" {
+  const { tree } = core;
+  const { origin } = held;
+  if (core.detached) return "unmounted";
+  if (!tree || tree.surfaceId !== origin.surfaceId) return "surface-replaced";
+  const node = core.valid ? drawn(core.root, origin.nodeId) : undefined;
+  const offered =
+    node && !node.fault && node.node.events && Object.hasOwn(node.node.events, origin.event)
+      ? node.node.events[origin.event]
+      : undefined;
+  if (!offered || offered.type === "setLocal") return "not-offered";
+  const intent = complete(offered, held.value, core.local);
+  if (!sameJson(intent, held.intent)) return "not-offered";
+  return { intent, origin: Object.freeze({ ...origin, revision: tree.revision }) };
+}
+
+/** Sends held emits in order until one is in flight. */
+function release(core: CoreState): void {
+  core.inFlight = false;
+  const { held } = core;
+  while (!core.inFlight && held?.length) {
+    const next = held.shift() as Held;
+    const found = reoffered(core, next);
+    if (typeof found === "string") {
+      dropped(core, next.origin, found);
+      next.done();
+      continue;
+    }
+    const sent = hand(core, found.intent, found.origin);
+    if (sent) sent.then(next.done);
+    else next.done();
   }
 }
 
@@ -376,11 +499,12 @@ function raise(
   intent: Intent,
   origin: IntentOrigin,
   meta: { confirm: boolean; irreversible: boolean } | undefined,
+  value: Json | undefined,
   onApprove?: () => Intent | undefined,
 ): Promise<void> | undefined {
   const { options } = core;
   const { confirm } = options;
-  if (!confirm || !meta?.confirm) return hand(options, onApprove?.() ?? intent, origin);
+  if (!confirm || !meta?.confirm) return send(core, onApprove?.() ?? intent, origin, value);
   if (core.confirming) {
     if (options.onEvent) notify(options, { type: "confirm-dropped", nodeId: origin.nodeId });
     return undefined;
@@ -402,7 +526,7 @@ function raise(
       return;
     }
     const final = (core.tree?.surfaceId === origin.surfaceId ? onApprove?.() : undefined) ?? intent;
-    await hand(options, final, Object.freeze({ ...origin, confirmed: true as const }));
+    await send(core, final, Object.freeze({ ...origin, confirmed: true as const }), value);
   })();
 }
 
@@ -486,7 +610,7 @@ function context(
         event,
         intentId: (core.options.intentId ?? weakIntentId)(),
       });
-      return raise(core, complete(intent, value, core.local), origin, meta, apply);
+      return raise(core, complete(intent, value, core.local), origin, meta, value, apply);
     },
     items,
     fault,
@@ -506,6 +630,9 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
   const compiled = new WeakMap<UiNode, Bindings | null>();
   const subtrees = new WeakMap<UiNode, Subtree>();
   const listeners = new Set<() => void>();
+  const limit = options.emitQueue ?? 16;
+  if (!Number.isInteger(limit) || limit < 0 || limit > 16)
+    throw new RangeError("emitQueue must be an integer from 0 to 16");
   const core: CoreState = {
     options,
     specs: specsFor(catalog),
@@ -513,7 +640,12 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     writeLocal,
     pendingRevert: new Map(),
     known: undefined,
+    limit,
+    settle: limit ? () => release(core) : undefined,
     mounted: false,
+    detached: false,
+    inFlight: false,
+    held: undefined,
     confirming: false,
     local: NO_LOCAL,
     tree: undefined,
@@ -872,8 +1004,10 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     },
     attach() {
       core.mounted = true;
+      core.detached = false;
       return () => {
         core.mounted = false;
+        core.detached = true;
       };
     },
     fail(node) {

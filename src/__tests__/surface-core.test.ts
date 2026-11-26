@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { compileValidator, type Intent, type UiNode, type UiTree, validateCatalog } from "@arnilo/liveframe";
+import {
+  compileValidator,
+  type Intent,
+  type IntentOrigin,
+  type Json,
+  type UiNode,
+  type UiTree,
+  validateCatalog,
+} from "@arnilo/liveframe";
 import {
   createSurfaceCore,
   type NodeContext,
@@ -781,6 +789,190 @@ describe("intents", () => {
   });
 });
 
+describe("emit queue", () => {
+  const check = (id: string, args: Record<string, Json> = { id: "t1" }): UiNode => ({
+    id,
+    kind: "button",
+    props: { label: "Go" },
+    events: { onPress: { type: "action", name: "tasks.claim", args } },
+  });
+  /** A host whose `onIntent` answers each intent only when the test says so. */
+  function slow(extra: Partial<SurfaceCoreOptions> = {}) {
+    const sent: { intent: Intent; origin: IntentOrigin; answer: () => void }[] = [];
+    const seen: SurfaceEvent[] = [];
+    const core = createSurfaceCore({
+      catalog,
+      validator,
+      onIntent: (intent, origin) => new Promise<void>((answer) => void sent.push({ intent, origin, answer })),
+      onEvent: (event) => void seen.push(event),
+      ...extra,
+    });
+    const press = (id = "root/a") => drawnItem(core.snapshot().root, id)?.emit("onPress");
+    return { core, sent, seen, press };
+  }
+  const drawnItem = (root: NodeContext | undefined, id: string) => root?.items.find((item) => item.id === id);
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test("second_emit_waits_and_is_sent_with_the_new_revision", async () => {
+    const { core, sent, press } = slow();
+    core.accept(tree([check("root/a"), check("root/b")]));
+    press("root/a");
+    const second = press("root/b");
+    expect(sent).toHaveLength(1);
+    // The answering frame arrives before the host's promise settles (the transport contract).
+    core.accept(tree([check("root/a"), check("root/b")], { revision: 2 }));
+    sent[0]?.answer();
+    await flush();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.origin).toMatchObject({ surfaceId: "s", revision: 2, nodeId: "root/b", event: "onPress" });
+    sent[1]?.answer();
+    await expect(second).resolves.toBeUndefined();
+  });
+
+  test("held_emit_keeps_its_intent_id", async () => {
+    let n = 0;
+    const { core, sent, press } = slow({ intentId: () => `id-${String(++n).padStart(14, "0")}` });
+    core.accept(tree([check("root/a"), check("root/b")]));
+    press("root/a");
+    press("root/b");
+    core.accept(tree([check("root/a"), check("root/b")], { revision: 2 }));
+    sent[0]?.answer();
+    await flush();
+    expect(n).toBe(2);
+    expect(sent.map((item) => item.origin.intentId)).toEqual(["id-00000000000001", "id-00000000000002"]);
+  });
+
+  test("held_emit_whose_node_vanished_is_dropped_and_reported", async () => {
+    const { core, sent, seen, press } = slow();
+    core.accept(tree([check("root/a"), check("root/b")]));
+    press("root/a");
+    const second = press("root/b");
+    core.accept(tree([check("root/a")], { revision: 2 }));
+    sent[0]?.answer();
+    await expect(second).resolves.toBeUndefined();
+    expect(sent).toHaveLength(1);
+    expect(seen).toEqual([{ type: "emit-dropped", nodeId: "root/b", event: "onPress", reason: "not-offered" }]);
+  });
+
+  test("held_emit_whose_offered_intent_changed_is_dropped", async () => {
+    const { core, sent, seen, press } = slow();
+    core.accept(tree([check("root/a", { id: "on" })]));
+    press();
+    const second = press();
+    // The toggle's offer flipped: pressing it again now means the opposite.
+    core.accept(tree([check("root/a", { id: "off" })], { revision: 2 }));
+    sent[0]?.answer();
+    await second;
+    expect(sent).toHaveLength(1);
+    expect(seen).toEqual([{ type: "emit-dropped", nodeId: "root/a", event: "onPress", reason: "not-offered" }]);
+  });
+
+  test("held_emit_on_a_replaced_or_unmounted_surface_is_dropped", async () => {
+    const replaced = slow();
+    replaced.core.accept(tree([check("root/a")]));
+    replaced.press();
+    const second = replaced.press();
+    replaced.core.accept(tree([check("root/a")], { surfaceId: "other" }));
+    replaced.sent[0]?.answer();
+    await second;
+    expect(replaced.seen).toEqual([
+      { type: "emit-dropped", nodeId: "root/a", event: "onPress", reason: "surface-replaced" },
+    ]);
+    const gone = slow();
+    const detach = gone.core.attach();
+    gone.core.accept(tree([check("root/a")]));
+    gone.press();
+    const held = gone.press();
+    detach();
+    gone.sent[0]?.answer();
+    await held;
+    expect(gone.sent).toHaveLength(1);
+    expect(gone.seen).toEqual([{ type: "emit-dropped", nodeId: "root/a", event: "onPress", reason: "unmounted" }]);
+  });
+
+  test("queue_overflow_drops_with_queue_full", async () => {
+    const { core, sent, seen, press } = slow();
+    core.accept(tree([check("root/a")]));
+    press();
+    const held = Array.from({ length: 16 }, () => press());
+    expect(press()).toBeUndefined();
+    expect(seen).toEqual([{ type: "emit-dropped", nodeId: "root/a", event: "onPress", reason: "queue-full" }]);
+    // Each held emit is sent in order, one at a time.
+    for (let i = 0; i < 16; i++) {
+      sent[i]?.answer();
+      await flush();
+    }
+    sent[16]?.answer();
+    await Promise.all(held);
+    expect(sent).toHaveLength(17);
+  });
+
+  test("on_intent_without_a_promise_sends_at_once", () => {
+    const { core, intents } = open();
+    core.accept(tree([check("root/a")]));
+    for (let i = 0; i < 3; i++) core.snapshot().root?.items[0]?.emit("onPress");
+    expect(intents).toHaveLength(3);
+  });
+
+  test("queue_off_sends_every_emit_at_once", () => {
+    const { core, sent, press } = slow({ emitQueue: 0 });
+    core.accept(tree([check("root/a")]));
+    press();
+    press();
+    expect(sent).toHaveLength(2);
+    expect(() => slow({ emitQueue: 17 })).toThrow(RangeError);
+    expect(() => slow({ emitQueue: 1.5 })).toThrow(RangeError);
+  });
+
+  test("a_rejected_emit_releases_the_queue", async () => {
+    let calls = 0;
+    const { core, press } = slow({
+      onIntent: () => (++calls === 1 ? Promise.reject(new Error("down")) : undefined),
+    });
+    core.accept(tree([check("root/a")]));
+    press();
+    await press();
+    expect(calls).toBe(2);
+  });
+
+  test("confirmation_and_local_writes_run_when_the_user_acts", async () => {
+    const confirmed: Intent[] = [];
+    const { core, sent, press } = slow({
+      validator: confirming,
+      confirm: async (intent) => {
+        confirmed.push(intent);
+        return true;
+      },
+    });
+    core.attach();
+    const escalate: UiNode = {
+      id: "root/e",
+      kind: "button",
+      props: { label: "E" },
+      events: {
+        onPress: {
+          type: "action",
+          name: "tasks.escalate",
+          args: { id: "t1", reason: "r" },
+          local: [{ key: "expanded", value: true }],
+        },
+      },
+    };
+    core.accept(tree([check("root/a"), escalate]));
+    press();
+    const second = press("root/e");
+    await flush();
+    expect(confirmed).toHaveLength(1);
+    expect(core.snapshot().local.expanded).toBe(true);
+    expect(sent).toHaveLength(1);
+    sent[0]?.answer();
+    await flush();
+    expect(sent[1]?.origin).toMatchObject({ nodeId: "root/e", confirmed: true });
+    sent[1]?.answer();
+    await second;
+  });
+});
+
 describe("observability events", () => {
   const button = (events: NonNullable<UiNode["events"]>): UiNode => ({
     id: "root/b",
@@ -1003,6 +1195,7 @@ describe("observability events", () => {
       "binding-failed",
       "confirm-dropped",
       "intent-failed",
+      "emit-dropped",
     ]);
     const frozen: unknown[] = [];
     const freeze = Object.freeze;
@@ -1044,14 +1237,16 @@ describe("observability events", () => {
       );
       const items = core.snapshot().root?.items ?? [];
       expect(() => items[0]?.emit("onPress", "x")).toThrow();
-      await items[0]?.emit("onPress");
+      // The second press is held behind the first, then dropped once the surface has unmounted.
+      const first = items[0]?.emit("onPress");
+      const held = items[0]?.emit("onPress");
       const node = items[1]?.node;
       if (node) core.fail(node);
       const pending = items[2]?.emit("onPress");
       items[2]?.emit("onPress");
       detach();
       release(true);
-      await pending;
+      await Promise.all([pending, first, held]);
     } finally {
       Object.freeze = freeze;
     }

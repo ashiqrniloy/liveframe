@@ -17,7 +17,7 @@
 | LF-36 | The streaming loop rebuilds the tree on every chunk. | | | |
 | LF-39 | Hydration draws every node twice. | | | |
 | LF-41 | Benchmarks are not at adopter scale. | | | |
-| LF-42 | A second emit from one revision is dropped. | | | |
+| LF-42 | A second emit from one revision is dropped. | While a host emit is in flight (from the call to `onIntent` until its promise settles), the surface core holds later host emits, in order, up to `SurfaceCoreOptions.emitQueue` (0 to 16, default 16; `/react` and `/dom` use the default). When the in-flight emit settles, the next held emit is sent with the tree accepted by then, keeping its `intentId` and `confirmed`, only when the same node still offers an equal intent for that event; otherwise `emit-dropped` (`not-offered`, `surface-replaced`, `queue-full`, `unmounted`). Confirmation and `local` writes run when the user acts. Resolve `onIntent`'s promise after the answering frame has been passed to the surface. | §11 | At most 16 held emits per surface; one tree walk and one completion per held emit. No allocation on an emit with nothing in flight. |
 | LF-43 | Carriers cannot hold arrays, selection sets or larger events. | | | |
 | LF-45 | The layout vocabulary has gaps. | | | |
 | LF-48 | There is no navigation intent or URL-bound state. | | | |

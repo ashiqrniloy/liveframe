@@ -356,3 +356,31 @@ test("emit_rejection_is_contained", async () => {
     process.off("unhandledRejection", onUnhandled);
   }
 });
+
+test("surface_holds_an_emit_while_one_is_in_flight", async () => {
+  const contexts = new Map<string, ImplementationProps>();
+  const { Surface } = renderer((kind, props) => contexts.set(kind, props));
+  const answers: (() => void)[] = [];
+  renderToString(
+    <Surface
+      {...surfaceProps}
+      tree={withRoot({
+        id: "root",
+        kind: "button",
+        props: { label: "Load" },
+        events: { onPress: { type: "setState", key: "reason", value: "saved" } },
+      })}
+      onIntent={() => new Promise<void>((resolve) => void answers.push(resolve))}
+    />,
+  );
+  const emit = contexts.get("button")?.emit;
+  if (!emit) throw new Error("Missing emit");
+  emit("onPress");
+  const second = emit("onPress");
+  expect(answers).toHaveLength(1);
+  answers[0]?.();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(answers).toHaveLength(2);
+  answers[1]?.();
+  await second;
+});

@@ -161,6 +161,59 @@ test("dom_refuses_a_confirm_required_action_without_confirm_and_mints_intent_ids
   });
 }, 30000);
 
+test("two_fast_emits_under_latency_both_take_effect", async () => {
+  await withPage(async (page) => {
+    const outcome = await page.evaluate(async () => {
+      const t = window.domTest;
+      // A host that answers each intent after a delay and, like `handleIntent`, refuses a stale revision (H2).
+      const done = new Set<string>();
+      let revision = 1;
+      const refused: number[] = [];
+      const box = (id: string) => ({
+        id: `root/${id}`,
+        kind: "checkbox",
+        props: { label: id, checked: done.has(id) },
+        events: { onChange: { type: "action" as const, name: "tasks.claim", args: { id } } },
+      });
+      const tree = (ids: readonly string[]) => ({
+        format: "liveframe/1",
+        catalogId: "proof.ui@1",
+        surfaceId: "s",
+        revision,
+        root: { id: "root", kind: "stack", props: {}, children: ids.map(box) },
+      });
+      let rows = ["a", "b", "gone"];
+      t.mount({
+        onIntent: async (intent, origin) => {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          if (origin.revision !== revision || intent.type !== "action") {
+            refused.push(origin.revision);
+            return;
+          }
+          done.add(String(intent.args.id));
+          revision++;
+          if (done.has("a")) rows = rows.filter((id) => id !== "gone");
+          // The answering frame is accepted before the promise resolves (the transport contract).
+          t.updateRaw(tree(rows));
+        },
+      });
+      t.updateRaw(tree(rows));
+      const sent = [t.emit("root/a", "onChange", true), t.emit("root/b", "onChange", true)];
+      const vanished = t.emit("root/gone", "onChange", true);
+      await Promise.all([...sent, vanished]);
+      const checked = ["a", "b"].map(
+        (id) => JSON.parse(t.element(`root/${id}`)?.firstElementChild?.getAttribute("data-props") ?? "{}").checked,
+      );
+      return { checked, refused, events: [...t.events] };
+    });
+    expect(outcome.checked).toEqual([true, true]);
+    expect(outcome.refused).toEqual([]);
+    expect(outcome.events).toEqual([
+      { type: "emit-dropped", nodeId: "root/gone", event: "onChange", reason: "not-offered" },
+    ]);
+  });
+}, 30000);
+
 test("dom_invalid_arrival_draws_only_the_fallback", async () => {
   await withPage(async (page) => {
     const outcome = await page.evaluate(() => {

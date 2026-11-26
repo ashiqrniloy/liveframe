@@ -509,9 +509,19 @@ surface and accepted revision. **The host re-checks every intent on dispatch**:
 reject stale revisions and intents not offered by the current tree; check the
 manifest's state keys and action allowlist, the filled value/argument schemas,
 and the user's authorization. Browser checks grant no authority. Keep the origin captured at emit time when
-queueing transport requests; never rewrite its revision to the latest one. Two
-emits from one revision can race: after a state update the second is stale and
-must be retried by a fresh interaction with the new tree.
+queueing transport requests; never rewrite its revision to the latest one.
+
+The surface sends host emits one at a time. Return a promise from `onIntent` and
+resolve it after the answering frame has been passed to the surface (`update`,
+`<Surface tree>` or `core.accept`), or once the refusal or error is known: until
+then, later host emits are held in order (at most 16; `emitQueue: 0` on a bare
+core holds none). When the promise settles, the surface sends the next held emit
+from the tree it shows by then, with the new `revision` and the same `intentId`,
+but only if the same node still offers an equal intent for that event. Otherwise
+it reports `emit-dropped` and sends nothing, so a toggle whose offer flipped never
+sends the opposite of what the user pressed. Only the surface does this, because
+only it knows what the user now sees. An `onIntent` that returns no promise sends
+every emit at once.
 
 For `setState`, the host updates placement state, re-runs the widget on the backend,
 and returns a validated tree with a newer revision. Pass that new object to
@@ -564,6 +574,7 @@ Each event is frozen and has a `type`:
 | `implementation-failed` | An implementation threw | `nodeId`, `kind` |
 | `binding-failed` | A `when` or `bind` failed to evaluate, or a bound value failed its prop schema | `nodeId`, `prop?`, `errors` |
 | `confirm-dropped` | A confirmation-requiring emit was dropped (another is pending, or approval came after unmount) | `nodeId` |
+| `emit-dropped` | An emit held while another was in flight was not sent: the tree no longer offers an equal intent there (`not-offered`), another surface replaced it (`surface-replaced`), the hold was full (`queue-full`), or the surface unmounted (`unmounted`) | `nodeId`, `event`, `reason` |
 | `intent-failed` | The host's `onIntent` threw or its promise rejected, with or without a confirmation. `emit` still never throws for it and its promise still resolves | `nodeId`, `event` |
 | `focus-missed` | A changed `focus` mark found no element with the node's `domId` in the surface (`no-element`), or the element did not take focus (`not-focusable`) | `nodeId`, `reason` |
 

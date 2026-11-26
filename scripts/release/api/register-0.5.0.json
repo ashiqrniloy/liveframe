@@ -205,9 +205,9 @@
     "subpath": "./surface",
     "name": "SurfaceEvent",
     "change": "widened",
-    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22).",
+    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22). Adds `{ type: \"emit-dropped\"; nodeId; event; reason }` for an emit held while another was in flight and not sent: `not-offered`, `surface-replaced`, `queue-full` or `unmounted` (LF-42).",
     "hostAction": "None.",
-    "task": "044 T2, 044 T3"
+    "task": "044 T2, 044 T3, 044 T8"
   },
   {
     "subpath": ".",
@@ -228,18 +228,19 @@
   {
     "subpath": "./surface",
     "name": "SurfaceCoreOptions",
-    "change": "widened",
-    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23).",
-    "hostAction": "None.",
-    "task": "044 T3"
+    "change": "changed",
+    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23). Adds optional `emitQueue`, an integer from 0 to 16 (default 16; else a `RangeError`): how many host emits are held while one is in flight; 0 sends every emit at once (LF-42). Behavior: a host emit made while another is in flight is held and sent from the newer tree, or dropped with `emit-dropped` (LF-42).",
+    "hostAction": "Resolve `onIntent`'s promise after the answering frame has been passed to the surface.",
+    "task": "044 T3, 044 T8",
+    "migration": "Emits are sent one at a time"
   },
   {
     "subpath": "./surface",
     "name": "createSurfaceCore",
     "change": "changed",
-    "reason": "Behavior: a confirm-required action emitted on a core without `confirm` calls no `onIntent`, applies no compound `local` write and reports `emit-rejected` (`no-confirm`); every origin carries a fresh `intentId`, and an approved one `confirmed: true` (LF-22, LF-23).",
+    "reason": "Behavior: a confirm-required action emitted on a core without `confirm` calls no `onIntent`, applies no compound `local` write and reports `emit-rejected` (`no-confirm`); every origin carries a fresh `intentId`, and an approved one `confirmed: true` (LF-22, LF-23). A host emit made while another is in flight (from the call to `onIntent` until the promise it returned settles) is held, in order, and sent once that one settles, with the tree accepted by then: its `revision`, and the held `intentId` and `confirmed`, only when the same node still offers an equal intent for the same event. Otherwise it is dropped with `emit-dropped`. An `onIntent` that returns no promise is unaffected (LF-42).",
     "hostAction": "Pass `confirm` to every surface whose capabilities hold an action with `confirm: true`.",
-    "task": "044 T3",
+    "task": "044 T3, 044 T8",
     "migration": "A confirm-required action needs `confirm`",
     "behavior": {
       "file": "src/__tests__/surface-core.test.ts",
@@ -250,9 +251,9 @@
     "subpath": "./react",
     "name": "createRenderer",
     "change": "changed",
-    "reason": "Behavior: a `<Surface>` without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23).",
+    "reason": "Behavior: a `<Surface>` without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23). In a `<Surface>`, a host emit made while another is in flight (from the call to `onIntent` until the promise it returned settles) is held, in order, and sent once that one settles, with the tree accepted by then: its `revision`, and the held `intentId` and `confirmed`, only when the same node still offers an equal intent for the same event. Otherwise it is dropped with `emit-dropped`. An `onIntent` that returns no promise is unaffected (LF-42).",
     "hostAction": "Pass `confirm` to every surface whose capabilities hold an action with `confirm: true`.",
-    "task": "044 T3",
+    "task": "044 T3, 044 T8",
     "migration": "A confirm-required action needs `confirm`",
     "behavior": {
       "file": "src/__tests__/react-browser.test.tsx",
@@ -263,9 +264,9 @@
     "subpath": "./dom",
     "name": "createDomRenderer",
     "change": "changed",
-    "reason": "Behavior: a surface mounted without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23).",
+    "reason": "Behavior: a surface mounted without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23). In a mounted surface, a host emit made while another is in flight (from the call to `onIntent` until the promise it returned settles) is held, in order, and sent once that one settles, with the tree accepted by then: its `revision`, and the held `intentId` and `confirmed`, only when the same node still offers an equal intent for the same event. Otherwise it is dropped with `emit-dropped`. An `onIntent` that returns no promise is unaffected (LF-42).",
     "hostAction": "Pass `confirm` to every surface whose capabilities hold an action with `confirm: true`.",
-    "task": "044 T3",
+    "task": "044 T3, 044 T8",
     "migration": "A confirm-required action needs `confirm`",
     "behavior": {
       "file": "src/__tests__/dom-browser.test.ts",

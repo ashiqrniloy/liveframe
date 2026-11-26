@@ -175,3 +175,31 @@ Adopter checklist:
 - [ ] Handle `busy` if you switch on refusal reasons.
 - [ ] Do not leave an entry `pending` after a crash: drop it from the next `actions`, or pass
   `dispatchTimeoutMs` so a hung dispatch settles as `failed`.
+
+### Emits are sent one at a time
+
+Before: every emit called `onIntent` at once. Two fast emits from one revision
+raced, and after the first changed state the host refused the second as stale.
+
+After: while the promise an `onIntent` call returned is pending, the surface
+holds the next host emits, in order (up to `emitQueue`, default 16). When that
+promise settles, it sends the next held emit with the tree it has accepted by
+then: the new `revision`, the same `intentId` and `confirmed`. It sends it only
+if the same node still offers an equal intent for that event. Otherwise it drops
+the emit and reports `emit-dropped` (`not-offered`, `surface-replaced`,
+`queue-full` or `unmounted`). Confirmation and `local` writes still happen when
+the user acts. An `onIntent` that returns no promise is unaffected. On a bare
+core, `emitQueue: 0` sends every emit at once, as before.
+
+```ts
+const onIntent = async (intent: Intent, origin: IntentOrigin) => {
+  const frame = await post("/intent", { intent, origin });
+  surface.update(frame); // accept the answer before the promise resolves
+};
+```
+
+Adopter checklist:
+
+- [ ] Resolve `onIntent`'s promise after the answering frame has been passed to the surface.
+- [ ] Resolve or reject it on a refusal or transport error too, or the queue waits.
+- [ ] Handle `emit-dropped` if you log surface events.

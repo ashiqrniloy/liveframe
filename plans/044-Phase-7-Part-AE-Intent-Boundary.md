@@ -430,7 +430,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Bench: `bench/host.bench.ts` adds `intentIdempotencyKeyMs` and the metric `host_intent_idempotency_key_ms`, about 0.004 ms per key. This machine is noisy: over three runs `pipelineMs` (`renderPlacement`, untouched here) ranged from 0.13 to 0.36 ms and crossed its 0.2 ms budget twice, and `intentPipelineMs` stayed at or below 0.2 ms. The 0.2 ms `pipelineMs` budget needs a quiet run before release.
     - No later task changes.
 
-- [ ] Task 8: Queue an emit made while another is in flight (LF-42)
+- [x] Task 8: Queue an emit made while another is in flight (LF-42)
   - Acceptance Criteria:
     - Functional:
       - An emit is in flight from the call to `onIntent` until the promise it returned settles. A host whose `onIntent` returns no promise gets today's behaviour.
@@ -473,6 +473,13 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `queue_overflow_drops_with_queue_full`: fails if a seventeenth emit is held or lost silently.
     - `on_intent_without_a_promise_sends_at_once`: fails if a fire-and-forget host is serialised.
     - `two_fast_emits_under_latency_both_take_effect` (browser): fails if either checkbox is lost.
+  - Notes (executed 2026-11-26):
+    - `src/surface/core.ts`: `CoreState` gains `limit`, `settle`, `inFlight`, `held` and `detached`. `raise` hands every host emit to a new `send`, which calls `hand` at once when nothing is in flight or held, and otherwise holds it (or drops it with `queue-full`). `hand` takes the core; `settled` takes a third `after` callback, the per-core `settle`, so the in-flight period ends on the same signal as `intent-failed` (F.2) and nothing is allocated on an emit with nothing in flight. `release` takes held emits in order; `reoffered` applies Q.4 by walking the drawn contexts (`drawn`), so a node hidden by `when`, or one with a binding fault, counts as not offered, and an invalid surface offers nothing. `detached` is set by the function `attach()` returns and cleared by `attach()`, so a bare core that never attaches still sends its held emits. `emitQueue` outside 0 to 16, or not an integer, throws a `RangeError` from `createSurfaceCore`.
+    - Tests: `surface-core.test.ts` "emit queue" holds the seven named cases (the browser one is in `dom-browser.test.ts`) plus `held_emit_on_a_replaced_or_unmounted_surface_is_dropped`, `queue_off_sends_every_emit_at_once`, `a_rejected_emit_releases_the_queue` and `confirmation_and_local_writes_run_when_the_user_acts`. `no_allocation_without_onEvent` now also holds an emit and drops it as `unmounted`. `react-intents.test.tsx` gains `surface_holds_an_emit_while_one_is_in_flight`. `two_fast_emits_under_latency_both_take_effect` fails with the queue off (checked by defaulting `emitQueue` to 0). `surface_core_work_per_arrival_and_event_is_unchanged` holds its counts.
+    - Spec §11 gains "Emits one at a time" and lists `emit-dropped`. `docs/renderer.md` replaces "the second is stale and must be retried" with the rule and gains the event row. `docs/host.md` "Handle an intent" states the promise contract (Q.2). `docs/migration-0.5.md` "Emits are sent one at a time", the LF-42 row of `docs/adopters-0.5.md` and a CHANGELOG "Changed" line are written.
+    - Register: the API checker allows one entry per declaration, so the `changed` entry carrying the migration heading is `SurfaceCoreOptions` (it gained `emitQueue`), as Task 6 put its heading on `IntentArgs`. `createSurfaceCore`, `createRenderer` and `createDomRenderer` keep Task 3's heading and add the behaviour to their reasons; `SurfaceEvent` is `widened`.
+    - Finding: `/react` and `/dom` do not forward `emitQueue`, as the code-quality criterion required, so an adapter always holds up to 16 emits. A host that answers without a promise is unaffected. Exposing the option on `<Surface>` and `mount()` is left to a later plan if an adopter asks.
+    - For Task 9: a delayed (debounced or throttled) send enters `send`, not `hand`, so it joins the queue with the id minted for its act (R.2).
 
 - [ ] Task 9: Let an event declare `debounceMs` or `throttleMs` (LF-42)
   - Acceptance Criteria:

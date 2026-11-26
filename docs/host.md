@@ -195,6 +195,12 @@ hand it back as `previous`.
 
 ## Handle an intent
 
+On the client, resolve `onIntent`'s promise after the answering frame has been
+passed to the surface, or once a refusal or transport error is known. The surface
+holds later emits until it settles and then sends them from the new tree
+([renderer](renderer.md)), so a promise that resolves before the frame lands sends
+a stale origin, and one that never settles holds every later emit.
+
 `handleIntent` checks the intent against the `served` frame it came from. It then
 checks confirmation for actions and calls `authorize` before any state write or dispatch.
 
