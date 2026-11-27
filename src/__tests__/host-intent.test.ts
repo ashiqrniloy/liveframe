@@ -19,7 +19,7 @@ import { pack, type Scenario } from "@arnilo/liveframe/pack";
 import { type Runner, templateRunner } from "@arnilo/liveframe/preview";
 import { memoryStore, type Store } from "@arnilo/liveframe/store";
 import { fileStore } from "@arnilo/liveframe/store/fs";
-import type { HostEvent, Served } from "../host/index.ts";
+import type { HostEvent, Rendered, Served } from "../host/index.ts";
 import { idempotencyKey } from "../host/intent.ts";
 import idempotencyVectors from "../../conformance/hash/idempotency-keys.json" with { type: "json" };
 import catalogDoc from "./fixtures/proof/catalog.json" with { type: "json" };
@@ -164,7 +164,7 @@ async function fixture(doc: { template: unknown; manifest: unknown } = { templat
   };
   const first = value(
     await renderPlacement({ ...host, placementId: "p1", catalogId: "proof.ui@1", viewer: "alice", context: {} }),
-  );
+  ).served;
   rendered.length = 0;
   reads.length = 0;
   return { host, first, log, written, reads, rendered, events, store };
@@ -384,10 +384,10 @@ test("repeated_refusals_cost_no_render", async () => {
 test("pending_then_ok_published_in_order", async () => {
   const f = await fixture();
   const claim = nodeOf(f.first.tree, "button", "tasks.claim");
-  const published: Served[] = [];
+  const published: Rendered[] = [];
   const result = value(
     await handle(f, claim, "onPress", {
-      publish: (frame: Served) => {
+      publish: (frame: Rendered) => {
         f.log.push("publish");
         published.push(frame);
       },
@@ -398,10 +398,14 @@ test("pending_then_ok_published_in_order", async () => {
     { "tasks.claim": { status: "pending", action: "tasks.claim" } },
     { "tasks.claim": { status: "ok", action: "tasks.claim", value: { owner: "alice" } } },
   ]);
-  expect(published.map((frame) => frame.revision)).toEqual([2, 3]);
-  expect(published[1]).toBe(result.served);
+  expect(published.map((frame) => [frame.skipped, frame.served.revision])).toEqual([
+    [false, 2],
+    [false, 3],
+  ]);
+  expect(published[1]?.served).toBe(result.served);
   // The result frame is a patch against the pending frame the client already holds.
-  expect(result.served.patch?.base).toBe(2);
+  expect(result.patch?.base).toBe(2);
+  expect(published[1]?.skipped === false && published[1].patch).toBe(result.patch);
 });
 
 test("no_pending_frame_without_publish", async () => {
@@ -488,19 +492,20 @@ test("actions_over_64_evict_oldest_settled", async () => {
 test("set_state_persists_then_rerenders", async () => {
   const f = await fixture();
   const field = nodeOf(f.first.tree, "textField");
-  const published: Served[] = [];
+  const published: Rendered[] = [];
   const result = value(
     await handle(f, field, "onChange", {
       intent: { type: "setState", key: "label", value: "second" },
-      publish: (frame: Served) => published.push(frame),
+      publish: (frame: Rendered) => published.push(frame),
     }),
   );
   expect(f.written).toEqual([{ label: "second" }]);
   expect(await f.store.getState("p1", "")).toEqual({ label: "second" });
   expect(result.served.state).toEqual({ label: "second" });
   expect(result.served.revision).toBe(2);
-  expect(result.served.patch?.base).toBe(1);
-  expect(published).toEqual([result.served]);
+  expect(result.patch?.base).toBe(1);
+  expect(published).toHaveLength(1);
+  expect(published[0]).toMatchObject({ served: result.served, skipped: false, patch: { base: 1 } });
   expect(f.log).toEqual(["authorize", "putStateIf"]);
 });
 
@@ -663,7 +668,7 @@ test("dispatched_action_outcome_survives_a_failed_render", async () => {
   await f.store.putPlacement({ id: "p2", slot: "main", widget: { id: "tasks", version: "1.0.1" }, params: {} });
   const keyedServed = value(
     await renderPlacement({ ...f.host, placementId: "p2", catalogId: "proof.ui@1", viewer: "alice", context: {} }),
-  );
+  ).served;
   const keyedButton = nodeOf(keyedServed.tree, "button", "Claim row");
   const keyedResult = await handle(f, keyedButton, "onPress", {
     served: keyedServed,

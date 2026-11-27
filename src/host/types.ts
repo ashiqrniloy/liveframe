@@ -1,6 +1,7 @@
 import type { LiveframeError } from "../errors.ts";
 import type { Capabilities } from "../formats/capabilities.ts";
 import type { Catalog } from "../formats/catalog.ts";
+import type { Manifest } from "../formats/manifest.ts";
 import type { ActionStatus, Json, UiTree } from "../formats/tree.ts";
 import type { TreePatch } from "../formats/tree-patch.ts";
 import type { Runner } from "../preview/runner.ts";
@@ -60,7 +61,7 @@ export type HostWiring<V> = {
 
 /**
  * The last tree the host accepted for one surface. The host stores it, hands it back as `previous`
- * and `served`, and may keep its data fields wherever it likes; `validator` is process-local.
+ * and `served`, and may keep its data fields wherever it likes; `validator` and `manifest` are process-local.
  */
 export type Served = {
   readonly placementId: string;
@@ -77,13 +78,27 @@ export type Served = {
   readonly state: Json;
   /** What `dependents` reads: the manifest's source bindings, resolved for this render. */
   readonly bound: Readonly<Record<string, { readonly source: string; readonly params: Json }>>;
-  /** `previous` → `tree`, when computable. The transport decides whether the client can take it. */
-  readonly patch?: TreePatch;
-  /** The stored state failed its schema and the initial state was used. */
-  readonly reset?: readonly LiveframeError[];
-  /** The stored state failed its schema and the manifest's `migrateState` produced the state used; these are the original failures. The host persists the migrated state if it wants. */
-  readonly migrated?: readonly LiveframeError[];
+  /** The verified package's frozen manifest, shared by reference: what the client needs to draw the tree. Process-local. */
+  readonly manifest: Manifest;
 };
+
+/**
+ * What one `renderPlacement` call produced. `patch`, `reset` and `migrated` belong to this call, never to `served`.
+ * A skipped render (spec §7.7 R6) is `{ served: previous, skipped: true }`, with `served` the very object passed in:
+ * nothing new to send.
+ */
+export type Rendered =
+  | { readonly served: Served; readonly skipped: true }
+  | {
+      readonly served: Served;
+      readonly skipped: false;
+      /** `previous` → `served.tree`, when computable. The transport decides whether the client can take it. */
+      readonly patch?: TreePatch;
+      /** The stored state failed its schema and the initial state was used. */
+      readonly reset?: readonly LiveframeError[];
+      /** The stored state failed its schema and the manifest's `migrateState` produced the state used; these are the original failures. The host persists the migrated state if it wants. */
+      readonly migrated?: readonly LiveframeError[];
+    };
 
 /** Statuses of the host's actions by result key (spec §8). */
 export type Actions = Readonly<Record<string, ActionStatus>>;

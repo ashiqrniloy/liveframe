@@ -172,13 +172,14 @@ function nodeByKind(tree: UiTree, kind: string): UiNode {
 
 const isPatch = (payload: UiTree | TreePatch): payload is TreePatch => "ops" in payload;
 
-test("guide_examples_send_nothing_for_a_skipped_render", async () => {
+test("host_guide_examples_send_nothing_for_a_skipped_render", async () => {
   const guide = await Bun.file(new URL("../../docs/host.md", import.meta.url)).text();
   const spec = await Bun.file(new URL("../../docs/spec.md", import.meta.url)).text();
-  expect(guide).toContain("you get `previous` itself\n  back unchanged");
-  expect(guide).toContain("send nothing for a skipped render");
+  expect(guide).toContain("`{ served: previous, skipped: true }`");
+  expect(guide).toContain("there is no `patch`: send nothing");
+  expect(guide).not.toContain("result.value !== previous");
   expect(spec).toContain(
-    "the returned `previous` still carries the `patch` that produced it; a host sends nothing for a skipped render",
+    "R6 returns `{ served: previous, skipped: true }`, with `served` the object passed in and no `patch`, `reset` or `migrated` (a host sends nothing for a skipped render)",
   );
 
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
@@ -314,9 +315,10 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
   expect(rev2Patch.base).toBe(1);
   expect(rev2Patch.revision).toBe(2);
   clientTree = value(applyPatch(clientTree, rev2Patch));
-  expect(servedByPlacement.get("tasks")?.patch).toEqual(rev2Patch);
+  expect(servedByPlacement.get("tasks")?.revision).toBe(2);
+  expect(servedByPlacement.get("tasks")).not.toHaveProperty("patch");
 
-  // Render again unchanged: skipped render returns `previous`, and NOTHING is sent.
+  // Render again unchanged: the skipped render carries no patch, and NOTHING is sent.
   await callRenderExample();
   expect(sent).toHaveLength(2);
   expect(events.at(-1)).toEqual({ type: "render-skipped", placementId: "tasks", revision: 2 });
@@ -437,7 +439,7 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
           viewer: "alice",
           context: { locale: "en" },
         }),
-      ),
+      ).served,
     );
   }
   const runCoordinateExample = compileBlock(coordinateBlock, [
@@ -491,57 +493,12 @@ test("guide_examples_send_nothing_for_a_skipped_render", async () => {
   expect(sent.slice(countBeforeCoord).map((entry) => entry.target)).toEqual(["detail"]);
   expect(isPatch(sent.at(-1)!.payload)).toBe(true);
   expect((sent.at(-1)!.payload as TreePatch).base).toBe(1);
-  expect(servedByPlacement.get("detail")?.patch?.base).toBe(1);
+  expect(servedByPlacement.get("detail")?.revision).toBe(2);
 
-  // Selection stays "t2": `detail` skips and returns `previous` (still carrying its rev-2 patch), and NOTHING is sent.
+  // Selection stays "t2": `detail` skips, with no patch to resend, and NOTHING is sent.
   const countAfterFirstCoord = sent.length;
   await callCoordinate(servedByPlacement.get("list")!, "t2");
   expect(sent).toHaveLength(countAfterFirstCoord);
-});
-
-test("skipped_render_returns_previous_with_its_patch", async () => {
-  const store = memoryStore();
-  await store.putPackage(
-    value(
-      pack(
-        {
-          template: tasksTemplate,
-          manifest: tasksManifest,
-          scenarios: [{ name: "default", params: {}, state: { label: "first" }, context: { locale: "en" }, data: {} }],
-        } as never,
-        install,
-      ),
-    ),
-  );
-  await store.putPlacement({ id: "tasks", slot: "main", widget: { id: "tasks", version: "1.0.0" }, params: {} });
-
-  const events: HostEvent[] = [];
-  const args = {
-    store,
-    runner: templateRunner(),
-    installs: { "acme.ui@1": install },
-    resolve: async () => ({}),
-    placementId: "tasks",
-    catalogId: "acme.ui@1",
-    viewer: "alice",
-    context: { locale: "en" } satisfies Json,
-    onEvent: (event: HostEvent) => events.push(event),
-  };
-
-  const first = value(await renderPlacement(args));
-  expect(first.revision).toBe(1);
-  expect(first.patch).toBeUndefined();
-
-  const second = value(await renderPlacement({ ...args, state: { label: "second" }, previous: first }));
-  expect(second.revision).toBe(2);
-  expect(second.patch?.base).toBe(1);
-  expect(second.patch?.revision).toBe(2);
-
-  const third = value(await renderPlacement({ ...args, state: { label: "second" }, previous: second }));
-  expect(third).toBe(second);
-  expect(third.patch).toBe(second.patch);
-  expect(third.patch?.base).toBe(1);
-  expect(events).toEqual([{ type: "render-skipped", placementId: "tasks", revision: 2 }]);
 });
 
 test("guide_pending_example_answers_pending_then_rerenders_the_readers", async () => {

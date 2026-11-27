@@ -108,7 +108,7 @@ async function referenceHost(mutant?: Mutant) {
           actions: results.get(key(session)) ?? {},
           ...(served.has(key(session)) ? { previous: served.get(key(session)) as Served } : {}),
         }),
-      );
+      ).served;
       served.set(key(session), rendered);
       return rendered.tree;
     },
@@ -131,7 +131,7 @@ async function referenceHost(mutant?: Mutant) {
         authorize: () => true,
         dispatch,
         publish: async (next) => {
-          served.set(key(session), next);
+          served.set(key(session), next.served);
         },
         onEvent: (event: HostEvent) => {
           if (event.type === "intent-refused") refused = true;

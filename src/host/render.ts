@@ -12,7 +12,7 @@ import { type CompiledValidator, compileValidator } from "../validate/compile.ts
 import { diffTrees } from "../validate/patch.ts";
 import { compileSchema } from "../validate/schema.ts";
 import { notifier } from "./events.ts";
-import type { Actions, HostWiring, Installs, Served, SourceCall, SourceResult } from "./types.ts";
+import type { Actions, HostWiring, Installs, Rendered, Served, SourceCall, SourceResult } from "./types.ts";
 
 /**
  * What install each validator was compiled for, so a stale `previous` is never reused against a new install.
@@ -291,7 +291,7 @@ export async function loadAdmitted<V>(
  * against `previous` (spec §7.7, steps R1–R11). Stateless: every call is a function of its arguments and
  * the injected effects.
  */
-export async function renderPlacement<V>(args: RenderArgs<V>): Promise<Result<Served>> {
+export async function renderPlacement<V>(args: RenderArgs<V>): Promise<Result<Rendered>> {
   const { placementId, catalogId, installs } = args;
   const notify = notifier(args.onEvent);
 
@@ -317,7 +317,7 @@ export async function renderLoaded<V>(
   args: RenderArgs<V>,
   install: Installs[string],
   loaded: Loaded,
-): Promise<Result<Served>> {
+): Promise<Result<Rendered>> {
   const { placementId, catalogId, context, previous } = args;
   const notify = notifier(args.onEvent);
   const scope = args.scope ?? "";
@@ -357,7 +357,7 @@ export async function renderLoaded<V>(
     );
     if (previous && unchanged(previous, { key, surfaceId, placementId, scope, floor: args.revision })) {
       notify?.({ type: "render-skipped", placementId, revision: previous.revision });
-      return { ok: true, value: previous };
+      return { ok: true, value: { served: previous, skipped: true } };
     }
 
     // R7. The revision: at least one past `previous`, and at least the caller's floor.
@@ -386,19 +386,24 @@ export async function renderLoaded<V>(
     // R10. A patch when the last tree is comparable; a failure to diff simply means "send the whole tree".
     const patch = previous && comparable(previous, tree) ? diffTrees(previous.tree, tree) : undefined;
 
-    // R11. The host stores this as `previous` and as `served`.
+    // R11. The host stores `served` as `previous`; the rest belongs to this call.
+    const served: Served = {
+      placementId,
+      scope,
+      tree,
+      key,
+      revision,
+      validator,
+      package: { id: pkg.manifest.id, version: pkg.manifest.version, hash: pkg.hash },
+      state,
+      bound: bound.value,
+      manifest: pkg.manifest,
+    };
     return {
       ok: true,
       value: {
-        placementId,
-        scope,
-        tree,
-        key,
-        revision,
-        validator,
-        package: { id: pkg.manifest.id, version: pkg.manifest.version, hash: pkg.hash },
-        state,
-        bound: bound.value,
+        served,
+        skipped: false,
         ...(patch?.ok ? { patch: patch.value } : {}),
         ...(reset ? { reset } : {}),
         ...(migrated ? { migrated } : {}),

@@ -293,9 +293,9 @@
     "subpath": "./host",
     "name": "handleIntent",
     "change": "changed",
-    "reason": "An offered action with `confirm: true` requires `origin.confirmed === true` before it reaches `authorize` or `dispatch` (LF-22). With a store that has `claimIntent`, an intent id is claimed before `authorize`: a duplicate runs nothing, and an origin without `intentId` is refused (LF-23).",
+    "reason": "An offered action with `confirm: true` requires `origin.confirmed === true` before it reaches `authorize` or `dispatch` (LF-22). With a store that has `claimIntent`, an intent id is claimed before `authorize`: a duplicate runs nothing, and an origin without `intentId` is refused (LF-23). It resolves `Handled` with the last render's `patch`, and publishes no skipped render (backlog: skipped `renderPlacement`).",
     "hostAction": "Upgrade host and client together and forward the whole renderer origin.",
-    "task": "044 T4, 044 T5",
+    "task": "044 T4, 044 T5, 045 T2",
     "migration": "The host refuses an unconfirmed action",
     "behavior": {
       "file": "src/__tests__/host-intent.test.ts",
@@ -306,9 +306,9 @@
     "subpath": "./host",
     "name": "IntentArgs",
     "change": "changed",
-    "reason": "An action whose result key holds a `pending` entry in the `actions` passed in is refused with `intent-refused` (`busy`) before `authorize`; the call returns the `served` and `actions` it was given and dispatches nothing (LF-23). Adds the optional `dispatchTimeoutMs`, a positive integer up to 2,147,483,647: a dispatch not settled by then is recorded `failed` (`\"The action timed out\"`) with an `action-failed` event carrying `error: \"TimeoutError\"`, and its late result is ignored; without it no timer is set (LF-23). `authorize` and `dispatch` gain an optional third argument, the frozen `IntentContext`; two-argument callbacks still work (LF-24).",
+    "reason": "An action whose result key holds a `pending` entry in the `actions` passed in is refused with `intent-refused` (`busy`) before `authorize`; the call returns the `served` and `actions` it was given and dispatches nothing (LF-23). Adds the optional `dispatchTimeoutMs`, a positive integer up to 2,147,483,647: a dispatch not settled by then is recorded `failed` (`\"The action timed out\"`) with an `action-failed` event carrying `error: \"TimeoutError\"`, and its late result is ignored; without it no timer is set (LF-23). `authorize` and `dispatch` gain an optional third argument, the frozen `IntentContext`; two-argument callbacks still work (LF-24). `publish` receives a `Rendered` (always `skipped: false`) in place of a `Served`, and a skipped render is not published (backlog: skipped `renderPlacement`).",
     "hostAction": "Store the `actions` every call returns, so a settled key can run again.",
-    "task": "044 T6, 044 T7",
+    "task": "044 T6, 044 T7, 045 T2",
     "migration": "A pending action refuses a second run",
     "behavior": {
       "file": "src/__tests__/host-intent.test.ts",
@@ -330,6 +330,45 @@
     "reason": "The third argument of `authorize` and `dispatch`: the checked `origin`, `placementId`, `scope`, `package` (`id`, `version`, `hash`), an action's `resultKey` and, when the origin has an `intentId`, an `idempotencyKey`, all read from the host's `served` record (LF-24, LF-23).",
     "hostAction": "None.",
     "task": "044 T7"
+  },
+  {
+    "subpath": "./host",
+    "name": "Served",
+    "change": "changed",
+    "reason": "`patch`, `reset` and `migrated` leave `Served`: they belong to the call that produced them and move to `Rendered`. Adds `manifest`, the verified package's frozen manifest, shared by reference (backlog: skipped `renderPlacement`; backlog: manifest on `Served`).",
+    "hostAction": "Read `patch`, `reset` and `migrated` from the `Rendered` a call returns, not from `Served`; read the manifest from `served.manifest` instead of looking it up by hash.",
+    "task": "045 T2",
+    "migration": "A skipped render returns no patch"
+  },
+  {
+    "subpath": "./host",
+    "name": "renderPlacement",
+    "change": "changed",
+    "reason": "Resolves `Result<Rendered>` instead of `Result<Served>`. A skipped render (R6) is `{ served: previous, skipped: true }` with no `patch`, `reset` or `migrated`, where it used to return `previous` with the `patch` of the render that produced it (backlog: skipped `renderPlacement`).",
+    "hostAction": "Store `result.value.served`; send nothing when `result.value.skipped`, otherwise `result.value.patch ?? result.value.served.tree`.",
+    "task": "045 T2",
+    "migration": "A skipped render returns no patch",
+    "behavior": {
+      "file": "src/__tests__/host-render.test.ts",
+      "test": "skipped_render_carries_no_patch_reset_or_migrated"
+    }
+  },
+  {
+    "subpath": "./host",
+    "name": "Handled",
+    "change": "changed",
+    "reason": "Adds optional `patch`, the last render's patch when the call rendered and one was computable, since `Served` no longer carries it (backlog: skipped `renderPlacement`).",
+    "hostAction": "Send `handled.value.patch ?? handled.value.served.tree`.",
+    "task": "045 T2",
+    "migration": "A skipped render returns no patch"
+  },
+  {
+    "subpath": "./host",
+    "name": "Rendered",
+    "change": "added",
+    "reason": "What one `renderPlacement` call produced: `{ served, skipped: true }` for a skipped render, or `{ served, skipped: false, patch?, reset?, migrated? }` (backlog: skipped `renderPlacement`).",
+    "hostAction": "None.",
+    "task": "045 T2"
   },
   {
     "subpath": "./conformance/hash/*",

@@ -794,6 +794,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Host pipeline (spec §7.7)
 - Priority: P3
+- Closed 2026-11-27 (plan 045 Task 2): `Served.manifest` is the verified package's frozen manifest, shared by reference (`served_manifest_is_the_verified_packages_manifest`). The demo host's `hash → manifest` map is gone.
 - Status: scheduled in [plan 045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) with LF-28.
 - Source: plans/030-Phase-7-Part-Q-Release-0-3-0-Host-Pipeline-Evolution-And-Dependencies.md Task 5 notes, plans/evidence/030-impact-analysis.md F9
 - What: a browser that compiles its own validator needs the manifest, which `Served` does not carry (only `package: { id, version, hash }`). The demo keeps a `hash → manifest` map filled from `store.getPackage`. Either add an optional `manifest` to `Served` (frozen, shared with the verified package) or document the lookup and the caching rule in `docs/host.md`.
@@ -922,6 +923,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Host pipeline (spec §7.7 R6)
 - Priority: P2
+- Closed 2026-11-27 (plan 045 Task 2): `renderPlacement` resolves `Rendered`; a skipped render is `{ served: previous, skipped: true }` with no `patch`, `reset` or `migrated`, and those fields left `Served` (`skipped_render_carries_no_patch_reset_or_migrated`). [Migration](../docs/migration-0.5.md#a-skipped-render-returns-no-patch).
 - Status: scheduled in [plan 045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md).
 - Source: plans/033-Phase-7-Part-T-Review-Defects-And-Release-Scope.md Task 3 and Task 10, plans/evidence/033-impact-analysis.md F5
 - What: When `renderPlacement` skips a render at step R6, it returns `previous` by identity (`result.value === previous`), so `previous.patch`, `previous.reset` and `previous.migrated` from the render that produced `previous` remain on the returned object. In `0.3.x`, Task 3 documented the `result.value !== previous` check in `docs/host.md` and `docs/spec.md` §7.7 R6 to preserve patch compatibility; in `0.4.0`, consider stripping per-render fields (`patch`, `reset`, `migrated`) or returning a distinct skipped shape so a host that forgets the identity check cannot resend an already-applied patch.

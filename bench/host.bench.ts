@@ -111,13 +111,13 @@ async function time(run: (i: number) => Promise<unknown> | unknown): Promise<num
   return samples[batches >> 1] as number;
 }
 
-const first = value(await renderPlacement(wiring));
+const first = value(await renderPlacement(wiring)).served;
 const full = await time(() => renderPlacement(wiring));
 const skipped = await time(() => renderPlacement({ ...wiring, previous: first }));
 // With `previous`, a changed revision is diffed: that is the common re-render.
 let previous: Served = first;
 const rerender = await time(async (i) => {
-  previous = value(await renderPlacement({ ...wiring, state: { label: `${label}${i}` }, previous }));
+  previous = value(await renderPlacement({ ...wiring, state: { label: `${label}${i}` }, previous })).served;
 });
 // What the laws require beside the budgeted work: `validateTree` and `diffTrees`.
 const next = { ...real, revision: 2 };
@@ -162,7 +162,7 @@ const actionPkg = value(
 await store.putPackage(actionPkg);
 await store.putPlacement({ id: "q", slot: "main", widget: { id: "act", version: "1" }, params: {} });
 const acting = { ...wiring, runner: templateRunner(), placementId: "q" };
-const shown = value(await renderPlacement(acting));
+const shown = value(await renderPlacement(acting)).served;
 const button = shown.tree.root.children?.[0];
 if (!button?.id) throw new Error("The bench tree has no button");
 const settled = { "demo.notify": { status: "ok" as const, action: "demo.notify" } };
@@ -267,7 +267,7 @@ const statePkg = value(
 await store.putPackage(statePkg);
 await store.putPlacement({ id: "h", slot: "main", widget: { id: "http-state", version: "1" }, params: {} });
 const httpWiring = { ...wiring, runner: templateRunner(), placementId: "h" };
-let httpServed = value(await renderPlacement(httpWiring));
+let httpServed = value(await renderPlacement(httpWiring)).served;
 const stateNodeIds = (httpServed.tree.root.children ?? []).map((n) => n.id);
 assert(stateNodeIds.length === 2, "expected two setState buttons");
 const httpServer = Bun.serve({
@@ -392,10 +392,10 @@ try {
     context: homeScenario.context,
   };
 
-  const homeFirst = value(await renderPlacement(homeWiring));
+  const homeFirst = value(await renderPlacement(homeWiring)).served;
   const homeSecond = value(
     await renderPlacement({ ...homeWiring, previous: homeFirst, revision: homeFirst.revision + 1 }),
-  );
+  ).served;
   const homeLoaded = value(await loadPlacement(homeMemory, "home", homeInstall, { verified: homeVerified }));
   const homeRawCopy = await homeMemory.getPackage(homePkg.manifest.id, homePkg.manifest.version);
   assert(homeRawCopy, "missing stored agent-home package");

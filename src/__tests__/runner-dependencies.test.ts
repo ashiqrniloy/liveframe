@@ -261,7 +261,7 @@ test("render_placement_passes_libraries_to_the_runner", async () => {
       context: {},
     } as never),
   );
-  expect(texts(served.tree)).toHaveLength(1);
+  expect(texts(served.served.tree)).toHaveLength(1);
 });
 
 test("admit_is_called_for_each_library", async () => {

@@ -36,9 +36,9 @@ const result = await renderPlacement({
   context: { locale: "en" },
   previous,
 });
-if (result.ok && result.value !== previous) {
-  servedByPlacement.set("tasks", result.value);
-  send(client, result.value.patch ?? result.value.tree);
+if (result.ok && !result.value.skipped) { // a skipped render has nothing new to send
+  servedByPlacement.set("tasks", result.value.served);
+  send(client, result.value.patch ?? result.value.served.tree);
 }
 ```
 
@@ -172,16 +172,19 @@ const host = {
 
 ## What a call returns
 
-`Served` holds the validated `tree`, its `revision`, the `key` it was rendered
-from, a `patch` against `previous` when one can be computed, the `state` it was
-rendered from, and the `bound` source calls. Store it per placement and scope and
-hand it back as `previous`.
+`renderPlacement` resolves a `Rendered`: `{ served, skipped }`, plus, for a render
+that ran, the call's own `patch` against `previous` when one can be computed and its
+`reset` or `migrated` state report. `served` (`Served`) holds the validated `tree`,
+its `revision`, the `key` it was rendered from, the `package` identity, the `state`
+it was rendered from, the `bound` source calls and the verified package's
+`manifest` (the same frozen object, so a client that needs the manifest to draw the
+tree gets it without a lookup). Store `served` per placement and scope and hand it
+back as `previous`.
 
 - **Unchanged inputs are skipped.** When the `renderKey` of the new inputs equals
-  `previous.key` (same surface, placement and scope), you get `previous` itself
-  back unchanged, with a `render-skipped` event. No runner, validation or diff runs.
-  The returned `previous` still carries the `patch` that produced it, so compare
-  `result.value !== previous` and send nothing for a skipped render.
+  `previous.key` (same surface, placement and scope), you get
+  `{ served: previous, skipped: true }`, with a `render-skipped` event. No runner,
+  validation or diff runs, and there is no `patch`: send nothing.
 - **Send the patch only to a client that can take it.** `patch.base` is
   `previous.revision`. Send it to a client whose last accepted revision is
   `base`; send the whole `tree` to anyone else.
@@ -234,10 +237,9 @@ const handled = await handleIntent({
     const task = await claim(intent.args.id, viewer, idempotencyKey); // the same key on a retry of one emit
     return { ok: true, value: { owner: task.owner } }; // or { ok: false, reason: "Taken" }
   },
-  publish: (frame) => { // optional: push hosts only
-    if (frame === servedByPlacement.get("tasks")) return;
-    send(client, frame.patch ?? frame.tree);
-    servedByPlacement.set("tasks", frame);
+  publish: (frame) => { // optional: push hosts only; a skipped render is never published
+    send(client, frame.patch ?? frame.served.tree);
+    servedByPlacement.set("tasks", frame.served);
   },
 });
 if (handled.ok) {
@@ -310,9 +312,9 @@ if (handled.ok) {
   for (const id of dependents(readers, { source: "selection.current" })) {
     const previous = servedByPlacement.get(id);
     const next = await renderPlacement({ ...host, placementId: id, catalogId, viewer, context, previous });
-    if (next.ok && next.value !== previous) {
-      servedByPlacement.set(id, next.value);
-      send(id, next.value.patch ?? next.value.tree);
+    if (next.ok && !next.value.skipped) {
+      servedByPlacement.set(id, next.value.served);
+      send(id, next.value.patch ?? next.value.served.tree);
     }
   }
 }

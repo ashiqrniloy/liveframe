@@ -85,9 +85,13 @@ test("demo_patch_and_stale_fallback", async () => {
   const stale = await frames(await press("paged", fresh, "root/inline/previous", { paged: first.revision }));
   expect(stale.at(-1)?.patch).toBeUndefined();
   expect(stale.at(-1)?.tree?.revision).toBe(fresh.revision + 1);
-  // The same holds when a client fetches again: a patch for its base, a whole tree otherwise.
-  expect((await api.refetch("paged", fresh.revision)).tree).toBeUndefined();
-  expect((await api.refetch("paged", 1)).tree).toBeDefined();
+  // Fetching again changes nothing, so the render is skipped and carries no patch: whatever its base, a client
+  // gets the whole tree at the served revision, never a patch kept from an earlier render.
+  for (const base of [fresh.revision, 1]) {
+    const again = await api.refetch("paged", base);
+    expect(again.patch).toBeUndefined();
+    expect(again.tree?.revision).toBe(fresh.revision + 1);
+  }
 });
 
 test("demo_claim_pending_then_ok", async () => {

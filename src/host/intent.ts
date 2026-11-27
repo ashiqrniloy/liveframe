@@ -9,7 +9,8 @@ import { checkOffered } from "../validate/offered.ts";
 import { findNode } from "../validate/patch.ts";
 import { notifier } from "./events.ts";
 import { cut, loadAdmitted, renderLoaded, renderPlacement } from "./render.ts";
-import type { Actions, HostEvent, HostWiring, Installs, Served } from "./types.ts";
+import type { TreePatch } from "../formats/tree-patch.ts";
+import type { Actions, HostEvent, HostWiring, Installs, Rendered, Served } from "./types.ts";
 
 /** The most results one surface carries (spec §8); the oldest settled ones make room. */
 const MAX_ACTIONS = 64;
@@ -67,11 +68,15 @@ export type IntentArgs<V> = HostWiring<V> & {
    * is recorded `failed`; the operation is not cancelled and its late result is ignored. Without it no timer is set.
    */
   readonly dispatchTimeoutMs?: number;
-  /** Push delivery of each rendered frame (`pending`, then the result). Without it no `pending` frame is rendered. */
-  readonly publish?: (served: Served) => unknown;
+  /**
+   * Push delivery of each rendered frame (`pending`, then the result), always `skipped: false`: a render that changed
+   * nothing is not published. Without it no `pending` frame is rendered.
+   */
+  readonly publish?: (rendered: Extract<Rendered, { skipped: false }>) => unknown;
 };
 
-export type Handled = { readonly served: Served; readonly actions: Actions };
+/** `patch` is the last render's patch, when this call rendered and it was computable. */
+export type Handled = { readonly served: Served; readonly actions: Actions; readonly patch?: TreePatch };
 
 /**
  * Result of `handleIntent`. Failures after a recorded action outcome or refusal carry `actions` so the host can
@@ -143,9 +148,9 @@ type Run<V> = {
   readonly notify: Notify;
   readonly refused: (reason: Reason, errors?: readonly LiveframeError[]) => void;
   /** Render `actions` against `previous` (default: the served frame). */
-  readonly render: (actions: Actions, previous?: Served) => Promise<Result<Served>>;
-  /** Deliver a frame to a push host. A throw is contained: the effect has happened either way. */
-  readonly send: (frame: Served) => Promise<void>;
+  readonly render: (actions: Actions, previous?: Served) => Promise<Result<Rendered>>;
+  /** Deliver a frame to a push host, unless the render was skipped. A throw is contained: the effect has happened either way. */
+  readonly send: (frame: Rendered) => Promise<void>;
   /** H8–H9. Render the next map, deliver it and answer. */
   readonly finish: (actions: Actions, previous?: Served) => Promise<HandleResult>;
   /** H8–H9 for a refusal: no effect ran, so a map that says what it said before has nothing new to show. */
@@ -167,8 +172,8 @@ function begin<V>(args: IntentArgs<V>, install: Installs[string], notify: Notify
       actions,
       previous,
     });
-  const send = async (frame: Served) => {
-    if (!publish) return;
+  const send = async (frame: Rendered) => {
+    if (!publish || frame.skipped) return;
     try {
       await publish(frame);
     } catch (error) {
@@ -179,7 +184,7 @@ function begin<V>(args: IntentArgs<V>, install: Installs[string], notify: Notify
     const next = await render(actions, previous);
     if (!next.ok) return { ok: false, errors: next.errors, actions };
     await send(next.value);
-    return { ok: true, value: { served: next.value, actions } };
+    return { ok: true, value: handled(next.value, actions) };
   };
   let context: IntentContext | undefined;
   return {
@@ -214,6 +219,12 @@ function begin<V>(args: IntentArgs<V>, install: Installs[string], notify: Notify
         : finish(actions),
   };
 }
+
+/** H9. The answer for a call that rendered: the frame to store, the map, and this render's patch when it has one. */
+const handled = (rendered: Rendered, actions: Actions): Handled =>
+  !rendered.skipped && rendered.patch
+    ? { served: rendered.served, actions, patch: rendered.patch }
+    : { served: rendered.served, actions };
 
 const tooManyPending = () => refuse("limit-exceeded", "/actions", "Too many pending actions");
 
@@ -341,7 +352,7 @@ async function applyState<V>(run: Run<V>, intent: Extract<Intent, { type: "setSt
   );
   if (!rendered.ok) return rendered;
   await run.send(rendered.value);
-  return { ok: true, value: { served: rendered.value, actions } };
+  return { ok: true, value: handled(rendered.value, actions) };
 }
 
 /** H4. Only `true` passes; a policy that throws grants nothing. */
@@ -435,7 +446,7 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
   if (run.args.publish) {
     const frame = await run.render(pending);
     if (frame.ok) {
-      latest = frame.value;
+      latest = frame.value.served;
       await run.send(frame.value);
     }
   }

@@ -13,6 +13,7 @@ export type {
   HostEvent,
   HostWiring,
   Installs,
+  Rendered,
   Served,
   SourceCall,
   SourceResult,

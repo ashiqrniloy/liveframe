@@ -263,15 +263,12 @@ async function surface(id: string) {
     actions: results.get(id) ?? {},
     ...(previous ? { previous } : { revision: 1 }),
   });
-  if (rendered.ok) served.set(id, rendered.value);
+  if (rendered.ok) served.set(id, rendered.value.served); // a skipped render hands back `previous` itself
   return rendered;
 }
 
 /** What goes to the page: the validated tree and the manifest it was made for. */
-async function frame(next: Served) {
-  const pkg = await store.getPackage(next.package.id, next.package.version);
-  return { tree: next.tree, manifest: pkg?.manifest };
-}
+const frame = (next: Served) => ({ tree: next.tree, manifest: next.manifest });
 
 // A preview session over the same runner, holding the widget draft. It never stores or dispatches anything.
 const session = createPreview({ catalog, capabilities, runner });
@@ -335,7 +332,7 @@ const server = Bun.serve({
     // Render a placement as the viewer would see it now.
     "/surfaces/:id": async (request) => {
       const rendered = await surface(request.params.id);
-      return rendered.ok ? json(await frame(rendered.value)) : json({ error: "Surface unavailable" }, 404);
+      return rendered.ok ? json(frame(rendered.value.served)) : json({ error: "Surface unavailable" }, 404);
     },
 
     // One intent from the page. It is a request: check, authorise, then act, in that order.
@@ -364,7 +361,7 @@ const server = Bun.serve({
         }
         served.set(id, handled.value.served);
         results.set(id, handled.value.actions);
-        return json(await frame(handled.value.served));
+        return json(frame(handled.value.served));
       },
     },
 

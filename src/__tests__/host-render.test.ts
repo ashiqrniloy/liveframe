@@ -13,10 +13,10 @@ import { renderPlacement } from "@arnilo/liveframe/host";
 import { pack, type Scenario } from "@arnilo/liveframe/pack";
 import { inProcessRunner, type Runner, templateRunner } from "@arnilo/liveframe/preview";
 import { workerRunner } from "@arnilo/liveframe/preview/worker";
-import { memoryStore } from "@arnilo/liveframe/store";
+import { loadPlacement, memoryStore, verifiedPackages } from "@arnilo/liveframe/store";
 import type { Template } from "@arnilo/liveframe/template";
 import { quickjsRunner } from "../../packages/runner-quickjs/src/index.ts";
-import type { HostEvent, Served, SourceResult } from "../host/index.ts";
+import type { HostEvent, Rendered, SourceResult } from "../host/index.ts";
 import catalogDoc from "./fixtures/proof/catalog.json" with { type: "json" };
 
 function value<T>(result: Result<T>): T {
@@ -103,7 +103,13 @@ const base = (store: Awaited<ReturnType<typeof installed>>, runner: Runner, extr
   context: {},
   ...extra,
 });
-const served = (result: Result<Served>) => value(result);
+const served = (result: Result<Rendered>) => value(result).served;
+/** A render that ran: its result, with the per-call `patch`, `reset` and `migrated`. */
+const drawn = (result: Result<Rendered>) => {
+  const rendered = value(result);
+  if (rendered.skipped) throw new Error("Expected a render, not a skip");
+  return rendered;
+};
 const errorsOf = (result: Result<unknown>): readonly LiveframeError[] => {
   if (result.ok) throw new Error("Expected a failure");
   return result.errors;
@@ -115,10 +121,48 @@ test("skips_render_when_key_unchanged", async () => {
   const args = base(await installed({}, {}), runner, { onEvent: (event: HostEvent) => events.push(event) });
   const first = served(await renderPlacement(args));
   expect(first.revision).toBe(1);
-  const second = served(await renderPlacement({ ...args, previous: first }));
-  expect(second).toBe(first);
+  const second = value(await renderPlacement({ ...args, previous: first }));
+  expect(second).toEqual({ served: first, skipped: true });
+  expect(second.served).toBe(first);
   expect(runner.calls).toHaveLength(1);
   expect(events).toEqual([{ type: "render-skipped", placementId: "p1", revision: 1 }]);
+});
+
+test("skipped_render_carries_no_patch_reset_or_migrated", async () => {
+  const upgraded = { ...manifest({}), migrateState: { label: { $path: "previous.title" } } };
+  const scenario: Scenario = { name: "default", params: {}, state: { label: "first" }, context: {}, data: {} };
+  const store = memoryStore();
+  await store.putPackage(value(pack({ template, manifest: upgraded, scenarios: [scenario] } as never, install)));
+  await store.putPlacement({ id: "p1", slot: "main", widget: { id: "notes", version: "1.0.0" }, params: {} });
+  const args = base(store, spyRunner());
+  const first = served(await renderPlacement(args));
+  // A render that produced every per-call field: a patch against `first` and a migration report.
+  const second = drawn(await renderPlacement({ ...args, state: { title: "x" }, previous: first }));
+  expect(second.patch?.base).toBe(1);
+  expect(second.migrated?.length).toBeGreaterThan(0);
+  for (const field of ["patch", "reset", "migrated"]) expect(second.served).not.toHaveProperty(field);
+  // The same inputs again: a skip says so and carries nothing of the render that produced `previous`.
+  const third = value(await renderPlacement({ ...args, state: { title: "x" }, previous: second.served }));
+  expect(Object.keys(third).sort()).toEqual(["served", "skipped"]);
+  expect(third.skipped).toBe(true);
+  expect(third.served).toBe(second.served);
+});
+
+test("served_manifest_is_the_verified_packages_manifest", async () => {
+  const store = await installed({}, {});
+  const verified = verifiedPackages();
+  const out = served(await renderPlacement(base(store, spyRunner(), { verified })));
+  const loaded = value(await loadPlacement(store, "p1", install, { verified }));
+  // Shared by reference with the verified, frozen package; never a copy, and never the stored record itself.
+  expect(out.manifest).toBe(loaded.package.manifest);
+  expect(Object.isFrozen(out.manifest)).toBe(true);
+  const stored = await store.getPackage("notes", "1.0.0");
+  expect(out.manifest).not.toBe(stored?.manifest);
+  expect(out.manifest).toEqual(stored?.manifest as never);
+  // Without a cache the manifest is still the freshly verified package's, frozen.
+  const fresh = served(await renderPlacement(base(store, spyRunner())));
+  expect(Object.isFrozen(fresh.manifest)).toBe(true);
+  expect(fresh.manifest).toEqual(out.manifest);
 });
 
 test("host_applies_its_node_limit_before_invoking_the_runner", async () => {
@@ -136,21 +180,21 @@ test("no_skip_for_other_surface_or_scope", async () => {
   const first = served(await renderPlacement(args));
   const otherScope = served(await renderPlacement({ ...args, scope: "bob", previous: first }));
   expect(otherScope).not.toBe(first);
-  const otherSurface = served(await renderPlacement({ ...args, surfaceId: "elsewhere", previous: first }));
-  expect(otherSurface.tree.surfaceId).toBe("elsewhere");
+  const otherSurface = drawn(await renderPlacement({ ...args, surfaceId: "elsewhere", previous: first }));
+  expect(otherSurface.served.tree.surfaceId).toBe("elsewhere");
   expect(otherSurface.patch).toBeUndefined();
   expect(runner.calls).toHaveLength(3);
 });
 
 test("patch_when_previous_matches_whole_tree_otherwise", async () => {
   const args = base(await installed({}, {}), spyRunner());
-  const first = served(await renderPlacement(args));
+  const first = drawn(await renderPlacement(args));
   expect(first.patch).toBeUndefined();
-  const second = served(await renderPlacement({ ...args, state: { label: "second" }, previous: first }));
-  expect(second.revision).toBe(2);
+  const second = drawn(await renderPlacement({ ...args, state: { label: "second" }, previous: first.served }));
+  expect(second.served.revision).toBe(2);
   expect(second.patch?.base).toBe(1);
-  expect(second.state).toEqual({ label: "second" });
-  const other = served(await renderPlacement({ ...args, surfaceId: "elsewhere", previous: second }));
+  expect(second.served.state).toEqual({ label: "second" });
+  const other = drawn(await renderPlacement({ ...args, surfaceId: "elsewhere", previous: second.served }));
   expect(other.patch).toBeUndefined();
 });
 
@@ -324,27 +368,25 @@ test("revision_floor_below_previous_still_advances", async () => {
   const store = await installed({}, {});
   const previous = served(await renderPlacement(base(store, spyRunner(), { revision: 8 })));
   expect(previous.revision).toBe(8);
-  const next = served(
-    await renderPlacement(base(store, spyRunner(), { state: { label: "b" }, previous, revision: 5 })),
-  );
-  expect(next.revision).toBe(9);
-  expect(next.tree.revision).toBe(9);
+  const next = drawn(await renderPlacement(base(store, spyRunner(), { state: { label: "b" }, previous, revision: 5 })));
+  expect(next.served.revision).toBe(9);
+  expect(next.served.tree.revision).toBe(9);
   expect(next.patch?.base).toBe(8);
-  const equal = served(
-    await renderPlacement(base(store, spyRunner(), { state: { label: "c" }, previous: next, revision: 9 })),
+  const equal = drawn(
+    await renderPlacement(base(store, spyRunner(), { state: { label: "c" }, previous: next.served, revision: 9 })),
   );
-  expect(equal.revision).toBe(10);
+  expect(equal.served.revision).toBe(10);
   expect(equal.patch?.base).toBe(9);
 });
 
 test("revision_floor_above_previous_is_used", async () => {
   const store = await installed({}, {});
   const previous = served(await renderPlacement(base(store, spyRunner(), { revision: 8 })));
-  const next = served(
+  const next = drawn(
     await renderPlacement(base(store, spyRunner(), { state: { label: "b" }, previous, revision: 41 })),
   );
-  expect(next.revision).toBe(41);
-  expect(next.tree.revision).toBe(41);
+  expect(next.served.revision).toBe(41);
+  expect(next.served.tree.revision).toBe(41);
   expect(next.patch?.base).toBe(8);
 });
 
@@ -478,12 +520,12 @@ test("migrated_state_is_served_and_reported_without_values", async () => {
   await store.putPackage(pkg);
   await store.putPlacement({ id: "p1", slot: "main", widget: { id: "notes", version: "1.0.0" }, params: {} });
   const events: HostEvent[] = [];
-  const out = served(
+  const out = drawn(
     await renderPlacement(
       base(store, spyRunner(), { state: { title: "secret" }, onEvent: (e: HostEvent) => events.push(e) }),
     ),
   );
-  expect(out.state).toEqual({ label: "secret" });
+  expect(out.served.state).toEqual({ label: "secret" });
   expect(out.migrated?.length).toBeGreaterThan(0);
   expect(out.reset).toBeUndefined();
   expect(events.map((e) => e.type)).toEqual(["state-migrated"]);
@@ -569,10 +611,10 @@ test("pending_then_resolved_is_not_skipped", async () => {
     await renderPlacement(base(store, runner, { resolve: ok({ rows: { ok: false, reason: "pending" } }) })),
   );
   const resolved = ok({ rows: { ok: true, value: { status: "ok", value: "ready" } } });
-  const second = served(await renderPlacement(base(store, runner, { resolve: resolved, previous: first })));
-  expect(second).not.toBe(first);
-  expect(second.key).not.toBe(first.key);
-  expect(second.revision).toBe(2);
+  const second = drawn(await renderPlacement(base(store, runner, { resolve: resolved, previous: first })));
+  expect(second.served).not.toBe(first);
+  expect(second.served.key).not.toBe(first.key);
+  expect(second.served.revision).toBe(2);
   expect(second.patch?.base).toBe(1);
   expect(runner.calls.map((call) => call.data)).toEqual([
     { rows: { status: "pending" } },

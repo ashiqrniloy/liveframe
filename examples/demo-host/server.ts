@@ -1,11 +1,4 @@
-import {
-  checkValue,
-  type Intent,
-  type IntentOrigin,
-  type Json,
-  LiveframeFailure,
-  type Manifest,
-} from "@arnilo/liveframe";
+import { checkValue, type Intent, type IntentOrigin, type Json, LiveframeFailure } from "@arnilo/liveframe";
 import {
   type Actions,
   type DispatchResult,
@@ -14,6 +7,7 @@ import {
   handleIntent,
   type IntentContext,
   renderPlacement,
+  type Rendered,
   type Served,
   type SourceCall,
   type SourceResult,
@@ -132,7 +126,6 @@ export async function startHost({
   const results = new Map<string, Actions>();
   /** The last revision of a placement that was replaced, so its next tree is not mistaken for a stale one. */
   const floors = new Map<string, number>();
-  const manifests = new Map<string, Manifest>();
   // The host's data. A widget only asks for it by name; `resolve` reads it as the viewer.
   const owners = new Map<string, string>();
   const selected = new Map<string, string>();
@@ -226,7 +219,7 @@ export async function startHost({
     },
   };
 
-  /** Render a placement as the viewer would see it now. An unchanged render comes back as `previous`. */
+  /** Render a placement as the viewer would see it now. An unchanged render comes back skipped, as `previous`. */
   async function surface(id: string) {
     const previous = served.get(id);
     const rendered = await renderPlacement({
@@ -239,34 +232,30 @@ export async function startHost({
       actions: results.get(id) ?? {},
       ...(previous ? { previous } : { revision: (floors.get(id) ?? 0) + 1 }),
     });
-    if (rendered.ok) {
-      served.set(id, rendered.value);
+    if (rendered.ok && !rendered.value.skipped) {
+      served.set(id, rendered.value.served);
       // A placement moved to a new widget version: the library mapped its old state (`migrateState`); keeping it is ours.
-      if (rendered.value.migrated) await store.putState(id, scope, rendered.value.state);
+      if (rendered.value.migrated) await store.putState(id, scope, rendered.value.served.state);
     }
     return rendered;
   }
 
-  async function manifestOf(frame: Served): Promise<Manifest> {
-    const cached = manifests.get(frame.package.hash);
-    if (cached) return cached;
-    const pkg = await store.getPackage(frame.package.id, frame.package.version);
-    if (!pkg) throw new Error("The served package is not installed");
-    manifests.set(pkg.hash, pkg.manifest);
-    return pkg.manifest;
-  }
-
   /**
    * What goes to the client. It gets the patch only when it holds the patch's base; anyone else gets the whole tree
-   * (spec §7.7). `accepted` maps a placement to the revision the client last accepted, and is updated as frames go.
+   * (spec §7.7); a skipped render has no patch, so it goes whole. `accepted` maps a placement to the revision the
+   * client last accepted, and is updated as frames go.
    */
-  async function frame(next: Served, accepted: Map<string, number>) {
-    const patch = next.patch && accepted.get(next.placementId) === next.patch.base ? next.patch : undefined;
+  function frame(rendered: Rendered, accepted: Map<string, number>) {
+    const next = rendered.served;
+    const patch =
+      !rendered.skipped && rendered.patch && accepted.get(next.placementId) === rendered.patch.base
+        ? rendered.patch
+        : undefined;
     accepted.set(next.placementId, next.revision);
     return {
       placement: next.placementId,
       revision: next.revision,
-      manifest: await manifestOf(next),
+      manifest: next.manifest,
       ...(patch ? { patch } : { tree: next.tree }),
       actions: actions.filter((entry) => entry.placement === next.placementId),
     };
@@ -283,7 +272,7 @@ export async function startHost({
       const readers = [...served.values()];
       for (const id of new Set(sources.flatMap((source) => dependents(readers, { source })))) {
         const next = await surface(id);
-        emit(next.ok ? await frame(next.value, accepted) : { placement: id, error: "Surface unavailable" });
+        emit(next.ok ? frame(next.value, accepted) : { placement: id, error: "Surface unavailable" });
       }
     }
   }
@@ -385,9 +374,9 @@ export async function startHost({
         actions: results.get(id) ?? {},
         authorize,
         dispatch,
-        publish: async (next) => {
-          served.set(id, next);
-          emit(await frame(next, accepted));
+        publish: (next) => {
+          served.set(id, next.served);
+          emit(frame(next, accepted));
         },
       });
       if (!handled.ok) {
@@ -405,7 +394,7 @@ export async function startHost({
         stale.delete(id);
         for (const other of stale) {
           const next = await surface(other);
-          emit(next.ok ? await frame(next.value, accepted) : { placement: other, error: "Surface unavailable" });
+          emit(next.ok ? frame(next.value, accepted) : { placement: other, error: "Surface unavailable" });
         }
       }
       await settle(emit, accepted);
@@ -511,7 +500,7 @@ export async function startHost({
           const rendered = await surface(id);
           if (!rendered.ok)
             return Response.json({ errors: rendered.errors, error: "Surface unavailable" }, { status: 404 });
-          emit(await frame(rendered.value, accepted));
+          emit(frame(rendered.value, accepted));
           await settle(emit, accepted);
           return undefined;
         });

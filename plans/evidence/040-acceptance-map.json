@@ -57,9 +57,10 @@
     "033.EO.4": {
       "tests": [
         "skips_render_when_key_unchanged",
-        "guide_examples_send_nothing_for_a_skipped_render",
-        "skipped_render_returns_previous_with_its_patch"
-      ]
+        "host_guide_examples_send_nothing_for_a_skipped_render",
+        "skipped_render_carries_no_patch_reset_or_migrated"
+      ],
+      "note": "Plan 045 Task 2 replaced the identity check with `Rendered`: a skipped render carries no patch, so the host sends nothing."
     },
     "033.EO.5": {
       "tests": [
@@ -205,41 +206,46 @@
     "033.T3.F1": {
       "tests": [
         "skips_render_when_key_unchanged",
-        "guide_examples_send_nothing_for_a_skipped_render",
-        "skipped_render_returns_previous_with_its_patch"
-      ]
+        "host_guide_examples_send_nothing_for_a_skipped_render",
+        "skipped_render_carries_no_patch_reset_or_migrated"
+      ],
+      "note": "Plan 045 Task 2 replaced the identity check with `Rendered`: a skipped render carries no patch, so the host sends nothing."
     },
     "033.T3.F2": {
       "docs": [
-        "docs/host.md :: send nothing for a skipped render"
+        "docs/host.md :: there is no `patch`: send nothing"
       ],
       "tests": [
-        "guide_examples_send_nothing_for_a_skipped_render"
-      ]
+        "host_guide_examples_send_nothing_for_a_skipped_render"
+      ],
+      "note": "Plan 045 Task 2 replaced the identity check with `Rendered`: a skipped render carries no patch, so the host sends nothing."
     },
     "033.T3.F3": {
       "tests": [
         "skips_render_when_key_unchanged",
-        "guide_examples_send_nothing_for_a_skipped_render",
-        "skipped_render_returns_previous_with_its_patch"
-      ]
+        "host_guide_examples_send_nothing_for_a_skipped_render",
+        "skipped_render_carries_no_patch_reset_or_migrated"
+      ],
+      "note": "Plan 045 Task 2 replaced the identity check with `Rendered`: a skipped render carries no patch, so the host sends nothing."
     },
     "033.T3.F4": {
       "tests": [
         "skips_render_when_key_unchanged",
-        "guide_examples_send_nothing_for_a_skipped_render",
-        "skipped_render_returns_previous_with_its_patch"
+        "host_guide_examples_send_nothing_for_a_skipped_render",
+        "skipped_render_carries_no_patch_reset_or_migrated"
       ],
       "docs": [
-        "docs/spec.md :: patch` that produced it"
-      ]
+        "docs/spec.md :: no `patch`, `reset` or `migrated` (a host sends nothing for a skipped render)"
+      ],
+      "note": "Plan 045 Task 2 replaced the identity check with `Rendered`: a skipped render carries no patch, so the host sends nothing."
     },
     "033.T3.Q1": {
       "tests": [
         "skips_render_when_key_unchanged",
-        "guide_examples_send_nothing_for_a_skipped_render",
-        "skipped_render_returns_previous_with_its_patch"
-      ]
+        "host_guide_examples_send_nothing_for_a_skipped_render",
+        "skipped_render_carries_no_patch_reset_or_migrated"
+      ],
+      "note": "Plan 045 Task 2 replaced the identity check with `Rendered`: a skipped render carries no patch, so the host sends nothing."
     },
     "033.T4.F1": {
       "tests": [

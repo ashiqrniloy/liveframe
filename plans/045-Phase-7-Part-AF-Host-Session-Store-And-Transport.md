@@ -106,7 +106,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Spec: §7.7 Rule 1 gains the `ServedStore` sentence. §14 names the memory `ServedStore` as not a storage backend, and adds transport protocols, wire encodings and viewer sessions as non-goals.
     - Amendments applied below: Tasks 2, 3, 4, 5, 6, 7, 9 and 10, and the `deletePackage` handoff.
 
-- [ ] Task 2: Return a skipped render as its own result, and carry the manifest on `Served` (backlog: skipped `renderPlacement`; backlog: manifest on `Served`)
+- [x] Task 2: Return a skipped render as its own result, and carry the manifest on `Served` (backlog: skipped `renderPlacement`; backlog: manifest on `Served`)
   - Acceptance Criteria:
     - Functional:
       - `renderPlacement` resolves `Result<Rendered>`. `patch`, `reset` and `migrated` belong to the call that produced them and are no longer fields of `Served`.
@@ -146,6 +146,17 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `skipped_render_carries_no_patch_reset_or_migrated`: fails when a skip returns any per-render field of the render that produced `previous`.
     - `served_manifest_is_the_verified_packages_manifest`: fails when the field is missing, copied or taken from an unverified record.
     - `host_guide_examples_send_nothing_for_a_skipped_render`: the guide's code, executed; fails when the example resends a patch.
+  - Notes (executed 2026-11-28):
+    - `src/host/types.ts` adds `Rendered` (a union on `skipped`, design D.1) and moves `patch`, `reset` and `migrated` off `Served`, which gains `manifest` (the verified package's frozen `pkg.manifest`, by reference). `renderLoaded` builds the `Rendered` once, after R10; R6 returns `{ served: previous, skipped: true }`.
+    - `handleIntent`: `Handled` gains `patch?` (the last render's, built by one `handled()` helper); `publish` is typed `(rendered: Extract<Rendered, { skipped: false }>) => unknown` and is not called for a skipped render, so a `setState` that writes the current value publishes nothing.
+    - Callers changed: the host tests (`host-render`, `host-intent`, `host-guide`, `conformance-host`, `runner-dependencies`), `bench/host.bench.ts`, `docs/host.md` (all three examples), `docs/getting-started.md` (its `frame` reads `served.manifest`, no store lookup), `examples/demo-host/server.ts` (`manifestOf` and its map removed; `frame` takes a `Rendered`, and a skipped render goes out as a whole tree). No companion package calls `/host`. The guide's old `skipped_render_returns_previous_with_its_patch` test was removed and `guide_examples_send_nothing_for_a_skipped_render` renamed to the plan's name.
+    - Spec §7.7: the contract example, R6, R11, a new `Rendered` bullet, the `Served` bullet (`manifest`; "rebuilt, not persisted" stays for Task 3), a new `Delivery` bullet for `publish` and `Handled.patch`, and H9.
+    - Register: `changed` for `Served`, `renderPlacement`, `Handled`; `added` for `Rendered`; the existing 044 `changed` entries for `handleIntent` and `IntentArgs` are extended (the comparer reads the first entry per name, so a second entry would be stale). Migration heading "A skipped render returns no patch"; an adopters-0.5 "Backlog" row; CHANGELOG line; both backlog entries closed.
+    - `plans/evidence/040-acceptance-map.json`: the plan 033 rows that named the identity-check tests and wording now point at the tests and wording that replace them, with a note.
+    - Bench: `renderPlacement` pipeline overhead 0.11–0.13 ms across three runs (HEAD 0.13–0.18) at load ~20–27; one cold run read 0.244. `bench/host.bench.ts` fails its 5 ms `agent-home memoryStore verified loadPlacement` budget at that load on this change and on HEAD alike (5.2–6.0 ms); `loadPlacement` is untouched here.
+    - Demo finding: `demo_patch_and_stale_fallback` expected `GET /surfaces/:id?base=<n>` to answer a patch on an unchanged surface, which only worked because the skipped render carried the stale `patch`. That refetch is now skipped and answers the whole tree at the served revision for any base; the test says so. The patch-for-its-base rule stays proven on the intent path. Task 5's session (design N.2) gives the same answer to a client that is behind.
+    - Gates: `bun run check` (2364 tests, 0 fail; a first run at load ~27 timed out with browser-only failures that pass alone), `bun run demo:test` (91 pass) and `bun run guide:test` pass.
+    - Finding for Task 3: `Served` now has no per-render field to strip, so `toServedRecord` is `Served` minus `validator` and `manifest`.
 
 - [ ] Task 3: Persist and revive a served surface with `ServedRecord` and `reviveServed` (LF-28)
   - Acceptance Criteria:

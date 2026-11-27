@@ -243,3 +243,43 @@ Adopter checklist:
 - [ ] If an action sets `confirm: true`, add a `confirmation` fixture that raises it.
 - [ ] If an event declares `debounceMs`, add a `debounced` fixture that raises it several times inside the window.
 - [ ] If you replace the page API, implement `configure` and `release`.
+
+### A skipped render returns no patch
+
+Before: `renderPlacement` resolved a `Served` that carried the call's `patch`,
+`reset` and `migrated`. A skipped render returned `previous` itself, with the
+`patch` of the render that produced it, so a host that forgot to compare
+`result.value !== previous` resent a patch the client had already applied. The
+manifest a client needs to draw a whole tree had to be looked up by hash.
+
+After: `renderPlacement` resolves a `Rendered`. A skipped render is
+`{ served: previous, skipped: true }` and nothing else; a render that ran is
+`{ served, skipped: false, patch?, reset?, migrated? }`. `Served` no longer has
+`patch`, `reset` or `migrated`, and gains `manifest`, the verified package's
+frozen manifest. `handleIntent` returns `{ served, actions, patch? }`, and
+`publish` receives a `Rendered` (always `skipped: false`); a render that changed
+nothing is not published.
+
+```ts
+// Before (0.4):
+// if (result.ok && result.value !== previous) {
+//   servedByPlacement.set(placementId, result.value);
+//   send(client, result.value.patch ?? result.value.tree, manifestByHash.get(result.value.package.hash));
+// }
+
+// After (0.5)
+const result = await renderPlacement({ ...host, placementId, catalogId, scope, viewer, context, previous });
+if (result.ok && !result.value.skipped) {
+  servedByPlacement.set(placementId, result.value.served);
+  send(client, result.value.patch ?? result.value.served.tree, result.value.served.manifest);
+}
+```
+
+Adopter checklist:
+
+- [ ] Store `result.value.served` where you stored `result.value`, and hand it back as `previous` and `served`.
+- [ ] Replace the `result.value !== previous` check with `result.value.skipped`.
+- [ ] Read `patch`, `reset` and `migrated` from the `Rendered`, `handled.value.patch` from `handleIntent`, and
+  `frame.patch` and `frame.served` in `publish`.
+- [ ] Drop any `hash → manifest` lookup: use `served.manifest`.
+- [ ] If you persist `Served` fields, stop persisting `patch`, `reset` and `migrated`.
