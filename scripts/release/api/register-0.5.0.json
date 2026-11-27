@@ -451,5 +451,53 @@
     "reason": "Adds optional `confirm` and `onEvent`, forwarded to each cell's `<Surface>`, so a preview can raise a draft's confirm-required action and show why an emit was rejected or dropped (LF-22).",
     "hostAction": "None.",
     "task": "044 T11a"
+  },
+  {
+    "subpath": "./host",
+    "name": "ServedRecord",
+    "change": "added",
+    "reason": "The data half of `Served` as a stored format, `liveframe-served/1`: `Served` minus `validator` and `manifest`, plus `format` (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T3"
+  },
+  {
+    "subpath": "./host",
+    "name": "toServedRecord",
+    "change": "added",
+    "reason": "Returns a `Served`'s `ServedRecord` as a plain JSON copy, for any backend (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T3"
+  },
+  {
+    "subpath": "./host",
+    "name": "reviveServed",
+    "change": "added",
+    "reason": "Rebuilds a `Served` from an untrusted `ServedRecord` in any process: the install, the package by `(id, version)` with the record's hash, a validator compiled from the verified manifest, and the tree validated at the record's revision; a failure is a typed error (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T3"
+  },
+  {
+    "subpath": "./host",
+    "name": "ReviveWiring",
+    "change": "added",
+    "reason": "The part of `HostWiring` `reviveServed` reads: `store`, `installs`, `verified` and `runOptions` (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T3"
+  },
+  {
+    "subpath": "./host",
+    "name": "validateServedRecord",
+    "change": "added",
+    "reason": "Structure and format check of a `ServedRecord`, derived from the definition published as `schemas/served.json` (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T3"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "served.json",
+    "change": "added",
+    "reason": "The published schema of `liveframe-served/1` (`urn:liveframe:served:1`); its `tree` references `urn:liveframe:ui-tree:1` (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T3"
   }
 ]

@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:liveframe:served:1",
+  "type": "object",
+  "properties": {
+    "format": {
+      "maxLength": 18,
+      "enum": [
+        "liveframe-served/1"
+      ],
+      "type": "string"
+    },
+    "placementId": {
+      "maxLength": 128,
+      "pattern": "^.+$",
+      "type": "string"
+    },
+    "scope": {
+      "maxLength": 128,
+      "type": "string"
+    },
+    "tree": {
+      "$ref": "urn:liveframe:ui-tree:1"
+    },
+    "key": {
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "package": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "pattern": "^[a-z][a-zA-Z0-9.-]*$",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 128,
+          "pattern": "^.+$",
+          "type": "string"
+        },
+        "hash": {
+          "maxLength": 71,
+          "pattern": "^sha256-[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "hash"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "$ref": "#/$defs/json"
+    },
+    "bound": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)*$": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "maxLength": 128,
+              "pattern": "^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)*$",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/json"
+            }
+          },
+          "required": [
+            "source",
+            "params"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "maxProperties": 512,
+      "additionalProperties": false,
+      "propertyNames": {
+        "maxLength": 128,
+        "pattern": "^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)*$",
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "format",
+    "placementId",
+    "scope",
+    "tree",
+    "key",
+    "revision",
+    "package",
+    "state",
+    "bound"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "json": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/json"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/json"
+          }
+        }
+      ]
+    }
+  }
+}

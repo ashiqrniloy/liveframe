@@ -232,3 +232,15 @@ test("getting_started_guide_runs_liveframe_check", async () => {
   expect(check?.expect).toBe("0 failed");
   expect(guide.some((block) => block.file === "capabilities.json")).toBe(true);
 });
+
+test("check_validates_a_served_record_without_the_install", async () => {
+  const doc = await Bun.file(join(import.meta.dir, "../../conformance/corpus/served/docs/valid.json")).json();
+  const dir = await directory({ "served/ok.json": doc, "served/bad.json": { ...doc, revision: -1 } });
+  const report = await checkDirectory(dir);
+  expect(find(report, "served/ok.json")).toMatchObject({ format: "liveframe-served/1", ok: true });
+  expect(find(report, "served/bad.json")).toMatchObject({
+    format: "liveframe-served/1",
+    ok: false,
+    errors: [{ kind: "invalid-document", pointer: "/revision" }],
+  });
+});

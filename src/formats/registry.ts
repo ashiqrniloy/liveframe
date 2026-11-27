@@ -6,6 +6,7 @@ import { schemaLanguage } from "./language.ts";
 import { manifestSchema } from "./manifest.ts";
 import { widgetPackageSchema } from "./package.ts";
 import { placementSchema, styleRecordSchema } from "./records.ts";
+import { servedRecordSchema } from "./served.ts";
 import { themeSchema } from "./theme.ts";
 import { treeSchema } from "./tree.ts";
 import { treePatchSchema } from "./tree-patch.ts";
@@ -26,6 +27,7 @@ export const formats = {
   "widget-package": widgetPackageSchema,
   placement: placementSchema,
   "style-record": styleRecordSchema,
+  served: servedRecordSchema,
   catalog: catalogSchema,
 } as const;
 

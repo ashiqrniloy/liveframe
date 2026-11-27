@@ -17,6 +17,16 @@ export type OfferedEvent = { carries: Definition["events"][string]["carries"]; c
  */
 const validated = new WeakMap<UiTree, WeakSet<CompiledValidator>>();
 
+/**
+ * Record that `validator` has accepted `tree`, so `checkOffered` does not walk it again. Only for a caller that has
+ * just validated this very object with this validator (`reviveServed`); not part of any public export.
+ */
+export function markValidated(tree: UiTree, validator: CompiledValidator): void {
+  const validators = validated.get(tree) ?? new WeakSet<CompiledValidator>();
+  validators.add(validator);
+  validated.set(tree, validators);
+}
+
 /** The intent id grammar (spec §8). */
 const INTENT_ID = /^[A-Za-z0-9_-]{16,64}$/;
 
@@ -39,9 +49,7 @@ export function checkOffered(
   if (!validated.get(tree)?.has(validator)) {
     const checked = validator.validateTree(tree);
     if (!checked.ok) return checked;
-    const validators = validated.get(tree) ?? new WeakSet<CompiledValidator>();
-    validators.add(validator);
-    validated.set(tree, validators);
+    markValidated(tree, validator);
   }
   const node = findNode(tree, origin.nodeId);
   if (!node) return failure("not-found", "/origin/nodeId", "Unknown origin node");

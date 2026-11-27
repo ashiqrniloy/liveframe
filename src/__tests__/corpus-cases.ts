@@ -6,6 +6,7 @@
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validatePlacement, validateStyleRecord } from "../formats/records.ts";
+import { validateServedRecord } from "../formats/served.ts";
 import {
   applyPatch,
   compileValidator,
@@ -34,6 +35,7 @@ export const FORMATS = [
   "package",
   "placement",
   "style-record",
+  "served",
   "elements",
   "template",
 ] as const;
@@ -222,6 +224,8 @@ export function runCase(corpusCase: CorpusCase): CaseOutcome {
       return { result: validatePlacement(corpusCase.doc) };
     case "style-record":
       return { result: validateStyleRecord(corpusCase.doc) };
+    case "served":
+      return { result: validateServedRecord(corpusCase.doc) };
     case "tree-patch": {
       const applied = applyPatch(support.base as UiTree, corpusCase.doc);
       if (!applied.ok) return { result: applied };

@@ -6,6 +6,7 @@ import { type Catalog, validateCatalog } from "../formats/catalog.ts";
 import { type DesignSystem, validateDesignSystem } from "../formats/design-system.ts";
 import { validateManifest } from "../formats/manifest.ts";
 import { validatePlacement, validateState, validateStyleRecord } from "../formats/records.ts";
+import { validateServedRecord } from "../formats/served.ts";
 import { validateTheme } from "../formats/theme.ts";
 import { checkPackages } from "../pack/check.ts";
 import { isRecord } from "../schema.ts";
@@ -42,6 +43,7 @@ const formats = [
   "liveframe-manifest/1",
   "liveframe-package/1",
   "liveframe-template/1",
+  "liveframe-served/1",
 ];
 
 const invalid = (message: string): LiveframeError[] => [{ kind: "invalid-document", pointer: "", message }];
@@ -106,6 +108,7 @@ async function checkOne(item: Doc, docs: readonly Doc[], install: Install | unde
   if (format === "liveframe-catalog/1") return validateCatalog(doc);
   if (format === "liveframe-capabilities/1") return validateCapabilities(doc);
   if (format === "placement") return validatePlacement(doc);
+  if (format === "liveframe-served/1") return validateServedRecord(doc);
   if (format === "state") return validateState(doc);
   if (format === "style") {
     const record = validateStyleRecord(doc);

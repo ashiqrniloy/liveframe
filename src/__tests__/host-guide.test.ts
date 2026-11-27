@@ -18,9 +18,11 @@ import {
   type HostEvent,
   handleIntent,
   renderPlacement,
+  reviveServed,
   type Served,
   type SourceCall,
   type SourceResult,
+  toServedRecord,
 } from "@arnilo/liveframe/host";
 import { canonicalJson, pack, type Scenario } from "@arnilo/liveframe/pack";
 import { templateRunner } from "@arnilo/liveframe/preview";
@@ -183,8 +185,9 @@ test("host_guide_examples_send_nothing_for_a_skipped_render", async () => {
   );
 
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
-  expect(blocks).toHaveLength(7);
-  const [renderBlock, resolveBlock, , , , intentBlock, coordinateBlock] = blocks as [
+  expect(blocks).toHaveLength(8);
+  const [renderBlock, resolveBlock, , , , , intentBlock, coordinateBlock] = blocks as [
+    string,
     string,
     string,
     string,
@@ -537,4 +540,50 @@ test("guide_pending_example_answers_pending_then_rerenders_the_readers", async (
   expect(await resolve(calls, "ada")).toEqual({
     digest: { ok: true, value: { status: "ok", value: { summary: "9 of 12" } } },
   });
+});
+
+test("guide_revive_example_continues_the_patch_chain_in_a_new_process", async () => {
+  const guide = await Bun.file(new URL("../../docs/host.md", import.meta.url)).text();
+  const block = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "")[5] ?? "";
+  expect(block).toContain("reviveServed(JSON.parse(stored), host)");
+  const store = memoryStore();
+  const scenario = { name: "default", params: {}, state: { label: "first" }, context: { locale: "en" }, data: {} };
+  await store.putPackage(
+    value(pack({ template: tasksTemplate, manifest: tasksManifest, scenarios: [scenario] } as never, install)),
+  );
+  await store.putPlacement({ id: "tasks", slot: "main", widget: { id: "tasks", version: "1.0.0" }, params: {} });
+  const host = {
+    store,
+    runner: templateRunner(),
+    installs: { [catalog.catalogId]: install },
+    resolve: async () => ({}),
+  };
+  const call = { ...host, placementId: "tasks", catalogId: catalog.catalogId, viewer: "v", context: { locale: "en" } };
+  const rendered = await renderPlacement(call);
+  const rows = new Map<string, string>();
+  const db = { put: async (k: string, v: string) => void rows.set(k, v), get: async (k: string) => rows.get(k) };
+  const run = compileBlock(
+    block,
+    ["toServedRecord", "reviveServed", "db", "key", "rendered", "host", "out"],
+    "out.previous = previous;",
+  );
+  // One process writes; "another" (no shared object) revives and renders the next revision as a patch.
+  const out: { previous?: Served } = {};
+  await run(toServedRecord, reviveServed, db, "k", rendered, host, out);
+  const { previous } = out;
+  if (!rendered.ok || !previous) throw new Error("Expected a revived surface");
+  expect(previous).not.toBe(rendered.value.served);
+  const next = value(await renderPlacement({ ...call, state: { label: "second" }, previous }));
+  if (next.skipped || !next.patch) throw new Error("Expected a patch");
+  expect(value(applyPatch(rendered.value.served.tree, next.patch))).toEqual(next.served.tree);
+  // A record the store cannot back revives to nothing, and the guide then renders without `previous`.
+  rows.set("k", JSON.stringify({ ...JSON.parse(rows.get("k") ?? "{}"), revision: 99 }));
+  const reload = compileBlock(
+    block.replace(/^await db\.put.*$/m, ""),
+    ["toServedRecord", "reviveServed", "db", "key", "rendered", "host", "out"],
+    "out.previous = previous;",
+  );
+  const after: { previous?: Served } = {};
+  await reload(toServedRecord, reviveServed, db, "k", rendered, host, after);
+  expect(after.previous).toBeUndefined();
 });

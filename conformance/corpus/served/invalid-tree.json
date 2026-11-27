@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/invalid-tree.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/tree/root"
+      }
+    ]
+  }
+}

@@ -1065,6 +1065,7 @@ Package and scenario types and validators are exported from `@arnilo/liveframe/p
 A package holds exactly one of `code` and `template` (a [template widget](#template-widgets)); the shape check reports both or neither as `invalid-document` at `/code`.
 Placement and style record types and validators are exported from `@arnilo/liveframe/store`:
 `Placement`, `StyleRecord`, `validatePlacement(doc)`, `validateStyleRecord(doc)` and `validateState(doc)`.
+The served record, `ServedRecord` and `validateServedRecord(doc)`, is exported from `@arnilo/liveframe/host`.
 Each validator returns `Result<T>` with at most 20 pointed `invalid-document` errors.
 
 A package has `format: "liveframe-package/1"`, a manifest, code, 1–64 scenarios and a
@@ -1080,8 +1081,17 @@ Record names and versions are non-empty strings of at most 128 code points;
 widget and style ids use the manifest id grammar. Unknown envelope fields,
 non-JSON values, cycles and non-finite numbers are rejected.
 
+A served record (spec §7.7) has `format: "liveframe-served/1"`, `placementId`,
+`scope` (at most 128 code points), a UI `tree`, the 64-hex-digit render `key`,
+`revision`, `package: { id, version, hash }`, JSON `state` and `bound` (source
+aliases to `{ source, params }`). It is what `toServedRecord` writes and
+`reviveServed` reads. `validateServedRecord` checks structure only, the tree
+against the UI tree format: the record is still untrusted, and `reviveServed`
+validates the tree against the verified package it names.
+
 The published schemas are `@arnilo/liveframe/schemas/widget-package.json`,
-`placement.json` and `style-record.json` under the same schemas subpath.
+`placement.json`, `style-record.json` and `served.json` under the same schemas subpath.
+`served.json` references the UI tree schema (`urn:liveframe:ui-tree:1`).
 The package schema references the manifest by its published id
 (`urn:liveframe:manifest:1`); register that schema with your JSON Schema
 validator too. Scenario and JSON value schemas

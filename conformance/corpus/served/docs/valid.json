@@ -1,0 +1,59 @@
+{
+  "format": "liveframe-served/1",
+  "placementId": "home-1",
+  "scope": "u-42",
+  "revision": 1,
+  "key": "0000000000000000000000000000000000000000000000000000000000000001",
+  "package": {
+    "id": "agent-home",
+    "version": "1.0.0",
+    "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "state": {
+    "filter": "open"
+  },
+  "bound": {
+    "tasks": {
+      "source": "tasks.list",
+      "params": {
+        "filter": "open"
+      }
+    }
+  },
+  "tree": {
+    "format": "liveframe/1",
+    "catalogId": "proof.ui@1",
+    "surfaceId": "corpus",
+    "revision": 1,
+    "root": {
+      "id": "root",
+      "kind": "box",
+      "props": {},
+      "children": [
+        {
+          "id": "root/button",
+          "kind": "button",
+          "props": {
+            "label": "Act"
+          },
+          "events": {
+            "onPress": {
+              "type": "action",
+              "name": "tasks.claim",
+              "args": {
+                "id": "task:1"
+              }
+            }
+          }
+        },
+        {
+          "id": "root/text",
+          "kind": "text",
+          "props": {
+            "text": "Hello"
+          }
+        }
+      ]
+    }
+  }
+}

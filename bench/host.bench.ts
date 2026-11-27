@@ -1,4 +1,5 @@
 // Plan 030 T2-T4: pipeline overhead of renderPlacement and handleIntent beyond the injected calls (budget 0.2 ms), and dependents over 1,000 placements.
+// Plan 045 T3: reviveServed on the 679-node agent-home tree (budget 12 ms).
 
 import { strict as assert } from "node:assert";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -8,9 +9,25 @@ import capabilitiesDoc from "../examples/demo-host/capabilities.json" with { typ
 import catalogDoc from "../examples/demo-host/catalog.json" with { type: "json" };
 import { drafts, packageOptions } from "../src/__tests__/fixtures/widgets/drafts.ts";
 import { frozenJsonCopy, sameJson } from "../src/formats/json.ts";
-import { dependents, handleIntent, renderPlacement, type Served } from "../src/host/index.ts";
+import {
+  dependents,
+  handleIntent,
+  renderPlacement,
+  reviveServed,
+  type Served,
+  toServedRecord,
+} from "../src/host/index.ts";
 import { idempotencyKey } from "../src/host/intent.ts";
-import { bindSources, diffTrees, obj, type Result, str, validateCapabilities, validateCatalog } from "../src/index.ts";
+import {
+  bindSources,
+  diffTrees,
+  obj,
+  type Result,
+  str,
+  type UiNode,
+  validateCapabilities,
+  validateCatalog,
+} from "../src/index.ts";
 import { renderKey } from "../src/pack/hash.ts";
 import { checkPackages, pack } from "../src/pack/index.ts";
 import { inProcessRunner, templateRunner } from "../src/preview/index.ts";
@@ -18,8 +35,12 @@ import type { Runner } from "../src/preview/runner.ts";
 import { fileStore } from "../src/store/fs/index.ts";
 import { loadPlacement, memoryStore, verifiedPackages, verifyPlacementInputs } from "../src/store/index.ts";
 import { verifyStoredPackage } from "../src/store/verified.ts";
+import { compileValidator } from "../src/validate/compile.ts";
 import { compileSchema } from "../src/validate/schema.ts";
 import { budget, metric } from "./metrics.ts";
+
+/** Nodes in a tree, for per-node figures. */
+const nodeCount = (node: UiNode): number => 1 + (node.children ?? []).reduce((n, child) => n + nodeCount(child), 0);
 
 const runsFlag = Bun.argv.indexOf("--runs");
 /** `--runs <n>` shortens a smoke run; the default is the measured figure. */
@@ -530,10 +551,18 @@ try {
   const homeDiff = await timeCode(() => {
     assert(diffTrees(homeFirst.tree, homeSecond.tree).ok);
   });
+  // Plan 045 T3: revive a stored record in a process with no in-memory `Served` (verified cache warm).
+  const homeRecord = JSON.parse(JSON.stringify(toServedRecord(homeFirst)));
+  const homeRevive = await timeCode(async () => {
+    assert((await reviveServed(homeRecord, homeWiring)).ok);
+  });
+  // Its split: compiling the validator from the verified manifest, which no in-process `previous` pays.
+  const homeCompile = await timeCode(() => compileValidator({ ...homeInstall, manifest: homePkg.manifest }));
 
   console.log(
     JSON.stringify({
       subject: "agent-home",
+      treeNodes: nodeCount(homeFirst.tree.root),
       packageBytes: JSON.stringify(homePkg).length,
       codeBytes: (homePkg.code ?? "").length,
       scenarioBytes: JSON.stringify(homePkg.scenarios).length,
@@ -563,6 +592,7 @@ try {
         validateTreeMs: homeValidate,
         diffTreesMs: homeDiff,
       },
+      revive: { reviveMs: homeRevive, compileValidatorMs: homeCompile },
     }),
   );
   metric("code_render_uncached_ms", homeRenderUncached);
@@ -585,6 +615,8 @@ try {
   metric("code_split_runner_ms", homeRunnerMs);
   metric("code_split_validate_tree_ms", homeValidate);
   metric("code_split_diff_trees_ms", homeDiff);
+  metric("code_revive_ms", homeRevive);
+  metric("code_revive_compile_validator_ms", homeCompile);
   budget(load <= 0.8, `template verified loadPlacement ${load.toFixed(3)} ms exceeds the 0.8 ms budget`);
   budget(
     homeLoadVerified <= 5,
@@ -599,6 +631,8 @@ try {
     `agent-home verified package check ${homeVerifyVerified.toFixed(3)} ms exceeds the 2 ms budget`,
   );
   budget(homeEquality <= 1.5, `agent-home package sameJson ${homeEquality.toFixed(3)} ms exceeds the 1.5 ms budget`);
+  // Set from the first measurement (5.9–7.0 ms at load ~11): store read, verified-cache hit, compile, one validation.
+  budget(homeRevive <= 12, `agent-home reviveServed ${homeRevive.toFixed(3)} ms exceeds the 12 ms budget`);
 } finally {
   await rm(homeDir, { recursive: true, force: true });
 }

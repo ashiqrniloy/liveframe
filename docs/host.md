@@ -193,8 +193,41 @@ back as `previous`.
   so the client does not ignore the first tree as stale (spec §11). With
   `previous` given, the revision is `max(revision ?? 0, previous.revision + 1)`,
   so a lagging floor never moves it backwards. A new page load needs nothing.
-- **`validator` is process-local.** It is compiled for the package and install it
-  was built from. Rebuild `Served` after a restart instead of persisting it.
+- **`validator` and `manifest` are process-local.** Persist the rest as a
+  `ServedRecord` (below) and revive it, rather than the object itself.
+
+### Keep a surface across processes
+
+A host with several replicas, or one that restarts, keeps `served` as JSON and
+revives it where the next request lands:
+
+```ts
+import { reviveServed, toServedRecord } from "@arnilo/liveframe/host";
+
+await db.put(key, JSON.stringify(toServedRecord(rendered.value.served)));
+
+const stored = await db.get(key);
+const revived = stored === undefined ? undefined : await reviveServed(JSON.parse(stored), host);
+const previous = revived?.ok ? revived.value : undefined; // a failed revive: render without `previous`
+```
+
+`toServedRecord` returns a plain JSON copy with `format: "liveframe-served/1"`
+(`schemas/served.json`). The record is untrusted: `reviveServed` checks its
+structure, requires the install for `tree.catalogId`, reads the package by
+`(id, version)` from your `Store` and requires the record's `hash` (so content
+swapped under that version is refused), compiles the validator from that
+verified manifest, never from anything in the record, and validates the tree at
+the record's revision. Any failure is a typed error with a pointer into the
+record; render without `previous`, with a revision floor, which is always safe.
+Revive runs no `admit` and reads no source; the next `renderPlacement` and every
+`handleIntent` load still admit. A revived `Served` renders the same skip and
+patch as the original, accepts the same intents, and its validator is reused by
+the next render for the same install object and package.
+
+Revive costs about one store read, one validator compile and one tree
+validation (about 6 ms for a 679-node tree; `bench/host.bench.ts`). Give it your
+`verified` cache. Key records per viewer session, placement and scope so two
+viewers never share one; the record never comes from the browser.
 
 ## Handle an intent
 

@@ -3,6 +3,7 @@ import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import { validateManifestShape } from "../formats/manifest.ts";
 import { validateWidgetPackageShape } from "../formats/package.ts";
 import { validatePlacement, validateStyleRecord } from "../formats/records.ts";
+import { validateServedRecord } from "../formats/served.ts";
 import { formats } from "../formats/registry.ts";
 import {
   compileValidator,
@@ -230,6 +231,7 @@ const checks: Record<string, { matches: (doc: Record<string, Json>) => boolean; 
     matches: (doc) => "kind" in doc && "body" in doc && "version" in doc,
     check: (doc) => validateStyleRecord(doc).ok,
   },
+  served: { matches: (doc) => doc.format === "liveframe-served/1", check: (doc) => validateServedRecord(doc).ok },
 };
 
 test("every_published_format_has_a_differential_checker", () => {

@@ -201,13 +201,21 @@ function checkTree(
   return checked;
 }
 
+/**
+ * Compile a validator for a verified package under one install, and record the install so R9 reuses it.
+ * Exported for `reviveServed` only; `/host` does not re-export it.
+ */
+export function compileFor(pkg: WidgetPackage, install: Installs[string]): CompiledValidator {
+  const validator = compileValidator({ ...install, manifest: pkg.manifest });
+  compiledFor.set(validator, install);
+  return validator;
+}
+
 /** R9. The validator is reused only for the same install and package; anything else is compiled afresh. */
 function validatorFor(previous: Served | undefined, pkg: WidgetPackage, install: Installs[string]): CompiledValidator {
   if (previous && previous.package.hash === pkg.hash && compiledFor.get(previous.validator) === install)
     return previous.validator;
-  const validator = compileValidator({ ...install, manifest: pkg.manifest });
-  compiledFor.set(validator, install);
-  return validator;
+  return compileFor(pkg, install);
 }
 
 /** R10. A patch is only meaningful between trees of one surface and catalog. */

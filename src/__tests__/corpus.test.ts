@@ -32,6 +32,7 @@ const FORMAT_KINDS = {
   package: ["invalid-document", "limit-exceeded", "hash-mismatch", "forbidden-import"],
   placement: ["invalid-document"],
   "style-record": ["invalid-document"],
+  served: ["invalid-document"],
   elements: [
     "not-found",
     "unknown-name",

@@ -166,6 +166,7 @@ test("schema_publisher_detects_drift", async () => {
       "src/validate/format-schema.ts",
       "src/formats/package.ts",
       "src/formats/records.ts",
+      "src/formats/served.ts",
       "src/formats/json.ts",
       "src/formats/tree.ts",
       "src/template/schema.ts",
