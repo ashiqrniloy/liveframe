@@ -229,6 +229,17 @@ validation (about 6 ms for a 679-node tree; `bench/host.bench.ts`). Give it your
 `verified` cache. Key records per viewer session, placement and scope so two
 viewers never share one; the record never comes from the browser.
 
+`db` above can be a `ServedStore` from `@arnilo/liveframe/host`: `get(key)`,
+`delete(key)`, and `put(key, expected, next)`, a compare-and-set that writes only
+when the stored `version` equals `expected` (`undefined` for none) and otherwise
+resolves `false` without overwriting. It holds a `SessionRecord`
+`{ version, served: toServedRecord(served), actions }`, so the action statuses
+move with the tree; `version` is 1 for the first write, then `expected + 1`.
+Build the key as `JSON.stringify([viewerSession, placementId, scope])` (1 to 512
+code points). `memoryServedStore()` serves tests and a single node; for several
+replicas, implement the interface on your database and run `servedSuite()`
+([conformance](conformance.md)). Eviction, expiry and size limits are yours.
+
 ## Handle an intent
 
 On the client, resolve `onIntent`'s promise after the answering frame has been

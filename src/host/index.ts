@@ -1,4 +1,4 @@
-export { type ServedRecord, validateServedRecord } from "../formats/served.ts";
+export { type ServedRecord, type SessionRecord, validateServedRecord } from "../formats/served.ts";
 export { type Dependent, dependents } from "./dependents.ts";
 export {
   type DispatchResult,
@@ -10,6 +10,7 @@ export {
 } from "./intent.ts";
 export { type RenderArgs, renderPlacement } from "./render.ts";
 export { type ReviveWiring, reviveServed, toServedRecord } from "./served.ts";
+export { memoryServedStore, type ServedStore } from "./served-store.ts";
 export type {
   Actions,
   HostEvent,

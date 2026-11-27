@@ -493,6 +493,38 @@
     "task": "045 T3"
   },
   {
+    "subpath": "./host",
+    "name": "ServedStore",
+    "change": "added",
+    "reason": "Where a host keeps served surfaces between requests: `get`, a compare-and-set `put` on `SessionRecord.version`, atomic within one key, and `delete` (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T4"
+  },
+  {
+    "subpath": "./host",
+    "name": "SessionRecord",
+    "change": "added",
+    "reason": "What a `ServedStore` holds under one key: `{ version, served: ServedRecord, actions }`, published under `$defs/session` of `schemas/served.json` and covered by `liveframe-served/1` (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T4"
+  },
+  {
+    "subpath": "./host",
+    "name": "memoryServedStore",
+    "change": "added",
+    "reason": "An in-memory `ServedStore` for tests and single-node hosts; copies on `put` and `get`, with no eviction or expiry (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T4"
+  },
+  {
+    "subpath": "./conformance",
+    "name": "servedSuite",
+    "change": "added",
+    "reason": "Conformance cases for an app's own `ServedStore`: missing keys, the compare-and-set, concurrent writers, key isolation and bounds, copies and `delete` (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T4"
+  },
+  {
     "subpath": "./schemas/*",
     "name": "served.json",
     "change": "added",

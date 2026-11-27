@@ -3,7 +3,7 @@ import { bool, type Infer, int, obj, str } from "../schema.ts";
 import { capabilityName, namedMap } from "./capabilities.ts";
 import { checkFormat } from "./check.ts";
 import { validateJson } from "./json.ts";
-import { type Json, treeSchema, type UiTree } from "./tree.ts";
+import { type ActionStatus, type Json, treeSchema, type UiTree } from "./tree.ts";
 
 const name = str({ maxLength: 128, pattern: "^.+$" });
 const id = str({ maxLength: 128, pattern: "^[a-z][a-zA-Z0-9.-]*$" });
@@ -29,6 +29,18 @@ export type ServedRecord = Omit<Infer<typeof fields>, "tree" | "state" | "bound"
   readonly bound: Readonly<Record<string, { readonly source: string; readonly params: Json }>>;
 };
 
+const sessionFields = obj({ version: int({ minimum: 1 }), served: bool(), actions: bool() });
+
+/**
+ * What a `ServedStore` holds under one key (spec §7.7): the served record and the action statuses it was rendered
+ * with, so the two move together. `version` is the store's compare-and-set token: 1 for the first write, then
+ * `expected + 1`. Covered by the `liveframe-served/1` format id; published under `$defs/session`.
+ */
+export type SessionRecord = Omit<Infer<typeof sessionFields>, "served" | "actions"> & {
+  readonly served: ServedRecord;
+  readonly actions: Readonly<Record<string, ActionStatus>>;
+};
+
 const json = { $ref: "#/$defs/json" } as const;
 const binding = obj({ source: capabilityName, params: bool() });
 export const servedRecordSchema = {
@@ -39,7 +51,17 @@ export const servedRecordSchema = {
     state: json,
     bound: namedMap({ ...binding, properties: { ...binding.properties, params: json } }),
   },
-  $defs: { json: treeSchema.$defs.json },
+  $defs: {
+    json: treeSchema.$defs.json,
+    session: {
+      ...sessionFields,
+      properties: {
+        ...sessionFields.properties,
+        served: { $ref: "urn:liveframe:served:1" },
+        actions: { type: "object", additionalProperties: json },
+      },
+    },
+  },
 } as const;
 
 /** The record with `tree` checked only as an object: for `reviveServed`, whose validator then checks the tree. */
@@ -66,4 +88,14 @@ export function validateServedRecord(doc: unknown): Result<ServedRecord> {
   const json = validateJson(doc);
   if (!json.ok) return json;
   return checkFormat(servedRecordSchema, doc, "", { "urn:liveframe:ui-tree:1": treeSchema }) as Result<ServedRecord>;
+}
+
+/** Structure only, as `validateServedRecord`: the `served` half is still untrusted until `reviveServed` passes. */
+export function validateSessionRecord(doc: unknown): Result<SessionRecord> {
+  const json = validateJson(doc);
+  if (!json.ok) return json;
+  return checkFormat(servedRecordSchema, doc, "/$defs/session", {
+    "urn:liveframe:served:1": servedRecordSchema,
+    "urn:liveframe:ui-tree:1": treeSchema,
+  }) as Result<SessionRecord>;
 }

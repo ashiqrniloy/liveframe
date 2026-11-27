@@ -87,6 +87,7 @@ test("host_export_surface", () => {
   expect(Object.keys(host).sort()).toEqual([
     "dependents",
     "handleIntent",
+    "memoryServedStore",
     "renderPlacement",
     "reviveServed",
     "toServedRecord",
@@ -380,6 +381,7 @@ test("subpath_export_surfaces", () => {
     "designSystemSuite",
     "hostSuite",
     "runnerSuite",
+    "servedSuite",
     "storeSuite",
   ]);
   const cases: ConformanceCase[] = conformance.storeSuite({ create: store.memoryStore });

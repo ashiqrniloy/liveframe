@@ -131,6 +131,30 @@
           }
         }
       ]
+    },
+    "session": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "served": {
+          "$ref": "urn:liveframe:served:1"
+        },
+        "actions": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/json"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "served",
+        "actions"
+      ],
+      "additionalProperties": false
     }
   }
 }
