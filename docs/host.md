@@ -373,7 +373,12 @@ The library never holds these, on purpose. The [security checklist](security-che
 `action-failed` and `publish-failed`. They carry ids, kinds, reasons
 and `LiveframeError`s. Default render failure diagnostics omit thrown widget text. A handler
 that throws or rejects is contained, and nothing is built when you pass none.
-Ignore a `type` you do not know: the set may grow in a minor release.
+Ignore a `type` you do not know, or an `intent-refused` `reason` you do not know: either set may grow in a
+minor release.
+
+Prove your endpoint with `hostSuite()` from `@arnilo/liveframe/conformance`: it posts the refusals above
+through your own transport and session lookup, and checks that nothing was dispatched
+([conformance guide](conformance.md#prove-your-intent-endpoint)). A minor release may add a case.
 
 For a private diagnostic session, set `runOptions: { debug: true }` on `renderPlacement` or `handleIntent`.
 The render failure and its `onEvent` notification can then include up to 1,000 characters of untrusted

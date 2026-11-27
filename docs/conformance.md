@@ -1,7 +1,7 @@
 # Prove your app's Liveframe contracts
 
 The conformance kit checks what your app supplies to Liveframe: its catalog,
-themes, design systems, primitive implementations and store. Run it in CI when
+themes, design systems, primitive implementations, store and intent endpoint. Run it in CI when
 any of those change. It ships no primitives, visual style, server or test runner.
 The package is pre-1.0; install it and use the subpaths it exports.
 
@@ -12,6 +12,7 @@ The package is pre-1.0; install it and use the subpaths it exports.
 | `designSystemSuite` | Themes/design systems install, inheritance and recipe completeness, CSS projection (including that every extension a design system sets reaches the sheet as `--lf-p-<name>` and every axis combination gets its slot classes), no literal colour in supplied app sheets, and (opt-in) recipe-derived contrast pairs | External imported sheets, pixel parity, native platform/assistive-technology audits and the library's CSS selector/preference algorithms |
 | `rendererSuite` | Complete implementation registry, successful server rendering for each example × theme × design system, root slot/style output, fallback-only invalid arrivals with no implementation calls, every `refProps` value naming an element (`domId` rendered as an `id`), and a binding that fails when evaluated drawing the node fallback in its place with a `binding-failed` event | Content deferred until client mount, browser interactions and the renderer's internal caching/error-boundary machinery |
 | `rendererBrowserSuite` | Hydration, arrival rejection/recovery (fallback by default; `invalid="keep-last"` keeps the last tree's nodes, marked stale, with no implementation call), expected complete intents, focus/scroll/draft survival, switching without renders, styled-state reachability, declared overlay lifecycle and text bounds, `when`-false nodes never drawn, `setLocal` redrawing without reaching the host, compound `local` writes, `fromLocal` intents arriving complete, a changed focus mark moving focus once, a confirm-required action sending nothing without `confirm` and carrying `confirmed` and an `intentId` once approved, a second emit held until the first is answered and then sent at the newer revision, and a debounced event sending once | Undeclared overlay/input roles, unprovided interaction scenarios, timing budgets, production authorization and unsupported nested surfaces |
+| `hostSuite` | Your intent endpoint, through your own transport and sessions: an offered action runs once; a stale revision, an intent the tree did not offer, changed arguments, an unconfirmed confirm-required action, a repeated intent id (in sequence and at once), a second run while the first is pending, and a post from another session are each refused with no operation started | Authorization policy, approval flows, what an operation does with its idempotency key, and transport security |
 | `runnerSuite` | A runner's contract: every scenario of the packages you supply renders the tree the reference renderer produces, a hash mismatch is refused before loading, a thrown widget, a non-function default and an invalid tree are never `ok`, a widget that outlives `timeoutMs` is `limit-exceeded` and the next render succeeds, pinned libraries load, and the other package kind is refused with `invalid-document`; with `isolation: true`, no host global is reachable, no state survives a render, and infinite loops, memory bombs, deep recursion, one uninterruptible native call and forged results are contained | Your sandbox's configuration, the host operating system, side channels and anything the fixtures do not try |
 
 ## Language-neutral corpus
@@ -369,6 +370,54 @@ requires content to stay mounted through exit and disappear afterward; reduced
 motion must start no exit animation. A known proof implementation issue with
 initially-open dialogs remains tracked in plan 010 Task 10; closed-then-open
 fixtures do not establish that separate first-arrival behavior.
+
+## Prove your intent endpoint
+
+`hostSuite` posts intents to your app's real endpoint and checks that each one it
+must refuse is refused with no operation started (law 4). It drives only your
+callbacks and imports nothing from `/host`, so it proves a backend written in any
+language.
+
+```ts
+import { test } from "bun:test";
+import { hostSuite } from "@arnilo/liveframe/conformance";
+import { capabilities } from "./app.ts";
+
+for (const c of hostSuite({
+  sessions: [alice, bob],
+  open: async (session) => (await getSurface("home", session)).tree,
+  post: async (intent, origin, session) => ({ refused: (await sendIntent("home", { intent, origin }, session)).status !== 200 }),
+  dispatched: () => operationsStarted,
+  hold: () => holdNextOperation(),
+  capabilities,
+}))
+  test(c.name, c.run, c.timeout);
+```
+
+- `open(session)` loads the fixture surface as your page would and returns its tree.
+  The tree must offer an action that takes no input value; the suite completes it and
+  mints its own `intentId`s.
+- `post(intent, origin, session)` sends through your transport as that session.
+  Answer `refused: true` when your app did not accept the intent. `handleIntent`
+  reports some refusals (`duplicate`, `busy`, changed arguments on an offered action)
+  as a success that changes nothing, with an `intent-refused` event: count those too.
+- `dispatched()` is how many operations your app has started; count at the start of
+  `dispatch`, not when it returns.
+- `hold()` makes the next operation wait until the returned function is called. The
+  pending case needs it: while the first run is held, a second post must start
+  nothing. A host that serialises calls passes; it answers the second post later.
+- Every case uses `sessions[0]`. `sessions[1]` only posts the first session's intent
+  and must not reach that surface, so give it a session that has loaded nothing.
+- The cases are `host_runs_an_offered_action`, `host_refuses_a_stale_revision`,
+  `host_refuses_an_intent_the_tree_did_not_offer`, `host_refuses_changed_arguments`,
+  `host_refuses_an_unconfirmed_action`, `host_dispatches_a_duplicate_intent_id_once`,
+  `host_refuses_a_second_run_while_the_first_is_pending` and
+  `host_refuses_another_sessions_surface`.
+- A case whose precondition your app cannot meet fails: the unconfirmed case needs an
+  action with `confirm: true` in `capabilities` and on the surface, the pending case
+  needs `hold`, the duplicate case needs a store with `claimIntent` (or your own
+  claim), and the session case needs two sessions. Name it in `skip` to opt out. A
+  minor release may add a case.
 
 ## Prove a runner
 

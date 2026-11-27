@@ -372,5 +372,29 @@
     "reason": "The page API gains `configure({ confirm?, hold? })`, which sets from the next mount whether the surface has an approving `confirm` and whether `onIntent` returns a promise held until `release()`, and `release()` (LF-22, LF-42).",
     "hostAction": "None.",
     "task": "044 T10"
+  },
+  {
+    "subpath": "./conformance",
+    "name": "hostSuite",
+    "change": "added",
+    "reason": "Conformance cases for an app's intent endpoint, over app-supplied `open`, `post`, `dispatched` and `hold`: an offered action runs once, and seven refusals (stale revision, not offered, changed arguments, unconfirmed, duplicate id, pending run, another session) start no operation (LF-64).",
+    "hostAction": "None.",
+    "task": "044 T11"
+  },
+  {
+    "subpath": "./conformance",
+    "name": "HostSuiteOptions",
+    "change": "added",
+    "reason": "The options of `hostSuite()` (LF-64).",
+    "hostAction": "None.",
+    "task": "044 T11"
+  },
+  {
+    "subpath": "./conformance",
+    "name": "HostCaseName",
+    "change": "added",
+    "reason": "The names of `hostSuite()`'s cases, for `skip`; a minor release may add one (LF-64).",
+    "hostAction": "None.",
+    "task": "044 T11"
   }
 ]

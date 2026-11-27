@@ -371,6 +371,7 @@ test("subpath_export_surfaces", () => {
     "ConformanceFailure",
     "catalogSuite",
     "designSystemSuite",
+    "hostSuite",
     "runnerSuite",
     "storeSuite",
   ]);

@@ -190,8 +190,15 @@ export async function startHost({
       }),
     );
 
+  // Test wiring for `hostSuite()`: how many operations started, and a gate the next one waits on.
+  let started = 0;
+  let gate: Promise<void> | undefined;
   /** The host's operations, run as the viewer after `checkOffered` and `authorize`. Add a timeout to real ones. */
   const dispatch = async (intent: Intent, who: Viewer, { placementId }: IntentContext): Promise<DispatchResult> => {
+    started++;
+    const wait = gate;
+    gate = undefined;
+    await wait;
     if (intent.type !== "action" || !isRecord(intent.args)) return { ok: false };
     const { id, message } = intent.args;
     if (intent.name === "demo.notify") console.log(`demo.notify: ${String(message)}`);
@@ -519,6 +526,16 @@ export async function startHost({
     url: server.url,
     actions,
     events,
+    /** How many operations `dispatch` started. */
+    dispatched: () => started,
+    /** The next dispatch waits until the returned release is called. */
+    hold() {
+      let release = () => {};
+      gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
     async stop() {
       await server.stop(true);
       runner.close();

@@ -194,7 +194,7 @@ if (patch.ok) {
 | `@arnilo/liveframe/dom` | The plain DOM adapter: `createDomRenderer()`, `implement()` and `place()`, with no framework |
 | `@arnilo/liveframe/preview/worker` | `workerRunner()`, which needs the `Worker` global |
 | `@arnilo/liveframe/preview/react` | `<Preview>` |
-| `@arnilo/liveframe/conformance` | Host-API-free catalog, design-system and store suites |
+| `@arnilo/liveframe/conformance` | Host-API-free catalog, design-system, store, runner and intent-endpoint suites |
 | `@arnilo/liveframe/conformance/react` | The renderer suites and `conformancePage()` |
 | `@arnilo/liveframe/conformance/dom` | The same renderer cases against `/dom` implementations, and `domConformancePage()` |
 | `@arnilo/liveframe/schemas/<format>.json` | The JSON Schema for every format |
@@ -227,7 +227,7 @@ The client starts the server itself. The [MCP guide](docs/mcp.md) covers the nin
 - [The host pipeline](docs/host.md) — one ordered, stateless pipeline: load, resolve as the viewer, render, validate, diff; then check the intent, authorise, dispatch, record, re-render
 - [Packages, stores and runners](docs/packages.md) — `pack()`, `fileStore`, choosing among `inProcessRunner`, `workerRunner`, `templateRunner` and `quickjsRunner`
 - [Preview and capture](docs/preview.md) — preview sessions, `<Preview>` and `liveframe preview capture`
-- [Conformance](docs/conformance.md) — the test kit for an app's catalog, styling, renderer and store
+- [Conformance](docs/conformance.md) — the test kit for an app's catalog, styling, renderer, store and intent endpoint
 - [Agent authoring over MCP](docs/mcp.md) — `liveframe mcp` and its nine tools
 - [Agent walkthrough for the demo](docs/demo-agent.md) — author, capture, install and place a draft
 - [Security model](docs/security.md) — what is validated where, and what is not a sandbox
