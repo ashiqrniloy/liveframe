@@ -138,6 +138,12 @@ for a confirm-required action. A missing flag raises `intent-refused` with reaso
 `unconfirmed` before `authorize` or `dispatch`. Forward the whole renderer origin
 in the request body.
 
+When your store implements `claimIntent` (`memoryStore` and `fileStore` do),
+`handleIntent` also refuses any origin without `intentId`, for `setState` as
+for an action: `invalid-prop` at `/origin/intentId`. A 0.4 client still
+running during a rolling upgrade, or server code that builds its own origins,
+sends none and is refused.
+
 ```ts
 import type { Intent, IntentOrigin } from "@arnilo/liveframe";
 
@@ -149,6 +155,8 @@ function intentBody(intent: Intent, origin: IntentOrigin): string {
 Adopter checklist:
 
 - [ ] Upgrade the host and its clients together.
+- [ ] With a claiming store, give every origin your own code builds a fresh
+  `intentId` (16 to 64 characters of `[A-Za-z0-9_-]`), tests included.
 - [ ] Forward the original renderer origin on approval. Use the full origin in
   test fixtures for approved actions and check for `unconfirmed` in host telemetry.
 - [ ] Keep any server-side approval checks in `authorize`. [Host example](host.md#handle-an-intent).

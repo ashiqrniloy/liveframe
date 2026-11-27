@@ -396,5 +396,21 @@
     "reason": "The names of `hostSuite()`'s cases, for `skip`; a minor release may add one (LF-64).",
     "hostAction": "None.",
     "task": "044 T11"
+  },
+  {
+    "subpath": "./preview/react",
+    "name": "PreviewProps",
+    "change": "widened",
+    "reason": "Adds optional `confirm` and `onEvent`, forwarded to each cell's `<Surface>`, so a preview can raise a draft's confirm-required action and show why an emit was rejected or dropped (LF-22).",
+    "hostAction": "None.",
+    "task": "044 T11a"
+  },
+  {
+    "subpath": "./preview/react",
+    "name": "Preview",
+    "change": "widened",
+    "reason": "Adds optional `confirm` and `onEvent`, forwarded to each cell's `<Surface>`, so a preview can raise a draft's confirm-required action and show why an emit was rejected or dropped (LF-22).",
+    "hostAction": "None.",
+    "task": "044 T11a"
   }
 ]

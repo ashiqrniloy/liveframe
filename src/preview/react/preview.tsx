@@ -28,7 +28,12 @@ export type PreviewProps = {
   readonly fallback: ReactNode;
   readonly onSelect: (cell: PreviewCell) => void;
   readonly onIntent: (intent: Intent, origin: IntentOrigin) => void;
+  /** Forwarded to every cell's `<Surface>`. Without it, a confirm-required action raises nothing (`no-confirm`). */
+  readonly confirm?: SurfaceProps["confirm"];
+  /** Forwarded to every cell's `<Surface>`, so an author sees why an emit was rejected or dropped. */
+  readonly onEvent?: SurfaceProps["onEvent"];
 };
+type SurfaceProps = ComponentProps<ReturnType<typeof createRenderer>["Surface"]>;
 const identity = ({ id, version }: Identity) => `${id}@${version}`;
 const noErrors = [] as const;
 /** The axis entry equal to `found`, else the first entry, as an absent URL value does. */
@@ -52,6 +57,8 @@ export function Preview({
   fallback,
   onSelect,
   onIntent,
+  confirm,
+  onEvent,
 }: PreviewProps) {
   const themes$ = themes.map(identity) as [string, ...string[]];
   const designSystems$ = designSystems.map(identity) as [string, ...string[]];
@@ -121,6 +128,7 @@ export function Preview({
     return () => element?.removeAttribute("data-lf-ready");
   });
   const { Surface } = renderer;
+  const hooks = { ...(confirm && { confirm }), ...(onEvent && { onEvent }) };
   return (
     <div
       ref={root}
@@ -174,6 +182,7 @@ export function Preview({
                         designSystem={designSystem}
                         fallback={fallback}
                         onIntent={onIntent}
+                        {...hooks}
                         diagnostics={errors}
                       />
                     ) : (

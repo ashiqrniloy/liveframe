@@ -53,6 +53,25 @@ test("preview_forwards_limits_to_surface_cells", () => {
   expect(raised.match(/Revision 1/g)).toHaveLength(4);
 });
 
+const seen: Record<string, unknown>[] = [];
+function RecordingSurface(cell: Record<string, unknown>) {
+  seen.push(cell);
+  return null;
+}
+const recording = { Surface: RecordingSurface } as never;
+
+test("preview_forwards_confirm_and_on_event_to_surface_cells", () => {
+  const confirm = async () => true;
+  const onEvent = () => {};
+  renderToString(<Preview {...props} renderer={recording} confirm={confirm} onEvent={onEvent} />);
+  expect(seen).toHaveLength(4);
+  for (const cell of seen) expect([cell.confirm, cell.onEvent]).toEqual([confirm, onEvent]);
+
+  seen.length = 0;
+  renderToString(<Preview {...props} renderer={recording} />);
+  for (const cell of seen) expect([cell.confirm, cell.onEvent]).toEqual([undefined, undefined]);
+});
+
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
 beforeAll(async () => {

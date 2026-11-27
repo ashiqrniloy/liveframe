@@ -92,7 +92,7 @@ export { filtered, log, pkg, store, tree };
 - `intent(intent, origin?)` takes what a cell emits. A `setState` is checked against the
   manifest's state schema and re-renders. An action is checked against the
   manifest and the capability's argument schema, then logged; the tree is
-  returned unchanged. An invalid intent changes nothing. With an origin, the session also checks the current tree with `checkOffered` before changing state or logging an action. Without one, existing schema-only callers keep working.
+  returned unchanged. An invalid intent changes nothing. With an origin, the session also checks the current tree with `checkOffered` before changing state or logging an action. Without one, existing schema-only callers keep working. The session is for authoring: it does not require `confirmed` for a confirm-required action and claims no `intentId`, so it skips the host's confirmation and duplicate checks (spec §7.7 H2a, H2b).
 - `intents()` returns the log. `check()` renders every scenario from its own
   initial state, without touching the current selection.
 - Before a successful `update`, calls return `not-found`.
@@ -147,6 +147,10 @@ Wire the callbacks like this:
   and its matching nodes get `data-lf-error`. Otherwise `fallback` shows.
 - If your preview session raises `limits` (for example `{ nodes: 10_000 }`), pass
   the same `limits` to `<Preview>`, which forwards them to each cell's `<Surface>`.
+- Pass `confirm` if the draft's capabilities hold an action with `confirm: true`.
+  Without it, the cell raises nothing for that action. Pass `onEvent` to see why an
+  emit was rejected or dropped (for example `emit-rejected` with reason `no-confirm`).
+  `<Preview>` forwards both to each cell's `<Surface>`.
 - The chrome is plain elements with no colour. Your page's styles own its look.
 
 `proof/host/preview.ts` (routes) and `proof/host/preview-client.tsx` (page) are a

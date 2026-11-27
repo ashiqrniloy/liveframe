@@ -199,6 +199,17 @@ All in `scripts/release/api/register-0.5.0.json`.
 | `hostSuite`, `HostCaseName` | added | 11 | — |
 | `README.md` globals: `host` gains `setTimeout`, `clearTimeout` | changed | 6 | — |
 
+### As shipped
+
+The release register (`scripts/release/api/register-0.5.0.json`) is the record; it allows one entry per declaration, so the rows above were merged when built. Departures, each recorded in its task's notes:
+
+- **I.2.** `/react` and `/dom` mint 22 random bytes, one base64url character from each byte's low six bits (132 bits), not 16 bytes base64url-encoded. The grammar and the length are as ruled (Task 3).
+- **`IntentArgs`** is registered `changed`, carrying the busy break and its heading "A pending action refuses a second run", with `dispatchTimeoutMs` and the third argument in its reason. `handleIntent` carries the confirmation and claim break under "The host refuses an unconfirmed action" (Tasks 6, 7).
+- **`SurfaceCoreOptions`** is registered `changed` and carries "Emits are sent one at a time"; `intentId`, `emitQueue` and `timers` are in its reason (Tasks 3, 8, 9).
+- **`Store`** is registered `widened` for `claimIntent`, and `BrowserFixtures` `changed` for the `queue` fixture (Tasks 5, 10).
+- **`hostSuite()`** adds a baseline case, `host_runs_an_offered_action`, and exports `HostSuiteOptions` (Task 11).
+- **`PreviewProps`** and **`Preview`** are `widened` with `confirm` and `onEvent` (Task 11a, impact finding F1).
+
 ## Checks each later task holds
 
 - **Emit path.** `surface_core_work_per_arrival_and_event_is_unchanged` (`src/__tests__/surface-core-work.test.ts`): Task 2 and Task 8 hold the counts (no allocation with nothing in flight); Task 3 changes them by the one id call and records the new count; Task 9 adds no timer for an unrated event.
