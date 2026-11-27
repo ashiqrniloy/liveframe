@@ -1,0 +1,528 @@
+# Phase 7 Part AF: Host Session, Store and Transport
+
+Depends on: plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md) (the 0.5.0 scope decision, `register-0.5.0*.json`, `docs/migration-0.5.md`, the placement hash pin of LF-19 and the format-stability rule of LF-63) and plan [044](044-Phase-7-Part-AE-Intent-Boundary.md) (LF-23 intent identity and `Store.claimIntent`, LF-24 the context argument, LF-42 the emit queue). Followed by plans [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) (LF-35 changes how a patch arrives at the surface core) and [049](049-Phase-7-Part-AJ-Release-0-5-0.md) (LF-41 benches these paths at scale). Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md) LF-28, LF-30, LF-33 and LF-62, and two entries of [`backlog.md`](backlog.md): "Do not carry a prior render's `patch`, `reset` or `migrated` on a skipped `renderPlacement`" and "Carry the manifest on `Served` or document the lookup".
+
+## Objectives
+
+- Approve one design for the served record, the session helper, the store additions and the client transport before any of them is built.
+- Let a host keep the last served surface outside the process that rendered it, so a host with several replicas, or one that restarts, keeps its patch chain and can check an intent.
+- Remove the per-render fields from what a skipped render returns, and give a host the manifest without a second lookup.
+- Cut a placement load on a database store to one round trip, and a page of placements to one round of reads and one `resolve` call.
+- Prove tenant isolation in `storeSuite`, and give `Store` a filtered, paged placement listing and optional package listing and deletion.
+- Ship the browser half of a host once: a framework-free transport that applies frames, tracks the accepted revision, asks for a whole tree after a gap and keeps the last valid view.
+
+## Expected Outcome
+
+- `plans/evidence/045-host-session-design.md` and an approved decision log fix every shape below and say how spec §7.7 Rule 1 and spec §14 read afterwards.
+- `Served` splits into a JSON `ServedRecord` (format `liveframe-served/1`, with a published schema) and the process-local parts. `reviveServed(record, wiring)` rebuilds a `Served` in any process and fails closed on a record it cannot trust.
+- A render that was skipped says so in its result and carries no `patch`, `reset` or `migrated` from an earlier render.
+- `ServedStore` (`get`, compare-and-set `put`) has a memory reference implementation, and `servedSuite()` proves an app's own.
+- `createSession(wiring, servedStore)` renders, handles intents and answers each client a patch or a whole tree. A test renders in one process and handles the intent in another, and the patch chain continues.
+- `renderPlacement` and `handleIntent` still work with no session and no `ServedStore`.
+- `loadPlacement` reads the package and the state in parallel. A store with the optional `Store.load` serves a twelve-placement page in one round of reads, and `renderPlacements` calls `resolve` once for the page.
+- `storeSuite()` fails a store factory whose tenants can read each other's records, and covers paging and the optional methods. `memoryStore()` and `fileStore()` pass.
+- `@arnilo/liveframe/surface` exports the client transport. The demo host's server uses the session and its client uses the transport.
+
+This plan implements the host-runtime part of the 0.5.0 work proposed in roadmap Phase 7. It changes stored and wire shapes an adopter writes into its backend (`Served`, the `Store` interface, the frame between server and browser), which is why it lands in the 0.5.0 break window. It ships no storage backend, no transport protocol, no tenancy policy and no session identity: spec §14 keeps "a storage backend" and "authorisation" as non-goals, and every addition is an interface, a reference implementation for tests and single-node hosts, or a pure function. Sharing one render across viewers (LF-29), skipping repeat validation (LF-31) and benches at adopter scale (LF-41) are other plans. No version is bumped and nothing is published. Spec sections touched: §7.4 (storage), §7.7 (the host pipeline), §10 (errors for a rejected record), §11 (the surface core's neighbours in `/surface`), §13 (subpaths and conformance), §14 (wording only).
+
+## Rules for every task
+
+1. **The laws bound every design.** A record read from a `ServedStore` or a `Store` is untrusted (spec §7.4 Rule 1): it is checked before it is used, and a failure is a typed error, never a fallback to a weaker check (law 2). A session never decides what a viewer may do: `authorize`, `dispatch` and `resolve` stay the host's, and the order `checkOffered`, then `authorize`, then the effect is unchanged (law 4, spec §7.7 Rule 5).
+2. **No hidden state.** Nothing in this plan keeps a map, a cache, a queue or a timer inside the library between calls unless the host created the object and passed it in, as it does with `verifiedPackages()` (`src/store/verified.ts:8-29`). Task 1 says how spec §7.7 Rule 1 reads afterwards.
+3. **Every optional method is optional.** A `Store` without `load`, `listPackages`, `listVersions` or `deletePackage` is still a `Store` and behaves as it does in 0.4.0. `storeSuite()` checks a method only when it is present, as it does for `putStateIf` (`src/conformance/store.ts:109-146`).
+4. **Breaks are registered.** A changed or removed declaration has a `changed` or `removed` entry in `scripts/release/api/register-0.5.0.json`, a heading in `docs/migration-0.5.md` with a before and an after, a CHANGELOG line and an adopter checklist, in the same task. Additions use `added`.
+5. **Format chores.** `ServedRecord` is a stored document: its TS type and JSON Schema change together, a test validates one against the other, it has cases under `conformance/corpus/served/`, and LF-63's stability rule (plan 043) covers it.
+6. **Shapes are proposals.** Tasks 2 to 10 state the shapes Task 1 puts to the owner. If the decision changes one, the affected task's criteria, files and tests are amended before it starts. If the owner declines an item, the decision log names who owns the problem and the task is closed as declined.
+
+## Handoffs from sibling plans
+
+The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
+
+- **Rebase on plan [044](044-Phase-7-Part-AE-Intent-Boundary.md)'s shapes.** It edits `handleIntent`'s types first. `createSession` relies on its `Store.claimIntent` for exactly-once dispatch, the served record keeps `package: { id, version, hash }` and `scope` for its context argument, and the transport's `onIntent` promise must settle only after the answering frame is accepted, which is what its emit queue needs.
+- **The transport never forwards `navigate`.** Plan [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) (LF-48) proposes it as renderer-delivered, and `checkOffered` refuses a posted one. Plan 047 adds the test to Task 10's transport.
+- **The hash pin and `admit` run on both load paths** (plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md), LF-19): separate reads and `Store.load`. *Amended by Task 1:* `deletePackage` keeps a tombstone, so a different hash under a deleted version is still refused; the pin remains the protection against a store that swaps content, in plan 043's words.
+- **`liveframe-served/1` is a stored format**, so plan 043's stability rule, `liveframe check` and corpus replay cover it from its first release.
+- **Call the runner through one helper in `renderPlacements`** (Task 7), so plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md)'s optional `Runner.renderMany` (LF-32) is used when present. The served record must also revive a tree that came from plan 050's render cache (LF-29).
+- **Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) moves the transport onto `validatePatched`** (LF-35). Until then it uses `applyPatch` and whole validation; keep that step in one function.
+- **Plan [053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md) builds on Task 9 and Task 6**: slots are filled with `listPlacements({ slot })`, and bound state is read through `Store.load` where it exists.
+- **Plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) owns the scale benches** (memory per served record, a store with latency, twelve surfaces). This plan adds only its three rows.
+
+## Tasks
+
+- [x] Task 1: Design the host session, the store additions and the client transport, and record the decision
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/045-host-session-design.md` fixes, with one worked example each: the `ServedRecord` fields and its format id; what `reviveServed` checks and in which order; the `renderPlacement` result for a rendered and for a skipped call; the `ServedStore` interface, its key and its compare-and-set rule; the `createSession` calls; `Store.load`; `renderPlacements` and how one `resolve` call serves several placements; the `listPlacements` query and page; `listPackages`, `listVersions` and `deletePackage`; the frame type shared by the session and the transport; the transport's calls.
+      - It settles these findings from the survey, each with the option chosen and why:
+        1. **Statelessness.** Spec §7.7 Rule 1 says the pipeline "keeps no object, map, cache or timer between calls", and `decision-logs/2026-11-08-1115-stateless-host-pipeline.md` rejected a stateful controller. The request's `createSession` "serialises per placement and scope". An in-process queue is state the rule forbids and does nothing across replicas. The proposal: the session serialises through the `ServedStore` compare-and-set and holds only its arguments, so Rule 1 stands as written and gains one sentence naming `ServedStore` as where the state lives.
+        2. **Which manifest a revived validator is compiled from.** The request puts the manifest on the record. A validator compiled from a manifest read out of an untrusted record would let a tampered record widen what `checkOffered` accepts. The proposal: the record carries `package: { id, version, hash }` only; `reviveServed` reads the package through `Store` and the `verified` cache, requires the hash, and compiles from that manifest. `Served.manifest` is then the verified package's frozen manifest, which closes the backlog item without trusting the record.
+        3. **Aliases across placements.** `resolve` answers `Record<alias, SourceResult>` (`src/host/types.ts:36`). Two placements on one page can both bind `tasks`, so a batched call needs a key that cannot collide.
+        4. **Paging changes a return type.** `listPlacements(): Promise<Placement[]>` (`src/store/index.ts:20`) cannot carry a cursor. The choice is a break (one method that returns a page) or a second optional method.
+        5. **`deletePackage` and immutability.** After a delete, `putPackage` accepts a different hash under the same `(id, version)` (`src/store/memory.ts:28-43`). A placement pinned by hash (LF-19, plan 043) is protected; an unpinned one is not. The design says what a store must do.
+        6. **Who owns the surface core.** `/react` and `/dom` create their core inside the adapter (`src/react/renderer.tsx:314`, `src/dom/renderer.ts:108`) and take a `tree`. The request says the transport "drives a surface core". The proposal: the transport hands the adapter a tree and never holds a core, so both adapters use it unchanged.
+      - The decision log is written with `create-decision-log` only after the owner approves the design. It states that spec §14 keeps "a storage backend" and "authorisation" as non-goals, and that it amends the 2026-11-08 decision only in the sentence finding 1 names.
+      - `docs/spec.md` §7.7 Rule 1 and §14 carry the approved wording in this task. Later tasks add their own contract text.
+    - Performance: the design states, for a host with no in-process `Served`, what each request pays: one `ServedStore.get`, one validator compile or cache hit, one whole-tree validation, one `put`. It names the bench row Task 3 adds.
+    - Code Quality: one design note and one decision log. No code. Every shape names the subpath it lives in (`references/liveframe.md` §2): record, revive, `ServedStore`, session and `renderPlacements` in `/host`; `Store` methods in `/store`; `servedSuite` in `/conformance`; the frame type and the transport in `/surface`.
+    - Security: the note has one table: each new input (a record, a frame, a page cursor, a batched `resolve` answer), who can write it, what checks it, and the error when the check fails. Laws 2 and 4.
+  - Approach:
+    - Skills to Use:
+      - `create-decision-log` — the split of `Served`, the session and the `Store` changes are API decisions that need the owner's approval.
+      - `liveframe-execution` — `references/storage.md` for the host pipeline and stores.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/host/types.ts:32-69`, `src/host/render.ts:154-307`, `src/host/intent.ts:21-47`, `src/store/index.ts:14-30`, `src/store/load.ts:125-196`, `examples/demo-host/server.ts:209-408` and `examples/demo-host/client.tsx`.
+    - Documentation Reviewed:
+      - Spec §7.4, §7.7, §14; `decision-logs/2026-11-08-1115-stateless-host-pipeline.md`; `docs/host.md:124-146` ("What a call returns") and `:250-272` ("What stays yours"); the request's LF-28, LF-30, LF-33, LF-62 and LF-65 (keying `Served` per viewer session).
+      - `src/validate/offered.ts:18-44`: `checkOffered` validates a served tree once per validator and remembers it by object identity, so a revived tree is validated on first use even if revive did nothing.
+    - Options Considered:
+      - An in-process lock map inside `createSession` — rejected: it is the state Rule 1 forbids, and it does not serialise two replicas.
+      - Persist the compiled validator — rejected: it is closures, not data.
+      - Build each item with no shared design — rejected: the frame type joins the session to the transport, and the `Served` split decides the skipped-render shape.
+    - Chosen Approach:
+      - One design note and one decision, as plan 037 Task 1 did for the interaction additions.
+    - API Notes and Examples:
+      ```ts
+      // The proposal, in one view.
+      type ServedRecord = { format: "liveframe-served/1"; placementId: string; scope: string; tree: UiTree; key: string;
+        revision: number; package: { id: string; version: string; hash: string }; state: Json; bound: Served["bound"] };
+      type Served = Omit<ServedRecord, "format"> & { validator: CompiledValidator; manifest: Manifest };
+      type Rendered = { served: Served; skipped: boolean; patch?: TreePatch; reset?: LiveframeError[]; migrated?: LiveframeError[] };
+      interface ServedStore {
+        get(key: string): Promise<SessionRecord | undefined>;
+        /** Writes only when the stored revision equals `expected` (`undefined`: none stored). */
+        put(key: string, expected: number | undefined, next: SessionRecord): Promise<boolean>;
+      }
+      type SurfaceFrame = { placementId: string; revision: number; hash: string } & ({ tree: UiTree; manifest: Manifest } | { patch: TreePatch });
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/045-host-session-design.md`: new.
+      - `decision-logs/<date>-host-session-store-and-transport.md`: new, after approval.
+      - `docs/spec.md`: §7.7 Rule 1, §14.
+  - Test Cases to Write:
+    - n/a — design task. `docs_links_resolve` must still pass.
+  - Notes (executed 2026-11-27):
+    - `plans/evidence/045-host-session-design.md` fixes every shape (rules D, P, T, N, L, G, K, Y, F), the security table, the declaration changes and the per-request cost. `decision-logs/2026-11-27-2243-host-session-store-and-transport.md` records the owner's approval.
+    - Findings: 1. The session serialises through the `ServedStore` compare-and-set and holds only its arguments. 2. The record carries `{ id, version, hash }` only, and revive compiles from the verified package. 3. *Owner's choice:* `SourceCall` gains `id` and `placementId`; answers are keyed by `id`, which equals `alias` for `renderPlacement` (additive) and is `JSON.stringify([index, alias])` for a page. 4. `listPlacements` becomes paged, which the 0.5.0 scope already allowed. 5. *Owner's choice:* `deletePackage` keeps a tombstone `{ id, version, hash }`, so another hash under a deleted version is still `version-conflict`. 6. The transport never holds a surface core.
+    - Spec: §7.7 Rule 1 gains the `ServedStore` sentence. §14 names the memory `ServedStore` as not a storage backend, and adds transport protocols, wire encodings and viewer sessions as non-goals.
+    - Amendments applied below: Tasks 2, 3, 4, 5, 6, 7, 9 and 10, and the `deletePackage` handoff.
+
+- [ ] Task 2: Return a skipped render as its own result, and carry the manifest on `Served` (backlog: skipped `renderPlacement`; backlog: manifest on `Served`)
+  - Acceptance Criteria:
+    - Functional:
+      - `renderPlacement` resolves `Result<Rendered>`. `patch`, `reset` and `migrated` belong to the call that produced them and are no longer fields of `Served`.
+      - A skipped render (spec §7.7 R6) returns `{ served: previous, skipped: true }` and nothing else. The changed case: today it returns `previous` by identity with its old `patch` still attached (`src/host/render.ts:251-254`), and a host that forgets the documented `result.value !== previous` check resends an applied patch.
+      - `Served.manifest` is the verified package's frozen manifest, shared by reference, not copied.
+      - `handleIntent` returns `{ served, actions }` plus the last render's `patch` when it rendered, and `publish` receives a `Rendered` (always `skipped: false`). `Rendered` is a union on `skipped`: a skipped value has no `patch`, `reset` or `migrated` field (design D.1, D.4).
+      - `docs/host.md` drops the identity check and the `hash → manifest` map advice. Spec §7.7 R6, R11 and the `Served` bullet state the new shapes.
+    - Performance: no added work on the skip path: `render-skipped` still runs no runner, validation or diff. `bench/host.bench.ts` overhead stays within its 0.2 ms budget (`:213`).
+    - Code Quality: `Rendered` is built in one place at the end of `renderLoaded`. `graft callers renderPlacement --depth all` and `graft callers handleIntent --depth all` list every caller, and all of them change in this task: the demo host, `docs/host.md`, `docs/getting-started.md`, `src/__tests__/host-*.test.ts`, the benches and any companion package.
+    - Security: law 2. A frame the client already applied can no longer be resent by reading a stale field. `checkOffered` still receives `served.tree` and `served.validator`, unchanged.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`.
+      - `migration` — a `changed` entry with its migration heading and adopter checklist.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/host/render.ts:214-307` and `src/host/intent.ts:120-162`.
+    - Documentation Reviewed:
+      - Both backlog entries; `plans/evidence/033-impact-analysis.md` F5; `plans/evidence/030-impact-analysis.md` F9; `decision-logs/2026-11-20-2319-release-0-4-0-scope.md` (deferred to 0.5.0); `examples/demo-host/server.ts:244-251` (`manifestOf`, the map every host rewrites).
+    - Options Considered:
+      - Strip the three fields from a copy of `previous` on a skip — rejected: the fields stay on `Served`, so Task 3's record would persist a patch nobody can use.
+      - Document the lookup instead of carrying the manifest — rejected: the verified package is already in hand at R2, so the field costs one reference.
+    - Chosen Approach:
+      - Move per-render facts to the call's result. The persisted shape of Task 3 then has no per-render field to strip.
+    - API Notes and Examples:
+      ```ts
+      const rendered = await renderPlacement({ ...host, placementId, catalogId, scope, viewer, context, previous });
+      if (rendered.ok && !rendered.value.skipped) send(rendered.value.patch ?? rendered.value.served.tree);
+      ```
+    - Files to Create/Edit:
+      - `src/host/types.ts`, `src/host/render.ts`, `src/host/intent.ts`, `src/host/index.ts`: the shapes.
+      - `examples/demo-host/server.ts`: remove `manifestOf` and the identity check.
+      - `docs/host.md`, `docs/spec.md` §7.7, `docs/migration-0.5.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `changed` for `Served`, `renderPlacement`, `Handled`, `IntentArgs.publish`; `added` for `Rendered`.
+      - `plans/backlog.md`: close both entries.
+      - `src/__tests__/host-render.test.ts`, `host-intent.test.ts`, `host-guide.test.ts`, `bench/host.bench.ts`: callers.
+  - Test Cases to Write:
+    - `skipped_render_carries_no_patch_reset_or_migrated`: fails when a skip returns any per-render field of the render that produced `previous`.
+    - `served_manifest_is_the_verified_packages_manifest`: fails when the field is missing, copied or taken from an unverified record.
+    - `host_guide_examples_send_nothing_for_a_skipped_render`: the guide's code, executed; fails when the example resends a patch.
+
+- [ ] Task 3: Persist and revive a served surface with `ServedRecord` and `reviveServed` (LF-28)
+  - Acceptance Criteria:
+    - Functional:
+      - `toServedRecord(served)` returns plain JSON with `format: "liveframe-served/1"`. `schemas/served.json` is published, and `validateServedRecord` and the schema agree on every corpus case.
+      - `reviveServed(record, wiring)` resolves `Result<Served>` and, in this order: checks the record's structure and format; reads the package by `(id, version)` through `wiring.store` and the `verified` cache and requires `package.hash` (`hash-mismatch`); requires `installs[tree.catalogId]` (`catalog-mismatch`); compiles or reuses the validator from that verified manifest; validates the tree once, with `runOptions.limits`, and requires `tree.revision === record.revision`. The stored hash is compared before verification and the cache lookup, and the validated pair is registered with `checkOffered`'s validated set (design P.2). Revive runs no `admit` (P.5).
+      - A record that fails any check is an error with a pointer into the record. The host then renders with no `previous`, which is always safe. Nothing falls back to trusting the record.
+      - A revived `Served` passed as `previous` gives the same `Rendered` (tree, patch, skip) as the original object would, and passed to `handleIntent` it accepts the same intents.
+      - Spec §7.7 replaces "a `Served` is rebuilt, not persisted, across a restart" with the record and revive contract. `docs/host.md` does the same.
+    - Performance: a `reviveServed` row in `bench/host.bench.ts` on the 679-node agent-home tree, with a CPU budget set from the first measurement and expected near one `validateTree` pass (1.3 to 1.6 µs per node, request LF-35). The validator is registered so `renderPlacement` reuses it for the same install and package (`compiledFor`, `src/host/render.ts:21`, `:155-161`) and `checkOffered` does not validate the tree a second time (`src/validate/offered.ts:38-44`).
+    - Code Quality: one file, `src/host/served.ts`. The record type is derived from one schema-language definition, as `Placement` is (`src/formats/records.ts:9-23`). No cache is added; a host-owned revive cache is a Further Action only if the bench calls for one.
+    - Security: laws 2 and 4, spec §7.4 Rule 1. Rejections, each with a test: unknown format; a field that is not JSON; a package the store lacks (`not-found`); a hash that differs; a catalog the host has not installed; a tree that fails validation; a revision that differs from the tree's. The validator is never compiled from anything the record holds.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md` for a new format, `references/storage.md` for the pipeline.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/store/verified.ts:70-95` (`verifyStoredPackage`), `src/host/render.ts:154-161` and `src/formats/records.ts`.
+    - Documentation Reviewed:
+      - Task 1's decision; spec §7.4 Rule 1 and §7.7 Rule 3; `src/host/types.ts:48-69`; request LF-28 and LF-63 (stored documents stay valid within a format version).
+    - Options Considered:
+      - Carry the manifest on the record and compile from it — rejected in Task 1, finding 2.
+      - Skip tree validation on revive and trust the store — rejected: it is the "store is not trusted" rule, and `checkOffered` would validate on first use anyway.
+      - No format id — rejected: records outlive a deployment during a rolling upgrade, so a reader must be able to refuse a shape it does not know.
+    - Chosen Approach:
+      - A JSON record with a format id, and a revive that re-derives every trusted part from verified sources.
+    - API Notes and Examples:
+      ```ts
+      import { reviveServed, toServedRecord } from "@arnilo/liveframe/host";
+      await db.put(key, JSON.stringify(toServedRecord(rendered.value.served)));
+      const previous = await reviveServed(JSON.parse(await db.get(key)), host); // Result<Served>
+      ```
+    - Files to Create/Edit:
+      - `src/host/served.ts`: new. `src/host/index.ts`, `src/host/render.ts` (export the validator registration to `served.ts` only).
+      - `src/formats/served.ts`: new, the schema-language definition of `ServedRecord` and `SessionRecord` (decided in Task 1, design P.1); the root export gains nothing.
+      - `schemas/served.json`, `conformance/corpus/served/*.json`, the corpus index the suites read.
+      - `docs/spec.md` §7.7 and §10, `docs/host.md`, `docs/formats.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`, `register-0.5.0.json` (`added`).
+      - `bench/host.bench.ts`: the revive row.
+      - `src/__tests__/host-served.test.ts`: new. `src/__tests__/corpus.test.ts`: the new directory.
+  - Test Cases to Write:
+    - `record_round_trips_through_json_and_revives_to_an_equal_served`: fails when a field is lost or the revived object renders a different patch.
+    - `revive_rejects_each_untrusted_record` (table: the seven rejections above): fails when any tampered record revives.
+    - `revive_never_compiles_from_the_record`: a record with an extra forged `manifest` that offers a new action; fails when an intent for that action passes `checkOffered`.
+    - `revived_validator_is_reused_by_the_next_render`: fails when `renderPlacement` compiles again for the same install and package.
+    - `served_schema_and_checker_agree_on_the_corpus`: fails when the TS checker and `schemas/served.json` disagree on a case.
+
+- [ ] Task 4: Define `ServedStore`, ship a memory implementation and prove stores with `servedSuite` (LF-28)
+  - Acceptance Criteria:
+    - Functional:
+      - `ServedStore` has `get(key)` and compare-and-set `put(key, expected, next)`, atomic within one key and comparing the stored `SessionRecord.version` with `expected` (amended by Task 1, design T.2: not the tree's revision, because a failed re-render can change `actions` without a new revision), plus `delete(key)` so a host can drop a session when it replaces or disables a placement (spec §7.7 Rule 5).
+      - The stored value is a `SessionRecord` `{ version, served: ServedRecord, actions }`, defined under `$defs` in `schemas/served.json` and covered by the `liveframe-served/1` format id, so the served record and its `actions` move together.
+      - The key is an opaque string of 1 to 512 characters the host builds (`invalid-document` at `/key` otherwise). The guide's example builds it from the viewer session, the placement and the scope, so two viewers never share a record.
+      - `memoryServedStore()` copies on `put` and `get`, as `memoryStore()` does (`src/store/memory.ts:9-11`).
+      - `servedSuite({ create })` in `/conformance` returns `ConformanceCase[]`: a missing key is `undefined`; a first `put` needs `expected: undefined`; a stale `expected` writes nothing and resolves `false`; two concurrent `put`s with one `expected` write once; keys are isolated; values are copied; `delete` removes the record.
+    - Performance: n/a — an interface and a `Map`.
+    - Code Quality: the interface is three methods. No eviction, expiry or size policy: those are the app's, and the guide says so.
+    - Security: spec §7.4 Rules 1 and 2. The store holds data, never authority; `reviveServed` checks what comes out. A `put` that loses the compare never overwrites.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`, `references/conformance.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/conformance/store.ts:20-48` (how a suite builds cases) and `:109-146` (the `putStateIf` cases).
+    - Documentation Reviewed:
+      - Task 1's decision; spec §7.4 "Compare-and-set"; spec §13 (conformance); `docs/conformance.md:10`.
+    - Options Considered:
+      - Add the methods to `Store` — rejected: a served surface is per viewer session and short-lived, while `Store` holds per-tenant installed records. One interface would force every store to key by session.
+      - Compare by canonical JSON of the whole record, as `putStateIf` does — rejected: a record holds a tree of up to 1 MiB. `SessionRecord.version` is the version.
+    - Chosen Approach:
+      - A separate three-method interface compared on the revision.
+    - API Notes and Examples:
+      ```ts
+      import { memoryServedStore } from "@arnilo/liveframe/host";
+      import { servedSuite } from "@arnilo/liveframe/conformance";
+      for (const c of servedSuite({ create: () => memoryServedStore() })) test(c.name, c.run);
+      ```
+    - Files to Create/Edit:
+      - `src/host/served-store.ts`: new. `src/host/index.ts`.
+      - `src/conformance/served.ts`: new. `src/conformance/index.ts`.
+      - `docs/spec.md` §7.7 and §13, `docs/host.md`, `docs/conformance.md`, `CHANGELOG.md`, `register-0.5.0.json` (`added`).
+      - `src/__tests__/conformance-served.test.ts`: new, with a mutant per case.
+  - Test Cases to Write:
+    - `memory_served_store_passes_the_suite`.
+    - `served_suite_fails_a_store_that_overwrites_on_a_stale_expected`, `…_that_shares_keys`, `…_that_returns_its_own_reference`: one mutant per rule; each fails when the suite stops catching it.
+
+- [ ] Task 5: Give a multi-replica host a session with `createSession` (LF-28)
+  - Acceptance Criteria:
+    - Functional:
+      - `createSession(wiring, servedStore)` returns functions only: `render`, `intent` and `drop`. It starts no timer and no background work, and holds nothing but its two arguments.
+      - `render` reads the session record, revives it, calls `renderPlacement` with it as `previous`, writes the next record with `expected` set to the revision it read, and answers a `SurfaceFrame`: the patch when the client's `accepted` revision equals the patch base and the package hash is unchanged, otherwise the whole tree with the manifest. A skipped render answers no frame when the client's `accepted` equals the served revision, and the whole tree to a client that is behind or new (amended by Task 1, design N.2).
+      - A lost compare re-reads and renders again, at most four attempts, then `version-conflict` at `/key`. A record that fails to revive, or whose `placementId` or `scope` differs from the request's, is treated as absent, with a `session-unrevivable` `HostEvent`, and the render passes a revision floor above the client's `accepted` revision so the first tree is not ignored as stale (spec §7.7 R7).
+      - `intent` revives the record and calls `handleIntent`. An absent or unrevivable record is `not-found` at `/key`. The wrapped `publish` writes each `pending` frame with a compare-and-set and drops a frame whose write loses. The effect is never repeated on a lost compare: only the render and the write are retried, overlaying the action entries this call changed onto the latest record's `actions` within the 64-entry bound (design N.3). Exactly-once dispatch is LF-23's `Store.claimIntent` (plan 044), which the session passes through; the guide says what a store without it gets.
+      - `drop(key)` deletes the record.
+      - The request's acceptance: a test renders in one process and handles the intent in another, and the next frame is a patch whose base is the first process's revision. `renderPlacement` and `handleIntent` keep working with no session, proved by the existing host tests running unchanged.
+      - `examples/demo-host/server.ts` uses the session for `surface`, `frame` and `sendIntent` (`:224-267`, `:360-408`) and gets shorter.
+    - Performance: with `memoryServedStore()` and a warm process, session overhead on top of `renderPlacement` is one revive and one copy. A `session render` row in `bench/host.bench.ts` records it. Plan 049 (LF-41) measures memory per record and a store with latency.
+    - Code Quality: one file, `src/host/session.ts`, built only from this plan's exports and `renderPlacement`, `handleIntent`. Spec §7.7 Rule 6 still holds: the session is optional and every helper under it stays public.
+    - Security: law 4. The session passes `viewer` through unread and calls the host's `authorize` and `dispatch`. Rejections with a test each: an intent for a key with no record (`not-found`, nothing dispatched); a record another viewer's key holds is never read (the key is the host's); a compare lost four times is `version-conflict` with no partial write.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`.
+      - `lean-build` — the helper must stay a thin composition, with an explicit stop condition.
+    - Library Documentation to Check Before Implementation:
+      - Bun `Bun.spawn` (test only), for the two-process test: check the current stdin and stdout options with `find-docs` before writing it.
+    - Documentation Reviewed:
+      - Task 1's decision; spec §7.7 "What stays the host's"; `src/host/intent.ts:196-265` (the four-attempt `putStateIf` loop this mirrors); `examples/demo-host/server.ts:311-322` (the single-process queue the demo uses today).
+    - Options Considered:
+      - Serialise with an in-process queue per key — rejected in Task 1, finding 1.
+      - Retry the whole intent on a lost compare — rejected: it would dispatch twice.
+      - A class with lifecycle methods — rejected: the request asks for a set of functions, and there is no lifecycle to manage.
+    - Chosen Approach:
+      - Optimistic writes on the record's revision, with the effect outside the retry loop.
+    - API Notes and Examples:
+      ```ts
+      const session = createSession(host, servedStore);
+      const drawn = await session.render({ key, placementId, catalogId, scope, viewer, context, accepted });
+      const handled = await session.intent({ key, origin, intent, viewer, context, accepted, authorize, dispatch, publish });
+      // drawn.value.frame and each published frame are SurfaceFrames for the client transport (Task 10)
+      ```
+    - Files to Create/Edit:
+      - `src/host/session.ts`: new. `src/host/index.ts`, `src/host/types.ts` (the new `HostEvent`).
+      - `src/__tests__/host-session.test.ts`, `src/__tests__/fixtures/session-process.ts`: new.
+      - `examples/demo-host/server.ts`, `examples/demo-host/tests/orchestration.test.ts`.
+      - `docs/spec.md` §7.7, `docs/host.md` (a "Several replicas" section), `docs/security.md` (session keys), `docs/adopters-0.5.md`, `CHANGELOG.md`, `register-0.5.0.json`.
+      - `bench/host.bench.ts`.
+  - Test Cases to Write:
+    - `two_processes_continue_one_patch_chain`: process A renders through a `fileStore` directory and prints its record; process B revives it, handles a `setState` intent and prints its frame; fails when B's frame is not a patch based on A's revision or when applying it does not give B's tree.
+    - `concurrent_renders_for_one_key_write_one_revision_each`: fails when two writers store the same revision or one overwrites the other.
+    - `a_lost_compare_never_dispatches_twice`: a dispatcher spy; fails on a second call.
+    - `an_unrevivable_record_renders_afresh_above_the_clients_revision`.
+    - `a_skipped_render_answers_no_frame`, `a_client_behind_the_patch_base_gets_the_whole_tree`, `a_new_package_hash_sends_the_tree_and_manifest`.
+
+- [ ] Task 6: Read a placement's records in parallel, and in one round trip when the store offers `load` (LF-30)
+  - Acceptance Criteria:
+    - Functional:
+      - Once the placement is known, `loadPlacement` starts the package read and the state read together, and reads the libraries of one dependency level together. Today these are awaited in turn (`src/store/load.ts:134`, `:145`, `:172-176`, and one pin at a time at `:74-89`).
+      - The result and every error are the same as today, including which error wins when several records are bad: the order of checks is unchanged, only the reads overlap. `libraries` keeps its order, dependencies first and each once.
+      - Optional `Store.load(requests)` takes `{ placementId, scope }[]` and resolves, per request, the raw placement, package, pinned libraries and state, or `undefined` for a missing placement. `loadPlacement` uses it when present and verifies everything exactly as it does for separate reads. A `load` answer that omits a pinned library is `not-found`, never a silent skip, and an answer of the wrong length is `invalid-document` at `/load` (design L.2).
+      - LF-19's hash pin (plan 043) runs in `loadPlacement` on both paths, never inside a store. The `admit` hook runs after `loadPlacement` in the host's `loadAdmitted` (`src/host/render.ts`), so it covers both paths without a change here; with `admit`, an action also loads the stored placement before `authorize` (spec §7.7 rules 5 and 8), which a revived `Served` does not skip.
+      - Spec §7.4 gains the method and the rule that `load` returns untrusted records.
+    - Performance: a store spy counts awaited rounds: three or more today, two with parallel reads, one with `Store.load`. `bench/store-load.bench.ts` keeps its rows within budget. A store with simulated latency is plan 049's bench.
+    - Code Quality: one internal `read(store, id, scope)` that returns the raw records from either path, so verification has one caller. No new error kind.
+    - Security: spec §7.4 Rule 1, law 2. Rejections with a test each: a `load` that returns another placement's record (`invalid-document` at `/id`, as `:139-143` does today); a package whose identity differs from the placement's widget; a library whose hash differs from its pin; state that fails its schema (migrate or reset, reported).
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`.
+      - `safe-refactor` — the read order changes and the outcomes must not.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/store/load.ts:43-94`, `:125-196` and `src/host/intent.ts:196-265` (the `setState` path passes its own `state`, so no state read is added there).
+    - Documentation Reviewed:
+      - Spec §7.4 (`loadPlacement`, "Loading dependencies"); request LF-30; `src/__tests__/store-load.test.ts`; `src/conformance/store.ts:183-201` (the library cases).
+    - Options Considered:
+      - `Store.load(placementId, scope)` for one placement, as the request words it — rejected as the proposal: a page then still needs N round trips, and a list of one covers the single case.
+      - Read the state before the placement is known to be valid — rejected: a missing placement must cost one read, and `getPlacement` is documented as "one read, whatever else is stored".
+    - Chosen Approach:
+      - Overlap reads that do not depend on each other, and let a database store answer a list of requests in one query.
+    - API Notes and Examples:
+      ```ts
+      interface Store {
+        load?(requests: readonly { placementId: string; scope: string }[]): Promise<readonly (
+          | { placement: Placement; package?: WidgetPackage; libraries: readonly WidgetPackage[]; state?: Json }
+          | undefined)[]>;
+      }
+      ```
+    - Files to Create/Edit:
+      - `src/store/index.ts`, `src/store/load.ts`. `src/store/memory.ts` and `src/store/fs/index.ts`: implement `load` (tentative for `fileStore`: only if it stays a plain composition of its own reads).
+      - `src/conformance/store.ts`: cases for `load` when present.
+      - `docs/spec.md` §7.4, `docs/packages.md` (the method table at `:226` and the database advice at `:250-258`), `CHANGELOG.md`, `register-0.5.0.json` (`widened`).
+      - `src/__tests__/store-load.test.ts`, `conformance-store.test.ts`.
+  - Test Cases to Write:
+    - `package_and_state_are_read_in_one_round`: a spy store that resolves reads only when the test releases a round; fails when a third round is needed without `load`.
+    - `load_placement_gives_equal_results_with_and_without_store_load`: every case of `store-load.test.ts` run on both paths; fails on any differing value or error.
+    - `store_load_answers_are_verified_like_separate_reads` (table: the four rejections above).
+    - `store_suite_checks_load_only_when_present`, with a mutant whose `load` drops a pinned library.
+
+- [ ] Task 7: Render a page of placements with one round of reads and one `resolve` call (LF-30)
+  - Acceptance Criteria:
+    - Functional:
+      - `renderPlacements(wiring, requests)` takes the wiring plus one `viewer`, and at most 64 requests of `renderPlacement`'s per-placement arguments (`limit-exceeded` at `/requests`). It resolves one `Result<Rendered>` per request, in order.
+      - It loads through one `Store.load` call when the store has it, and otherwise through concurrent `loadPlacement` calls. It calls `resolve` once with every source call of the page; each `SourceCall` gains `placementId` and an `id`, the answer is keyed by `id`, and `id` is `JSON.stringify([index, alias])` for a page and equals `alias` for `renderPlacement`, so existing resolvers are unchanged and two placements that bind the same alias cannot collide (Task 1, finding 3, the owner's choice). A page answer keyed by alias makes every call `failed`.
+      - The request's acceptance: a store spy shows one round of reads for a twelve-placement page when `Store.load` exists, and the twelve results equal twelve separate `renderPlacement` calls, tree, key, patch and events included.
+      - One placement's failure (load, source, render or validation) is that entry's error and never another's. A `resolve` rejection fails every call of the page with the fixed message, as R4 does for one render.
+      - Spec §7.7 Rule 2 reads "once per call" and names both functions. `renderPlacement` is unchanged for a host that does not batch.
+    - Performance: a `page of twelve` row in `bench/host.bench.ts`: CPU no higher than twelve separate calls, and the spy count above. Runners still render one widget at a time; `Runner.renderMany` is LF-32 (plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md)).
+    - Code Quality: `renderPlacements` reuses `renderLoaded`'s steps; the R3 to R5 split needed to resolve between binding and fitting is one internal refactor, not a second pipeline. Each `Served` is still produced by exactly the steps R1 to R11.
+    - Security: law 4 and spec §7.7 Rules 2 and 4. `viewer` is one value for the page and is passed through unread. Rejections with a test each: an answer keyed for a placement the page did not ask for is ignored; a missing answer is `failed`; a value that misses its `result` schema fails only its own placement.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`.
+      - `safe-refactor` — splitting `renderLoaded` without changing a single-placement outcome.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/host/render.ts:85-117` (`readSources`, `fitData`) and `:214-307`.
+    - Documentation Reviewed:
+      - Task 1's decision; spec §7.7 Rules 2 to 4 and steps R3 to R5; `docs/host.md:266-267` ("Read de-duplication" is the host's today); request LF-30.
+    - Options Considered:
+      - Leave batching to the host's `resolve` memo — rejected: the memo removes duplicate reads but not N calls, and the host cannot batch loads at all.
+      - Namespace aliases as `placementId/alias` strings — rejected: a separator invites a collision with an id that contains it. A nested answer or an array in call order — rejected in Task 1: both break every resolver.
+    - Chosen Approach:
+      - An additive function over the same steps, with the placement named on every source call.
+    - API Notes and Examples:
+      ```ts
+      const page = await renderPlacements(host, placements.map((p) => ({ placementId: p.id, catalogId, scope, viewer, context, previous: last.get(p.id) })));
+      // resolve receives calls of { id, placementId, alias, source, params } once and answers keyed by id
+      ```
+    - Files to Create/Edit:
+      - `src/host/render.ts`, `src/host/types.ts` (`SourceCall.placementId`, the batched answer), `src/host/index.ts`.
+      - `docs/spec.md` §7.7, `docs/host.md` (a "Render a page" section), `docs/adopters-0.5.md`, `CHANGELOG.md`, `register-0.5.0.json`.
+      - `src/__tests__/host-render-many.test.ts`: new. `bench/host.bench.ts`.
+  - Test Cases to Write:
+    - `twelve_placements_are_read_in_one_round_and_resolved_once`: store and resolve spies; fails on a second `load` call or a second `resolve` call.
+    - `a_page_equals_twelve_separate_renders`: fails on any differing tree, key, patch or event.
+    - `two_placements_with_the_same_alias_get_their_own_data`.
+    - `one_failed_placement_does_not_fail_the_page`, `a_resolve_rejection_fails_every_call_with_the_fixed_message`.
+
+- [ ] Task 8: Document the per-request store as the tenancy pattern and prove isolation in `storeSuite` (LF-33)
+  - Acceptance Criteria:
+    - Functional:
+      - `docs/packages.md` and spec §7.4 describe one pattern for any multi-tenant host: a factory that returns a `Store` bound to one tenant, called per request, over one database. `Store` keeps no tenant argument.
+      - `storeSuite({ create, tenants })` takes an optional `tenants(name)` factory. With it, a case writes a package, a placement, state in two scopes and a style record as tenant A, then as tenant B reads each by the same key and lists placements, and expects nothing. It then puts a different hash under the same `(id, version)` as B and expects success, because B's packages are B's.
+      - The request's acceptance for isolation: both reference stores pass (`memoryStore()` per tenant, `fileStore(dir/<tenant>)`), and a mutant factory that ignores the tenant fails.
+    - Performance: n/a — documentation and a suite case.
+    - Code Quality: the case is added with the suite's existing `add` helper (`src/conformance/store.ts:28-48`). The option is absent by default, so an existing `storeSuite({ create })` call runs the cases it ran before.
+    - Security: spec §7.4 Rule 2 ("The app owns tenant isolation"). The library still enforces nothing here: the suite gives the app a test it can fail. The guide states that a scope string is not a tenant boundary (spec §7.4, "State scopes are host data").
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/conformance.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/conformance/store.ts:49-71` (`scoped_state_is_isolated`) and `:147-155` (the independent-scope check `create` already has).
+    - Documentation Reviewed:
+      - Spec §7.4 ("A multi-tenant app opens one store per tenant, or implements the interface over its own database and scopes it itself"); `docs/packages.md:33`, `:250-258`; request LF-33.
+    - Options Considered:
+      - Add a tenant argument to every `Store` method — rejected: it puts a policy concept in every key, and a store that ignores the argument still compiles. A bound store cannot be called without its tenant.
+      - Leave isolation to the app's own tests — rejected: the request's point is that the documented pattern is untested.
+    - Chosen Approach:
+      - Keep the interface, name the pattern, and test it where every other store rule is tested.
+    - API Notes and Examples:
+      ```ts
+      const storeFor = (tenant: string): Store => postgresStore(pool, tenant); // the app's
+      storeSuite({ create: () => storeFor(crypto.randomUUID()), tenants: storeFor });
+      ```
+    - Files to Create/Edit:
+      - `src/conformance/store.ts`.
+      - `docs/packages.md`, `docs/conformance.md`, `docs/spec.md` §7.4 and §13, `docs/security.md`, `CHANGELOG.md`, `register-0.5.0.json` (`widened`).
+      - `src/__tests__/conformance-store.test.ts`: both reference stores and the mutant.
+  - Test Cases to Write:
+    - `tenants_cannot_read_each_others_records`: the suite case; fails for a factory that shares packages, placements, state or styles.
+    - `store_suite_fails_a_factory_that_ignores_the_tenant`: the mutant.
+    - `store_suite_without_tenants_runs_the_same_cases_as_before`.
+
+- [ ] Task 9: List placements by slot in pages, and list and delete packages (LF-33)
+  - Acceptance Criteria:
+    - Functional:
+      - `listPlacements(query?)` takes `{ slot?, cursor?, limit? }` and resolves `Page<Placement>` = `{ items, next? }`, sorted by id as today (the field is `items` in all three listings, amended by Task 1, design Y.1). `slot` filters by exact name. `limit` is a positive integer of at most 1,000. `next` is an opaque cursor, present only when more remain; a cursor the store cannot read rejects with `invalid-document` at `/cursor`; the reference stores encode `{ after, slot }` as base64url JSON and reject a cursor used with another `slot` (design Y.3). With no query, every placement is returned in one page, which is today's behaviour in the new shape.
+      - Optional `listPackages({ cursor?, limit? })` resolves `Page<{ id, version, hash }>` sorted by id, then version. Optional `listVersions(id)` resolves that id's `{ version, hash }[]`. Neither returns package bodies.
+      - Optional `deletePackage(id, version)` removes one package body and nothing else, keeping a tombstone `{ id, version, hash }` (Task 1 finding 5, the owner's choice): a later `putPackage` of another hash under it rejects with `version-conflict`, the same hash restores it, and `getPackage` and the listings treat it as absent.
+      - Loading a placement whose package was deleted is `not-found` at `/widget`, as for any missing package (`src/store/load.ts:146-156`).
+      - The request's acceptance: `storeSuite` covers paging and each optional method when present, and both reference stores pass.
+      - `docs/migration-0.5.md` has a heading for the `listPlacements` return type with a before and an after.
+    - Performance: `fileStore` reads only the files of the requested page after sorting names, not every placement (`src/store/fs/index.ts:113-133` reads all today). No budget; `bench/store-load.bench.ts` is unaffected.
+    - Code Quality: `graft callers listPlacements --depth all` shows ten uses in `storeSuite`, two test files and the two reference stores, and no use in `src/host` or the demo host; all change here. The page type is one exported type shared by the three list methods.
+    - Security: spec §7.4 Rule 1. A listing is untrusted like any read: `fileStore` keeps rejecting a malformed record (`:126-129`), and a listing never blocks `loadPlacement`, which reads one placement by id. Rejections with a test each: `limit` of 0, a negative or fractional `limit`, a `limit` over the bound, a forged cursor.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`, `references/conformance.md`.
+      - `migration` — the return type is a `changed` entry.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/store/memory.ts:57-59`, `src/store/fs/index.ts:25-44` (file-name encoding, which decides whether sorted file names give id order) and `:113-133`.
+    - Documentation Reviewed:
+      - Task 1's decision; spec §7.4 (the interface and "`loadPlacement()` reads one placement by id and never lists"); `docs/packages.md:226`; request LF-33; `src/conformance/store.ts:282-310`.
+    - Options Considered:
+      - Keep `listPlacements(): Placement[]` and add an optional `pagePlacements` — rejected as the proposal: two listings with different guarantees, and the unpaged one stays the default on a store with a million placements. Task 1 may still choose it to avoid the break.
+      - Offset paging — rejected: it skips or repeats records when placements change between pages; a cursor over the sort key does not.
+      - A `deletePackage` that refuses while a placement references the package — rejected: the store would have to scan placements, and reference rules are the app's approval policy.
+    - Chosen Approach:
+      - One listing shape for all three methods, a cursor over the sort key, and deletion as a plain record operation.
+    - API Notes and Examples:
+      ```ts
+      let page = await store.listPlacements({ slot: "home.main", limit: 50 });
+      while (page.next) page = await store.listPlacements({ slot: "home.main", limit: 50, cursor: page.next });
+      ```
+    - Files to Create/Edit:
+      - `src/store/index.ts`, `src/store/memory.ts`, `src/store/fs/index.ts`.
+      - `src/conformance/store.ts`: paging, filter, cursor and optional-method cases; the ten existing uses.
+      - `docs/spec.md` §7.4, `docs/packages.md`, `docs/conformance.md`, `docs/migration-0.5.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`, `register-0.5.0.json` (`changed` for `Store.listPlacements`, `added` for the rest).
+      - `src/__tests__/conformance-store.test.ts`, `store-file.test.ts`, `store-memory.test.ts`.
+  - Test Cases to Write:
+    - `a_deleted_version_refuses_another_hash_and_restores_the_same_one`: fails when a tombstone is missing or listed.
+    - `pages_cover_every_placement_once_in_id_order`: 25 placements, limit 10; fails on a repeat, a gap or a wrong order.
+    - `slot_filter_returns_only_that_slot`, `a_forged_cursor_is_rejected`, `limit_is_bounded` (table).
+    - `list_packages_and_versions_return_identities_only`: fails when a body or manifest is returned.
+    - `a_deleted_package_makes_its_placement_not_found`.
+    - `store_suite_checks_each_optional_method_only_when_present`, with one mutant per method (a listing that skips the last page, a `deletePackage` that also removes a sibling version).
+
+- [ ] Task 10: Ship a framework-free client transport in `/surface` and move the demo client onto it (LF-62)
+  - Acceptance Criteria:
+    - Functional:
+      - `createTransport({ placements, send, request, draw, report? })` in `@arnilo/liveframe/surface` takes the placement ids it serves and the app's functions (amended by Task 1, design F.2: `draw` may return `false` when the surface rejected the tree, and the held view then does not advance) and returns `receive(frame)`, `onIntent(placementId)` and `accepted()`. It imports no DOM, `fetch` or framework API.
+      - `receive` takes a `SurfaceFrame` (Task 1). A whole tree replaces the view. A tree frame with a new `surfaceId` replaces the view. A patch is applied with `applyPatch` only when its base is the held revision and its `hash` the held hash; otherwise the transport calls `request(placementId)` once and ignores further patches for that placement until a whole tree arrives. A frame at or below the held revision is ignored. A frame that is not a frame is ignored and reported.
+      - The last valid view stays drawn when the stream stops, when a frame is malformed and while a whole tree is awaited.
+      - `onIntent(placementId)` is the function an adapter passes to `<Surface onIntent>` or `createRenderer` in `/dom`. It posts `{ intent, origin, accepted }` through `send` and resolves when `send` does, so the surface core's emit queue (LF-42, plan 044) sees when an emit settled or failed.
+      - The transport hands the adapter a tree and a manifest through `draw`. It never validates a tree as trusted and never holds a surface core: the adapter's core validates every arrival, patched or not (law 2).
+      - The request's acceptance: `examples/demo-host/client.tsx` uses the transport in place of its own `receive`, `revisions` and `send` (`:38-67`, `:90-103`), and a test drops and reorders frames.
+    - Performance: `receive` does one `applyPatch` per patch and no validation. No budget of its own; plan 046 (LF-35) removes the whole-tree validation that follows in the core.
+    - Code Quality: one file, `src/surface/transport.ts`, under 150 lines, exported from `src/surface/index.ts`. The portability scan covers it. It adds no dependency. It defines no wire encoding: the app turns bytes into frames, as the demo's line-delimited JSON does.
+    - Security: laws 2 and 4. A frame is untrusted input: the transport checks only its shape and revision order, and the surface validates the tree. An intent posted through the transport is a request the host re-checks; the transport adds no authority and stores no credential. Rejections with a test each: a frame for an unknown placement; a patch whose base is not held; a non-object frame; a tree frame without a manifest.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md` for `/surface` and the host-API-free rule.
+      - `lean-build` — a small state machine with a fixed stop condition.
+    - Library Documentation to Check Before Implementation:
+      - none; read `examples/demo-host/client.tsx`, `src/surface/core.ts:129-144` (`SurfaceCore`) and the emit queue plan 044 delivers.
+    - Documentation Reviewed:
+      - Task 1's decision; spec §11 (revision rules: a lower revision is ignored, a new `surfaceId` replaces the tree); `docs/renderer.md` "Handle intents at the host boundary"; `docs/host.md:136-138` ("Send the patch only to a client that can take it"); request LF-62 and LF-42.
+    - Options Considered:
+      - A transport that owns a surface core and exposes snapshots — rejected: the React adapter creates its own staged core (`src/react/renderer.tsx:314`), so an app would hold two cores per surface.
+      - Ship `fetch`, SSE or WebSocket code — rejected: transport protocols are the app's (spec §7.7, "What stays the host's"), and it would bring DOM APIs into a host-API-free subpath.
+      - Leave it as demo code — rejected: every host rewrites the same revision and gap rules, and a mistake there shows a stale or wrong tree.
+    - Chosen Approach:
+      - A pure reducer over frames with three injected effects.
+    - API Notes and Examples:
+      ```ts
+      import { createTransport } from "@arnilo/liveframe/surface";
+      const transport = createTransport({
+        send: (placementId, body) => post(`/placements/${placementId}/intents`, body).then(readFrames),
+        request: (placementId) => get(`/surfaces/${placementId}`).then(readFrames),
+        draw: ({ placementId, tree, manifest }) => roots.get(placementId)?.render(<Surface tree={tree} manifest={manifest} onIntent={transport.onIntent(placementId)} />),
+      });
+      ```
+    - Files to Create/Edit:
+      - `src/surface/transport.ts`: new. `src/surface/index.ts`.
+      - `examples/demo-host/client.tsx`, `examples/demo-host/tests/intents.test.ts`, `pending.test.ts`.
+      - `docs/renderer.md` (a "Connect a surface to a host" section), `docs/host.md` (link), `docs/spec.md` §11 and §13, `docs/adopters-0.5.md`, `CHANGELOG.md`, `register-0.5.0.json` (`added`).
+      - `src/__tests__/surface-transport.test.ts`: new. The portability test's file list, if it is explicit.
+  - Test Cases to Write:
+    - `dropped_frame_asks_for_one_whole_tree`: frames 1, 3 (patch on 2); fails when the patch is applied, when `request` is called twice, or when the view changes before the tree arrives.
+    - `reordered_frames_never_move_the_view_backwards`: frames 3, 2; fails when revision 2 is drawn.
+    - `the_last_valid_view_survives_a_stopped_stream_and_a_malformed_frame`.
+    - `on_intent_posts_the_accepted_revisions_and_settles_with_send`: fails when the post omits `accepted` or the promise settles early.
+    - `transport_imports_no_host_api`: the portability scan.
+    - `demo_client_runs_on_the_transport`: the demo's browser tests pass unchanged.
+
+- [ ] Task 11: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional: `plans/evidence/045-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
+    - Performance: the sweep lists the `bench/host.bench.ts` and `bench/store-load.bench.ts` rows before and after, and the three new rows (revive, session render, page of twelve).
+    - Code Quality: the sweep checks that every `register-0.5.0.json` entry of this plan has its migration heading or changelog line, that spec §7.4 and §7.7 describe what shipped, and that the demo host's server and client are shorter than at the start (533 and 105 lines).
+    - Security: the sweep states, per addition, the law it touches and the rejection test that holds it, and confirms that no path compiles a validator from an unverified manifest.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis".
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; Task 1's design and decision.
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One sweep after Task 10, including the getting-started guide, the starter and the QuickJS runner package as callers of `/host`, and plans 046 and 049 as readers of what this plan delivered.
+    - API Notes and Examples:
+      ```bash
+      bun run check && bun run bench && bun run demo:test && bun run guide:test
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/045-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `bun run check`
+- `bun run bench`
+- `bun test --conditions liveframe:source ./src/__tests__/host-render.test.ts ./src/__tests__/host-intent.test.ts ./src/__tests__/host-served.test.ts ./src/__tests__/host-session.test.ts ./src/__tests__/host-render-many.test.ts ./src/__tests__/store-load.test.ts ./src/__tests__/conformance-store.test.ts ./src/__tests__/conformance-served.test.ts ./src/__tests__/surface-transport.test.ts ./src/__tests__/api-stability.test.ts`
+- `bun run demo:test` and `bun run guide:test`
+- `bun run release:gate`
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.

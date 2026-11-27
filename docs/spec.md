@@ -1162,7 +1162,7 @@ TSX widgets are a full language and need a sandbox. Element JSON needs none but 
 
 **Rules**
 
-1. The library fixes the **order** of the security-critical steps of a request-time render and holds no authority and no state: `renderPlacement` is a function of its arguments plus the effects the host injects (`store`, `runner`, `resolve`), and keeps no object, map, cache or timer between calls. State (the last accepted tree, its revision, the validator) is a value the host stores and hands back (`Served`).
+1. The library fixes the **order** of the security-critical steps of a request-time render and holds no authority and no state: `renderPlacement` is a function of its arguments plus the effects the host injects (`store`, `runner`, `resolve`), and keeps no object, map, cache or timer between calls. State (the last accepted tree, its revision, the validator) is a value the host stores and hands back (`Served`). A host that keeps the served surface outside the process stores it as a `ServedRecord` in a `ServedStore` it creates and passes in; `createSession` reads and writes only through that store and serialises writers with its compare-and-set, so the state lives there, never in the library.
 2. Sources are read only through the injected `resolve`, once per render, as the viewer. The library hands `viewer` to the host's callbacks without reading it.
 3. A runner's tree is untrusted. It becomes `Served` only after the host's own `validateTree`, and only if its `surfaceId` and `revision` are the ones the host asked for (law 2).
 4. A reported or thrown source failure never reaches a widget as the host's text. A source that declares the `sourceOutcome` envelope shows its widget `{ status, reason? }`; any other source makes the render fail at `/data/<alias>`. A value that misses the source's `result` schema always fails the render. A `pending` answer is shown only to a source that declares the variant, carries no text, and an answer that also carries a `value` counts as `failed`.
@@ -1910,7 +1910,8 @@ Subpath exports let hosts load the parts their environment needs.
 **Contract and examples**
 
 - Running widget code in the browser, including in preview.
-- Shipping components, a design system, an isolation sandbox in `@arnilo/liveframe` (the reference runners in §7.5 are not one; the optional `@arnilo/liveframe-runner-quickjs` package is the isolated runner), a storage backend (the reference stores in §7.4 are not one), authorisation, approval flows or layout shells.
+- Shipping components, a design system, an isolation sandbox in `@arnilo/liveframe` (the reference runners in §7.5 are not one; the optional `@arnilo/liveframe-runner-quickjs` package is the isolated runner), a storage backend (the reference stores in §7.4 and the memory `ServedStore` in §7.7 are not one), authorisation, approval flows or layout shells.
+- Transport protocols, wire encodings, viewer sessions and their identity. The `/surface` transport (§11) applies frames an app delivers; it opens no connection and stores no credential.
 - Migrating widget state with widget code, or between versions in any way other than the declarative `migrateState` mapping (§7.1, §7.4); a state it cannot map is reset to the initial state.
 - Agent tooling beyond generated catalog modules (typed components, definitions, JSON Schemas and the digest), structured validation errors, preview capture (§7.5) and the authoring MCP server (§13).
 - Renderers other than React and the plain DOM adapter (`/dom`); adapters for other frameworks are written on `/surface` by the app (`decision-logs/2026-11-15-1251-review-2026-11-15-scope.md`).
