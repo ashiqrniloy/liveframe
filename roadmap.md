@@ -195,7 +195,7 @@ One line per plan. Detail lives in the plan file, never here.
 | [041](plans/041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md) | 7 | complete (2026-11-23; [approved scope](decision-logs/2026-11-22-1929-synapta-0-4-0-requests-scope.md); [impact analysis](plans/evidence/041-impact-analysis.md)) |
 | [042](plans/042-Phase-7-Part-AC-Release-0-4-1.md) | 7 | complete (Tasks 1–11 and 11a; [0.4.1 published and verified](plans/evidence/042-release.md); [impact analysis](plans/evidence/042-impact-analysis.md): F1, F2 and F4 executed in Task 11a, F3 backlogged P3) |
 | [043](plans/043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md) | 7 | complete (2026-11-25; Tasks 1–11 and 11a; [approved scope](decision-logs/2026-11-24-2209-release-0-5-0-scope.md); [impact analysis](plans/evidence/043-impact-analysis.md): F1–F5 executed in Task 11a, F6 amended in plan 045, F7 and F8 backlogged P3, F9 P4) |
-| [044](plans/044-Phase-7-Part-AE-Intent-Boundary.md) | 7 | in progress (0.5.0, Tasks 1–4 complete) |
+| [044](plans/044-Phase-7-Part-AE-Intent-Boundary.md) | 7 | complete (2026-11-27; Tasks 1–12 and 11a; [impact analysis](plans/evidence/044-impact-analysis.md): F1–F4 executed in Task 11a, F5 backlogged P3, F6–F8 P4) |
 | [045](plans/045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) | 7 | planned (0.5.0) |
 | [046](plans/046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) | 7 | planned (0.5.0) |
 | [047](plans/047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) | 7 | planned (0.5.0) |

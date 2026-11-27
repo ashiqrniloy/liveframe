@@ -640,7 +640,37 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `bun run check` passed (2,356 passed, six skipped).
     - For Task 12: the suite's verdict rests on `dispatched()` and the app's own `refused`. An app that reports `refused: false` for a silently ignored post fails the refusal cases, which is the intended strictness.
 
-- [ ] Task 12: Analyze architectural impact and dispose of every finding
+- [x] Task 11a: Fix the preview, docs and design-note gaps the impact analysis found (F1–F4)
+  - Acceptance Criteria:
+    - Functional: `<Preview>` takes optional `confirm` and `onEvent` and forwards both to each cell's `<Surface>` (F1). `docs/preview.md` says so, and says that `session.intent` checks neither confirmation nor claims. `docs/security-checklist.md`'s confirmation and double-submit rows describe what 0.5.0 does (F2). `docs/migration-0.5.md` "The host refuses an unconfirmed action" states that a claiming store refuses an origin without `intentId`, with a checklist item (F3). The design note records what shipped where it departs from I.2 and its declaration table (F4).
+    - Performance: n/a — a prop forwarded once per cell.
+    - Code Quality: `widened` `./preview/react` `Preview` and `PreviewProps` in `register-0.5.0.json`, and one CHANGELOG line.
+    - Security: no new path. The checklist rows state that `confirmed` is a claim and name the tests that hold H2a and H2b.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/preview.md`.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `plans/evidence/044-impact-analysis.md` F1–F4.
+    - Options Considered:
+      - Let `<Preview>` approve every confirm-required action itself — rejected: the author's page owns the prompt, as every other surface's does.
+    - Chosen Approach:
+      - Forward the two `<Surface>` props, as `limits` already is (plan 033 T10), and correct the docs.
+    - API Notes and Examples:
+      ```tsx
+      <Preview {...props} confirm={async () => window.confirm("Run it?")} onEvent={console.debug} />
+      ```
+    - Files to Create/Edit:
+      - `src/preview/react/preview.tsx`, `src/__tests__/preview-react.test.tsx`, `scripts/release/api/register-0.5.0.json`, `CHANGELOG.md`, `docs/preview.md`, `docs/security-checklist.md`, `docs/security.md`, `docs/migration-0.5.md`, `plans/evidence/044-intent-boundary-design.md`.
+  - Test Cases to Write:
+    - `preview_forwards_confirm_and_on_event_to_surface_cells` (`preview-react.test.tsx`).
+  - Notes (executed 2026-11-27):
+    - `<Preview>` spreads `{ confirm, onEvent }` onto each cell's `<Surface>` only when given, because `exactOptionalPropertyTypes` refuses an explicit `undefined`. The test renders with a recording `Surface` and checks all four cells, with and without the props.
+    - `docs/security.md`'s Intent bullet also gains the claim and the busy refusal, so its "one fixed order" names every step before `authorize`.
+    - The design note gains "As shipped" under "Declaration changes"; the register stays the record.
+
+- [x] Task 12: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/044-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists the emit-path work counts (`src/__tests__/surface-core-work.test.ts`) and the `bench/host.bench.ts` rows before and after.
@@ -665,6 +695,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/044-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-11-27):
+    - [Impact analysis](evidence/044-impact-analysis.md): twelve areas, laws per addition, `docs/security.md` against S1 and S2, the CHANGELOG and migration sweep, work counts and host benches before (`eefe876`) and after (`fee26f5`). The intent overhead went from 0.039 to 0.069 ms (the claim and the context); both 0.2 ms budgets held at load 19. Task 5's bench failure near line 368 did not reproduce.
+    - Eight findings. The owner approved every recommended disposition: F1–F4 executed in Task 11a (`<Preview>` `confirm`/`onEvent`, the security checklist, the claim's refusal of an origin without `intentId` in the migration guide, the design note "As shipped"); F5 P3 and F6–F8 P4 in `plans/backlog.md` and Further Actions.
+    - Preview session and MCP `set_state`: they send no `intentId` or `confirmed` and skip H2a and H2b, as spec §8 `:1277` states; `docs/preview.md` now says so.
+    - `bun run check` after Task 11a: one citation failure, fixed and rerun with the docs tests (see the analysis's Verification). `roadmap.md` §3 marks the plan complete.
 
 ## Verification (whole plan)
 
@@ -677,8 +712,19 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- `confirmed: true` is a renderer's claim. A forged post can set it; proof of approval stays the app's, in `authorize` with the context (rulings S1, S2; spec §14 "approval flows").
+- `dispatchTimeoutMs` records `failed` but does not cancel the operation; a late result is ignored (backlog "Let an operation cancel at `dispatchTimeoutMs`").
+- A store without `claimIntent` keeps 0.4.1's behaviour: nothing stops the same intent arriving twice, and `dispatch` must tolerate it.
+- The adapters always hold up to 16 emits; `emitQueue` is a bare-core option only (F8).
+- The starter declares no event rate, so its text field still sends per keystroke (F5).
+- The demo host skips two `hostSuite()` cases; the in-repo reference host covers them (F7).
+- A bare core mints ids with `Math.random`, which is not unpredictable; `/react` and `/dom` use `crypto.getRandomValues`.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- [Give the starter's text field a rate](backlog.md#give-the-starters-text-field-a-rate) — P3. The starter is what adopters copy, and the rate exists for this event.
+- [Show event rates in the catalog digest](backlog.md#show-event-rates-in-the-catalog-digest) — P4. An agent cannot see that a rated event's sends are delayed.
+- [Show confirmation and a second viewer in the demo host](backlog.md#show-confirmation-and-a-second-viewer-in-the-demo-host) — P4. The demo then runs every `hostSuite()` case.
+- [Let `<Surface>` and `mount()` set `emitQueue`](backlog.md#let-surface-and-mount-set-emitqueue) — P4. Only if an adopter needs a shorter queue.
+- [Let an operation cancel at `dispatchTimeoutMs`](backlog.md#let-an-operation-cancel-at-dispatchtimeoutms) — P4, from Task 1.
+- Plan 049's quiet-host bench pass covers this plan's host rows (`host_intent_claim_ms`, `host_intent_idempotency_key_ms`, the 0.2 ms budgets).

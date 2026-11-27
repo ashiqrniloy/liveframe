@@ -1201,3 +1201,35 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/044-Phase-7-Part-AE-Intent-Boundary.md Task 1, decision-logs/2026-11-26-0037-intent-boundary-for-0-5-0.md (ruling 8), plans/evidence/044-intent-boundary-design.md B.5
 - What: `dispatchTimeoutMs` records `failed` and ignores a late result, but the operation keeps running. Add an `AbortSignal` to `IntentContext` that aborts at the timeout, adding `AbortController` to the `host` row of the `README.md` globals table, if an adopter needs operations cancelled rather than made idempotent.
 - Why: declined for 0.5.0 because it adds a `/host` global for a signal an operation may ignore; revisit on adopter demand.
+
+## Give the starter's text field a rate
+
+- Section: Starter companion catalog (spec §5 event rates)
+- Priority: P3
+- Source: plans/044-Phase-7-Part-AE-Intent-Boundary.md Task 9 and Task 12, plans/evidence/044-impact-analysis.md F5
+- What: `packages/starter/src/catalog.json` declares no `debounceMs` on `textField.onChange`, so a starter text field bound to `setState` still sends one intent per keystroke. Decide whether a new starter catalog version debounces it (for example 300 ms), and say in the starter docs what a widget bound to it then sends.
+- Why: the rate exists for exactly this event, and the starter is what most adopters copy. Adding it to the current catalog would change what existing starter widgets send, so it needs its own version and note.
+
+## Show event rates in the catalog digest
+
+- Section: Agent authoring (`liveframe gen --digest`, spec §7.2)
+- Priority: P4
+- Source: plans/044-Phase-7-Part-AE-Intent-Boundary.md Task 12, plans/evidence/044-impact-analysis.md F6
+- What: the digest (`src/sdk/gen.ts` `digestCarries`) prints an event's carries and an action's `confirm` and `irreversible` flags, but not an event's `debounceMs` or `throttleMs`. Print them, for example `onChange(string; debounce 300ms)`, within the digest budget.
+- Why: an agent that binds a rated event to an action cannot see that its sends are delayed or coalesced.
+
+## Show confirmation and a second viewer in the demo host
+
+- Section: Demo host (`examples/demo-host`)
+- Priority: P4
+- Source: plans/044-Phase-7-Part-AE-Intent-Boundary.md Task 11 and Task 12, plans/evidence/044-impact-analysis.md F7
+- What: the demo host has no `confirm: true` action and one viewer, so `demo_host_passes_host_suite` skips `host_refuses_an_unconfirmed_action` and `host_refuses_another_sessions_surface`. Add a confirm-required action with a `confirm` prompt in the client and a second session, and drop both skips.
+- Why: the demo is the runnable example an adopter starts from; today only the in-repo reference host proves those two cases.
+
+## Let `<Surface>` and `mount()` set `emitQueue`
+
+- Section: Renderer adapters (spec §11 "Emits one at a time")
+- Priority: P4
+- Source: plans/044-Phase-7-Part-AE-Intent-Boundary.md Task 8 and Task 12, plans/evidence/044-impact-analysis.md F8
+- What: `SurfaceCoreOptions.emitQueue` (0 to 16) is read only by a bare core; `/react` and `/dom` always hold up to 16 emits. Forward an optional `emitQueue` prop or option if an adopter needs a shorter queue or none.
+- Why: left out of 0.5.0 because no adopter asked; an `onIntent` that returns no promise is already unaffected.
