@@ -9,6 +9,7 @@ export {
 import type { WidgetPackage } from "../formats/package.ts";
 import type { Placement, StyleRecord } from "../formats/records.ts";
 import type { Json } from "../formats/tree.ts";
+import type { Page } from "./page.ts";
 
 /** One host-defined scope. Reads remain untrusted until validated. */
 export interface Store {
@@ -17,7 +18,16 @@ export interface Store {
   putPlacement(placement: Placement): Promise<void>;
   getPlacement(id: string): Promise<Placement | undefined>;
   deletePlacement(id: string): Promise<void>;
-  listPlacements(): Promise<Placement[]>;
+  /**
+   * Placements sorted by id (spec §7.4), filtered by exact `slot` when given. `limit` is an integer from 1 to 1,000;
+   * without it every match is one page. `next` resumes the listing; a cursor the store cannot read rejects with
+   * `invalid-document` at `/cursor`.
+   */
+  listPlacements(query?: {
+    readonly slot?: string;
+    readonly cursor?: string;
+    readonly limit?: number;
+  }): Promise<Page<Placement>>;
   putState(placementId: string, scope: string, state: Json): Promise<void>;
   getState(placementId: string, scope: string): Promise<Json | undefined>;
   /**
@@ -48,11 +58,25 @@ export interface Store {
       | undefined
     )[]
   >;
+  /** Optional (spec §7.4): stored package identities, sorted by id, then version; never package bodies. */
+  listPackages?(query?: {
+    readonly cursor?: string;
+    readonly limit?: number;
+  }): Promise<Page<{ readonly id: string; readonly version: string; readonly hash: string }>>;
+  /** Optional (spec §7.4): every stored version of one package id, sorted by version. */
+  listVersions?(id: string): Promise<readonly { readonly version: string; readonly hash: string }[]>;
+  /**
+   * Optional (spec §7.4): removes one package body and nothing else, keeping its `(id, version, hash)` as a
+   * tombstone, so `putPackage` of another hash under it still rejects with `version-conflict` and the same hash
+   * restores it. A deleted package reads as absent and is not listed.
+   */
+  deletePackage?(id: string, version: string): Promise<void>;
   putStyle(style: StyleRecord): Promise<void>;
   getStyle(kind: StyleRecord["kind"], id: string, version: string): Promise<StyleRecord | undefined>;
 }
 
 export { loadPlacement, verifyPlacementInputs } from "./load.ts";
 export { memoryStore } from "./memory.ts";
+export type { Page } from "./page.ts";
 export { type RecordMigration, recordMigrations } from "./migrations.ts";
 export { verifiedPackages } from "./verified.ts";

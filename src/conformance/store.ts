@@ -181,13 +181,13 @@ export function storeSuite({
     equal(failure.errors[0]?.pointer, "/scope", "Scope failure must identify /scope");
   });
   add("opens_empty_and_returns_undefined_for_missing_records", async (store, equal) => {
-    equal(await store.listPlacements(), [], "A new scope must have no placements");
+    equal(await store.listPlacements(), { items: [] }, "A new scope must have no placements");
     equal(await store.getPackage("missing", "1"), undefined, "Missing package must be undefined");
     equal(await store.getState("missing", ""), undefined, "Missing state must be undefined");
     for (const kind of ["theme", "designSystem"] as const)
       equal(await store.getStyle(kind, "missing", "1"), undefined, "Missing style must be undefined");
     await store.putPlacement(storeFixture().placement);
-    equal(await (await create()).listPlacements(), [], "create must open an independent empty scope");
+    equal(await (await create()).listPlacements(), { items: [] }, "create must open an independent empty scope");
   });
   add("gets_a_placement_by_id", async (store, equal) => {
     const { placement } = storeFixture();
@@ -288,11 +288,11 @@ export function storeSuite({
       equal(await store.getPlacement(id), { ...placement, id }, "Every valid id must round trip");
       equal(await store.getState(id, ""), { id }, "Every valid id must key state too");
     }
-    equal((await store.listPlacements()).length, ids.length, "Every valid id must be listable");
+    equal((await store.listPlacements()).items.length, ids.length, "Every valid id must be listable");
     await store.deletePlacement("../escape");
     equal(await store.getPlacement("../escape"), undefined, "Escaped ids must delete by id");
     equal(await store.getState("../escape", ""), undefined, "Deletion must take state with it");
-    equal((await store.listPlacements()).length, ids.length - 1, "Deletion must remove exactly one placement");
+    equal((await store.listPlacements()).items.length, ids.length - 1, "Deletion must remove exactly one placement");
   });
   add("rejects_a_second_hash_for_an_existing_version", async (store, equal) => {
     const { pkg } = storeFixture();
@@ -333,10 +333,10 @@ export function storeSuite({
     const placed = { ...placement, params: { nested: [1] } };
     await store.putPlacement(placed);
     placed.params.nested.push(2);
-    const listed = await store.listPlacements();
+    const listed = (await store.listPlacements()).items;
     equal(listed[0]?.params, { nested: [1] }, "Placement put must copy nested params");
     if (listed[0]) (listed[0].params as { nested: number[] }).nested.push(3);
-    equal((await store.listPlacements())[0]?.params, { nested: [1] }, "Placement list must copy nested params");
+    equal((await store.listPlacements()).items[0]?.params, { nested: [1] }, "Placement list must copy nested params");
     const state = { nested: [1] };
     await store.putState(placement.id, "", state);
     state.nested.push(2);
@@ -362,10 +362,12 @@ export function storeSuite({
     await store.putPlacement({ ...placement, slot: "other" });
     equal(
       await store.listPlacements(),
-      [
-        { ...placement, id: "a" },
-        { ...placement, slot: "other" },
-      ],
+      {
+        items: [
+          { ...placement, id: "a" },
+          { ...placement, slot: "other" },
+        ],
+      },
       "Placements must sort by id and replace rather than duplicate",
     );
   });
@@ -373,7 +375,7 @@ export function storeSuite({
     const { placement } = storeFixture();
     await store.putPlacement(placement);
     await store.putPlacement({ ...placement, id: "a" });
-    const listed: readonly unknown[] = await store.listPlacements();
+    const listed: readonly unknown[] = (await store.listPlacements()).items;
     equal(
       listed.map((entry) =>
         typeof entry === "object" && entry !== null && !Array.isArray(entry)
@@ -383,6 +385,138 @@ export function storeSuite({
       ["string", "string"],
       "Placement list must hold only records with a string id",
     );
+  });
+  add("lists_placements_in_pages", async (store, equal) => {
+    const { placement } = storeFixture();
+    const ids = Array.from({ length: 25 }, (_, i) => `p${String(i).padStart(2, "0")}`);
+    for (const id of [...ids].reverse()) await store.putPlacement({ ...placement, id });
+    equal((await store.listPlacements()).items.length, 25, "Without limit every placement must be one page");
+    equal((await store.listPlacements({ limit: 25 })).next, undefined, "next must be absent when nothing remains");
+    const seen: string[] = [];
+    let next: string | undefined;
+    for (let pages = 0; pages === 0 || (next !== undefined && pages < 30); pages++) {
+      const listed = await store.listPlacements(next === undefined ? { limit: 10 } : { limit: 10, cursor: next });
+      equal(listed.items.length <= 10, true, "A page must hold at most limit placements");
+      seen.push(...listed.items.map((entry) => entry.id));
+      next = listed.next;
+      // A cursor resumes after a key, not an offset: deleting a listed placement must not skip the next one.
+      if (pages === 0) await store.deletePlacement("p00");
+    }
+    equal(next, undefined, "A paged listing must end");
+    equal(seen, ids, "Pages must cover every placement once, in id order");
+  });
+  add("filters_placements_by_slot", async (store, equal) => {
+    const { placement } = storeFixture();
+    const slots = { a: "home.main", b: "home.main2", c: "home", d: "home.main", e: "Home.main" };
+    for (const [id, slot] of Object.entries(slots)) await store.putPlacement({ ...placement, id, slot });
+    const main = (id: string) => ({ ...placement, id, slot: "home.main" });
+    equal(await store.listPlacements({ slot: "home.main" }), { items: [main("a"), main("d")] }, "slot is exact");
+    const first = await store.listPlacements({ slot: "home.main", limit: 1 });
+    equal(first.items, [main("a")], "A slot page must start at the slot's first placement");
+    equal(typeof first.next, "string", "A slot page must say when more remain");
+    equal(
+      await store.listPlacements({ slot: "home.main", limit: 1, ...(first.next ? { cursor: first.next } : {}) }),
+      { items: [main("d")] },
+      "A cursor must resume within its slot",
+    );
+    equal(await store.listPlacements({ slot: "missing" }), { items: [] }, "An unused slot must list nothing");
+  });
+  // A listing's typed refusal as [kind, pointer]; a resolved listing is undefined.
+  async function refusal(operation: () => Promise<unknown>): Promise<unknown> {
+    try {
+      await operation();
+    } catch (error) {
+      if (!(error instanceof LiveframeFailure)) throw error;
+      return [error.errors[0]?.kind, error.errors[0]?.pointer];
+    }
+    return undefined;
+  }
+  add("rejects_a_bad_limit_or_cursor", async (store, equal) => {
+    await store.putPlacement(storeFixture().placement);
+    const { listPackages } = store;
+    const listings: ((query: object) => Promise<unknown>)[] = [(query) => store.listPlacements(query)];
+    if (listPackages) listings.push((query) => listPackages.call(store, query));
+    for (const list of listings) {
+      for (const limit of [0, -1, 1.5, 1001, Number.NaN, Number.POSITIVE_INFINITY, "10"])
+        equal(await refusal(() => list({ limit })), ["invalid-document", "/limit"], "A bad limit must reject");
+      for (const cursor of ["", "!", "not a cursor", "%%", 7])
+        equal(await refusal(() => list({ cursor })), ["invalid-document", "/cursor"], "A forged cursor must reject");
+      equal(await refusal(() => list({ limit: 1000 })), undefined, "A limit of 1,000 must be accepted");
+    }
+  });
+  add("lists_packages_and_versions_when_present", async (store, equal) => {
+    if (!store.listPackages && !store.listVersions) return;
+    const { pkg } = storeFixture();
+    const at = (id: string, version: string, digit: string) => ({
+      ...pkg,
+      manifest: { ...pkg.manifest, id, version },
+      hash: `sha256-${digit.repeat(64)}`,
+    });
+    // "10" sorts before "2": versions sort by code unit, not as numbers.
+    for (const stored of [at("b.widget", "2", "3"), at("a.widget", "1", "4"), at("b.widget", "10", "5")])
+      await store.putPackage(stored);
+    const identities = [
+      { id: "a.widget", version: "1", hash: `sha256-${"4".repeat(64)}` },
+      { id: "b.widget", version: "10", hash: `sha256-${"5".repeat(64)}` },
+      { id: "b.widget", version: "2", hash: `sha256-${"3".repeat(64)}` },
+    ];
+    if (store.listPackages) {
+      equal(await store.listPackages(), { items: identities }, "listPackages must answer identities, sorted");
+      const seen: unknown[] = [];
+      let next: string | undefined;
+      for (let pages = 0; pages === 0 || (next !== undefined && pages < 10); pages++) {
+        const listed = await store.listPackages(next === undefined ? { limit: 1 } : { limit: 1, cursor: next });
+        seen.push(...listed.items);
+        next = listed.next;
+      }
+      equal(seen, identities, "Package pages must cover every package once, in order");
+    }
+    if (store.listVersions) {
+      equal(
+        await store.listVersions("b.widget"),
+        identities.slice(1).map(({ version, hash }) => ({ version, hash })),
+        "listVersions must answer one id's versions, sorted",
+      );
+      equal(await store.listVersions("missing"), [], "An unknown id must have no versions");
+    }
+  });
+  add("delete_package_keeps_a_tombstone_when_present", async (store, equal) => {
+    if (!store.deletePackage) return;
+    const { pkg, placement, options } = storeFixture();
+    const { id, version } = pkg.manifest;
+    const sibling = { ...pkg, manifest: { ...pkg.manifest, version: "2" }, hash: `sha256-${"6".repeat(64)}` };
+    await store.putPackage(pkg);
+    await store.putPackage(sibling);
+    await store.putPlacement(placement);
+    await store.deletePackage(id, version);
+    await store.deletePackage(id, version);
+    await store.deletePackage("missing", "1");
+    equal(await store.getPackage(id, version), undefined, "A deleted package must read as absent");
+    equal(await store.getPackage(id, "2"), sibling, "Deletion must remove only the named version");
+    equal(await store.getPlacement(placement.id), placement, "Deletion must keep placements");
+    if (store.listPackages)
+      equal(
+        await store.listPackages(),
+        { items: [{ id, version: "2", hash: sibling.hash }] },
+        "A deleted package must not be listed",
+      );
+    if (store.listVersions)
+      equal(await store.listVersions(id), [{ version: "2", hash: sibling.hash }], "A tombstone must not be listed");
+    const missing = await loadPlacement(store, placement.id, options);
+    equal(
+      missing.ok ? "loaded" : [missing.errors[0]?.kind, missing.errors[0]?.pointer],
+      ["not-found", "/widget"],
+      "A placement whose package was deleted must be not-found",
+    );
+    equal(
+      await refusal(() => store.putPackage({ ...pkg, hash: `sha256-${"7".repeat(64)}` })),
+      ["version-conflict", ""],
+      "A deleted version must still refuse another hash",
+    );
+    await store.putPackage(pkg);
+    equal(await store.getPackage(id, version), pkg, "The same hash must restore a deleted package");
+    const restored = await loadPlacement(store, placement.id, options);
+    equal(restored.ok, true, "A restored package must load");
   });
   add("keeps_null_and_false_state_distinct_from_missing", async (store, equal) => {
     for (const state of [null, false]) {
@@ -421,7 +555,7 @@ export function storeSuite({
     await store.deletePlacement(placement.id);
     equal(
       await store.listPlacements(),
-      [{ ...placement, id: "other" }],
+      { items: [{ ...placement, id: "other" }] },
       "Deletion must remove only the named placement",
     );
     equal(await store.getState("other", ""), false, "Deletion must preserve unrelated state");
@@ -486,7 +620,7 @@ export function storeSuite({
       await store.putStyle(style);
       const opened = await reopen(store);
       equal(await opened.getPackage(pkg.manifest.id, pkg.manifest.version), pkg, "Package must survive reopen");
-      equal(await opened.listPlacements(), [placement], "Placement must survive reopen");
+      equal(await opened.listPlacements(), { items: [placement] }, "Placement must survive reopen");
       equal(await opened.getState(placement.id, ""), { count: 3 }, "State must survive reopen");
       equal(await opened.getState(placement.id, "viewer:42"), { count: 42 }, "Scoped state must survive reopen");
       equal(await opened.getStyle(style.kind, style.id, style.version), style, "Style must survive reopen");
@@ -507,7 +641,10 @@ export function storeSuite({
       equal(await a.getPlacement(placement.id), placement, "A tenant must read its own records");
       equal(await b.getPackage(id, version), undefined, "A tenant must not read another tenant's package");
       equal(await b.getPlacement(placement.id), undefined, "A tenant must not read another tenant's placement");
-      equal(await b.listPlacements(), [], "A tenant must not list another tenant's placements");
+      equal(await b.listPlacements(), { items: [] }, "A tenant must not list another tenant's placements");
+      if (b.listPackages)
+        equal(await b.listPackages(), { items: [] }, "A tenant must not list another tenant's packages");
+      if (b.listVersions) equal(await b.listVersions(id), [], "A tenant must not list another tenant's versions");
       for (const scope of ["", "viewer:42"])
         equal(await b.getState(placement.id, scope), undefined, "A tenant must not read another tenant's state");
       equal(await b.getStyle(style.kind, style.id, style.version), undefined, "Styles must be per tenant");

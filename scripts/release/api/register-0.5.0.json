@@ -318,10 +318,23 @@
   {
     "subpath": "./store",
     "name": "Store",
-    "change": "widened",
-    "reason": "Adds the optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`, an atomic first-claim check within one placement and scope, implemented by `memoryStore()` and `fileStore()` (LF-23). Adds the optional `load(requests)`, the raw records of several placements (placement, package, pinned libraries, state) in one round trip; `loadPlacement` uses it when present and verifies the answers like separate reads, and both reference stores implement it (LF-30).",
+    "change": "changed",
+    "reason": "Adds the optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`, an atomic first-claim check within one placement and scope, implemented by `memoryStore()` and `fileStore()` (LF-23). Adds the optional `load(requests)`, the raw records of several placements (placement, package, pinned libraries, state) in one round trip; `loadPlacement` uses it when present and verifies the answers like separate reads, and both reference stores implement it (LF-30). `listPlacements(query?)` takes `{ slot?, cursor?, limit? }` and resolves a `Page<Placement>` (`{ items, next? }`) instead of `Placement[]`: sorted by id, filtered by exact `slot`, `limit` from 1 to 1,000, and an opaque `next` cursor present only when more remain; a bad `limit` or `cursor` rejects with `invalid-document` at `/limit` or `/cursor`. Adds the optional `listPackages(query?)` and `listVersions(id)`, package identities without bodies, and `deletePackage(id, version)`, which keeps a tombstone so another hash under a deleted version still rejects with `version-conflict` (LF-33).",
+    "hostAction": "Read `(await store.listPlacements()).items` where you read the array; a custom store returns `{ items, next? }`.",
+    "task": "044 T5, 045 T6, 045 T9",
+    "migration": "`listPlacements` returns a page",
+    "behavior": {
+      "file": "src/__tests__/conformance-store.test.ts",
+      "test": "store_suite_checks_listings_and_their_bounds"
+    }
+  },
+  {
+    "subpath": "./store",
+    "name": "Page",
+    "change": "added",
+    "reason": "`{ items, next? }`, one page of a `Store` listing: `listPlacements`, `listPackages` (LF-33).",
     "hostAction": "None.",
-    "task": "044 T5, 045 T6"
+    "task": "045 T9"
   },
   {
     "subpath": "./host",
@@ -608,9 +621,9 @@
     "subpath": "./conformance",
     "name": "storeSuite",
     "change": "widened",
-    "reason": "Takes an optional `tenants(name)` factory; with it the suite adds `store_tenants_cannot_read_each_others_records`, which fails a factory whose tenants share records (LF-33).",
+    "reason": "Takes an optional `tenants(name)` factory; with it the suite adds `store_tenants_cannot_read_each_others_records`, which fails a factory whose tenants share records (LF-33). Adds `store_lists_placements_in_pages`, `store_filters_placements_by_slot` and `store_rejects_a_bad_limit_or_cursor`, and, when the store has the methods, `store_lists_packages_and_versions_when_present` and `store_delete_package_keeps_a_tombstone_when_present` (LF-33).",
     "hostAction": "None.",
-    "task": "045 T8"
+    "task": "045 T8, 045 T9"
   },
   {
     "subpath": "./schemas/*",

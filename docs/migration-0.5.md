@@ -283,3 +283,37 @@ Adopter checklist:
   `frame.patch` and `frame.served` in `publish`.
 - [ ] Drop any `hash → manifest` lookup: use `served.manifest`.
 - [ ] If you persist `Served` fields, stop persisting `patch`, `reset` and `migrated`.
+
+### `listPlacements` returns a page
+
+Before: `Store.listPlacements()` resolved every placement as a `Placement[]`
+sorted by id, with no filter and no way to page, so a store with many
+placements read them all.
+
+After: `listPlacements(query?)` takes `{ slot?, cursor?, limit? }` and resolves
+a `Page<Placement>`, `{ items, next? }`, still sorted by id. `slot` filters by
+exact name, `limit` is an integer from 1 to 1,000, and `next` is an opaque
+cursor present only when more remain. A bad `limit` or `cursor` rejects with
+`invalid-document` at `/limit` or `/cursor`. With no query, every placement is
+one page. `Store` also gains the optional `listPackages`, `listVersions` and
+`deletePackage` (a store without them is still a `Store`).
+
+```ts
+import { memoryStore } from "@arnilo/liveframe/store";
+
+const store = memoryStore();
+
+// Before (0.4):
+// const placements = await store.listPlacements();
+
+// After (0.5)
+const placements = (await store.listPlacements()).items;
+const main = await store.listPlacements({ slot: "home.main", limit: 50 });
+```
+
+Adopter checklist:
+
+- [ ] Read `(await store.listPlacements()).items` where you read the array; a custom store returns `{ items, next? }`.
+- [ ] In a custom store, accept `{ slot?, cursor?, limit? }`, page by the last id returned rather than an offset, and
+  run `storeSuite()` again: it now covers paging, the slot filter and the bounds.
+- [ ] Where you list a slot's placements, pass `slot` and follow `next` instead of filtering every placement.

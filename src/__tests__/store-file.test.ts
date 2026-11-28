@@ -136,7 +136,7 @@ test("null_placement_record_fails_closed", async () => {
     });
   }
   await rm(join(dir, "placements", "other.json"));
-  expect(await store.listPlacements()).toEqual([placement]);
+  expect(await store.listPlacements()).toEqual({ items: [placement] });
 });
 
 test("corrupt_file_is_typed_error", async () => {
@@ -206,7 +206,7 @@ test("file_store_ignores_leftover_temps_and_replaces_complete_records", async ()
   const store = fileStore(dir);
   await store.putPlacement(placement);
   await writeFile(join(dir, "placements", "home.json.leftover.tmp"), "{");
-  expect(await store.listPlacements()).toEqual([placement]);
+  expect(await store.listPlacements()).toEqual({ items: [placement] });
   await Promise.all(
     Array.from({ length: 20 }, (_, n) => store.putState("home", "", { n, payload: "x".repeat(10000) })),
   );
@@ -246,4 +246,71 @@ test("file_store_claims_survive_reopen_and_deletion_clears_them", async () => {
   expect(await store.claimIntent?.("home", "viewer:42", "intent-0000000002", 2)).toBe(false);
   await store.deletePlacement("home");
   expect(await store.claimIntent?.("home", "viewer:42", "intent-0000000001", 3)).toBe(true);
+});
+
+test("file_store_lists_in_id_order_and_reads_only_the_page", async () => {
+  const dir = await directory();
+  const store = fileStore(dir);
+  // Encoded names do not sort as ids do ("%" sorts before digits), and a long id is a hashed name.
+  const ids = ["0", "A", "a", "é", "任".repeat(128), "z"];
+  for (const id of [...ids].reverse()) await store.putPlacement({ ...placement, id });
+  const listed = (await store.listPlacements()).items.map((p) => p.id);
+  expect(listed).toEqual([...ids].sort());
+  // A corrupt record past the requested page is never read.
+  const corrupt = join(dir, "placements", "%C3%A9.json");
+  await writeFile(corrupt, "{");
+  const first = await store.listPlacements({ limit: 2 });
+  expect(first.items.map((p) => p.id)).toEqual(["0", "A"]);
+  expect(typeof first.next).toBe("string");
+  await expect(store.listPlacements()).rejects.toMatchObject({ errors: [{ kind: "invalid-document" }] });
+  // A record whose id is not the one its name encodes is corrupt.
+  await writeFile(corrupt, JSON.stringify({ ...placement, id: "y" }));
+  await expect(store.listPlacements()).rejects.toMatchObject({ errors: [{ kind: "invalid-document" }] });
+});
+
+test("a_deleted_package_makes_its_placement_not_found", async () => {
+  const dir = await directory();
+  const { pkg: stored, placement: placed, options } = storeFixture();
+  const { id, version } = stored.manifest;
+  const store = fileStore(dir);
+  await store.putPackage(stored);
+  await store.putPlacement(placed);
+  await store.deletePackage?.(id, version);
+  expect(await loadPlacement(store, placed.id, options)).toMatchObject({
+    ok: false,
+    errors: [{ kind: "not-found", pointer: "/widget" }],
+  });
+  // The tombstone survives a reopen and is never listed.
+  const reopened = fileStore(dir);
+  expect(await reopened.listPackages?.()).toEqual({ items: [] });
+  expect(await reopened.listVersions?.(id)).toEqual([]);
+  await expect(reopened.putPackage({ ...stored, hash: `sha256-${"9".repeat(64)}` })).rejects.toMatchObject({
+    errors: [{ kind: "version-conflict" }],
+  });
+  await reopened.putPackage(stored);
+  expect((await loadPlacement(reopened, placed.id, options)).ok).toBe(true);
+  // Restoring removes the tombstone.
+  expect((await readdir(join(dir, "tombstones"), { recursive: true })).filter((f) => f.endsWith(".json"))).toEqual([]);
+});
+
+test("list_packages_and_versions_return_identities_only", async () => {
+  const dir = await directory();
+  const store = fileStore(dir);
+  const long = "任".repeat(128);
+  for (const [id, version] of [
+    ["b", "1"],
+    [long, "1"],
+    ["a", long],
+  ] as const)
+    await store.putPackage({ ...pkg, manifest: { ...pkg.manifest, id, version } });
+  const listed = await store.listPackages?.();
+  expect(listed).toEqual({
+    items: [
+      { id: "a", version: long, hash: pkg.hash },
+      { id: "b", version: "1", hash: pkg.hash },
+      { id: long, version: "1", hash: pkg.hash },
+    ],
+  });
+  expect(await store.listVersions?.(long)).toEqual([{ version: "1", hash: pkg.hash }]);
+  expect(await store.listVersions?.("a")).toEqual([{ version: long, hash: pkg.hash }]);
 });

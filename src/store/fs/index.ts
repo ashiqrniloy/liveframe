@@ -11,6 +11,7 @@ import { sha256 } from "../../pack/hash.ts";
 import { isRecord } from "../../schema.ts";
 import { type Claims, claim } from "../claims.ts";
 import { loadByReads } from "../compose.ts";
+import { page, pageQuery } from "../page.ts";
 import type { Store } from "../index.ts";
 import { sameState } from "../same.ts";
 import { assertScope } from "../scope.ts";
@@ -45,6 +46,42 @@ function fileName(value: string): string {
   return Buffer.byteLength(encoded, "utf8") <= ENCODED_LIMIT ? encoded : `~${sha256(Buffer.from(value, "utf8"))}`;
 }
 
+/** The key a file name encodes, or `undefined` for a hashed name or one `fileName` would not have written. */
+function keyOf(name: string): string | undefined {
+  const bytes: number[] = [];
+  for (let i = 0; i < name.length; i++) {
+    const char = name[i] as string;
+    if (/[a-z0-9_-]/.test(char)) bytes.push(char.charCodeAt(0));
+    else if (char === "%" && /^[0-9A-F]{2}$/.test(name.slice(i + 1, i + 3))) {
+      bytes.push(Number.parseInt(name.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else return undefined;
+  }
+  const key = Buffer.from(bytes).toString("utf8");
+  return fileName(key) === name ? key : undefined;
+}
+
+type Identity = { id: string; version: string; hash: string };
+
+/** A stored package's identity, never its body; a record without one is corrupt. */
+async function identity(file: string): Promise<Identity | undefined> {
+  const record = await read<WidgetPackage>(file);
+  if (record === undefined) return undefined;
+  if (
+    !isRecord(record) ||
+    !isRecord(record.manifest) ||
+    typeof record.manifest.id !== "string" ||
+    typeof record.manifest.version !== "string" ||
+    typeof record.hash !== "string"
+  )
+    corrupt("package", file);
+  return { id: record.manifest.id, version: record.manifest.version, hash: record.hash };
+}
+
+function corrupt(kind: string, file: string): never {
+  throw new LiveframeFailure([{ kind: "invalid-document", pointer: "", message: `Invalid ${kind} record: ${file}` }]);
+}
+
 function missing(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
@@ -61,6 +98,28 @@ async function read<T>(file: string): Promise<T | undefined> {
     return JSON.parse(source);
   } catch {
     throw new LiveframeFailure([{ kind: "invalid-document", pointer: "", message: `Invalid JSON record: ${file}` }]);
+  }
+}
+
+/** The record files of a directory, without their `.json` suffix; none when it does not exist. */
+async function names(directory: string): Promise<string[]> {
+  try {
+    return (await readdir(directory)).filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -5));
+  } catch (error) {
+    if (missing(error)) return [];
+    throw error;
+  }
+}
+
+/** The subdirectories of a directory; none when it does not exist. */
+async function directories(directory: string): Promise<string[]> {
+  try {
+    return (await readdir(directory, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  } catch (error) {
+    if (missing(error)) return [];
+    throw error;
   }
 }
 
@@ -93,9 +152,17 @@ export function fileStore(dir: string): Store {
       const hash = pkg.hash;
       const file = path("packages", id, version);
       return packages(async () => {
-        const existing = await read<WidgetPackage>(file);
+        const stored = await read<WidgetPackage>(file);
+        const tombstone = path("tombstones", id, version);
+        const existing = stored ?? (await read<Identity>(tombstone));
         if (existing !== undefined) {
-          if (existing.hash === hash) return;
+          if (existing.hash === hash) {
+            if (stored === undefined) {
+              await write(file, source);
+              await rm(tombstone, { force: true });
+            }
+            return;
+          }
           throw new LiveframeFailure([
             {
               kind: "version-conflict",
@@ -109,6 +176,62 @@ export function fileStore(dir: string): Store {
       });
     },
     getPackage: (id, version) => read<WidgetPackage>(path("packages", id, version)),
+    async listPackages(query) {
+      const checked = pageQuery(query, 2, false);
+      const root = join(dir, "packages");
+      const candidates = (
+        await Promise.all(
+          (
+            await directories(root)
+          ).map(async (idName) =>
+            Promise.all(
+              (
+                await names(join(root, idName))
+              ).map(async (versionName) => {
+                const file = join(root, idName, `${versionName}.json`);
+                const id = keyOf(idName);
+                const version = keyOf(versionName);
+                const known = id !== undefined && version !== undefined ? { id, version } : await identity(file);
+                return known && { ...known, file };
+              }),
+            ),
+          ),
+        )
+      )
+        .flat()
+        .filter((candidate) => candidate !== undefined);
+      return page(
+        candidates,
+        ({ id, version }) => [id, version],
+        async ({ id, version, file }) => {
+          const found = await identity(file);
+          if (found !== undefined && (found.id !== id || found.version !== version)) corrupt("package", file);
+          return found;
+        },
+        checked,
+      );
+    },
+    async listVersions(id) {
+      const directory = join(dir, "packages", fileName(id));
+      const versions: { version: string; hash: string }[] = [];
+      for (const name of await names(directory)) {
+        const file = join(directory, `${name}.json`);
+        const found = await identity(file);
+        if (found === undefined) continue;
+        if (found.id !== id) corrupt("package", file);
+        versions.push({ version: found.version, hash: found.hash });
+      }
+      return versions.sort((a, b) => (a.version < b.version ? -1 : a.version > b.version ? 1 : 0));
+    },
+    deletePackage(id, version) {
+      const file = path("packages", id, version);
+      return packages(async () => {
+        const existing = await identity(file);
+        if (existing === undefined) return;
+        await write(path("tombstones", id, version), JSON.stringify(existing));
+        await rm(file, { force: true });
+      });
+    },
     putPlacement: (placement) => write(path("placements", placement.id), JSON.stringify(placement)),
     getPlacement: (id) => read<Placement>(path("placements", id)),
     async deletePlacement(id) {
@@ -118,26 +241,32 @@ export function fileStore(dir: string): Store {
       await rm(path("claims", id), { force: true });
       await rm(join(dir, "claims", fileName(id)), { recursive: true, force: true });
     },
-    async listPlacements() {
+    async listPlacements(query) {
+      const checked = pageQuery(query, 1, true);
       const directory = join(dir, "placements");
-      let files: string[];
-      try {
-        files = await readdir(directory);
-      } catch (error) {
-        if (missing(error)) return [];
-        throw error;
-      }
-      const records: Placement[] = [];
-      for (const file of files.filter((file) => file.endsWith(".json"))) {
-        const record = await read<Placement>(join(directory, file));
-        if (record === undefined) continue;
-        if (!isRecord(record) || typeof record.id !== "string")
-          throw new LiveframeFailure([
-            { kind: "invalid-document", pointer: "", message: `Invalid placement record: ${join(directory, file)}` },
-          ]);
-        records.push(record);
-      }
-      return records.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const placement = async (file: string) => {
+        const record = await read<Placement>(file);
+        if (record !== undefined && (!isRecord(record) || typeof record.id !== "string")) corrupt("placement", file);
+        return record;
+      };
+      // Sort by the id each name encodes; only a hashed name is read to learn its id.
+      const candidates = await Promise.all(
+        (await names(directory)).map(async (name) => {
+          const file = join(directory, `${name}.json`);
+          const id = keyOf(name) ?? (await placement(file))?.id;
+          return id === undefined ? undefined : { id, file };
+        }),
+      );
+      return page(
+        candidates.filter((candidate) => candidate !== undefined),
+        ({ id }) => [id],
+        async ({ id, file }) => {
+          const record = await placement(file);
+          if (record !== undefined && record.id !== id) corrupt("placement", file);
+          return checked.slot === undefined || record?.slot === checked.slot ? record : undefined;
+        },
+        checked,
+      );
     },
     async putState(id, scope, state) {
       await write(statePath(id, scope), JSON.stringify(state));

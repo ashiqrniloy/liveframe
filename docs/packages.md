@@ -235,11 +235,14 @@ Import `Store`, `Placement` and `StyleRecord` as types from
 | `putPlacement(placement)` | `Promise<void>` | Store `{ id, slot, widget: { id, version, hash? }, params }` by id, keeping every field. |
 | `getPlacement(id)` | `Promise<Placement \| undefined>` | Return one placement by key, or `undefined` if absent. Never lists. |
 | `deletePlacement(id)` | `Promise<void>` | Remove the placement and its state in every scope. |
-| `listPlacements()` | `Promise<Placement[]>` | Return placements sorted by id. |
+| `listPlacements(query?)` | `Promise<Page<Placement>>` | Return `{ items, next? }`: placements sorted by id, filtered by exact `slot` when given. `limit` is an integer from 1 to 1,000 (`invalid-document` at `/limit`); without it every match is one page. `next`, present only when more remain, resumes after the last id as `cursor`; reject a cursor you cannot read with `invalid-document` at `/cursor`. |
 | `putState(placementId, scope, state)` | `Promise<void>` | Store any JSON value, including `null`, for this placement and scope. |
 | `getState(placementId, scope)` | `Promise<Json \| undefined>` | Read only this scope; distinguish absent state from JSON `null`. |
 | `putStateIf(placementId, scope, expected, next)` (optional) | `Promise<boolean>` | Atomically write `next` only if the stored state equals `expected` by canonical JSON (`undefined`: none stored); resolve whether it wrote. `handleIntent` uses it for `setState`. |
 | `load(requests)` (optional) | `Promise<(answer \| undefined)[]>` | For each `{ placementId, scope }`, in order: `{ placement, package?, libraries, state? }`, with every library the package pins (theirs too), or `undefined` for a missing placement. One round trip; `loadPlacement` uses it when it needs the stored state and verifies the answers like separate reads. |
+| `listPackages(query?)` (optional) | `Promise<Page<{ id, version, hash }>>` | Package identities sorted by id, then version, by code unit, paged like `listPlacements`. Never bodies. |
+| `listVersions(id)` (optional) | `Promise<{ version, hash }[]>` | Every stored version of one id, sorted by version. |
+| `deletePackage(id, version)` (optional) | `Promise<void>` | Remove one package body and nothing else, keeping a tombstone `{ id, version, hash }`: another hash under it still rejects with `version-conflict`, the same hash restores it, and reads and listings treat it as absent. |
 | `putStyle(style)` | `Promise<void>` | Store `{ kind, id, version, body }`; kind is `theme` or `designSystem`. |
 | `getStyle(kind, id, version)` | `Promise<StyleRecord \| undefined>` | Return a style record, or `undefined` if absent. |
 
@@ -248,15 +251,17 @@ tests. Both reference stores isolate stored records from caller mutation.
 `fileStore(dir)` from `/store/fs` keeps one JSON file per record, writing a
 same-directory temporary file and renaming it atomically. Temporary files are
 ignored by listing. Record paths are `packages/<id>/<version>.json`,
-`placements/<id>.json`, `states/<id>.json` (shared scope), `states/<id>/<scope>.json` (named scope) and
-`styles/<kind>/<id>/<version>.json`. Path segments encode every UTF-8 byte except
+`placements/<id>.json`, `states/<id>.json` (shared scope), `states/<id>/<scope>.json` (named scope),
+`styles/<kind>/<id>/<version>.json` and `tombstones/<id>/<version>.json` (a deleted package's identity). Path segments encode every UTF-8 byte except
 lowercase ASCII letters, digits, `_` and `-` as `%XX`, preventing traversal and
 case collisions. An id may be 128 code points, which can encode to more than the
 255-byte `NAME_MAX` (128 CJK code points is 384 bytes), so a segment whose
 encoded form exceeds 200 bytes is stored as `~` plus the lowercase SHA-256 hex of
 its UTF-8 bytes — 65 bytes, and it cannot collide with an escaped name because
-`~` is always escaped. Listing still takes each id from the record it reads, so
-no name is ever decoded. This layout is part of the 0.1.x compatibility promise:
+`~` is always escaped. Listing sorts by the id each escaped name encodes, reads
+a hashed name's record to learn its id, and then reads only the requested page; a
+record whose id is not the one its name encodes fails the listing as
+`invalid-document`. This layout is part of the 0.1.x compatibility promise:
 a store written by one release opens in the next. It assumes one writing process;
 it is not a multi-process database or a transaction across records. Within that
 process its `putStateIf` runs each compare and write in turn.
@@ -290,6 +295,26 @@ for (const c of storeSuite({ create: () => myStoreInNewScope() }))
 For persistent stores, supply `reopen(store)` to open the same scope again and
 check persistence. The suite returns runner-independent cases; failures are
 `ConformanceFailure` errors with `rule`, `spec` and bounded `details`.
+
+### List placements in pages
+
+Fill a slot from `listPlacements({ slot })`, and page with the cursor it returns:
+
+```ts
+let page = await store.listPlacements({ slot: "home.main", limit: 50 });
+const placements = [...page.items];
+while (page.next) {
+  page = await store.listPlacements({ slot: "home.main", limit: 50, cursor: page.next });
+  placements.push(...page.items);
+}
+```
+
+A cursor belongs to the listing that returned it: use it with the same `slot`.
+In your own store, encode the last key returned rather than an offset, so a
+placement added or removed between pages never makes the listing repeat or skip
+one. `listPackages` pages the same way; `deletePackage` keeps a tombstone, so a
+deleted `id@version` can be restored with the same content but never reused for
+other content.
 
 ### One store per tenant
 

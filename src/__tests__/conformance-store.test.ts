@@ -54,22 +54,34 @@ test("store_suite_catches_broken_stores", async () => {
   }, "deletes_state_with_its_placement");
   await fails(() => {
     const store = memoryStore();
-    return { ...store, listPlacements: async () => (await store.listPlacements()).reverse() };
+    return {
+      ...store,
+      listPlacements: async (query) => {
+        const listed = await store.listPlacements(query);
+        return { ...listed, items: [...listed.items].reverse() };
+      },
+    };
   }, "lists_placements_sorted_and_replaces_by_id");
   await fails(() => {
     const store = memoryStore();
-    return { ...store, listPlacements: async () => [...(await store.listPlacements()), null as never] };
+    return {
+      ...store,
+      listPlacements: async (query) => {
+        const listed = await store.listPlacements(query);
+        return { ...listed, items: [...listed.items, null as never] };
+      },
+    };
   }, "lists_only_placement_records");
   await fails(memoryStore, "records_survive_reopen", { reopen: () => memoryStore() });
 });
 
 test("store_suite_cases_are_independent_and_runner_agnostic", async () => {
   const cases: ConformanceCase[] = storeSuite({ create: async () => memoryStore() });
-  expect(cases).toHaveLength(25);
-  expect(new Set(cases.map((c) => c.name)).size).toBe(25);
+  expect(cases).toHaveLength(30);
+  expect(new Set(cases.map((c) => c.name)).size).toBe(30);
   await Promise.all(cases.map((c) => c.run()));
   const reopened = storeSuite({ create: memoryStore, reopen: async (store) => store });
-  expect(reopened).toHaveLength(26);
+  expect(reopened).toHaveLength(31);
   await Promise.all(reopened.map((c) => c.run()));
 });
 
@@ -234,6 +246,127 @@ test("store_suite_checks_load_only_when_present", async () => {
   const { load: _, ...plain } = memoryStore();
   for (const c of storeSuite({ create: () => plain }).filter(
     (c) => c.name === rule("load_answers_like_separate_reads"),
+  ))
+    await c.run();
+});
+
+test("store_suite_checks_listings_and_their_bounds", async () => {
+  // Skips the last page: a resumed listing answers nothing.
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      listPlacements: async (query) => (query?.cursor ? { items: [] } : store.listPlacements(query)),
+    };
+  }, "lists_placements_in_pages");
+  // Offset paging: the cursor counts placements, so a deletion between pages skips one.
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      listPlacements: async (query) => {
+        const all = (await store.listPlacements()).items;
+        const start = Number(query?.cursor ?? 0);
+        const end = query?.limit === undefined ? all.length : start + query.limit;
+        return end < all.length ? { items: all.slice(start, end), next: String(end) } : { items: all.slice(start) };
+      },
+    };
+  }, "lists_placements_in_pages");
+  // Says more remain on the last page.
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      listPlacements: async (query) => ({ ...(await store.listPlacements(query)), next: "more" }),
+    };
+  }, "lists_placements_in_pages");
+  // Ignores the slot filter, or matches it by prefix.
+  await fails(() => {
+    const store = memoryStore();
+    return { ...store, listPlacements: ({ slot: _, ...query } = {}) => store.listPlacements(query) };
+  }, "filters_placements_by_slot");
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      listPlacements: async ({ slot, ...query } = {}) => {
+        const listed = await store.listPlacements(query);
+        return { items: listed.items.filter((p) => slot === undefined || p.slot.startsWith(slot)) };
+      },
+    };
+  }, "filters_placements_by_slot");
+  // Accepts any limit, or any cursor.
+  await fails(() => {
+    const store = memoryStore();
+    return { ...store, listPlacements: ({ limit: _, ...query } = {}) => store.listPlacements(query) };
+  }, "rejects_a_bad_limit_or_cursor");
+  await fails(() => {
+    const store = memoryStore();
+    return { ...store, listPlacements: ({ cursor: _, ...query } = {}) => store.listPlacements(query) };
+  }, "rejects_a_bad_limit_or_cursor");
+});
+
+test("store_suite_checks_each_optional_method_only_when_present", async () => {
+  const listPackages = (store: Store) => store.listPackages as NonNullable<Store["listPackages"]>;
+  // A package listing that skips the last page.
+  await fails(() => {
+    const store = memoryStore();
+    return { ...store, listPackages: async (query) => (query?.cursor ? { items: [] } : listPackages(store)(query)) };
+  }, "lists_packages_and_versions_when_present");
+  // A package listing that answers bodies.
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      listPackages: async (query) => {
+        const listed = await listPackages(store)(query);
+        return { ...listed, items: listed.items.map((entry) => ({ ...entry, manifest: {} })) };
+      },
+    };
+  }, "lists_packages_and_versions_when_present");
+  // A version listing in numeric order.
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      listVersions: async (id) =>
+        [...(await store.listVersions!(id))].sort((a, b) => Number(a.version) - Number(b.version)),
+    };
+  }, "lists_packages_and_versions_when_present");
+  // A deletion that also removes a sibling version.
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      deletePackage: async (id, version) => {
+        await store.deletePackage!(id, version);
+        await store.deletePackage!(id, "2");
+      },
+    };
+  }, "delete_package_keeps_a_tombstone_when_present");
+  // A deletion that frees the version: no tombstone.
+  await fails(() => {
+    const deleted = new Set<string>();
+    // Without listings, so only the tombstone rule can fail.
+    const { listPackages: _l, listVersions: _v, ...store } = memoryStore();
+    return {
+      ...store,
+      getPackage: async (id, version) => (deleted.has(`${id}@${version}`) ? undefined : store.getPackage(id, version)),
+      putPackage: async (pkg) => {
+        if (!deleted.delete(`${pkg.manifest.id}@${pkg.manifest.version}`)) await store.putPackage(pkg);
+      },
+      deletePackage: async (id, version) => {
+        deleted.add(`${id}@${version}`);
+      },
+    };
+  }, "delete_package_keeps_a_tombstone_when_present");
+  // A store without the optional methods passes their cases.
+  const { listPackages: _l, listVersions: _v, deletePackage: _d, ...plain } = memoryStore();
+  for (const c of storeSuite({ create: () => plain }).filter(
+    (c) =>
+      c.name === rule("lists_packages_and_versions_when_present") ||
+      c.name === rule("delete_package_keeps_a_tombstone_when_present") ||
+      c.name === rule("rejects_a_bad_limit_or_cursor"),
   ))
     await c.run();
 });

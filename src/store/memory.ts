@@ -5,6 +5,7 @@ import type { Json } from "../formats/tree.ts";
 import { type Claims, claim } from "./claims.ts";
 import { loadByReads } from "./compose.ts";
 import type { Store } from "./index.ts";
+import { page, pageQuery } from "./page.ts";
 import { sameState } from "./same.ts";
 import { assertScope } from "./scope.ts";
 
@@ -15,6 +16,8 @@ function copy<T>(value: T): T {
 /** Ephemeral records, isolated from caller mutation by JSON copies. */
 export function memoryStore(): Store {
   const packages = new Map<string, WidgetPackage>();
+  // A deleted package's hash by (id, version), so its version keeps refusing other content.
+  const tombstones = new Map<string, string>();
   const placements = new Map<string, Placement>();
   const states = new Map<string, Map<string, Json>>();
   const styles = new Map<string, StyleRecord>();
@@ -30,9 +33,13 @@ export function memoryStore(): Store {
   return {
     async putPackage(pkg) {
       const key = JSON.stringify([pkg.manifest.id, pkg.manifest.version]);
-      const existing = packages.get(key);
-      if (existing) {
-        if (existing.hash === pkg.hash) return;
+      const existing = packages.get(key)?.hash ?? tombstones.get(key);
+      if (existing !== undefined) {
+        if (existing === pkg.hash) {
+          if (!packages.has(key)) packages.set(key, copy(pkg));
+          tombstones.delete(key);
+          return;
+        }
         throw new LiveframeFailure([
           {
             kind: "version-conflict",
@@ -47,6 +54,28 @@ export function memoryStore(): Store {
     async getPackage(id, version) {
       return copy(packages.get(JSON.stringify([id, version])));
     },
+    async listPackages(query) {
+      const checked = pageQuery(query, 2, false);
+      return page(
+        [...packages.values()],
+        ({ manifest }) => [manifest.id, manifest.version],
+        ({ manifest, hash }) => ({ id: manifest.id, version: manifest.version, hash }),
+        checked,
+      );
+    },
+    async listVersions(id) {
+      return [...packages.values()]
+        .filter(({ manifest }) => manifest.id === id)
+        .map(({ manifest, hash }) => ({ version: manifest.version, hash }))
+        .sort((a, b) => (a.version < b.version ? -1 : a.version > b.version ? 1 : 0));
+    },
+    async deletePackage(id, version) {
+      const key = JSON.stringify([id, version]);
+      const existing = packages.get(key);
+      if (!existing) return;
+      tombstones.set(key, existing.hash);
+      packages.delete(key);
+    },
     async putPlacement(placement) {
       placements.set(placement.id, copy(placement));
     },
@@ -58,8 +87,14 @@ export function memoryStore(): Store {
       states.delete(id);
       claims.delete(id);
     },
-    async listPlacements() {
-      return copy([...placements.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+    async listPlacements(query) {
+      const checked = pageQuery(query, 1, true);
+      return page(
+        [...placements.values()],
+        (placement) => [placement.id],
+        (placement) => (checked.slot === undefined || placement.slot === checked.slot ? copy(placement) : undefined),
+        checked,
+      );
     },
     async putState(id, scope, state) {
       assertScope(scope);
