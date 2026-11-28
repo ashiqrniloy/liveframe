@@ -595,7 +595,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - F1: the two checklist rows now say what `createSession` keeps and serialises, and cite `an_unrevivable_record_renders_afresh_above_the_clients_revision`, `concurrent_renders_for_one_key_write_one_revision_each`, `a_lost_compare_never_dispatches_twice` and `servedSuite`'s `served_keys_are_isolated`. F2: "What stays yours" points concurrency at `createSession` and names the wire, the viewer's session and its key as the host's. F3: spec §13 `/host` (`renderPlacements()`, `PageRequest`) and `/store` (`Page`), four `README.md` rows and the skill's `architecture.md` (`.claude/skills/liveframe-execution` is the same file). F4: the `storeSuite` row's `load` clause. F5, F6: `docs/migration-0.5.md` "Other changes to check" (a `##` section, since `migration-guide.test.ts` allows only registered breaks under "Breaking changes"), and a CHANGELOG sentence for the `fileStore` rule. Only `listPlacements` existed in 0.4, and the rule applies to files on the page read, which the text says. F7: the demo's `resolve` answers by `id`. F8: plan 046 Task 4 names `patched`; plan 049's latency row adds the `setState` path and a session render, and decides the revive cache. F10: "As shipped" in the design note.
     - Gates: `bun run check` passed (build, gen:check, typecheck, lint, format; 2,446 pass, 6 skip, 0 fail, 1,388 s at load 14–17); `bun run demo:test` 97 pass; `bun run guide:test` passed.
 
-- [ ] Task 11: Analyze architectural impact and dispose of every finding
+- [x] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/045-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists the `bench/host.bench.ts` and `bench/store-load.bench.ts` rows before and after, and the three new rows (revive, session render, page of twelve).
@@ -620,6 +620,12 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/045-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-11-29):
+    - [`plans/evidence/045-impact-analysis.md`](evidence/045-impact-analysis.md) records the twelve areas (styling `None`), the laws per addition with their rejection tests, the register sweep (35 entries; every `changed` entry has its migration heading), and the host and store-load benches before (`ea5581d`) and after (`cf80df2`). No path compiles a validator from an unverified manifest: `compileFor` is called only by R9 and by `reviveServed` after the hash comparison and verification.
+    - Demo host: server 549 → 531 lines (the 533 in the criteria was counted while drafting), client 105 → 83.
+    - Findings F1–F10 went to the owner in one table; "Approve all (Recommended)": F1–F8 and F10 executed in Task 11a, F9 added to the quiet-host bench entry. The docs findings came from an independent review of the outsider docs, checked against the files before being listed.
+    - F11, found while running the whole-plan verification after the dispositions: `bun run release:gate` fails at "liveframe mcp over stdio" here and at plan 044's end alike (the gate's config has no `runner` or `trustDrafts`, which plan 043 made required). Backlogged P1 for plan 049, pending the owner's confirmation.
+    - Gates: see Task 11a. `bun run bench` (whole suite) was not run; plan 049's quiet-host pass owns it.
 
 ## Verification (whole plan)
 
@@ -631,9 +637,15 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **No revive cache (Task 3).** Each request of a host with no in-process `Served` pays the package read, the validator compile and one tree validation (revive 7.6–9.1 ms, a skipped session render 14.6–14.9 ms on 679 nodes). Plan 049's latency bench decides it ([backlog](backlog.md#decide-whether-a-session-heavy-host-needs-a-host-owned-revive-cache)).
+- **`setState` reads in two rounds (Task 6).** A call that brings its own state never uses `Store.load`, which would add the state read. Spec §7.4 and the adopters row say so; plan 049 counts it.
+- **A page costs the same CPU on `memoryStore()` (Task 7).** The gain is round trips on a database store and one `resolve` call, not CPU.
+- **A store I/O failure rejects the whole page (Task 7).** A typed refusal fails only its own placement ([backlog](backlog.md#give-a-store-io-failure-in-renderplacements-its-own-entry), P4).
+- **A slot filter scans without an index (Task 9).** On a store with no slot index a rare slot reads other slots' records until a page fills; the index is the adopter's (LF-33 row).
+- **No `navigate` filter in the transport yet (Task 10).** No such intent exists; plan 047 adds the check with the intent.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
-- **A host-owned revive cache (from Task 3; priority: decide in plan 049).** `reviveServed` costs 5.9–7.0 ms on a 679-node tree. Most of that is the package read and the validator compile, which an in-process `previous` never pays. A cache the host creates and passes in, keyed by the install object and package hash, as `verifiedPackages()` is, would leave one tree validation. Rule 2 allows it only as a host-created object. Plan 049's scale benches should decide whether a session-heavy host needs it.
+- **Make the archive gate's MCP step pass again (from Task 11, F11; priority P1, plan 049).** [Backlog](backlog.md#make-the-archive-gates-mcp-step-pass-again).
+- **Compare the small skipped render on a quiet host (from Task 11, F9; P1 with that entry).** [Backlog](backlog.md#re-run-the-full-benchmark-suite-on-a-quiet-host).
+- **A host-owned revive cache (from Task 3; priority: P3, decide in plan 049; [backlog](backlog.md#decide-whether-a-session-heavy-host-needs-a-host-owned-revive-cache)).** `reviveServed` costs 5.9–7.0 ms on a 679-node tree. Most of that is the package read and the validator compile, which an in-process `previous` never pays. A cache the host creates and passes in, keyed by the install object and package hash, as `verifiedPackages()` is, would leave one tree validation. Rule 2 allows it only as a host-created object. Plan 049's scale benches should decide whether a session-heavy host needs it.

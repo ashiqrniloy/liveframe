@@ -547,6 +547,8 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Update (2026-11-23, plan 041 Task 12): at load 8–15, the 0.4.0 source (`547a649`) and plan 041 failed the same wall-clock gates: template `agent-home` ≤ 3 µs/node (3.251 → 3.526), validator ≤ 1.5 µs/node, bindings ≤ 1.75 µs/node and QuickJS none `agent-home` ≤ 110 ms (124.3 → 125.8 ms). The reused-catalog hit read 0.2335 → 0.2581 ms; see the separate cache-hit entry. The quiet-host run should also take the template and runner stages and record them against the [plan 041 table](evidence/041-impact-analysis.md#benches-before-and-after).
 - Update (2026-11-24, plan 042 Task 7): [loaded-host record](evidence/042-bench-attempt-loaded.md). Two default attempts timed out waiting for quiet (28.3% and 25.9%), and the owner stopped the third: "You will not get a quiet host". The suite then ran on the loaded host (`--max-cpu 100`, 34–99% CPU, load 15–33). All 16 stages ran, 11 exited 0 and 5 exited 1. The new gates held: LF-18's hostile worst render was 5.192 ms of 50, and LF-34's 64 pairs all hit. The failures were the known absolute wall-clock gates (validator, render, css starter switch, QuickJS 374.7 ms of 110). Two ratio gates (composed-6-layers, pack-libraries) failed, then passed on a single rerun. The owner [closed Task 7 on this partial evidence](../decision-logs/2026-11-24-0103-close-plan-042-task-7-on-partial-benchmark-evidence.md). **This entry stays open**, and LF-41 in plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) decides the rule.
 
+- Update (2026-11-29, plan 045 Task 11): at load 13–16 the small-fixture skipped `renderPlacement` row (`skippedMs`, no budget) read 0.186–0.190 ms before plan 045 and 0.246–0.275 ms after, in two samples each, likely the concurrent reads of Task 6; the 0.2 ms pipeline gate held (0.130 → 0.131 ms in the second sample). Compare it on the quiet host, paired with `bench/ab.ts` ([impact analysis](evidence/045-impact-analysis.md) F9).
+
 ## Name the realm mismatch in a compiled validator's `validateTree`
 
 - Status: closed in the checkout 2026-11-05 by plan 026 Task 5: consistent invalid-document realm diagnostics across public document validators, with the VM entry-point matrix and migration. Recorded by [Task 10's impact review](evidence/026-impact-analysis.md). Not yet published as 0.3.0.
@@ -1235,3 +1237,29 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/044-Phase-7-Part-AE-Intent-Boundary.md Task 8 and Task 12, plans/evidence/044-impact-analysis.md F8
 - What: `SurfaceCoreOptions.emitQueue` (0 to 16) is read only by a bare core; `/react` and `/dom` always hold up to 16 emits. Forward an optional `emitQueue` prop or option if an adopter needs a shorter queue or none.
 - Why: left out of 0.5.0 because no adopter asked; an `onIntent` that returns no promise is already unaffected.
+
+## Decide whether a session-heavy host needs a host-owned revive cache
+
+- Section: Host pipeline (spec §7.7)
+- Priority: P3
+- Status: scheduled in [plan 049](049-Phase-7-Part-AJ-Release-0-5-0.md): its latency bench's session row decides it.
+- Source: plans/045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md Task 3 and Task 11 (Further Actions)
+- What: `reviveServed` costs 7.6–9.1 ms on the 679-node agent-home tree (budget 12 ms), and a skipped `createSession` render 14.6–14.9 ms, mostly the package read, the validator compile and the record's JSON copy, which an in-process `previous` never pays. A cache the host creates and passes in, keyed by the install object and the package hash as `verifiedPackages()` is, would leave one tree validation. Spec §7.7 Rule 1 allows it only as a host-created object.
+- Why: every request of a host with no in-process `Served` pays the compile; whether that matters depends on the latency the database store adds.
+
+## Give a store I/O failure in `renderPlacements` its own entry
+
+- Section: Host pipeline (spec §7.7)
+- Priority: P4
+- Source: plans/045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md Task 7 (Compromises Made)
+- Compromise: a store read that rejects (an I/O failure, not a typed refusal) rejects the whole `renderPlacements` call, as it rejects `renderPlacement`; a typed refusal fails only its own placement.
+- Implications: one flaky read on a twelve-placement page fails the page. Turning it into a per-entry error needs a fixed error text for host I/O that leaks nothing from the store; documented in spec §7.7 and `docs/host.md` until an adopter asks.
+
+## Make the archive gate's MCP step pass again
+
+- Section: Release automation (spec §13)
+- Priority: P1
+- Status: plan 049 runs `bun run release:gate` for 0.5.0 and must fix this first.
+- Source: plans/045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md Task 11, plans/evidence/045-impact-analysis.md F11
+- What: `bun run release:gate` fails at "liveframe mcp over stdio" (`SdkError: Connection closed`) at `cf80df2` and at `3f2594b`. The gate's generated `liveframe.config.ts` (`scripts/release/archive-gate.ts:139-142`) sets neither `runner` nor `trustDrafts`, which plan 043 made `liveframe mcp` require. Likely fix: give the gate's config a runner (or `trustDrafts: true`, since the gate packs its own drafts), then confirm the step passes.
+- Why: the gate proves the installed archive; a release cannot ship while it fails.
