@@ -1,0 +1,544 @@
+# Phase 7 Part AG: Incremental Validation, Streaming and Hydration
+
+Depends on: plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md) Task 1 (the 0.5.0 scope decision, `scripts/release/api/register-0.5.0*.json`, `docs/migration-0.5.md` and `docs/adopters-0.5.md`), plan [042](042-Phase-7-Part-AC-Release-0-4-1.md) (LF-36's 0.4.1 half: the guide's coalescing loop) and plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) (LF-62: the client transport helper that Task 4 moves onto the new path). Followed by plan [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md). Source: `plans/requests/synapta-0.4.0-requests.md`, items LF-35, LF-36 (0.5.0 half) and LF-39.
+
+## Objectives
+
+- Approve one design for the three spec statements this plan changes, before any of them is built.
+- Accept a patched tree by checking only the nodes its patch touches, with law 2 intact.
+- Let a host pull streamed trees at its own rate, and let the stream write its own patch.
+- Gate a whole streamed surface end to end, host and client together.
+- Draw each implementation once when a server-rendered surface hydrates.
+- Prove `<Surface>` under streaming server rendering and inside a Suspense boundary.
+
+## Expected Outcome
+
+- `plans/evidence/046-incremental-acceptance-design.md` and an approved decision log fix the acceptance record, the `validatePatched` contract, the stream's pull form and the hydration rule.
+- `validatePatched(base, patch, validator, options?)` is a root export. It returns the same result as `applyPatch` followed by `validateTree`, errors included. When the base is known it skips the walk: its cost is the touched nodes, the sibling count of each touched parent and one copy of the base's id index (about 10 ns a node, design M1.3).
+- `<Surface>`, `createSurfaceCore` and `/dom`'s `mount` accept a tree this validator has already accepted without walking it again.
+- `streamElements` no longer builds a tree per chunk. `push()` says whether anything changed; `take()` returns the tree and the patch from the last taken tree.
+- `bench/patched.bench.ts` gates a one-row patch at 4,900 nodes under 1 ms. `bench/stream-e2e.bench.ts` gates a 4,003-node stream under 500 ms in total and, with one take per 1,024 characters, its patch bytes under 2.5 times the document. The request's 1.5 times bound moves to plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md) with a multi-node insert (decision 2026-11-29, design B).
+- A hydrating `<Surface>` draws each implementation once. Only implementations that declare portal use draw again after mount.
+- The renderer suites hold a streaming server-rendering case, and `docs/renderer.md` says which overlay content is absent from server markup.
+
+This plan implements the rendering-and-scale part of the proposed 0.5.0 work in roadmap Phase 7. It changes three spec statements: §9.1 ("There is no renderer patch prop or incremental validation", `docs/spec.md:1434`), §7.2 (the `streamElements` contract, `docs/spec.md:792-800`) and §11 (hydration draws the tree twice, `docs/spec.md:1631`). The request does not list these among the decisions needed, but the survey found the spec rules each one out in words, so Task 1 records the decision. Two changes break a public contract (the `push()` result and the `portal` prop) and each carries a register entry, a migration heading and a CHANGELOG line. Not in this plan: finer patch operations (LF-38, plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md)), repair during a stream (LF-58, plan [054](054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md)), server rendering for `/dom` (LF-40, plan [052](052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md)) and the adopter-scale bench set (LF-41, plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md)). No version is bumped and nothing is published. Spec sections touched: §7.2, §9.1, §10, §11, §13.
+
+## Rules for every task
+
+1. **Law 2 is the bound.** A renderer reads a tree only after a validator this library copy compiled has accepted it. An incremental accept is allowed only where the plan can name what proves the base was accepted by the same validator (Task 2). Every other case walks the whole tree, as today.
+2. **No fourth implementation of the tree rules.** Spec §10 names three (`docs/spec.md:1398`) and `src/__tests__/tree-rule-parity.test.ts` holds them together. The incremental path calls the arrival walk's own functions on the touched nodes. It adds no rule and copies none.
+3. **Register and migration.** Each declaration change has an entry in `scripts/release/api/register-0.5.0.json`. A `changed` entry names an exact heading in `docs/migration-0.5.md`, with a before, an after, a sample CI parses, and an adopter checklist, written in the same task.
+4. **Time is gated in `bench/`.** No test under `bun run check` asserts elapsed time. Counts (renders, tree builds, nodes walked) may be asserted anywhere.
+5. **Proposals until Task 1 closes.** The shapes in Tasks 2 to 9 are the proposal Task 1 puts to the owner. If the decision changes a shape, amend the affected task's criteria, files and tests before it starts.
+
+## Handoffs from sibling plans
+
+The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
+
+- **Give `push()` a result that can grow.** Task 5 proposes `Result<boolean>`. Plan [054](054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md) (LF-58) needs `push()` to return the errors of nodes it dropped. An object such as `{ changed }` lets 0.6.0 add `errors` as a widening; a bare boolean makes it a second break. Task 1 puts the object form to the owner as the default. **Settled 2026-11-29:** `Result<{ readonly changed: boolean }>`.
+- **Extend plan [042](042-Phase-7-Part-AC-Release-0-4-1.md)'s bench and baseline.** Task 7's gate goes into `bench/stream-loop.bench.ts`, compared with `plans/evidence/042-stream-loop-baseline.md`. Task 5 rewrites the coalescing loop plan 042 put in `docs/sdk.md`.
+- **The acceptance record is read by later plans.** Plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md) (LF-31) skips the host's repeat validation on its proof, so the record holds the limits a tree was accepted under. Plan 050 (LF-38) extends the carried index to its `prop` and `splice` operations and treats each as touching one node. Plan [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) extends the differential test with the parent rule.
+- **Plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md)'s client transport moves to `validatePatched` in Task 4.** It runs first on `applyPatch` and whole validation.
+- **If the 1.5 times byte bound fails on framing alone**, the fix is a multi-node insert, a patch format change that belongs with plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md)'s LF-38. Record the measured ratio in Task 1 either way. **Settled 2026-11-29:** it fails on framing alone (about 2.05 times at any frame size; design M2 and B). Plan 046 gates under 2.5 times at 1,024-character frames, and plan 050 adds the multi-node insert and the 1.5 times gate.
+- **The `portal` declaration reaches three other plans.** Plan [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md)'s overlay helpers (LF-50), plan [052](052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md)'s DOM registry for the starter (LF-40) and plan [055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md)'s overlay capture all draw overlays. Fix the declaration's name in Task 1.
+- **Stored documents** (plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md), finding S2): the `push()` result and the `portal` prop are API breaks with migration headings. No stored document changes here.
+- **Plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) expects** the end-to-end stream bench as a file under `bench/` and the hydration draw count measured on the production build.
+
+## Tasks
+
+- [x] Task 1: Design incremental acceptance, the pull stream and single-draw hydration, and record the decision (LF-35, LF-36, LF-39)
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/046-incremental-acceptance-design.md` states, for each item, the contract, the rejection cases, the spec text that replaces today's, and the measurements below.
+      - **Acceptance record (LF-35).** What is stored per accepted tree and validator, who may write it, and why a JSON copy, a tree from another realm, a wrapped validator and a validator from another library copy are all "unknown".
+      - **`validatePatched` (LF-35).** The signature, the rule "equal to `applyPatch` then `validateTree`, errors included", and whether a successful call moves the record from the base to the result or copies it (the proposal is a move; see Task 3).
+      - **Pull form (LF-36).** Whether `push()` changes its result (the proposal, a break) or keeps it and gains `take()` beside it (additive). The owner chooses.
+      - **Portal declaration (LF-39).** Whether `implement()` takes `{ portal: true }` and drops `portal` from the props of every other implementation (the proposal, a break), or hydration keeps two draws.
+      - The note records two measurements made before anything is built: the split of the 7.9 ms the request reports for a one-row patch at 4,903 nodes (apply, validate, reuse pass, context build), re-run because the request's figure is an audit run; and the patch bytes of the 4,003-node stream with one `take()` per frame, as a ratio of the document's bytes.
+      - A decision log, written with `create-decision-log` and created only after the owner approves, records the four choices and the three spec statements that change. A decline of any item is a valid outcome: the log then says who owns the problem, and the item's tasks are closed as declined.
+    - Performance: n/a — design and measurement. The two measurements are recorded with the host's load, as indicative figures.
+    - Code Quality: one design note and one decision log. No code changes except throwaway measurement scripts, which are not committed.
+    - Security: the note states, per item, the law it touches and what fails closed. For LF-35 it names the exact condition under which a walk is skipped.
+  - Approach:
+    - Skills to Use:
+      - `create-decision-log` — three spec statements change and two public contracts break.
+      - `liveframe-execution` — routes to `references/formats.md` (validator) and `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - React 19.3.1 (`/reactjs/react.dev`, checked 2026-11-22): `renderToPipeableStream(node, { onShellReady, onShellError, onAllReady, onError, bootstrapScripts })` returns `{ pipe, abort }`; `hydrateRoot(container, node, { onRecoverableError })`. The lookup did not return the `useSyncExternalStore` server-snapshot section; read it first, because `<Surface>` detects hydration with it (`src/react/renderer.tsx:352`).
+      - The installed `react-dom@19.3.1` exports `renderToPipeableStream` and `renderToReadableStream` under the `bun` condition (`node_modules/react-dom/server.bun.js`).
+    - Documentation Reviewed:
+      - `docs/spec.md:1434` (§9.1), `:792-800` (§7.2), `:1631` (§11), `:1465` (§10, three implementations), `:1428` and `:1473` (accepted trees stay immutable while in use). Plan 045 moved these lines since this plan was drafted (`:1370`, `:784-792`, `:1550`, `:1398`, `:1364`, `:1406`); the wording is unchanged.
+      - `decision-logs/2026-10-30-1928-tree-patch-format.md` (patches are optional; the renderer takes a whole tree); `plans/evidence/035-browser-baseline.md` ("Hydration keeps its two passes, as spec §11 requires").
+      - `src/surface/core.ts:732-740` (`check` validates every new input whole); `src/validate/offered.ts:18` (the existing per-tree `validated` record); `src/validate/patch.ts:51` (an index copy per apply).
+    - Options Considered:
+      - Build without a decision, as the request's item list implies — rejected: the spec says in words that there is no incremental validation and that hydration draws twice. The skill stops on a spec conflict.
+      - Three decision logs — rejected: one release, one reviewer, and the three items share the acceptance record and the benches.
+    - Chosen Approach:
+      - One design note and one decision before Task 2, as plans 037 to 039 did.
+    - API Notes and Examples:
+      ```ts
+      // The proposals the owner sees.
+      validatePatched(base: UiTree, patch: unknown, validator: CompiledValidator, options?: ValidateTreeOptions): Result<UiTree>;
+      type ElementStream = {
+        push(chunk: string): Result<{ readonly changed: boolean }>; // changed: what can be drawn changed (approved shape)
+        take(): { readonly tree: UiTree; readonly patch?: TreePatch } | undefined;
+        end(): Result<UiTree>;
+      };
+      implement(definition, Component, { portal: true });
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/046-incremental-acceptance-design.md`: new.
+      - `decision-logs/<date>-incremental-acceptance-pull-stream-and-hydration.md`: new, after approval.
+      - This plan: amended tasks if the decision changes a shape.
+  - Test Cases to Write:
+    - n/a — decision task.
+  - Notes (executed 2026-11-29):
+    - `plans/evidence/046-incremental-acceptance-design.md` holds the design (rules `A.*`, `V.*`, `S.*`, `H.*` and `B.*`), both measurements, the spec text that replaces today's, and the register table. `decision-logs/2026-11-29-0216-incremental-acceptance-pull-stream-and-hydration.md` records the owner's approval. The owner chose every proposal: the record as designed, copied on `validatePatched` success, `push(): Result<{ changed }>` with `take()`, `implement(…, { portal: true })`, and the byte gate below.
+    - **M1, accepting a one-row patch at 4,903 nodes** (load 10 to 14, indicative): apply 1.0 ms, validate 5.4 to 5.6, reuse pass 0.9, context build 1.6; 9.3 ms in total, against the request's 7.9. The 1.0 ms of `applyPatch` is the index **build** for each new tree. Copying a 4,903-entry index costs 0.05 ms, so Task 3 copies the record rather than moving it. With validation skipped, the core still takes 1.9 to 2.1 ms (reuse 0.75, build 1.1 to 1.3), so Task 4's identity early return must cover `branch` as well as `shareNode`.
+    - **M2, patch bytes of the 4,003-node stream:** 3.10 times the document with a take per 128 characters, 2.26 per 1,024, 2.16 per 4,096, 4.28 per change. Inserted nodes alone are 1.14 times and the operation fields about 0.9 times, so 1.5 times is unreachable with the four operations. Gzip gives 1.7 to 2.5 times. A multi-node insert is estimated at 1.33 times per 1,024 characters. Task 7 now gates under 2.5 times at 1,024-character frames, and plan 050 owns the 1.5 times gate.
+    - Findings that amend later tasks (applied above): Task 2 removes `markValidated` from `reviveServed`, `checkOffered` reads membership only, and the index carries `parentId`. Task 3 copies the record. Task 4 extends the early return to the context build. Task 5's `push` shape is settled, and taken trees are **not** recorded: the draft contradicted Task 2's two-writer rule, and recording them would trust the stream build in place of the walk (design S.5). Task 7 has the new frame and byte gate. Task 8 must keep drawing the tree once hydrated, even before the portal ref is set (design H.5). The spec line numbers this plan cited moved with plan 045 and are corrected.
+    - No spec, code or register change in this task. The measurement scripts were throwaway and are not committed. The design note gives each method, and Tasks 4 and 7 replace them with committed benches.
+
+- [ ] Task 2: Record what each validator accepted, and let the surface core read it (LF-35)
+  - Acceptance Criteria:
+    - Functional:
+      - One module-private record holds, per accepted tree object and per validator, the totals the walk already counts: nodes, bytes, deepest level, expression nodes, the id index, the ids that carry `when`, the `refProps` references and the focus mark.
+      - Only two places write it: the compiled whole-tree walk when it returns `ok` (`src/validate/tree.ts:113`), and `validatePatched` (Task 3). No export writes it and no public type shows it. `markValidated` and its one caller, `reviveServed` (`src/host/served.ts:73`), are removed: that caller has just run the walk, which now writes the record itself (design A.3).
+      - It is keyed by the tree object's identity and by the validator's entry in the facts table (`src/validate/compile.ts:123`). A JSON copy of an accepted tree, a tree from another realm, a validator wrapped in another object and a validator from another copy of the library all read as unknown.
+      - `checkOffered` reads this record in place of its own `validated` map (`src/validate/offered.ts:18`, `:38-44`), as membership only: it ignores the totals, because comparing them with the default limits would newly reject a tree a host accepted under larger ones (design A.5). Its results do not change.
+      - The surface core's `check` (`src/surface/core.ts:732-740`) skips the walk when the input is known to its validator and the recorded totals fit the `limits` it would pass. A known tree whose totals exceed those limits is walked, so the error is the one a walk gives.
+      - `/dom`'s `mount` and `<Surface>` gain this through the core, with no change of their own.
+      - The spec's existing rule covers mutation: an accepted tree stays immutable while in use (`docs/spec.md:1364`, `:1406`). §10 says the record is about an object and that changing an accepted tree afterwards is a caller error, as it already is for `core.accept` and `checkOffered`.
+    - Performance: writing the record adds no second walk. `bench/validator.bench.ts` stays within its budget, checked with `bench/ab.ts` against the task's base commit. The id index the record holds replaces the separate index `applyPatch` builds (`src/validate/patch.ts:8-24`), so a tree is indexed once.
+    - Code Quality: one file owns the record (`src/validate/accepted.ts`); `offered.ts` and `patch.ts` read it. The walk fills it from the context it already keeps (`src/validate/tree.ts:36-60`). No new walk and no new rule.
+    - Security: law 2. The record is the only thing that lets a walk be skipped, so its tests are the rejection tests: each "unknown" case above is walked, and a forged record cannot be built from data because the map is not reachable from any export.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md` for the validator.
+      - `safe-refactor` — `checkOffered` and `applyPatch` move onto one record with their behaviour pinned first.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/validate/tree.ts:63-114`, `:167-226`, `src/validate/offered.ts:14-44`, `src/validate/patch.ts:7-29`.
+    - Documentation Reviewed:
+      - Task 1's design. Spec §10 and §11 ("validate before reading any tree field", `src/surface/core.ts:625-628`). Plan 036 Task 1 (one fail-closed table for validator facts).
+      - `bench/streaming-client.tsx:98-99` replaces `validator.validateTree` by assignment to time it. The record must be written inside the compiled walk, not by a wrapper, so that replacement cannot forge it.
+    - Options Considered:
+      - A flag on the tree object (a symbol or a hidden property) — rejected: data can carry a property, and `structuredClone` or a framework may copy it. A module-private `WeakMap` cannot be forged from data.
+      - Record only a boolean, as `offered.ts` does today — rejected: a tree accepted under large limits would then be accepted by a core with small ones. Totals let any later limit be checked in constant time.
+      - Freeze every accepted tree so the record cannot go stale — rejected: a deep freeze is a second walk, and spec §9.1 says application neither mutates nor freezes caller objects.
+    - Chosen Approach:
+      - One record with totals, written by the walk, read by the core, `checkOffered` and `applyPatch`.
+    - API Notes and Examples:
+      ```ts
+      // src/validate/accepted.ts — internal, not exported from any subpath.
+      type Accepted = { nodes: number; bytes: number; depth: number; expressions: number; index: Map<string, Entry>; gated: Set<string>; references: Reference[]; focus: string | undefined };
+      /** @internal */ export function acceptedBy(tree: UiTree, validator: CompiledValidator): Accepted | undefined;
+      ```
+    - Files to Create/Edit:
+      - `src/validate/accepted.ts`: new; the record and its internal reader.
+      - `src/validate/tree.ts`: write the record on success; keep the deepest level reached.
+      - `src/validate/compile.ts`: give the compiled walk the validator's facts entry as its key.
+      - `src/validate/offered.ts`: read the record; remove `validated`.
+      - `src/validate/patch.ts`: read the record's index when the base is known; keep `indexTree` for an unknown base. Index entries become `{ node, parentId }` in place of a parent `Entry`, so carrying the index (Task 3) replaces only the touched path's entries (design A.5).
+      - `src/host/served.ts`: drop the `markValidated` call.
+      - `src/surface/core.ts`: `check` skips the walk on a known input whose totals fit.
+      - `docs/spec.md`: §10 (the record and the immutability rule), §11 (an arrival known to the surface's validator is not walked again).
+      - `scripts/release/api/register-0.5.0.json`: no entry expected (no declaration changes); confirm with the API gate.
+  - Test Cases to Write:
+    - `accepted_tree_is_not_walked_again_by_its_validator`: a spy on the node check counts zero calls on the second `core.accept` of a new core over the same tree; fails if the record is not read.
+    - `json_copy_of_an_accepted_tree_is_walked`: fails if the record follows a copy.
+    - `tree_accepted_by_another_validator_is_walked`: two validators over one catalog; fails if the record ignores the validator.
+    - `wrapped_validator_is_unknown`: `{ ...validator }` still draws the fallback (plan 033 D5) and writes no record.
+    - `known_tree_over_the_cores_limits_is_rejected_with_the_walks_error`: accepted at 5,000 nodes, offered to a core with `limits.nodes: 10`; fails if totals are not compared.
+    - `check_offered_results_are_unchanged`: the existing `offered.test.ts` cases, plus one that a mutated-then-reoffered tree behaves as it does today.
+
+- [ ] Task 3: Add `validatePatched`, which checks only what a patch touches (LF-35)
+  - Acceptance Criteria:
+    - Functional:
+      - `validatePatched(base, patch, validator, options?)` is a root export beside `applyPatch`. For every input its result equals `applyPatch(base, patch)` followed by `validator.validateTree(result, options)`: the same `ok`, a deep-equal tree, and the same errors in the same order with the same pointers.
+      - **Known base.** When Task 2's record holds `base` for `validator`, the call applies the operations and runs the walk's own node checks on the touched nodes only:
+        - `set`: the node's own fields, its place under its parent, and its children's places when its kind changed;
+        - `insert`: the whole inserted subtree at its depth, its ids against the id index, and the parent's child rules;
+        - `remove`: the subtree's ids, references and totals are taken out, and the parent's child rules are checked;
+        - `move`: the parent's child rules.
+      - **Whole-tree budgets are kept, not recounted.** Nodes, bytes, deepest level and expression nodes are updated by each operation's difference and compared with `options.limits`. Id uniqueness uses the id index. References and the focus mark are re-checked against the id index and the `when` set after the last operation, over the references only.
+      - **Fallback.** An unknown base, a patch that fails any check, or any state the incremental path does not model returns exactly what `applyPatch` then `validateTree` return. The incremental path decides only "accepted"; every error comes from the whole walk.
+      - **The record is copied** (decision 2026-11-29; design V.6). On success the returned tree gets its own record: the base's index, `gated` set and references copied and edited, and the totals updated. The base stays known, so patching the same base twice is incremental both times. `docs/formats.md` says so.
+      - `applyPatch` keeps its contract and its results.
+      - Spec §9.1 replaces "There is no renderer patch prop or incremental validation" with the `validatePatched` contract. §10 says the incremental path runs the walk's node checks and is proved equal to it.
+    - Performance: for a known base, the work is proportional to the nodes touched plus the sibling count of each touched parent, never to the tree. Task 4 gates it. An unknown base costs what `applyPatch` plus `validateTree` cost today.
+    - Code Quality: placement is the root export (`src/validate/patched.ts`), host-API-free. The touched-node checks are the walk's functions (`enterNode`, `walk`, `checkReferences`, `checkFocus` in `src/validate/tree.ts`), called with a context seeded from the record. No rule is written twice (rule 2). `applyPatch`'s edit steps are shared, not copied.
+    - Security: law 2. A tree is returned as accepted only when the base was accepted by this validator and every touched node passed the same checks a whole walk makes. Anything else is walked whole. Rejections tested: duplicate id, an id that is not a key path under its parent, an unknown kind, a child the parent's rules forbid, a node or byte or depth or expression limit crossed by the sum, a reference or focus mark whose target was removed or gained a `when`.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md`.
+      - `lean-build` — the fast path accepts or defers; it never produces an error of its own.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/validate/patch.ts:40-149`, `src/validate/tree.ts:275-442`, `src/validate/bytes.ts`, `src/validate/bindings.ts:70-84`.
+    - Documentation Reviewed:
+      - Task 1's design; spec §9.1 (`docs/spec.md:1355-1370`); `docs/conformance.md:41` (tree-patch cases run `applyPatch` then whole validation).
+      - The request's LF-35 figures (1.3 to 1.6 µs per node; 6.6 of 7.9 ms at 4,903 nodes) are from an audit run and were not re-run for the request. Task 1 re-measures them.
+      - LF-38 (plan 050) lists "an index carried from one applied tree to the next". The 1 ms gate cannot hold while each apply copies and rebuilds the index (`src/validate/patch.ts:51`, `:8-24`), so the carry is delivered here, inside the record. Plan 050 extends it to the new operations.
+    - Options Considered:
+      - Produce errors on the incremental path — rejected: pointers and error order would have to match a document-order walk, which is a second implementation of the error rules. Failures are rare and the surface then asks for a whole tree (`docs/spec.md:1370`).
+      - Move the record so the call is strictly proportional to the patch — rejected by Task 1 (design M1.3): copying the 4,903-entry index costs 0.05 ms. The 1 ms `applyPatch` cost today is the index build, not the copy, and a move would make a second patch of one base walk whole.
+      - A `patch` prop on `<Surface>` — rejected: the app owns transport and ordering; plan 045's client helper (LF-62) is where a frame becomes a tree.
+      - A separate small validator for patches — rejected by rule 2.
+    - Chosen Approach:
+      - Apply, check the touched nodes with the walk's functions, update the totals, copy the record; defer to the whole walk on anything else.
+    - API Notes and Examples:
+      ```ts
+      import { validatePatched } from "@arnilo/liveframe";
+      const next = validatePatched(current, patch, validator, { limits });
+      if (next.ok) current = next.value; // pass to <Surface tree> or core.accept: no second walk
+      else requestWholeTree(next.errors);
+      ```
+    - Files to Create/Edit:
+      - `src/validate/patched.ts`: new.
+      - `src/validate/patch.ts`: share the edit steps and the index with `patched.ts`.
+      - `src/validate/tree.ts`: export the touched-node entry points internally.
+      - `src/index.ts`: export `validatePatched`.
+      - `scripts/validator-bundle.ts` or its entry (tentative — confirm how `/validator.bundle.js` is built): the bundle re-exports the root, so the new export must appear in it.
+      - `docs/spec.md`: §9.1, §10, §13 (root export row).
+      - `docs/formats.md`: the patch section (`:445-472`).
+      - `scripts/release/api/register-0.5.0.json`: `added` for `validatePatched`.
+      - `CHANGELOG.md`, `docs/adopters-0.5.md`: the LF-35 row.
+  - Test Cases to Write:
+    - `validate_patched_equals_apply_then_validate_over_the_corpus`: every case under `conformance/corpus/tree-patch/`, on a known and on an unknown base; fails on any difference in `ok`, tree or errors.
+    - `validate_patched_equals_whole_validation_on_a_fuzzed_patch_stream`: seeded streams of valid and invalid patches (each rejection listed under Security) chained over the agent-home tree and a 4,900-node tree; after every step the result and the recorded totals equal a fresh whole walk's. Fails when the incremental path accepts what the walk rejects, or the reverse.
+    - `validate_patched_walks_only_touched_nodes`: a node-check spy counts one call for a one-row `set` at 4,900 nodes; fails if the path walks the tree.
+    - `validate_patched_falls_back_for_an_unknown_base`: a JSON copy of the base gives the same result through a whole walk.
+    - `second_patch_on_the_same_base_is_also_incremental`: a node-check spy counts only the touched nodes on both calls, and both results equal a whole walk's; proves the copy and that the base's record is not edited.
+    - `apply_patch_results_are_unchanged`: `patch-differential.test.ts` and the `conformance/patch/*.json` vectors pass untouched.
+
+- [ ] Task 4: Gate a one-row patch at 4,900 nodes under 1 ms, and put the client path on `validatePatched` (LF-35)
+  - Acceptance Criteria:
+    - Functional:
+      - `bench/patched.bench.ts` builds a 4,900-node tree, applies a one-row `set` patch with `validatePatched`, and accepts the result with `createSurfaceCore().accept`. It runs in `bun run bench`.
+      - The core's reuse pass (`src/surface/share.ts:12-47`) and context build skip a subtree whose node object is the accepted tree's own, unless a failed node is recorded, so accepting a patched tree does not visit every node.
+      - The client transport of plan 045 (LF-62; `createTransport`'s `patched` step in `src/surface/transport.ts`), and so the demo host's client, and `examples/demo-host/tests/host.ts:43` call `validatePatched` in place of `applyPatch`.
+      - `docs/renderer.md` (`:143`, `:166-169`), `docs/security.md` (`:10`, `:101`) and `docs/conformance.md` (`:41`) describe the path: a patched tree is accepted by checking what the patch touched against a base the same validator accepted, and anything else is validated whole. `docs/conformance.md` says a port may omit the incremental path, and that one which has it must give the whole walk's results.
+      - `docs/model.md`, "Performance", records the budget and the measured figures.
+    - Performance: median CPU time under 1 ms for apply, accept and context build together at 4,900 nodes, on the bench's CPU-time row (plan 036). The whole-tree arrival rows of `bench/streaming.bench.ts` do not regress, checked with `bench/ab.ts`.
+    - Code Quality: the bench follows `bench/metrics.ts` (`metric`, `timed`, `budget`). The reuse-pass change is one early return, and the context build's child loop (`branch`, `src/surface/core.ts:897-920`) gets the same identity early return: Task 1 measured the build at 1.1 to 1.3 ms with validation skipped, about 250 ns per cached child, against 0.012 to 0.018 ms for an identity compare over 4,900 children (design M1.2). No wall-clock assertion enters `bun run check`.
+    - Security: law 2. The React adapter prepares an arrival while rendering (`src/react/renderer.tsx:348`); the skipped walk there is the same record read as Task 2, so no new path reaches the renderer. A test proves a patched tree with one invalid row still draws the fallback.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`.
+      - `verify-and-stop` — the gate decides; no optimisation beyond what it needs.
+    - Library Documentation to Check Before Implementation:
+      - none; read `bench/metrics.ts`, `bench/ab.ts`, `bench/streaming-client.tsx:98-135`.
+    - Documentation Reviewed:
+      - `src/surface/core.ts:754-796` (`stage`: check, reuse pass, build); `src/surface/share.ts`; roadmap §1 "Budgets on realistic sizes" (a stress size has its own limit).
+    - Options Considered:
+      - Gate only `validatePatched` — rejected: the request's figure is "accepting" a patch, and the reuse pass visits every node today, which alone can use half the budget.
+      - Gate in the browser bench only — rejected: a Bun-side bench is deterministic enough for `bench/ab.ts`; the browser row is recorded beside it.
+    - Chosen Approach:
+      - One Bun bench with a hard budget, an identity early return in the reuse pass, and the callers moved.
+    - API Notes and Examples:
+      ```bash
+      bun --conditions liveframe:source bench/patched.bench.ts
+      bun bench/ab.ts <base-commit> bench/streaming.bench.ts
+      ```
+    - Files to Create/Edit:
+      - `bench/patched.bench.ts`: new. `package.json`: add it to `bench`.
+      - `src/surface/share.ts`, `src/surface/core.ts`: the identity early return.
+      - `src/surface/transport.ts` (its one `patched` step, the seam plan 045 left for this change; the demo client calls `createTransport` and needs no change of its own), `examples/demo-host/client.tsx`, `examples/demo-host/tests/host.ts`.
+      - `bench/streaming-client.tsx`: the `--patches` path uses `validatePatched`.
+      - `docs/renderer.md`, `docs/security.md`, `docs/conformance.md`, `docs/model.md`.
+      - `plans/evidence/046-patched-bench.md`: the recorded run, with the command that regenerates it.
+  - Test Cases to Write:
+    - `accepting_a_patched_tree_visits_only_the_touched_path`: counts reuse-pass and context-build visits at 4,900 nodes; fails if either walks the tree.
+    - `a_failed_node_still_blocks_reuse_of_its_ancestors`: the existing `core.fail` behaviour holds with the early return.
+    - `patched_tree_with_an_invalid_row_draws_the_fallback`: in `src/__tests__/react-surface.test.tsx` and the DOM adapter's test.
+    - `renderer_guide_patch_example_runs`: `renderer-guide.test.tsx` executes the updated example.
+    - Bench gate `patched.accept4900.cpuMs < 1`.
+
+- [ ] Task 5: Give `streamElements` a pull form (LF-36)
+  - Acceptance Criteria:
+    - Functional:
+      - `push(chunk)` reads the chunk and returns `{ ok: true, value: { changed } }`, where `changed` is true when the nodes that can be drawn changed since the last `take()` (approved shape; design S.1). It builds no tree. A malformed document or a reached limit returns the failure, and the same failure from then on, as today.
+      - `take()` returns the tree of the nodes completed so far, numbered one above the last taken tree (the first is `revision + 1`), or `undefined` when nothing changed since the last `take()` or nothing can be drawn yet.
+      - `end()` returns what `renderElements` returns for the whole text, as today. After a successful `end()`, one more `take()` returns the final tree when it differs from the last taken one.
+      - Every taken tree is valid. Taken trees are not written to Task 2's record: the stream build is the third implementation of the tree rules, not the walk, and the client receives JSON, which is unknown anyway (design S.5; Task 2 keeps two writers).
+      - Spec §7.2 states this contract in place of "After each chunk it returns a new `Result<UiTree>`".
+      - This is a break of `ElementStream.push`. It has a `changed` register entry, the heading "streamElements: push reports a change, take builds the tree" in `docs/migration-0.5.md` with before and after loops, a CHANGELOG line and an adopter checklist.
+    - Performance: `push()` does no work proportional to the open siblings (today `snapshot` copies each open element's shown children per returned tree, `src/sdk/stream.ts:673-691`). `bench/stream-elements.bench.ts` keeps its 3× ratio, with the streamed half taking one tree at the end and, as a second row, one per push.
+    - Code Quality: `/sdk`, host-API-free. `snapshot` moves behind `take()` unchanged in what it builds. No second reader and no mode option.
+    - Security: law 2. A taken tree passes the same checks `renderElements` makes (`docs/security.md:58`). The hostile-input bounds of the reader do not change, and their tests run against the new form.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/sdk.md`.
+      - `migration` — a public result changes shape; the migration entry and its parsed sample ship with it.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/sdk/stream.ts:542-717`, `src/sdk/render.ts:137-262`.
+    - Documentation Reviewed:
+      - Task 1's decision. The request's reproduction (LF-36): `streamElements` alone is linear, 31 ms at 4,003 nodes; the cost is what a caller does with each returned tree.
+      - Callers found with `graft callers streamElements`: `bench/stream-elements.bench.ts:47-53`, `:132-136`; `scripts/agent-acceptance/digest-run.ts`; `src/__tests__/elements-bindings.test.ts:145-154`, `focus-mark.test.tsx`, `sdk-stream.test.ts:44-54`, `:325-330`, `tree-rule-parity.test.ts:109-123`. All move in this task.
+    - Options Considered:
+      - Keep `push()` returning a tree and add `take()` beside it — rejected as the proposal: two ways to read one stream, and the default stays the one that invites a diff per node. Task 1 offers it to the owner as the additive choice.
+      - A `streamElements({ pull: true })` option — rejected: one function with two result types.
+      - A callback per frame owned by the stream — rejected: the core has no timers; the host owns the frame clock.
+    - Chosen Approach:
+      - Change `push()`, add `take()`, move every caller in the same task.
+    - API Notes and Examples:
+      ```ts
+      const stream = streamElements({ validator, surfaceId: "chat-42" });
+      for await (const chunk of llm) {
+        const pushed = stream.push(chunk);
+        if (!pushed.ok) break;
+        if (pushed.value.changed && frameIsDue()) flush();
+      }
+      const final = stream.end();
+      flush();
+      function flush() {
+        const frame = stream.take();
+        if (frame) send(frame.patch ? { patch: frame.patch } : { tree: frame.tree }); // `patch` arrives in Task 6
+      }
+      ```
+    - Files to Create/Edit:
+      - `src/sdk/stream.ts`: `push`, `take`, the `ElementStream` type and its doc comment.
+      - The callers listed above.
+      - `docs/spec.md`: §7.2.
+      - `docs/sdk.md`: "Draw agent JSON while it streams" (`:281-312`), written over the 0.4.1 coalescing loop from plan 042.
+      - `docs/migration-0.5.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `changed` for `./sdk` `ElementStream`.
+      - `.agents/skills/liveframe-execution/references/sdk.md` (tentative — only if it describes `push`).
+  - Test Cases to Write:
+    - `push_builds_no_tree`: a spy on the stream build's `shell` and `tree` steps counts zero calls across a whole document with no `take()`; fails if `push` still builds.
+    - `take_returns_each_change_once_and_numbers_from_revision`: fails on a repeated tree or a skipped number.
+    - `taken_trees_equal_the_trees_the_old_push_returned`: a recorded sequence from the 0.4.x `push`, replayed with a `take()` after every push; fails if drawing changed.
+    - `take_after_end_returns_the_final_tree_once`.
+    - `end_still_equals_render_elements`: the existing `sdk-stream.test.ts` cases, moved to the new form.
+    - `tree_rule_parity_holds_for_taken_trees`: `tree-rule-parity.test.ts` unchanged in verdicts.
+    - `migration_guide_stream_sample_parses`: `migration-guide.test.ts` covers the new heading.
+
+- [ ] Task 6: Let the stream write its own patch (LF-36)
+  - Acceptance Criteria:
+    - Functional:
+      - `take()` returns `{ tree, patch }`, where `patch` is a `liveframe/tree-patch/1` document from the last taken tree to this one. The first taken tree has no `patch`.
+      - `applyPatch(lastTaken, patch)` deep-equals `tree` for every take, and so does `validatePatched` on the client.
+      - The patch is built from what the stream knows: a stream only appends in document order, so two taken trees differ along the path to the last open node. The stream compares that path and emits `insert` for new nodes and shells, `set` for a shell whose own fields are now final and differ, and `remove` for a shell the child rules no longer accept.
+      - Where the shape is not an append (a member after `children`, a `$ref` resolved at the end, an invalid node dropped), `take()` falls back to `diffTrees(lastTaken, tree)` once, and to no `patch` when that fails. The host then sends the tree.
+      - The final frame after `end()` is a patch too, so a clean stream never sends a whole tree after the first.
+      - Spec §7.2 and §9.1 say a stream supplies its own patches and that `diffTrees` stays valid for every other producer.
+    - Performance: the work of one `take()` is proportional to the nodes added since the last take plus the depth of the open path, not to the tree. Task 7 gates it end to end.
+    - Code Quality: `/sdk`. The patch builder reads the taken trees; the reader's callbacks gain no bookkeeping. It emits only the four existing operations, so `validateTreePatch` and every port accept it unchanged.
+    - Security: law 2. A stream's patch is data like any other: the client validates it (`validatePatched`) against a base its own validator accepted. A test proves a tampered stream patch is rejected on the client.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/sdk.md`, `references/formats.md`.
+      - `lean-build` — the append case and one fallback; nothing for shapes a stream cannot produce.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/sdk/stream.ts:597-691`, `src/validate/patch.ts:156-235`, `src/formats/tree-patch.ts:8-22`.
+    - Documentation Reviewed:
+      - Task 1's design and its byte measurement. Spec §9.1's diff order rules (`docs/spec.md:1366-1368`): the stream's patch need not be byte-identical to `diffTrees`' output, only round-trip through `applyPatch`.
+      - The request's reproduction: `diffTrees` on the host took 3.4 s of 16 s at 4,003 nodes, and patch bytes summed to three times the document.
+    - Options Considered:
+      - An identity fast path inside `diffTrees` only — rejected as the whole answer: it still scans every sibling of the open path on every diff, which is quadratic under one long parent.
+      - Bookkeeping in the reader callbacks (`childrenStart`, `closed`) — rejected: three more fields per frame on the hot path, for information the two trees already hold.
+      - A new multi-node insert operation to cut bytes — out of scope: a format change belongs with LF-38 in plan 050.
+    - Chosen Approach:
+      - Compare the open path of the last taken tree with the new one, using node identity for everything to its left.
+    - API Notes and Examples:
+      ```ts
+      const frame = stream.take();
+      // frame.patch: { format: "liveframe/tree-patch/1", base: 7, revision: 8, ops: [{ op: "insert", parent: "root/list", index: 41, node }] }
+      ```
+    - Files to Create/Edit:
+      - `src/sdk/stream.ts`: the patch builder and `take()`'s result.
+      - `docs/spec.md`: §7.2, §9.1.
+      - `docs/sdk.md`: the loop sends `frame.patch`.
+      - `scripts/release/api/register-0.5.0.json`: covered by Task 5's `changed` entry if both land together; otherwise `widened` for the `patch` field.
+      - `CHANGELOG.md`, `docs/adopters-0.5.md`: the LF-36 row.
+  - Test Cases to Write:
+    - `stream_patch_round_trips_through_apply_patch`: every element fixture in `src/__tests__/fixtures/elements.json`, at chunk sizes 1, 4 and 64, with a take after every push and with a take every 32 pushes; fails when `applyPatch(last, patch)` differs from `tree`.
+    - `stream_patch_matches_diff_trees_in_effect`: the same runs; `applyPatch` of the stream's patch equals `applyPatch` of `diffTrees`' patch.
+    - `stream_patch_falls_back_for_a_ref_document_and_a_late_member`.
+    - `stream_patch_work_is_bounded_by_new_nodes`: counts node comparisons per take under one parent with 4,000 children; fails if the count grows with the sibling count.
+    - `tampered_stream_patch_is_rejected_by_validate_patched`.
+
+- [ ] Task 7: Gate a streamed surface end to end (LF-36)
+  - Acceptance Criteria:
+    - Functional:
+      - `bench/stream-e2e.bench.ts` streams a generated element document of 4,003 nodes in 4-character chunks through the whole pipeline: `streamElements`, the stream's patch, JSON serialisation, JSON parse, `validatePatched` and `createSurfaceCore().accept`. Its header describes the document's shape. It runs in `bun run bench`.
+      - Two gated rows: a `take()` after every push that reports a change (the worst case), and one `take()` per 1,024 characters (the guide's per-frame loop, modelled without a clock: about one 16 ms frame of a 64 KB/s source). Task 1 found a 128-character frame envelope-bound under any patch format (design B.6).
+      - `docs/sdk.md`'s loop is the gated loop, and `sdk-guide.test.ts` executes it.
+      - `plans/evidence/046-stream-e2e.md` records both rows beside the request's reproduction (0.86 s at 1,003 nodes and 16.0 s at 4,003).
+    - Performance: total under 500 ms for the 4,003-node stream on both rows. Patch bytes, summed over the stream, under 2.5 times the document's bytes on the per-frame row (Task 1 measured 2.26 times with `diffTrees` patches; design M2). The every-change row's ratio (4.28 times) is recorded, not gated. Plan 050 tightens the per-frame gate to 1.5 times with its multi-node insert. A 1,003-node row is recorded to show the growth is linear.
+    - Code Quality: one bench file on `bench/metrics.ts`. The document generator lives in the bench, not in `src/`.
+    - Security: n/a — a measurement. The bench asserts the final client tree deep-equals `renderElements` of the whole text, so the gated path is the validated one.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — the bench conventions in `references/formats.md`.
+      - `verify-and-stop`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `bench/stream-elements.bench.ts`, `bench/metrics.ts`.
+    - Documentation Reviewed:
+      - LF-36's reproduction table and acceptance. `bench/stream-elements.bench.ts` gates only the ratio of `streamElements` to `renderElements` (confirmed, `:13`).
+      - Tree nodes carry key-path ids the element document does not, and each `insert` carries its parent id and index. Task 1 measured exactly that: inserted nodes are 1.14 times the document and the operation fields about 0.9 times, so single-node inserts tend to 2.05 times at any frame size. The owner moved the 1.5 times bound to plan 050's multi-node insert (estimated 1.33 times at 1,024 characters).
+    - Options Considered:
+      - Gate in the browser with React — rejected for the gate: React commit time is plan 049's subject (LF-41, "a stream end to end"); this gate is the library's own pipeline and must run under `bench/ab.ts`.
+      - Frame the per-frame row with `setTimeout` — rejected: a clock makes the byte figure depend on the host's load.
+    - Chosen Approach:
+      - A deterministic Bun bench with two hard budgets and one recorded growth row.
+    - API Notes and Examples:
+      ```bash
+      bun --conditions liveframe:source bench/stream-e2e.bench.ts
+      ```
+    - Files to Create/Edit:
+      - `bench/stream-e2e.bench.ts`: new. `package.json`: add it to `bench`.
+      - `docs/sdk.md`, `docs/model.md` ("Performance").
+      - `plans/evidence/046-stream-e2e.md`: new, with the command that regenerates it.
+  - Test Cases to Write:
+    - `sdk_guide_stream_loop_runs`: `sdk-guide.test.ts` executes the guide's loop and checks the client's final tree equals `renderElements` of the text.
+    - `stream_e2e_bench_smoke`: `bench-json.test.ts` runs the bench at 203 nodes and checks the metric keys exist; it asserts no time.
+    - Bench gates `streamE2e.4003.everyChange.ms < 500`, `streamE2e.4003.perFrame.ms < 500`, `streamE2e.4003.perFrame.patchBytesRatio < 2.5`.
+
+- [ ] Task 8: Hydrate a surface in a single draw (LF-39)
+  - Acceptance Criteria:
+    - Functional:
+      - When a server-rendered `<Surface>` hydrates, each implementation is called once, with the markup the server drew. After mount, only implementations that declared portal use are drawn again, with `portal` set.
+      - `implement(definition, Component, { portal: true })` declares portal use. Only such a component's props carry `portal`. For every other implementation the `portal` prop is gone from `ImplementationProps`, so reading it fails to compile.
+      - A client mount that does not hydrate is unchanged: the wrapper and portal commit first and each implementation draws once with `portal` set (`src/react/renderer.tsx:350-361`).
+      - The starter's `Select`, `Menu`, `Popover`, `Dialog` and `Tooltip` declare it (`packages/starter/src/implementations.tsx:284`, `:364`, `:407`, `:417`, `:448`); the proof implementations and test fixtures that read `portal` do too.
+      - `/dom`'s `implement` and its `node.portal` do not change: that adapter has no hydration (`docs/spec.md:1609`).
+      - Spec §11 replaces "the tree is drawn a second time after mount with `portal` set" with this rule. This is a break of `/react`'s `ImplementationProps`: a `changed` register entry, the heading "implement: declare portal use" in `docs/migration-0.5.md`, a CHANGELOG line and an adopter checklist.
+      - Measured on the production build: `bench/streaming.bench.ts --production` reports `hydrateRoot` renders equal to the node count plus the nodes of portal-declaring kinds, and fails otherwise.
+    - Performance: on the 679-node agent-home tree the hydrating mount makes 679 renders plus one per portal-declaring node, down from 1,358. The count is gated in every run, smoke runs included. Wall time is recorded in `plans/evidence/046-hydration.md` on the production build, not gated.
+    - Code Quality: `/react` only. The item cache is no longer reset when the portal mounts (`src/react/renderer.tsx:388`); portal-declaring nodes subscribe to it. No read tracking and no new context an implementation must use.
+    - Security: no law changes. Law 1 is untouched (only app implementations run). The renderer still validates before drawing on the server and on the client; the hydration tests assert no recoverable error is reported.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`.
+      - `typescript-advanced-types` — the `implement` overload that adds `portal` to the props only with `{ portal: true }`.
+      - `migration` — a typed break across the starter, the proof and adopters.
+    - Library Documentation to Check Before Implementation:
+      - React 19.3.1, `/reactjs/react.dev`: `hydrateRoot` and `useSyncExternalStore`'s server snapshot (see Task 1). Confirm that an update scheduled in a layout effect after hydration re-renders only its subscribers.
+    - Documentation Reviewed:
+      - `docs/spec.md:1550`; `docs/renderer.md:666-672`; `docs/adopters-0.4.md:51` (P5: "Hydration still has a separate post-mount draw"); `plans/evidence/035-browser-baseline.md` §2; `plans/evidence/040-bench-attempt-best.md:147-148` (1,358 renders in 44.5 ms against 679 in 15.8 ms, development build, as the request says).
+      - `src/react/renderer.tsx:112-115` (`<Component {...item} />`), `:219-256` (`item`), `:386-393` (cache keyed on `portal`); `src/react/implement.ts:12-44`.
+    - Options Considered:
+      - Track which implementations read `portal` with a getter — rejected: the adapter spreads the item into props (`src/react/renderer.tsx:114`), which reads every property, and passing the object through unspread depends on React not copying props.
+      - Find the server-rendered portal element in the DOM during the hydrating render and pass it at once — rejected: reading the DOM while rendering is impure, and an implementation whose inline markup depends on `portal` would then mismatch the server's.
+      - A `usePortal()` hook in place of the prop — rejected: every overlay implementation is rewritten, and the declaration gives the same information with a one-line change.
+      - Keep `portal` on all props and redraw only declared kinds — rejected: an undeclared implementation would read a stale `undefined` with no error. Removing the prop from its type makes the mistake a compile error.
+    - Chosen Approach:
+      - A typed declaration on `implement`, and a redraw of declared nodes only.
+    - API Notes and Examples:
+      ```tsx
+      implement(Popover, ({ props, slot, children, portal }) => (
+        <Aria.Popover {...(portal ? { UNSTABLE_portalContainer: portal } : {})} className={slot("content")}>{children}</Aria.Popover>
+      ), { portal: true });
+      ```
+    - Files to Create/Edit:
+      - `src/react/implement.ts`: the overload and the binding's `portal` flag.
+      - `src/react/renderer.tsx`: keep the item cache across the portal mount; declared nodes redraw.
+      - `packages/starter/src/implementations.tsx`; `proof/` implementations and `src/__tests__/fixtures/` that read `portal` (list them with `graft grep "portal"` before editing).
+      - `src/sdk/gen.ts` (tentative — only if generated implementation definitions name `portal`).
+      - `bench/streaming.bench.ts`, `bench/streaming-client.tsx`: the hydration count gate.
+      - `docs/spec.md`: §11. `docs/renderer.md`: "Server rendering and hydration". `docs/migration-0.5.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `changed` for `./react` `ImplementationProps` and `implement`; `register-0.5.0-starter.json` if a starter declaration changes.
+      - `plans/evidence/046-hydration.md`: new.
+  - Test Cases to Write:
+    - `hydration_draws_each_implementation_once`: render counts per node on `hydrateRoot`; fails at any count of two for an undeclared kind.
+    - `portal_declaring_implementation_draws_again_with_the_portal`: an initially open dialog appears in the scoped portal after hydration.
+    - `hydration_reports_no_recoverable_error`: `onRecoverableError` is never called for a valid tree, an invalid-tree fallback and a keep-last surface.
+    - `undeclared_implementation_cannot_read_portal`: a type-level test with `@ts-expect-error`.
+    - `create_root_mount_still_draws_once_with_portal_set`: the existing plan 035 case.
+    - `local_state_and_focus_survive_the_portal_mount`: a `setLocal` write made before the portal mounts is kept.
+    - `starter_overlays_open_in_the_surface_portal_after_hydration`: in the starter's browser tests.
+
+- [ ] Task 9: Prove `<Surface>` under streaming server rendering and Suspense, and say what overlays the server omits (LF-39)
+  - Acceptance Criteria:
+    - Functional:
+      - `rendererSuite()` gains a case that renders the app's surface with `renderToPipeableStream` inside a `<Suspense>` boundary and checks the streamed markup holds the same surface markup `renderToString` gives.
+      - `rendererBrowserSuite()` gains a case that hydrates that markup inside a Suspense boundary and checks: no recoverable error, each implementation drawn once (Task 8), an intent raised after hydration carries the accepted revision.
+      - A repository browser test streams a real response in which a sibling boundary resolves late, and proves the surface hydrates before it and stays valid when a new tree arrives while the sibling is still pending.
+      - `docs/renderer.md` documents both server APIs, the Suspense behaviour, and one statement of what is absent from server markup: content an implementation draws into `portal` is not in the server's HTML and appears after mount; an overlay kept in the DOM tree or the top layer is in the server's HTML. A test pins each half.
+      - Spec §11 says server rendering may be streamed and that the core is committed as it draws on the server.
+      - No Suspense-specific API is added. If the survey finds the core's commit-while-rendering (`src/react/renderer.tsx:355`) wrong under a replayed boundary, that is a finding to settle before the case is written.
+    - Performance: n/a for time. The streamed server render calls each implementation once, asserted by count.
+    - Code Quality: the suite cases live with the shared renderer cases (`src/conformance/react/server.tsx`, `browser.tsx`). `/conformance/react` may import `node:stream` (it is on the host-API list); the core and `/react` gain no host API.
+    - Security: law 2 on the server: an invalid tree streamed inside a boundary draws the fallback, never a node. Law 1 is untouched.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md` and the conformance reference.
+      - `find-docs` — React's streaming server APIs.
+    - Library Documentation to Check Before Implementation:
+      - React 19.3.1, `/reactjs/react.dev`, `renderToPipeableStream` (options and `pipe` as in Task 1). Markup piped from `onAllReady` holds resolved boundaries with no inline swap scripts, so a test page can insert it as HTML; a progressive response needs a real navigation.
+      - Bun's `react-dom/server` build exports both streaming functions (`node_modules/react-dom/server.bun.js`).
+    - Documentation Reviewed:
+      - `src/conformance/react/server.tsx:42-71` and `browser.tsx:28-63` (today's `renderToString` cases); `src/conformance/react/page.tsx:148` (`hydrateRoot`); `src/__tests__/react-ssr.test.tsx`.
+      - `docs/spec.md:1550` ("React error boundaries do not catch server rendering errors"): with streaming, an implementation that throws inside a boundary is reported through `onError` and that boundary is rendered on the client. The docs say which case an app sees.
+      - `docs/spec.md:1833`: `/dom` has no server rendering, so `domRendererBrowserSuite()` skips the new cases by name.
+    - Options Considered:
+      - Use `renderToReadableStream` in the suite to avoid `node:stream` — rejected: the request and most React servers name the pipeable form; the suite subpath may use host APIs. The repository test covers the readable form.
+      - Put the progressive case in the suite — rejected: it needs the app's server to stream a response, which the page-host contract does not offer; one repository test proves it.
+    - Chosen Approach:
+      - Two suite cases on complete streamed markup, one repository test on a progressive response, and the documented statement with a test for each half.
+    - API Notes and Examples:
+      ```tsx
+      const { pipe } = renderToPipeableStream(
+        <Suspense fallback={null}><Surface {...props} tree={tree} /></Suspense>,
+        { onAllReady: () => pipe(writable), onError: fail },
+      );
+      ```
+    - Files to Create/Edit:
+      - `src/conformance/react/server.tsx`, `src/conformance/react/browser.tsx`, `src/conformance/react/page.tsx`: the cases and the Suspense mount.
+      - `src/conformance/dom/` (tentative): the skip list for the new case names.
+      - `src/__tests__/react-ssr.test.tsx`, `src/__tests__/react-browser.test.tsx`, `src/__tests__/fixtures/react-client.tsx`: the repository tests.
+      - `examples/demo-host/` and `packages/starter/` conformance tests: they run the suites and must pass the new cases.
+      - `docs/renderer.md`, `docs/conformance.md`, `docs/spec.md` (§11, §13), `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: no entry expected; confirm with the API gate.
+  - Test Cases to Write:
+    - `surface_streams_inside_suspense_with_the_same_markup` (suite): fails if streamed markup differs from `renderToString`'s for the surface.
+    - `surface_hydrates_inside_suspense_without_recoverable_errors` (browser suite).
+    - `surface_hydrates_while_a_sibling_boundary_is_pending`: the progressive repository test.
+    - `arrival_during_pending_hydration_is_accepted_once`: a new tree before the boundary hydrates is drawn and its revision is the one intents carry.
+    - `invalid_tree_streams_the_fallback`.
+    - `server_markup_omits_portal_content`, `server_markup_keeps_in_tree_overlay_content`.
+    - A mutant in the conformance tests: a renderer that draws portal content on the server fails the suite.
+
+- [ ] Task 10: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional: `plans/evidence/046-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
+    - Performance: the sweep lists the patched-accept, stream end-to-end, whole-tree arrival and hydration rows before and after.
+    - Code Quality: the sweep checks that every register entry has a migration or changelog line, that no existing corpus expectation or hash vector changed, and that `tree-rule-parity.test.ts` still names three implementations.
+    - Security: the sweep states, per addition, the law it touches and the rejection test that holds it, and lists every place a walk is now skipped with the record read that allows it.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis".
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; Task 1's design and decision.
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One sweep after Task 9. It includes the three users of the acceptance record outside this plan: plan 045's session and transport, plan 050's LF-31 (skip the host's repeat validation) and LF-38 (the index carry now lives in the record), and it checks the MCP tools and the demo host as agent-authoring and example surfaces.
+    - API Notes and Examples:
+      ```bash
+      bun run check && bun run bench && bun run demo:test && bun run guide:test
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/046-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `bun run check`
+- `bun run bench` (includes `bench/patched.bench.ts` and `bench/stream-e2e.bench.ts`)
+- `bun --conditions liveframe:source bench/streaming.bench.ts --production` and `--patches --production`
+- `bun test --conditions liveframe:source ./src/__tests__/validate-patched.test.ts ./src/__tests__/patch-differential.test.ts ./src/__tests__/tree-rule-parity.test.ts ./src/__tests__/sdk-stream.test.ts ./src/__tests__/react-ssr.test.tsx ./src/__tests__/conformance-renderer-browser.test.tsx`
+- `LIVEFRAME_BROWSER=webkit bun run test` and `LIVEFRAME_BROWSER=firefox bun run test`
+- `bun run demo:test` and `bun run guide:test`
+- `bun run release:gate`
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.
