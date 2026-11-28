@@ -422,7 +422,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Bench: `bench/host.bench.ts` gains `host_page_of_twelve_ms` with the spy assertion (one `load`, one `resolve`) and the budget against twelve `renderPlacement` calls.
     - Gates: `bun run check` (2405 pass, 0 fail).
 
-- [ ] Task 8: Document the per-request store as the tenancy pattern and prove isolation in `storeSuite` (LF-33)
+- [x] Task 8: Document the per-request store as the tenancy pattern and prove isolation in `storeSuite` (LF-33)
   - Acceptance Criteria:
     - Functional:
       - `docs/packages.md` and spec §7.4 describe one pattern for any multi-tenant host: a factory that returns a `Store` bound to one tenant, called per request, over one database. `Store` keeps no tenant argument.
@@ -456,6 +456,12 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `tenants_cannot_read_each_others_records`: the suite case; fails for a factory that shares packages, placements, state or styles.
     - `store_suite_fails_a_factory_that_ignores_the_tenant`: the mutant.
     - `store_suite_without_tenants_runs_the_same_cases_as_before`.
+
+  - Notes (executed 2026-11-28):
+    - `src/conformance/store.ts`: `storeSuite({ create, reopen?, tenants? })`. With `tenants`, `add` registers `store_tenants_cannot_read_each_others_records` last (after `records_survive_reopen`), so a call without it returns the same 25 cases in the same order. The case opens two tenants with names fresh per run (`lftenant-<run>-a`/`-b`, the `hostSuite` prefix idea, so a database kept across runs starts them empty), writes a package, a placement, state in `""` and `viewer:42` and a style as A, then as B expects `undefined` from `getPackage`, `getPlacement`, both `getState`s and `getStyle`, `[]` from `listPlacements` and `[undefined]` from `load` when present; then B puts a different hash under the same `(id, version)` and must succeed and read its own, A's package is unchanged, and a second `tenants` call with A's name must reach A's state. That last check fixes a contract the plan left implicit: two calls with one name open the same tenant (documented in the JSDoc, spec §13 and the guide), which a per-request factory over one database gives naturally; the test factories keep a map by name.
+    - Tests: `conformance-store.test.ts` gains `tenants_cannot_read_each_others_records`, `store_suite_fails_a_factory_that_ignores_the_tenant` (a factory returning one shared store, and seven mutants that each share one record kind: packages, placements by id, the listing, all state, named-scope state only, styles, `load`) and `store_suite_without_tenants_runs_the_same_cases_as_before`; its `fails` helper takes the suite options instead of a positional `reopen`. `store-memory.test.ts` runs the suite with a `memoryStore()` per tenant name and `store-file.test.ts` with `fileStore(<root>/<tenant>)` under one temporary root removed in `afterAll`.
+    - Docs: spec §7.4 (the "One store per tenant" bullet replaces "opens one store per tenant, or … scopes it itself") and §13 (a `storeSuite` bullet with the `tenants` case); `docs/packages.md` ("One store per tenant" section with the factory example, linked from the `dir` and database paragraphs); `docs/conformance.md` table row; `docs/security.md` (a tenancy bullet, the kit bullet); `docs/security-checklist.md` row; CHANGELOG (Added); `docs/adopters-0.5.md` LF-33 row (its tenancy half; Task 9 adds listing); register: `storeSuite` `widened`, `hostAction` "None." (the adopter test requires a non-"None." action to appear verbatim in the adopters notes; the row carries the how-to).
+    - Gate: the first `bun run check` failed only on formatting and that register text; five `/dom` browser cases timed out under a load average of ~15 and pass alone (28/28). Final `bun run check`: 2410 pass, 0 fail.
 
 - [ ] Task 9: List placements by slot in pages, and list and delete packages (LF-33)
   - Acceptance Criteria:

@@ -3,9 +3,10 @@ import { type ConformanceCase, ConformanceFailure, storeSuite } from "@arnilo/li
 import { memoryStore, type Placement, type Store } from "@arnilo/liveframe/store";
 
 const rule = (suffix: string) => `store_${suffix}`;
-async function fails(create: () => Store, suffix: string, reopen?: (store: Store) => Store) {
+type Options = Omit<Parameters<typeof storeSuite>[0], "create">;
+async function fails(create: () => Store, suffix: string, options: Options = {}) {
   const name = rule(suffix);
-  const c = storeSuite({ create, ...(reopen ? { reopen } : {}) }).find((c) => c.name === name);
+  const c = storeSuite({ create, ...options }).find((c) => c.name === name);
   expect(c).toBeDefined();
   if (!c) throw new Error("Missing conformance case");
   try {
@@ -59,7 +60,7 @@ test("store_suite_catches_broken_stores", async () => {
     const store = memoryStore();
     return { ...store, listPlacements: async () => [...(await store.listPlacements()), null as never] };
   }, "lists_only_placement_records");
-  await fails(memoryStore, "records_survive_reopen", () => memoryStore());
+  await fails(memoryStore, "records_survive_reopen", { reopen: () => memoryStore() });
 });
 
 test("store_suite_cases_are_independent_and_runner_agnostic", async () => {
@@ -235,4 +236,74 @@ test("store_suite_checks_load_only_when_present", async () => {
     (c) => c.name === rule("load_answers_like_separate_reads"),
   ))
     await c.run();
+});
+
+// A tenant factory over memory stores: one store per name, as a database bound per request would be.
+function tenantsOf(open: (tenant: string, shared: Store) => Store) {
+  const shared = memoryStore();
+  const stores = new Map<string, Store>();
+  return (tenant: string) => {
+    const store = stores.get(tenant) ?? open(tenant, shared);
+    stores.set(tenant, store);
+    return store;
+  };
+}
+
+test("tenants_cannot_read_each_others_records", async () => {
+  const cases = storeSuite({ create: memoryStore, tenants: tenantsOf(() => memoryStore()) });
+  const c = cases.find((c) => c.name === rule("tenants_cannot_read_each_others_records"));
+  expect(c).toBeDefined();
+  await c?.run();
+});
+
+test("store_suite_fails_a_factory_that_ignores_the_tenant", async () => {
+  await fails(memoryStore, "tenants_cannot_read_each_others_records", { tenants: tenantsOf((_, shared) => shared) });
+  // Each record kind shared on its own: packages, placements, state, styles and load.
+  const leaks: ((own: Store, shared: Store) => Partial<Store>)[] = [
+    (_, shared) => ({ putPackage: (pkg) => shared.putPackage(pkg), getPackage: (id, v) => shared.getPackage(id, v) }),
+    (_, shared) => ({
+      putPlacement: (placement) => shared.putPlacement(placement),
+      getPlacement: (id) => shared.getPlacement(id),
+    }),
+    (own, shared) => ({
+      putPlacement: async (placement) => {
+        await own.putPlacement(placement);
+        await shared.putPlacement(placement);
+      },
+      listPlacements: () => shared.listPlacements(),
+    }),
+    (_, shared) => ({
+      putState: (id, scope, state) => shared.putState(id, scope, state),
+      getState: (id, scope) => shared.getState(id, scope),
+    }),
+    (own, shared) => ({
+      putState: async (id, scope, state) => {
+        await own.putState(id, scope, state);
+        if (scope !== "") await shared.putState(id, scope, state);
+      },
+      getState: (id, scope) => (scope === "" ? own.getState(id, scope) : shared.getState(id, scope)),
+    }),
+    (_, shared) => ({ putStyle: (style) => shared.putStyle(style), getStyle: (k, id, v) => shared.getStyle(k, id, v) }),
+    (own, shared) => ({
+      putPlacement: async (placement) => {
+        await own.putPlacement(placement);
+        await shared.putPlacement(placement);
+      },
+      load: (requests) => (shared.load as NonNullable<Store["load"]>).call(shared, requests),
+    }),
+  ];
+  for (const leak of leaks)
+    await fails(memoryStore, "tenants_cannot_read_each_others_records", {
+      tenants: tenantsOf((_, shared) => {
+        const own = memoryStore();
+        return { ...own, ...leak(own, shared) };
+      }),
+    });
+});
+
+test("store_suite_without_tenants_runs_the_same_cases_as_before", async () => {
+  const plain = storeSuite({ create: memoryStore }).map((c) => c.name);
+  const tenanted = storeSuite({ create: memoryStore, tenants: tenantsOf(() => memoryStore()) }).map((c) => c.name);
+  expect(plain).not.toContain(rule("tenants_cannot_read_each_others_records"));
+  expect(tenanted).toEqual([...plain, rule("tenants_cannot_read_each_others_records")]);
 });

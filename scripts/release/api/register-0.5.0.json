@@ -605,6 +605,14 @@
     "task": "045 T4"
   },
   {
+    "subpath": "./conformance",
+    "name": "storeSuite",
+    "change": "widened",
+    "reason": "Takes an optional `tenants(name)` factory; with it the suite adds `store_tenants_cannot_read_each_others_records`, which fails a factory whose tenants share records (LF-33).",
+    "hostAction": "None.",
+    "task": "045 T8"
+  },
+  {
     "subpath": "./schemas/*",
     "name": "served.json",
     "change": "added",

@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { storeSuite } from "@arnilo/liveframe/conformance";
 import { memoryStore } from "@arnilo/liveframe/store";
 
-for (const c of storeSuite({ create: memoryStore })) test(c.name, c.run, c.timeout);
+// One store per tenant name: the per-request pattern of spec §7.4 rule 2.
+const tenants = new Map<string, ReturnType<typeof memoryStore>>();
+for (const c of storeSuite({
+  create: memoryStore,
+  tenants: (tenant) => tenants.get(tenant) ?? tenants.set(tenant, memoryStore()).get(tenant)!,
+}))
+  test(c.name, c.run, c.timeout);
 
 test("claims_keep_the_newest_revision_and_at_most_1024", async () => {
   const store = memoryStore();

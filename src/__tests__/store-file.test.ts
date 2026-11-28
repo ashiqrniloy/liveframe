@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, expect, test } from "bun:test";
 import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,6 +41,14 @@ afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 const scopes = new WeakMap<Store, string>();
+let tenantDir: Promise<string> | undefined;
+function tenantRoot() {
+  tenantDir ??= mkdtemp(join(tmpdir(), "liveframe-tenants-"));
+  return tenantDir;
+}
+afterAll(async () => {
+  if (tenantDir) await rm(await tenantDir, { recursive: true, force: true });
+});
 
 test("file_store_reads_0_1_0_directory", async () => {
   const dir = await directory();
@@ -72,6 +80,8 @@ for (const c of storeSuite({
     if (!dir) throw new Error("Unknown store scope");
     return fileStore(dir);
   },
+  // One directory per tenant (`dir/<tenant>`), the per-request pattern of spec §7.4 rule 2.
+  tenants: async (tenant) => fileStore(join(await tenantRoot(), tenant)),
 }))
   test(c.name, c.run, c.timeout);
 

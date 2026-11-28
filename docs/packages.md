@@ -30,7 +30,8 @@ This backend example expects three host-provided values:
   validated catalog and capabilities documents, a nonempty surface id and a
   nonnegative integer revision.
 - `dir`: the directory for this host's persistent records, with one writing
-  process. Use a separate directory per tenant if the app has multiple tenants.
+  process. Use a separate directory per tenant if the app has multiple tenants
+  ([one store per tenant](#one-store-per-tenant)).
 
 The example stores a scenario's inputs to demonstrate a reload. In production,
 the app resolves data and context as the current viewer; scenario data grants
@@ -267,7 +268,7 @@ exists for `expected: undefined`) if more than one process writes state. Impleme
 fetch a placement, its package, its pinned libraries and its state in one query: `loadPlacement` then needs one round
 trip instead of two or more. Return what is stored, unchecked; `loadPlacement` verifies it. Enforce the package hash rule atomically in your
 backend. Keep tenant scoping, authorization and active style selection in the
-app. Stores persist records without validating their semantics; treat every
+app ([one store per tenant](#one-store-per-tenant)). Stores persist records without validating their semantics; treat every
 read as untrusted. `validatePlacement`, `validateState` and `validateStyleRecord`
 are structural checks; validate installed themes/design systems separately.
 
@@ -289,6 +290,31 @@ for (const c of storeSuite({ create: () => myStoreInNewScope() }))
 For persistent stores, supply `reopen(store)` to open the same scope again and
 check persistence. The suite returns runner-independent cases; failures are
 `ConformanceFailure` errors with `rule`, `spec` and bounded `details`.
+
+### One store per tenant
+
+`Store` has no tenant argument. A multi-tenant host keeps one factory that
+returns a `Store` bound to one tenant, and calls it per request with the tenant
+its own authentication established, never one the browser sent. Over a
+database, the bound store adds the tenant to every key it reads and writes;
+with `fileStore`, give each tenant its own directory. Package versions are per
+tenant: two tenants may hold different content under one `(id, version)`. A
+state scope is not a tenant boundary: scopes separate state within one
+tenant's placement, and a scope string grants nothing.
+
+```ts
+const storeFor = (tenant: string): Store => postgresStore(pool, tenant); // your own
+const store = storeFor(session.tenant); // per request
+
+for (const c of storeSuite({ create: () => storeFor(crypto.randomUUID()), tenants: storeFor }))
+  test(c.name, c.run, c.timeout);
+```
+
+With `tenants`, the suite adds `store_tenants_cannot_read_each_others_records`:
+it writes a package, a placement, state in two scopes and a style as one
+tenant, reads each as a second tenant, and fails on anything it finds. Two calls
+with one name must open the same tenant; the suite picks fresh names each run.
+The library enforces nothing here: the case is a test your factory can fail.
 
 ## Loading and state resets
 

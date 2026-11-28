@@ -16,13 +16,19 @@ function json(value: unknown): string | undefined {
   );
 }
 
-/** Each create call must open a fresh, empty scope; reopen opens that same scope again. */
+/**
+ * Each create call must open a fresh, empty scope; reopen opens that same scope again. tenants opens
+ * the store bound to one tenant (spec §7.4 rule 2): two calls with one name share records, and two
+ * names share nothing.
+ */
 export function storeSuite({
   create,
   reopen,
+  tenants,
 }: {
   create(): Store | Promise<Store>;
   reopen?(store: Store): Store | Promise<Store>;
+  tenants?(tenant: string): Store | Promise<Store>;
 }): ConformanceCase[] {
   const cases: ConformanceCase[] = [];
   function add(
@@ -484,6 +490,38 @@ export function storeSuite({
       equal(await opened.getState(placement.id, ""), { count: 3 }, "State must survive reopen");
       equal(await opened.getState(placement.id, "viewer:42"), { count: 42 }, "Scoped state must survive reopen");
       equal(await opened.getStyle(style.kind, style.id, style.version), style, "Style must survive reopen");
+    });
+  if (tenants)
+    add("tenants_cannot_read_each_others_records", async (_store, equal) => {
+      // Each run names its own tenants, so a database kept across runs starts them empty.
+      const run = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+      const a = await tenants(`lftenant-${run}-a`);
+      const b = await tenants(`lftenant-${run}-b`);
+      const { pkg, placement, style } = storeFixture();
+      const { id, version } = pkg.manifest;
+      await a.putPackage(pkg);
+      await a.putPlacement(placement);
+      await a.putState(placement.id, "", { count: 1 });
+      await a.putState(placement.id, "viewer:42", { count: 42 });
+      await a.putStyle(style);
+      equal(await a.getPlacement(placement.id), placement, "A tenant must read its own records");
+      equal(await b.getPackage(id, version), undefined, "A tenant must not read another tenant's package");
+      equal(await b.getPlacement(placement.id), undefined, "A tenant must not read another tenant's placement");
+      equal(await b.listPlacements(), [], "A tenant must not list another tenant's placements");
+      for (const scope of ["", "viewer:42"])
+        equal(await b.getState(placement.id, scope), undefined, "A tenant must not read another tenant's state");
+      equal(await b.getStyle(style.kind, style.id, style.version), undefined, "Styles must be per tenant");
+      if (b.load)
+        equal(await b.load([{ placementId: placement.id, scope: "" }]), [undefined], "load must be per tenant");
+      const other = { ...pkg, hash: `sha256-${"2".repeat(64)}` };
+      await b.putPackage(other);
+      equal(await b.getPackage(id, version), other, "A tenant's package versions must be its own");
+      equal(await a.getPackage(id, version), pkg, "Another tenant's put must not change a package");
+      equal(
+        await (await tenants(`lftenant-${run}-a`)).getState(placement.id, ""),
+        { count: 1 },
+        "One name, one tenant",
+      );
     });
   return cases;
 }
