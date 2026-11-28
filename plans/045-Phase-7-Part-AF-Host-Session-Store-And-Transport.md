@@ -575,6 +575,26 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Docs: spec §11 three bullets (the transport, its drawing, its intents; split to stay under 160 words) and the §13 `/surface` row; `docs/renderer.md` "Connect a surface to a host" (linked from the manual patch example); `docs/host.md` a link after the session frames paragraph; the `docs/adopters-0.5.md` LF-62 row; CHANGELOG (Added).
     - Gates: `bun run check`: 2444 pass, 2 fail (`spec_paragraphs_stay_short` and `source_comments_cite_no_plan_or_decision_ids`, a comment naming plan 046); both fixed and re-run green with build, gen, typecheck, lint and format clean. `bun run demo:test`: 97 pass.
 
+- [x] Task 11a: Close the impact-analysis findings F1–F8 and F10
+  - Acceptance Criteria:
+    - Functional: `docs/security-checklist.md`'s "Keying `Served`" and "Serialising calls" rows describe `createSession` and cite its tests, not LF-28 (F1); `docs/host.md` "What stays yours" names `createSession` for concurrency and keeps the wire, the viewer's session and its key as the host's (F2); the subpath rows of spec §13 (`/host`, `/store`), `README.md` (`/surface`, `/store`, `/host`, `/conformance`) and the `liveframe-execution` skill's `references/architecture.md` list this plan's exports (F3); `docs/conformance.md`'s `storeSuite` row names the `Store.load` case (F4); `docs/migration-0.5.md` gains "Other changes to check" for `SourceCall`'s `id` and `placementId` (F5) and the `fileStore` name-to-id listing rule, which the CHANGELOG also states (F6); the demo host's `resolve` answers by `id` (F7); plan 046 Task 4 names the transport's `patched` step and plan 049's latency row counts the `setState` path and a session render and decides the revive cache (F8); the design note gains "As shipped" (F10).
+    - Performance: n/a — documentation, plan text and a two-line demo change.
+    - Code Quality: no new code path; `bun run check`, `bun run demo:test` and `bun run guide:test` pass.
+    - Security: the checklist rows cite tests that exist (`security_guide_citations_name_existing_tests`).
+  - Approach:
+    - Skills to Use: `karpathy-guidelines`.
+    - Library Documentation to Check Before Implementation: none.
+    - Documentation Reviewed: `plans/evidence/045-impact-analysis.md` F1–F10.
+    - Options Considered: a registered heading under "Breaking changes" for F5 and F6 — rejected: neither is a registered break, and `migration-guide.test.ts` refuses an unregistered heading there.
+    - Chosen Approach: one edit per finding, at the line the finding names.
+    - API Notes and Examples: none.
+    - Files to Create/Edit: `docs/security-checklist.md`, `docs/host.md`, `docs/spec.md`, `README.md`, `.agents/skills/liveframe-execution/references/architecture.md`, `docs/conformance.md`, `docs/migration-0.5.md`, `CHANGELOG.md`, `examples/demo-host/server.ts`, `plans/046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md`, `plans/049-Phase-7-Part-AJ-Release-0-5-0.md`, `plans/evidence/045-host-session-design.md`.
+  - Test Cases to Write:
+    - none new; the docs, migration-guide, security-guide and demo tests cover the edits.
+  - Notes (executed 2026-11-29):
+    - F1: the two checklist rows now say what `createSession` keeps and serialises, and cite `an_unrevivable_record_renders_afresh_above_the_clients_revision`, `concurrent_renders_for_one_key_write_one_revision_each`, `a_lost_compare_never_dispatches_twice` and `servedSuite`'s `served_keys_are_isolated`. F2: "What stays yours" points concurrency at `createSession` and names the wire, the viewer's session and its key as the host's. F3: spec §13 `/host` (`renderPlacements()`, `PageRequest`) and `/store` (`Page`), four `README.md` rows and the skill's `architecture.md` (`.claude/skills/liveframe-execution` is the same file). F4: the `storeSuite` row's `load` clause. F5, F6: `docs/migration-0.5.md` "Other changes to check" (a `##` section, since `migration-guide.test.ts` allows only registered breaks under "Breaking changes"), and a CHANGELOG sentence for the `fileStore` rule. Only `listPlacements` existed in 0.4, and the rule applies to files on the page read, which the text says. F7: the demo's `resolve` answers by `id`. F8: plan 046 Task 4 names `patched`; plan 049's latency row adds the `setState` path and a session render, and decides the revive cache. F10: "As shipped" in the design note.
+    - Gates: `bun run check` passed (build, gen:check, typecheck, lint, format; 2,446 pass, 6 skip, 0 fail, 1,388 s at load 14–17); `bun run demo:test` 97 pass; `bun run guide:test` passed.
+
 - [ ] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/045-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.

@@ -169,10 +169,10 @@ export async function startHost({
     return { ok: false, reason: "pending" };
   }
 
-  /** Read every source of one render as the viewer. A source this host does not offer is `unavailable`. */
+  /** Read every source of one render as the viewer, by each call's `id`. An unoffered source is `unavailable`. */
   const resolve = async (calls: readonly SourceCall[], who: Viewer): Promise<Record<string, SourceResult>> =>
     Object.fromEntries(
-      calls.map(({ alias, source, params }) => {
+      calls.map(({ id, source, params }) => {
         const read = reads[source];
         const slow = slowReads[source];
         const answer: SourceResult = slow
@@ -180,7 +180,7 @@ export async function startHost({
           : read
             ? { ok: true, value: read(isRecord(params) ? params : {}, who) }
             : { ok: false, reason: "unavailable" };
-        return [alias, answer];
+        return [id, answer];
       }),
     );
 

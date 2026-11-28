@@ -19,8 +19,8 @@ One npm package with subpath exports:
 | `/sdk` | JSX runtime, intents, `render()`, `liveframe gen` | No (the CLI entry may read files) |
 | `/sdk/gen` | `generate()`, `generateDefinitions()` (the `liveframe gen` emitters) | No |
 | `/pack` | `pack()`, `verifyPackage()`, `checkPackages()`, `rebindDependencies()` | No |
-| `/store` | Record formats, `Store` interface, `memoryStore()`, `loadPlacement()` | No |
-| `/host` | `renderPlacement()`, `handleIntent()`, `dependents()`: the ordered, stateless request-time pipeline over injected effects (spec §7.7) | No |
+| `/store` | Record formats, `Store` interface (optional `load`, paged `listPlacements`), `Page`, `memoryStore()`, `loadPlacement()` | No |
+| `/host` | `renderPlacement()`, `renderPlacements()`, `handleIntent()`, `dependents()`: the ordered, stateless request-time pipeline over injected effects; `toServedRecord()`, `reviveServed()`, `ServedStore`, `memoryServedStore()` and `createSession()` over them (spec §7.7) | No |
 | `/store/fs` | `fileStore(dir)` | File system |
 | `/preview` | `Runner` interface, `inProcessRunner()`, `createPreview()` | No |
 | `/runner-kit` | `renderModule()`, `linkPackage()` (the in-sandbox half of a runner) | No |
@@ -30,10 +30,10 @@ One npm package with subpath exports:
 | `/preview/worker` | `workerRunner()` | `Worker` global |
 | `/preview/react` | `<Preview>` | Yes (React, DOM) |
 | `/css` | Theme and design system → CSS custom properties and classes | No |
-| `/surface` | `createSurfaceCore()`: arrival validation, revision rules, node contexts, intent completion, confirmation, local state, `when`/`bind` | No |
+| `/surface` | `createSurfaceCore()`: arrival validation, revision rules, node contexts, intent completion, confirmation, local state, `when`/`bind`; `SurfaceFrame` and `createTransport()`, the client half of a host session | No |
 | `/react` | `createRenderer()`, `<Surface>`, `implement()`, error boundaries, portals, focus continuity: an adapter over `/surface` | Yes (React, DOM) |
 | `/dom` | `createDomRenderer()`, `implement()`, `place()`: the plain DOM adapter over `/surface`; client-only | Yes (DOM; no framework) |
-| `/conformance` | `catalogSuite()`, `designSystemSuite()`, `storeSuite()`, `ConformanceCase`, `ConformanceFailure` | No |
+| `/conformance` | `catalogSuite()`, `designSystemSuite()`, `storeSuite()`, `servedSuite()`, `ConformanceCase`, `ConformanceFailure` | No |
 | `/conformance/react` | `rendererSuite()`, `rendererBrowserSuite()`, `conformancePage()` | Yes (React, DOM) |
 | `/conformance/dom` | `domRendererBrowserSuite()`, `domConformancePage()` | Yes (DOM, no framework) |
 

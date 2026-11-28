@@ -264,3 +264,16 @@ No path compiles a validator from anything a record, frame or store answer holds
 6. **Task 7:** `SourceCall` gains `id` and `placementId`, answers are keyed by `id`, and `renderPlacement`'s `id === alias` (ruling 3); at most 64 requests per page (G.1).
 7. **Task 9:** the page field is `items` (Y.1); `deletePackage` keeps a tombstone (Y.4); the reference cursor binds the slot (Y.3). The plan's handoff "after `deletePackage`, the pin is the only protection" no longer holds and is amended.
 8. **Task 10:** `createTransport` takes `placements` and an optional `report`, and `draw` may return `false` (F.2).
+
+## As shipped
+
+Recorded by Task 11. Where a task departed from the rules above, the task's notes in the plan give the reason; the code and spec follow the forms below.
+
+- **P.2 (Task 3).** Revive checks the record's envelope with `validateServedEnvelope`, which checks `tree` only as an object, and leaves the tree to the compiled validator, so a tree is walked once. The verified manifest's `(id, version)` must also equal the record's (`invalid-document` at `/package`). Verification errors are reported under `/package`.
+- **T.3 (Task 4).** The key's 1 to 512 characters are counted in code points, as scopes are, not UTF-16 units.
+- **N (Task 5).** `SurfaceFrame` is defined and exported from `/surface` in Task 5, because the session answers it. A session record is read with `validateSessionEnvelope` and then revived; revive errors are reported under `/served`. `IntentArgs.publish` gains a second argument, the frame's `actions`. A lost compare is retried at most four times, then `version-conflict` at `/key`.
+- **L.3 (Task 6).** A call that brings its own `state` (the `setState` path) reads separately and never calls `Store.load`, since `load` would add the state read. The reference stores build `load` from their own reads (`loadByReads`), awaited in `loadPlacement`'s check order so the same error wins.
+- **G (Task 7).** A store that rejects (an I/O failure) rejects the whole `renderPlacements` call, as it rejects `renderPlacement`; a typed refusal fails only its own placement. A malformed `load` answer is `invalid-document` at `/load/<i>`.
+- **K (Task 8).** `storeSuite`'s `tenants` case is registered last, and two `tenants` calls with one name open the same tenant.
+- **Y (Task 9).** The reference cursor is base64url of ASCII-only JSON `{ after, slot? }`, with `after` the last key as an array, and must re-encode to itself. `fileStore` sorts by the ids its file names decode to, reads only the page's files, and fails a listing on a file whose record id is not the one its name encodes (`invalid-document`). Tombstones live at `tombstones/<id>/<version>.json`. `listVersions` is unpaged.
+- **F (Task 10).** `TransportReport` has three kinds: `frame-ignored` (`malformed` or `unknown-placement`), `patch-failed` and `request-failed`; a gap is not reported, since `request` is the response. A frame at or below the held revision is ignored without a report. F.4's patch step is `patched` in `src/surface/transport.ts`. No `navigate` intent exists yet, so plan 047 adds the transport's refusal with the intent.

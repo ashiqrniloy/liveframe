@@ -459,7 +459,9 @@ for (const [i, result] of page.entries()) {
 
 The library never holds these, on purpose. The [security checklist](security-checklist.md) lists every duty, with what the library checks beside it.
 
-- **Concurrency.** Serialise calls per placement and scope. A stateless function
+- **Concurrency.** Serialise calls per placement and scope, or use
+  [`createSession`](#several-replicas), which serialises them through your `ServedStore`'s
+  compare-and-set. A stateless function
   cannot tell two callers holding the same stale `previous` apart. In a host with
   several processes, give your `Store` an atomic `putStateIf` (a conditional
   update in your database): then concurrent `setState` calls keep each other's
@@ -482,7 +484,9 @@ The library never holds these, on purpose. The [security checklist](security-che
   `served` (and revoke what it offered) so a stale tab cannot act on the old tree.
 - **Read de-duplication.** `renderPlacements` hands a page's reads to `resolve` in one call, but two
   placements that read the same source still make two calls in it: de-duplicate them there.
-- **Transport, sessions, identity, tenancy, approval.** Approval includes pinning: put the approved package's
+- **The wire, the viewer's session, identity, tenancy, approval.** `createSession` and `createTransport` are
+  helpers over data you carry: you choose the protocol and encoding, build each session key from the viewer's
+  session, and own the `ServedStore` behind it. Approval includes pinning: put the approved package's
   `hash` on each placement's `widget.hash`, so `renderPlacement` refuses a package swapped under the same
   `id@version` (`hash-mismatch` at `/widget/hash`) before any runner call. Revocation goes in
   [`admit`](#admit-packages).

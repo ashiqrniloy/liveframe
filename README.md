@@ -178,11 +178,11 @@ if (patch.ok) {
 | `@arnilo/liveframe/sdk` | The JSX runtime (`/sdk/jsx-runtime`, `/sdk/jsx-dev-runtime`), intent helpers and `render()` |
 | `@arnilo/liveframe/sdk/gen` | The host-side emitters behind `liveframe gen`: `generate()`, `generateDefinitions()`, `generateElementsSchema()`, `generateTemplateSchema()` and `generateDigest()` (the agent digest, `liveframe gen --digest`) |
 | `@arnilo/liveframe/react` | The renderer: `createRenderer()`, `<Surface>` and `implement()` |
-| `@arnilo/liveframe/surface` | The framework-independent surface core under `/react`: `createSurfaceCore()`, node contexts and local state |
+| `@arnilo/liveframe/surface` | The framework-independent surface core under `/react`: `createSurfaceCore()`, node contexts and local state, and `createTransport()`, which applies a host session's `SurfaceFrame`s in the browser |
 | `@arnilo/liveframe/css` | The scoped CSS projection and the class, style, scope and variable helpers; the host inserts sheets |
 | `@arnilo/liveframe/pack` | Package and scenario formats, structural validators, `pack()`, `verifyPackage()`, `checkPackages()`, `canonicalJson()` and `packageHash()` |
-| `@arnilo/liveframe/store` | Record formats, the `Store` interface, `memoryStore()`, `loadPlacement()` and `recordMigrations` (what `liveframe migrate` applies) |
-| `@arnilo/liveframe/host` | `renderPlacement()`, `handleIntent()` and `dependents()`: the ordered, stateless request-time render and intent pipeline, and which placements a change touches |
+| `@arnilo/liveframe/store` | Record formats, the `Store` interface with its paged listing and optional `load`, `memoryStore()`, `loadPlacement()` and `recordMigrations` (what `liveframe migrate` applies) |
+| `@arnilo/liveframe/host` | `renderPlacement()`, `renderPlacements()`, `handleIntent()` and `dependents()`: the ordered, stateless request-time render and intent pipeline, and which placements a change touches; `toServedRecord()`, `reviveServed()`, `memoryServedStore()` and `createSession()`, which keep a served surface across replicas |
 | `@arnilo/liveframe/store/fs` | `fileStore(dir)`, which reads and writes the file system |
 | `@arnilo/liveframe/preview` | The `Runner` interface, `inProcessRunner()`, `templateRunner()` and `createPreview()` |
 | `@arnilo/liveframe/authoring` | Nine typed authoring operations without MCP; the host supplies its runner |
@@ -194,7 +194,7 @@ if (patch.ok) {
 | `@arnilo/liveframe/dom` | The plain DOM adapter: `createDomRenderer()`, `implement()` and `place()`, with no framework |
 | `@arnilo/liveframe/preview/worker` | `workerRunner()`, which needs the `Worker` global |
 | `@arnilo/liveframe/preview/react` | `<Preview>` |
-| `@arnilo/liveframe/conformance` | Host-API-free catalog, design-system, store, runner and intent-endpoint suites |
+| `@arnilo/liveframe/conformance` | Host-API-free catalog, design-system, store, served-store, runner and intent-endpoint suites |
 | `@arnilo/liveframe/conformance/react` | The renderer suites and `conformancePage()` |
 | `@arnilo/liveframe/conformance/dom` | The same renderer cases against `/dom` implementations, and `domConformancePage()` |
 | `@arnilo/liveframe/schemas/<format>.json` | The JSON Schema for every format |

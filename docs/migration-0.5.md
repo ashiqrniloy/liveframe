@@ -317,3 +317,18 @@ Adopter checklist:
 - [ ] In a custom store, accept `{ slot?, cursor?, limit? }`, page by the last id returned rather than an offset, and
   run `storeSuite()` again: it now covers paging, the slot filter and the bounds.
 - [ ] Where you list a slot's placements, pass `slot` and follow `next` instead of filtering every placement.
+
+## Other changes to check
+
+These are not registered breaks, but code that relied on the old behaviour notices them:
+
+- **`SourceCall` gains `id` and `placementId`.** `resolve` answers under each call's `id`. For `renderPlacement`,
+  `id` equals `alias`, so a resolver keyed by `alias` keeps working. Under `renderPlacements`, `id` is unique within
+  the page and a resolver keyed by `alias` gets every call `failed`: answer by `id`
+  ([render a page](host.md#render-a-page)). Code that builds a `SourceCall` itself, such as a test fake, adds both
+  fields.
+- **`fileStore` lists by the ids its file names encode.** A placement file whose record id is not the one its name
+  encodes now fails `listPlacements` with `invalid-document` when the page reaches it, where 0.4 listed the record's
+  own id; the new `listPackages` and `listVersions` hold package files to the same rule. `fileStore` always writes
+  matching names, so only a file copied or renamed by hand is affected: delete it and put the record again
+  ([package guide](packages.md)).
