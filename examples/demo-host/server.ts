@@ -1,19 +1,17 @@
 import { checkValue, type Intent, type IntentOrigin, type Json, LiveframeFailure } from "@arnilo/liveframe";
 import {
-  type Actions,
+  createSession,
   type DispatchResult,
   dependents,
   type HostEvent,
-  handleIntent,
   type IntentContext,
-  renderPlacement,
-  type Rendered,
-  type Served,
+  memoryServedStore,
   type SourceCall,
   type SourceResult,
 } from "@arnilo/liveframe/host";
 import { pack, rebindDependencies, verifyPackage, type WidgetPackage } from "@arnilo/liveframe/pack";
 import { createPreview } from "@arnilo/liveframe/preview";
+import type { SurfaceFrame } from "@arnilo/liveframe/surface";
 import { workerRunner } from "@arnilo/liveframe/preview/worker";
 import { validatePlacement, verifiedPackages } from "@arnilo/liveframe/store";
 import { fileStore } from "@arnilo/liveframe/store/fs";
@@ -118,12 +116,15 @@ export async function startHost({
   if (!drafted.ok) throw new AggregateError(drafted.errors, "The preview draft does not pack");
   const draftPackage = drafted.value;
 
-  // The host's own state. The library keeps none: it gets the last accepted frame and the action statuses back
-  // on every call, and hands the next ones out.
+  // The host's own state. The library keeps none: each served surface and its action statuses live in the
+  // `ServedStore` the session is given, so any replica could take the next request.
   const actions: ActionRecord[] = [];
   const events: HostEvent[] = [];
-  const served = new Map<string, Served>();
-  const results = new Map<string, Actions>();
+  const servedStore = memoryServedStore();
+  /** One viewer, so one record per placement and scope. A real host puts its viewer session in the key. */
+  const keyOf = (id: string) => JSON.stringify(["demo-viewer", id, scope]);
+  /** The placements rendered so far, for `dependents`. */
+  const placed = new Set<string>();
   /** The last revision of a placement that was replaced, so its next tree is not mistaken for a stale one. */
   const floors = new Map<string, number>();
   // The host's data. A widget only asks for it by name; `resolve` reads it as the viewer.
@@ -219,45 +220,53 @@ export async function startHost({
     },
   };
 
-  /** Render a placement as the viewer would see it now. An unchanged render comes back skipped, as `previous`. */
-  async function surface(id: string) {
-    const previous = served.get(id);
-    const rendered = await renderPlacement({
-      ...wiring,
+  const surfaces = createSession(wiring, servedStore);
+  /** What each rendered placement reads, from its stored record: which surfaces a change makes stale. */
+  const readers = async () =>
+    (await Promise.all([...placed].map((id) => servedStore.get(keyOf(id))))).flatMap((record) =>
+      record ? [record.served] : [],
+    );
+
+  /**
+   * Render a placement as the viewer would see it now. The frame is a patch when the client holds its base, the whole
+   * tree otherwise, and absent when an unchanged render meets a client that already holds it.
+   */
+  async function surface(id: string, accepted: Map<string, number>) {
+    const held = accepted.get(id) ?? floors.get(id);
+    const drawn = await surfaces.render({
+      key: keyOf(id),
       placementId: id,
       catalogId: catalog.catalogId,
       scope,
       viewer,
       context: {},
-      actions: results.get(id) ?? {},
-      ...(previous ? { previous } : { revision: (floors.get(id) ?? 0) + 1 }),
+      ...(held === undefined ? {} : { accepted: held }),
     });
-    if (rendered.ok && !rendered.value.skipped) {
-      served.set(id, rendered.value.served);
+    if (drawn.ok) {
+      placed.add(id);
+      floors.delete(id);
+      const { rendered } = drawn.value;
       // A placement moved to a new widget version: the library mapped its old state (`migrateState`); keeping it is ours.
-      if (rendered.value.migrated) await store.putState(id, scope, rendered.value.served.state);
+      if (!rendered.skipped && rendered.migrated) await store.putState(id, scope, rendered.served.state);
     }
-    return rendered;
+    return drawn;
   }
 
-  /**
-   * What goes to the client. It gets the patch only when it holds the patch's base; anyone else gets the whole tree
-   * (spec §7.7); a skipped render has no patch, so it goes whole. `accepted` maps a placement to the revision the
-   * client last accepted, and is updated as frames go.
-   */
-  function frame(rendered: Rendered, accepted: Map<string, number>) {
-    const next = rendered.served;
-    const patch =
-      !rendered.skipped && rendered.patch && accepted.get(next.placementId) === rendered.patch.base
-        ? rendered.patch
-        : undefined;
+  /** What goes to the client, in this demo's wire shape; `accepted` is updated as frames go. */
+  function frame(next: SurfaceFrame, accepted: Map<string, number>) {
     accepted.set(next.placementId, next.revision);
     return {
       placement: next.placementId,
       revision: next.revision,
-      manifest: next.manifest,
-      ...(patch ? { patch } : { tree: next.tree }),
+      ...("patch" in next ? { patch: next.patch } : { tree: next.tree, manifest: next.manifest }),
       actions: actions.filter((entry) => entry.placement === next.placementId),
+    };
+  }
+  /** Send a render's frame, if it has one. */
+  function emitDrawn(emit: (line: unknown) => void, id: string, accepted: Map<string, number>) {
+    return (drawn: Awaited<ReturnType<typeof surface>>) => {
+      if (!drawn.ok) emit({ placement: id, error: "Surface unavailable" });
+      else if (drawn.value.frame) emit(frame(drawn.value.frame, accepted));
     };
   }
   /**
@@ -269,11 +278,9 @@ export async function startHost({
       const sources = [...reading.keys()];
       await Promise.all(reading.values());
       for (const source of sources) reading.delete(source);
-      const readers = [...served.values()];
-      for (const id of new Set(sources.flatMap((source) => dependents(readers, { source })))) {
-        const next = await surface(id);
-        emit(next.ok ? frame(next.value, accepted) : { placement: id, error: "Surface unavailable" });
-      }
+      const current = await readers();
+      for (const id of new Set(sources.flatMap((source) => dependents(current, { source }))))
+        emitDrawn(emit, id, accepted)(await surface(id, accepted));
     }
   }
 
@@ -359,43 +366,35 @@ export async function startHost({
       return error("Expected { intent, origin }", 400);
     const { intent, origin } = body as { intent: Intent; origin: IntentOrigin };
     const accepted = revisionsFrom(body.accepted);
+    const held = accepted.get(id);
     return streamed(async (emit) => {
-      const current = served.get(id);
-      if (!current) return error("Load the surface before sending an intent", 404);
-      // Check, then authorise, then act: the library fixes that order (law 4). Every frame it renders is
+      // Check, then authorise, then act: the library fixes that order (law 4). Every frame it renders is stored, then
       // pushed as it is made, so `pending` is seen before the operation finishes.
-      const handled = await handleIntent({
-        ...wiring,
-        served: current,
+      const answered = await surfaces.intent({
+        key: keyOf(id),
         origin,
         intent,
         viewer,
         context: {},
-        actions: results.get(id) ?? {},
+        ...(held === undefined ? {} : { accepted: held }),
         authorize,
         dispatch,
-        publish: (next) => {
-          served.set(id, next.served);
-          emit(frame(next, accepted));
-        },
+        publish: (next) => emit(frame(next, accepted)),
       });
-      if (!handled.ok) {
-        if (handled.actions) results.set(id, handled.actions);
-        return Response.json({ errors: handled.errors }, { status: failure(handled.errors) });
+      if (!answered.ok) {
+        if (answered.errors.some((entry) => entry.kind === "not-found" && entry.pointer === "/key"))
+          return error("Load the surface before sending an intent", 404);
+        return Response.json({ errors: answered.errors }, { status: failure(answered.errors) });
       }
-      served.set(id, handled.value.served);
-      results.set(id, handled.value.actions);
+      if (answered.value.frame) emit(frame(answered.value.frame, accepted));
       // The action may have changed what other placements read: re-render exactly those.
       if (intent.type === "action") {
         const changed = affects[intent.name] ?? [];
         for (const source of changed) landed.delete(source);
-        const readers = [...served.values()];
-        const stale = new Set(changed.flatMap((source) => dependents(readers, { source })));
+        const current = await readers();
+        const stale = new Set(changed.flatMap((source) => dependents(current, { source })));
         stale.delete(id);
-        for (const other of stale) {
-          const next = await surface(other);
-          emit(next.ok ? frame(next.value, accepted) : { placement: other, error: "Surface unavailable" });
-        }
+        for (const other of stale) emitDrawn(emit, other, accepted)(await surface(other, accepted));
       }
       await settle(emit, accepted);
       return undefined;
@@ -478,9 +477,9 @@ export async function startHost({
           await store.putPlacement(placement.value);
           // The next tree is a different widget's: forget the old frame, but keep counting revisions from it.
           const { id } = placement.value;
-          floors.set(id, served.get(id)?.revision ?? floors.get(id) ?? 0);
-          served.delete(id);
-          results.delete(id);
+          const last = await servedStore.get(keyOf(id));
+          floors.set(id, last?.served.revision ?? floors.get(id) ?? 0);
+          await surfaces.drop(keyOf(id));
           // A new placement starts from the widget's initial state; an existing one keeps its state.
           if ((await store.getState(id, scope)) === undefined)
             await store.putState(id, scope, pkg.manifest.initialState);
@@ -497,10 +496,9 @@ export async function startHost({
         const base = Number(new URL(request.url).searchParams.get("base"));
         const accepted = new Map(Number.isInteger(base) && base > 0 ? [[id, base] as const] : []);
         return streamed(async (emit) => {
-          const rendered = await surface(id);
-          if (!rendered.ok)
-            return Response.json({ errors: rendered.errors, error: "Surface unavailable" }, { status: 404 });
-          emit(frame(rendered.value, accepted));
+          const drawn = await surface(id, accepted);
+          if (!drawn.ok) return Response.json({ errors: drawn.errors, error: "Surface unavailable" }, { status: 404 });
+          emitDrawn(emit, id, accepted)(drawn);
           await settle(emit, accepted);
           return undefined;
         });

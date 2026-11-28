@@ -240,6 +240,46 @@ code points). `memoryServedStore()` serves tests and a single node; for several
 replicas, implement the interface on your database and run `servedSuite()`
 ([conformance](conformance.md)). Eviction, expiry and size limits are yours.
 
+### Several replicas
+
+`createSession(host, servedStore)` does the read, revive, render and write for
+you, and answers each client a frame it can take:
+
+```ts
+import { createSession } from "@arnilo/liveframe/host";
+
+const session = createSession(host, servedStore); // once, beside `host`
+const key = JSON.stringify([viewerSession, placementId, scope]);
+
+const drawn = await session.render({ key, placementId, catalogId, scope, viewer, context, accepted });
+if (drawn.ok && drawn.value.frame) send(drawn.value.frame);
+
+const answered = await session.intent({ key, origin, intent, viewer, context, accepted, authorize, dispatch, publish: send });
+if (answered.ok && answered.value.frame) send(answered.value.frame);
+```
+
+`accepted` is the revision the client last drew for this placement (none for a
+new client). A frame (`SurfaceFrame` from `@arnilo/liveframe/surface`) carries
+`placementId`, `revision` and the package `hash`, and either a `patch`, when the
+client holds its base under the same package, or the whole `tree` with its
+`manifest`. A skipped render answers no frame to a client that already holds the
+tree, and the tree to one that is behind. `publish` gets each frame of an intent
+(`pending`, then the result) only after it is stored; the call's answer then has
+no frame left to send.
+
+The session keeps nothing between calls: two replicas serialise on the store's
+compare-and-set, and a lost compare is read again and retried, at most four
+times, then `version-conflict` at `/key`. An intent never runs twice for that:
+only the render and the write are retried, with the action's outcome laid over
+the winner's statuses. Exactly-once dispatch across replicas is your `Store`'s
+`claimIntent`; without it, two replicas that read one record can both dispatch
+one intent, so `dispatch` must tolerate a repeat. A record that fails to revive,
+or one for another placement or scope, raises `session-unrevivable` and the
+surface renders afresh above `accepted`. An intent for a key with no record is
+`not-found` at `/key` and runs nothing: the client loads the surface again. Call
+`session.drop(key)` when you replace, delete or disable a placement.
+`renderPlacement` and `handleIntent` stay public: the session is optional.
+
 ## Handle an intent
 
 On the client, resolve `onIntent`'s promise after the answering frame has been

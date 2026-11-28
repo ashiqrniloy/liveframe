@@ -9,3 +9,4 @@ export {
   type SurfaceEvent,
   type SurfaceSnapshot,
 } from "./core.ts";
+export type { SurfaceFrame } from "./frame.ts";

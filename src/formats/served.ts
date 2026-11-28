@@ -99,3 +99,15 @@ export function validateSessionRecord(doc: unknown): Result<SessionRecord> {
     "urn:liveframe:ui-tree:1": treeSchema,
   }) as Result<SessionRecord>;
 }
+
+/** `validateSessionRecord` with its `served` half checked as `validateServedEnvelope` does: for `createSession`. */
+export function validateSessionEnvelope(
+  doc: unknown,
+): Result<Omit<SessionRecord, "served"> & { readonly served: unknown }> {
+  const json = validateJson(doc);
+  if (!json.ok) return json;
+  // Compiled from `envelopeSchema`: `checkFormat` caches by schema and fragment, so the strict form keeps its own.
+  return checkFormat(envelopeSchema, doc, "/$defs/session", { "urn:liveframe:served:1": envelopeSchema }) as Result<
+    Omit<SessionRecord, "served"> & { readonly served: unknown }
+  >;
+}

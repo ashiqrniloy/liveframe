@@ -141,4 +141,6 @@ export type HostEvent = Readonly<
     }
   | { type: "action-failed"; placementId: string; action: string; error?: string }
   | { type: "publish-failed"; placementId: string; error?: string }
+  /** `createSession` read a record it could not revive, or one for another placement or scope, and rendered afresh. */
+  | { type: "session-unrevivable"; placementId: string; errors: readonly LiveframeError[] }
 >;

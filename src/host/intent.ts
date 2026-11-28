@@ -70,9 +70,10 @@ export type IntentArgs<V> = HostWiring<V> & {
   readonly dispatchTimeoutMs?: number;
   /**
    * Push delivery of each rendered frame (`pending`, then the result), always `skipped: false`: a render that changed
-   * nothing is not published. Without it no `pending` frame is rendered.
+   * nothing is not published. Without it no `pending` frame is rendered. `actions` is the map the frame was rendered
+   * with, which a host that stores each frame keeps beside it.
    */
-  readonly publish?: (rendered: Extract<Rendered, { skipped: false }>) => unknown;
+  readonly publish?: (rendered: Extract<Rendered, { skipped: false }>, actions: Actions) => unknown;
 };
 
 /** `patch` is the last render's patch, when this call rendered and it was computable. */
@@ -95,7 +96,7 @@ const put = (actions: Actions, key: string, entry: ActionStatus): Actions =>
   Object.fromEntries([...Object.entries(actions).filter(([k]) => k !== key), [key, entry]]);
 
 /** `put` within the bound: evict the oldest settled entries first, or `undefined` when every entry is pending. */
-function admit(actions: Actions, key: string, entry: ActionStatus): Actions | undefined {
+export function admit(actions: Actions, key: string, entry: ActionStatus): Actions | undefined {
   const rest = Object.entries(actions).filter(([k]) => k !== key);
   while (rest.length >= MAX_ACTIONS) {
     const oldest = rest.findIndex(([, status]) => status.status !== "pending");
@@ -150,7 +151,7 @@ type Run<V> = {
   /** Render `actions` against `previous` (default: the served frame). */
   readonly render: (actions: Actions, previous?: Served) => Promise<Result<Rendered>>;
   /** Deliver a frame to a push host, unless the render was skipped. A throw is contained: the effect has happened either way. */
-  readonly send: (frame: Rendered) => Promise<void>;
+  readonly send: (frame: Rendered, actions: Actions) => Promise<void>;
   /** H8–H9. Render the next map, deliver it and answer. */
   readonly finish: (actions: Actions, previous?: Served) => Promise<HandleResult>;
   /** H8–H9 for a refusal: no effect ran, so a map that says what it said before has nothing new to show. */
@@ -172,10 +173,10 @@ function begin<V>(args: IntentArgs<V>, install: Installs[string], notify: Notify
       actions,
       previous,
     });
-  const send = async (frame: Rendered) => {
+  const send = async (frame: Rendered, actions: Actions) => {
     if (!publish || frame.skipped) return;
     try {
-      await publish(frame);
+      await publish(frame, actions);
     } catch (error) {
       notify?.({ type: "publish-failed", placementId, ...(error instanceof Error ? { error: error.name } : {}) });
     }
@@ -183,7 +184,7 @@ function begin<V>(args: IntentArgs<V>, install: Installs[string], notify: Notify
   const finish = async (actions: Actions, previous?: Served): Promise<HandleResult> => {
     const next = await render(actions, previous);
     if (!next.ok) return { ok: false, errors: next.errors, actions };
-    await send(next.value);
+    await send(next.value, actions);
     return { ok: true, value: handled(next.value, actions) };
   };
   let context: IntentContext | undefined;
@@ -351,7 +352,7 @@ async function applyState<V>(run: Run<V>, intent: Extract<Intent, { type: "setSt
     { ...base, state: next },
   );
   if (!rendered.ok) return rendered;
-  await run.send(rendered.value);
+  await run.send(rendered.value, actions);
   return { ok: true, value: handled(rendered.value, actions) };
 }
 
@@ -447,7 +448,7 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
     const frame = await run.render(pending);
     if (frame.ok) {
       latest = frame.value.served;
-      await run.send(frame.value);
+      await run.send(frame.value, pending);
     }
   }
   // H6–H9. Dispatch, record, re-render against the latest frame, deliver, answer.

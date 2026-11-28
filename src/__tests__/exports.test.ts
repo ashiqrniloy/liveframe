@@ -85,6 +85,7 @@ test("css_exports_are_pinned", () => {
 
 test("host_export_surface", () => {
   expect(Object.keys(host).sort()).toEqual([
+    "createSession",
     "dependents",
     "handleIntent",
     "memoryServedStore",

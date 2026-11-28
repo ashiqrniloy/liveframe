@@ -11,6 +11,14 @@ export {
 export { type RenderArgs, renderPlacement } from "./render.ts";
 export { type ReviveWiring, reviveServed, toServedRecord } from "./served.ts";
 export { memoryServedStore, type ServedStore } from "./served-store.ts";
+export {
+  type Answered,
+  createSession,
+  type Drawn,
+  type Session,
+  type SessionIntentArgs,
+  type SessionRenderArgs,
+} from "./session.ts";
 export type {
   Actions,
   HostEvent,

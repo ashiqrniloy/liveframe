@@ -1,5 +1,6 @@
 // Plan 030 T2-T4: pipeline overhead of renderPlacement and handleIntent beyond the injected calls (budget 0.2 ms), and dependents over 1,000 placements.
 // Plan 045 T3: reviveServed on the 679-node agent-home tree (budget 12 ms).
+// Plan 045 T5: a skipped createSession render on that tree over memoryServedStore (budget 27 ms, twice the first measurement): the skip plus one revive and one copy.
 
 import { strict as assert } from "node:assert";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -10,8 +11,10 @@ import catalogDoc from "../examples/demo-host/catalog.json" with { type: "json" 
 import { drafts, packageOptions } from "../src/__tests__/fixtures/widgets/drafts.ts";
 import { frozenJsonCopy, sameJson } from "../src/formats/json.ts";
 import {
+  createSession,
   dependents,
   handleIntent,
+  memoryServedStore,
   renderPlacement,
   reviveServed,
   type Served,
@@ -558,6 +561,16 @@ try {
   });
   // Its split: compiling the validator from the verified manifest, which no in-process `previous` pays.
   const homeCompile = await timeCode(() => compileValidator({ ...homeInstall, manifest: homePkg.manifest }));
+  // Plan 045 T5: the same request through a session, which keeps no `Served` in the process.
+  const { store: _s, runner: _r, installs: _i, resolve: _x, verified: _v, runOptions: _o, ...homeRequest } = homeWiring;
+  const homeServed = memoryServedStore();
+  const homeSession = createSession(homeWiring, homeServed);
+  const sessionKey = JSON.stringify(["bench", homeRequest.placementId, ""]);
+  assert((await homeSession.render({ ...homeRequest, key: sessionKey })).ok);
+  const homeSessionMs = await timeCode(async () => {
+    const drawn = await homeSession.render({ ...homeRequest, key: sessionKey, accepted: homeFirst.revision });
+    assert(drawn.ok && drawn.value.rendered.skipped);
+  });
 
   console.log(
     JSON.stringify({
@@ -593,6 +606,7 @@ try {
         diffTreesMs: homeDiff,
       },
       revive: { reviveMs: homeRevive, compileValidatorMs: homeCompile },
+      session: { skippedRenderMs: homeSessionMs },
     }),
   );
   metric("code_render_uncached_ms", homeRenderUncached);
@@ -617,6 +631,7 @@ try {
   metric("code_split_diff_trees_ms", homeDiff);
   metric("code_revive_ms", homeRevive);
   metric("code_revive_compile_validator_ms", homeCompile);
+  metric("code_session_render_ms", homeSessionMs);
   budget(load <= 0.8, `template verified loadPlacement ${load.toFixed(3)} ms exceeds the 0.8 ms budget`);
   budget(
     homeLoadVerified <= 5,
@@ -633,6 +648,10 @@ try {
   budget(homeEquality <= 1.5, `agent-home package sameJson ${homeEquality.toFixed(3)} ms exceeds the 1.5 ms budget`);
   // Set from the first measurement (5.9–7.0 ms at load ~11): store read, verified-cache hit, compile, one validation.
   budget(homeRevive <= 12, `agent-home reviveServed ${homeRevive.toFixed(3)} ms exceeds the 12 ms budget`);
+  budget(
+    homeSessionMs <= 27,
+    `agent-home skipped session render ${homeSessionMs.toFixed(3)} ms exceeds the 27 ms budget`,
+  );
 } finally {
   await rm(homeDir, { recursive: true, force: true });
 }

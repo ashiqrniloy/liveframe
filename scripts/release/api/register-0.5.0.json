@@ -285,9 +285,9 @@
     "subpath": "./host",
     "name": "HostEvent",
     "change": "widened",
-    "reason": "Adds the `unconfirmed` reason to `intent-refused` for a confirm-required action lacking the confirmation assertion (LF-22), the `duplicate` reason for an intent id the store already claimed (LF-23), and the `busy` reason for an action whose result key is still pending (LF-23).",
+    "reason": "Adds the `unconfirmed` reason to `intent-refused` for a confirm-required action lacking the confirmation assertion (LF-22), the `duplicate` reason for an intent id the store already claimed (LF-23), and the `busy` reason for an action whose result key is still pending (LF-23). Adds `session-unrevivable`, raised by `createSession` for a stored record it cannot revive (LF-28).",
     "hostAction": "Handle `unconfirmed` if you switch on refusal reasons.",
-    "task": "044 T4, 044 T5, 044 T6"
+    "task": "044 T4, 044 T5, 044 T6, 045 T5"
   },
   {
     "subpath": "./host",
@@ -306,9 +306,9 @@
     "subpath": "./host",
     "name": "IntentArgs",
     "change": "changed",
-    "reason": "An action whose result key holds a `pending` entry in the `actions` passed in is refused with `intent-refused` (`busy`) before `authorize`; the call returns the `served` and `actions` it was given and dispatches nothing (LF-23). Adds the optional `dispatchTimeoutMs`, a positive integer up to 2,147,483,647: a dispatch not settled by then is recorded `failed` (`\"The action timed out\"`) with an `action-failed` event carrying `error: \"TimeoutError\"`, and its late result is ignored; without it no timer is set (LF-23). `authorize` and `dispatch` gain an optional third argument, the frozen `IntentContext`; two-argument callbacks still work (LF-24). `publish` receives a `Rendered` (always `skipped: false`) in place of a `Served`, and a skipped render is not published (backlog: skipped `renderPlacement`).",
+    "reason": "An action whose result key holds a `pending` entry in the `actions` passed in is refused with `intent-refused` (`busy`) before `authorize`; the call returns the `served` and `actions` it was given and dispatches nothing (LF-23). Adds the optional `dispatchTimeoutMs`, a positive integer up to 2,147,483,647: a dispatch not settled by then is recorded `failed` (`\"The action timed out\"`) with an `action-failed` event carrying `error: \"TimeoutError\"`, and its late result is ignored; without it no timer is set (LF-23). `authorize` and `dispatch` gain an optional third argument, the frozen `IntentContext`; two-argument callbacks still work (LF-24). `publish` receives a `Rendered` (always `skipped: false`) in place of a `Served`, and a skipped render is not published (backlog: skipped `renderPlacement`). `publish` also receives the `actions` the frame was rendered with, as a second argument (LF-28).",
     "hostAction": "Store the `actions` every call returns, so a settled key can run again.",
-    "task": "044 T6, 044 T7, 045 T2",
+    "task": "044 T6, 044 T7, 045 T2, 045 T5",
     "migration": "A pending action refuses a second run",
     "behavior": {
       "file": "src/__tests__/host-intent.test.ts",
@@ -515,6 +515,62 @@
     "reason": "An in-memory `ServedStore` for tests and single-node hosts; copies on `put` and `get`, with no eviction or expiry (LF-28).",
     "hostAction": "None.",
     "task": "045 T4"
+  },
+  {
+    "subpath": "./host",
+    "name": "createSession",
+    "change": "added",
+    "reason": "A session for a host with several replicas: `render`, `intent` and `drop` over a `ServedStore`, serialised by its compare-and-set, answering each client a `SurfaceFrame` (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T5"
+  },
+  {
+    "subpath": "./host",
+    "name": "Session",
+    "change": "added",
+    "reason": "The type `createSession` returns (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T5"
+  },
+  {
+    "subpath": "./host",
+    "name": "SessionRenderArgs",
+    "change": "added",
+    "reason": "The arguments of `Session.render`: a render's, plus `key` and the client's `accepted` revision (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T5"
+  },
+  {
+    "subpath": "./host",
+    "name": "SessionIntentArgs",
+    "change": "added",
+    "reason": "The arguments of `Session.intent`: an intent's, plus `key`, `accepted`, and a `publish` that receives `SurfaceFrame`s (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T5"
+  },
+  {
+    "subpath": "./host",
+    "name": "Drawn",
+    "change": "added",
+    "reason": "What `Session.render` answers: the `Rendered` and the frame the client needs, if any (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T5"
+  },
+  {
+    "subpath": "./host",
+    "name": "Answered",
+    "change": "added",
+    "reason": "What `Session.intent` answers: the `Handled` and the last frame not already published, if any (LF-28).",
+    "hostAction": "None.",
+    "task": "045 T5"
+  },
+  {
+    "subpath": "./surface",
+    "name": "SurfaceFrame",
+    "change": "added",
+    "reason": "One delivery for one placement: `{ placementId, revision, hash }` with a `patch` or a `tree` and `manifest` (LF-28, LF-62).",
+    "hostAction": "None.",
+    "task": "045 T5"
   },
   {
     "subpath": "./conformance",

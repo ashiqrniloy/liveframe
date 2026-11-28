@@ -14,9 +14,11 @@ import {
   validateCatalog,
 } from "@arnilo/liveframe";
 import {
+  createSession,
   dependents,
   type HostEvent,
   handleIntent,
+  memoryServedStore,
   renderPlacement,
   reviveServed,
   type Served,
@@ -185,8 +187,9 @@ test("host_guide_examples_send_nothing_for_a_skipped_render", async () => {
   );
 
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
-  expect(blocks).toHaveLength(8);
-  const [renderBlock, resolveBlock, , , , , intentBlock, coordinateBlock] = blocks as [
+  expect(blocks).toHaveLength(9);
+  const [renderBlock, resolveBlock, , , , , , intentBlock, coordinateBlock] = blocks as [
+    string,
     string,
     string,
     string,
@@ -586,4 +589,83 @@ test("guide_revive_example_continues_the_patch_chain_in_a_new_process", async ()
   const after: { previous?: Served } = {};
   await reload(toServedRecord, reviveServed, db, "k", rendered, host, after);
   expect(after.previous).toBeUndefined();
+});
+
+test("guide_session_example_answers_a_tree_then_a_patch", async () => {
+  const guide = await Bun.file(new URL("../../docs/host.md", import.meta.url)).text();
+  const block = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "")[6] ?? "";
+  expect(block).toContain("createSession(host, servedStore)");
+  const store = memoryStore();
+  const scenario = { name: "default", params: {}, state: { label: "first" }, context: { locale: "en" }, data: {} };
+  await store.putPackage(
+    value(pack({ template: tasksTemplate, manifest: tasksManifest, scenarios: [scenario] } as never, install)),
+  );
+  await store.putPlacement({ id: "tasks", slot: "main", widget: { id: "tasks", version: "1.0.0" }, params: {} });
+  const host = {
+    store,
+    runner: templateRunner(),
+    installs: { [catalog.catalogId]: install },
+    resolve: async () => ({}),
+  };
+  const servedStore = memoryServedStore();
+  const sent: unknown[] = [];
+  const run = compileBlock(block, [
+    "createSession",
+    "host",
+    "servedStore",
+    "viewerSession",
+    "placementId",
+    "catalogId",
+    "scope",
+    "viewer",
+    "context",
+    "accepted",
+    "origin",
+    "intent",
+    "authorize",
+    "dispatch",
+    "send",
+  ]);
+  const args = (accepted: number | undefined, origin: IntentOrigin, intent: Intent) => [
+    createSession,
+    host,
+    servedStore,
+    "s-1",
+    "tasks",
+    catalog.catalogId,
+    "",
+    "v",
+    { locale: "en" },
+    accepted,
+    origin,
+    intent,
+    async () => true,
+    async () => ({ ok: true }),
+    (frame: unknown) => sent.push(frame),
+  ];
+  // A new client: the render answers the whole tree; the intent is then refused (its origin is stale) and sends nothing.
+  const stale: IntentOrigin = {
+    surfaceId: "tasks",
+    revision: 0,
+    nodeId: "x",
+    event: "onChange",
+    intentId: "intent-0000000001",
+  };
+  await run(...args(undefined, stale, { type: "setState", key: "label", value: "second" }));
+  expect(sent).toHaveLength(1);
+  const first = sent[0] as { revision: number; tree: UiTree; manifest: unknown };
+  expect(first.manifest).toBeDefined();
+  // A client that drew it gets a patch for its `setState`, from the stored record alone.
+  const field = nodeByKind(first.tree, "textField");
+  const origin: IntentOrigin = {
+    surfaceId: "tasks",
+    revision: first.revision,
+    nodeId: field.id as string,
+    event: "onChange",
+    intentId: "intent-0000000002",
+  };
+  await run(...args(first.revision, origin, { type: "setState", key: "label", value: "second" }));
+  const last = sent.at(-1) as { patch?: TreePatch };
+  expect(last.patch?.base).toBe(first.revision);
+  expect(value(applyPatch(first.tree, last.patch))).toMatchObject({ revision: first.revision + 1 });
 });

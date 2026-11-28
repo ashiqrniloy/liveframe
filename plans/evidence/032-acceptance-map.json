@@ -1971,9 +1971,11 @@
         "demo"
       ],
       "docs": [
-        "examples/demo-host/server.ts :: renderPlacement",
-        "examples/demo-host/server.ts :: handleIntent"
-      ]
+        "examples/demo-host/server.ts :: createSession",
+        "examples/demo-host/server.ts :: surfaces.render",
+        "examples/demo-host/server.ts :: surfaces.intent"
+      ],
+      "note": "Plan 045 Task 5 moved the demo onto `createSession`, which calls `renderPlacement` and `handleIntent`."
     },
     "030.T5.F2": {
       "cmds": [
