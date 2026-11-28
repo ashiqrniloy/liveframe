@@ -13,7 +13,8 @@ import type { startHost } from "../server.ts";
 import { readDraft } from "../widgets/draft.ts";
 
 export type Snapshot = {
-  placement: string;
+  placementId: string;
+  hash: string;
   revision: number;
   tree: UiTree;
   manifest: unknown;
@@ -41,12 +42,12 @@ export function settled(sent: readonly Frame[]): Snapshot[] {
   return sent.map((frame) => {
     let tree = frame.tree;
     if (!tree) {
-      const base = held.get(frame.placement);
+      const base = held.get(frame.placementId);
       const applied = base && frame.patch ? applyPatch(base, frame.patch) : undefined;
-      if (!applied?.ok) throw new Error(`Frame for ${frame.placement} has neither a tree nor a patch that applies`);
+      if (!applied?.ok) throw new Error(`Frame for ${frame.placementId} has neither a tree nor a patch that applies`);
       tree = applied.value;
     }
-    held.set(frame.placement, tree);
+    held.set(frame.placementId, tree);
     return { ...frame, tree } as Snapshot;
   });
 }

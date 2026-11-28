@@ -10,3 +10,10 @@ export {
   type SurfaceSnapshot,
 } from "./core.ts";
 export type { SurfaceFrame } from "./frame.ts";
+export {
+  createTransport,
+  type Transport,
+  type TransportOptions,
+  type TransportPost,
+  type TransportReport,
+} from "./transport.ts";

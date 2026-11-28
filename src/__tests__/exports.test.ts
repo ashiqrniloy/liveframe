@@ -98,7 +98,7 @@ test("host_export_surface", () => {
 });
 
 test("surface_export_surface", () => {
-  expect(Object.keys(surface).sort()).toEqual(["createSurfaceCore"]);
+  expect(Object.keys(surface).sort()).toEqual(["createSurfaceCore", "createTransport"]);
 });
 
 test("react_export_surface", () => {

@@ -31,7 +31,7 @@ afterAll(async () => {
 test("demo_pending_source_draws_a_placeholder_then_the_value", async () => {
   await api.place("digest", {}, { id: "digest", version: "1.0.0" });
   const sent = await surface("digest");
-  expect(sent.map((frame) => frame.placement)).toEqual(["digest", "digest"]);
+  expect(sent.map((frame) => frame.placementId)).toEqual(["digest", "digest"]);
   const [first, second] = sent;
   expect(first && texts(first.tree.root)).toEqual(["Counting…"]);
   expect(second && texts(second.tree.root)).toEqual(["12 of 12 tasks open"]);
@@ -57,6 +57,6 @@ test("demo_action_marks_the_slow_source_stale_and_it_settles_again", async () =>
   const origin = { surfaceId: list.tree.surfaceId, revision: list.tree.revision, nodeId, event: "onPress" };
   // No revisions held, so each placement's first frame is a whole tree and later ones patch it.
   const sent = settled(await frames(await api.intent("list", offeredIntent(list, nodeId, "onPress"), origin)));
-  const digests = sent.filter((frame) => frame.placement === "digest").map((frame) => texts(frame.tree.root));
+  const digests = sent.filter((frame) => frame.placementId === "digest").map((frame) => texts(frame.tree.root));
   expect(digests).toEqual([["Counting…"], ["11 of 12 tasks open"]]);
 });

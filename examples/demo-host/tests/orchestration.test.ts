@@ -101,8 +101,8 @@ test("demo_claim_pending_then_ok", async () => {
 
   const sent = settled(await frames(await press("claims", before, "root/t1/claim")));
   // Other placements that list tasks are refreshed after the acting one: their frames come last.
-  const claimed = sent.filter((entry) => entry.placement === "claims");
-  expect(sent.at(-1)?.placement).not.toBe("claims");
+  const claimed = sent.filter((entry) => entry.placementId === "claims");
+  expect(sent.at(-1)?.placementId).not.toBe("claims");
   // The widget first sees `pending`, then the result the host recorded (spec §8).
   expect(claimed.length).toBeGreaterThanOrEqual(2);
   const [pending, done] = [claimed[0], claimed.at(-1)];
@@ -131,14 +131,14 @@ test("demo_selection_coordinates_placements", async () => {
 
   // Selecting in the list changes `selection.current`; the host asks `dependents` who reads it and re-renders them.
   const selected = settled(await frames(await press("list", list, "root/t2/select")));
-  const refreshed = selected.filter((entry) => entry.placement === "panel");
+  const refreshed = selected.filter((entry) => entry.placementId === "panel");
   expect(refreshed).toHaveLength(1);
   expect(refreshed[0] && texts(refreshed[0].tree.root)).toContain("Reply to the design thread");
   expect(refreshed[0] && texts(refreshed[0].tree.root)).toContain("Not claimed yet");
 
   // Claiming the selected task changes what the detail shows too.
   const claim = await last(
-    await press("list", selected.findLast((entry) => entry.placement === "list") as Snapshot, "root/t2/claim"),
+    await press("list", selected.findLast((entry) => entry.placementId === "list") as Snapshot, "root/t2/claim"),
   );
   expect(texts(claim.tree.root)).toContain("Claimed by ada");
   expect(texts((await api.surface("panel")).tree.root)).toContain("Claimed by ada");

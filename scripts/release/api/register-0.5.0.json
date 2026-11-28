@@ -610,6 +610,46 @@
     "task": "045 T5"
   },
   {
+    "subpath": "./surface",
+    "name": "createTransport",
+    "change": "added",
+    "reason": "The browser half of a host: applies `SurfaceFrame`s in revision order, asks once for a whole tree after a gap, keeps the last valid view drawn, and posts intents with the accepted revisions (LF-62).",
+    "hostAction": "None.",
+    "task": "045 T10"
+  },
+  {
+    "subpath": "./surface",
+    "name": "Transport",
+    "change": "added",
+    "reason": "What `createTransport` returns: `receive`, `onIntent` and `accepted` (LF-62).",
+    "hostAction": "None.",
+    "task": "045 T10"
+  },
+  {
+    "subpath": "./surface",
+    "name": "TransportOptions",
+    "change": "added",
+    "reason": "The arguments of `createTransport`: `placements`, `send`, `request`, `draw` and an optional `report` (LF-62).",
+    "hostAction": "None.",
+    "task": "045 T10"
+  },
+  {
+    "subpath": "./surface",
+    "name": "TransportPost",
+    "change": "added",
+    "reason": "What the transport's `onIntent` posts through `send`: `{ intent, origin, accepted }` (LF-62).",
+    "hostAction": "None.",
+    "task": "045 T10"
+  },
+  {
+    "subpath": "./surface",
+    "name": "TransportReport",
+    "change": "added",
+    "reason": "Why the transport set a frame or a request aside: `frame-ignored`, `patch-failed` or `request-failed` (LF-62).",
+    "hostAction": "None.",
+    "task": "045 T10"
+  },
+  {
     "subpath": "./conformance",
     "name": "servedSuite",
     "change": "added",

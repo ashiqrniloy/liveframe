@@ -176,6 +176,8 @@ function receivePatch(current: UiTree, patch: TreePatch) {
 
 Here `requestWholeTree` and `setTree` are host callbacks. Keep using
 `checkOffered` against the accepted served tree before dispatching any intent.
+`createTransport` does these revision and gap rules for you, as
+[Connect a surface to a host](#connect-a-surface-to-a-host) shows.
 
 If your backend raises validation `limits` (for example `{ nodes: 10_000 }` on `render`
 or `renderPlacement`), pass the same `limits` to `<Surface>` and to any host-side
@@ -537,6 +539,46 @@ and returns a validated tree with a newer revision. Pass that new object to
 `Surface`. For an action, authorize and dispatch through the app's capability
 handler; refresh data and return a new tree only if needed. Never execute widget
 code or privileged operations in the renderer.
+
+## Connect a surface to a host
+
+`createTransport` from `@arnilo/liveframe/surface` is the browser half of a host
+session (`createSession` in [the host guide](host.md#several-replicas)). It
+takes the `SurfaceFrame`s your app decodes, keeps their revision order, asks for
+a whole tree once after a gap, and posts intents with the revisions drawn:
+
+```ts
+import { createTransport } from "@arnilo/liveframe/surface";
+
+const transport = createTransport({
+  placements: ["inbox"],
+  send: (placementId, post) => postIntent(placementId, post), // resolves once its frames are received
+  request: (placementId) => loadSurface(placementId), // its frames come back through transport.receive
+  draw: ({ placementId, tree, manifest }) => show(placementId, tree, manifest, transport.onIntent(placementId)),
+});
+for (const frame of decodedFrames) transport.receive(frame);
+```
+
+Here `postIntent`, `loadSurface`, `show` and the decoding are yours: the
+transport has no `fetch`, DOM or wire encoding. `show` renders `<Surface>` (or
+`/dom`'s `mount`) with the tree, a validator compiled from the manifest, and the
+`onIntent` the transport gives it.
+
+- A frame is untrusted. One that is not a frame, a tree without its manifest, or
+  a frame for a placement you did not list is ignored and passed to `report`.
+- A frame at or below the drawn revision of the same surface is ignored, so
+  reordered frames never move the view back. A tree with a new `surfaceId`
+  replaces the view.
+- A patch applies only when its base is the drawn revision and its `hash` the
+  drawn package's. Otherwise, or when it does not apply, the transport calls
+  `request` once and ignores that placement's patches until a tree arrives or
+  the request settles.
+- `draw` may return `false` when the surface rejected the tree; the transport
+  then keeps counting from the last tree it drew. The surface still validates
+  every arrival (law 2), and the last valid view stays drawn.
+- `onIntent` posts `{ intent, origin, accepted }` and settles when `send` does,
+  so the surface holds the next emit until the answer is in. Resolve `send`
+  after its frames are received, and reject it on a refusal.
 
 ## Report action results
 

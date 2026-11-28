@@ -267,7 +267,9 @@ client holds its base under the same package, or the whole `tree` with its
 `manifest`. A skipped render answers no frame to a client that already holds the
 tree, and the tree to one that is behind. `publish` gets each frame of an intent
 (`pending`, then the result) only after it is stored; the call's answer then has
-no frame left to send.
+no frame left to send. On the client,
+[`createTransport`](renderer.md#connect-a-surface-to-a-host) applies these
+frames and sends `accepted` with each intent.
 
 The session keeps nothing between calls: two replicas serialise on the store's
 compare-and-set, and a lost compare is read again and retried, at most four

@@ -252,20 +252,15 @@ export async function startHost({
     return drawn;
   }
 
-  /** What goes to the client, in this demo's wire shape; `accepted` is updated as frames go. */
+  /** The session's frame with this demo's action log, one JSON line on the wire; `accepted` is updated as frames go. */
   function frame(next: SurfaceFrame, accepted: Map<string, number>) {
     accepted.set(next.placementId, next.revision);
-    return {
-      placement: next.placementId,
-      revision: next.revision,
-      ...("patch" in next ? { patch: next.patch } : { tree: next.tree, manifest: next.manifest }),
-      actions: actions.filter((entry) => entry.placement === next.placementId),
-    };
+    return { ...next, actions: actions.filter((entry) => entry.placement === next.placementId) };
   }
   /** Send a render's frame, if it has one. */
   function emitDrawn(emit: (line: unknown) => void, id: string, accepted: Map<string, number>) {
     return (drawn: Awaited<ReturnType<typeof surface>>) => {
-      if (!drawn.ok) emit({ placement: id, error: "Surface unavailable" });
+      if (!drawn.ok) emit({ placementId: id, error: "Surface unavailable" });
       else if (drawn.value.frame) emit(frame(drawn.value.frame, accepted));
     };
   }
