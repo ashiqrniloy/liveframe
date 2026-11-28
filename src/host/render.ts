@@ -7,7 +7,7 @@ import { digest, isLoneSurrogateError, renderKey } from "../pack/hash.ts";
 import type { RunnerOptions } from "../preview/runner.ts";
 import type { LanguageSchema } from "../schema.ts";
 import type { WidgetInputs } from "../sdk/types.ts";
-import { loadPlacement } from "../store/load.ts";
+import { type LoadRequest, type loadPlacement, loadPlacements } from "../store/load.ts";
 import { type CompiledValidator, compileValidator } from "../validate/compile.ts";
 import { diffTrees } from "../validate/patch.ts";
 import { compileSchema } from "../validate/schema.ts";
@@ -30,11 +30,11 @@ const refuse = (kind: LiveframeError["kind"], pointer: string, message: string):
   { kind, pointer, message },
 ];
 
-/** A resolver's answer for one call; anything that is not a well-formed `SourceResult` counts as failed. */
-function sourceResult(results: unknown, alias: string): SourceResult {
+/** A resolver's answer for one call, by its `id`; anything that is not a well-formed `SourceResult` counts as failed. */
+function sourceResult(results: unknown, id: string): SourceResult {
   const raw =
-    results !== null && typeof results === "object" && Object.hasOwn(results, alias)
-      ? (results as Record<string, unknown>)[alias]
+    results !== null && typeof results === "object" && Object.hasOwn(results, id)
+      ? (results as Record<string, unknown>)[id]
       : undefined;
   if (raw !== null && typeof raw === "object") {
     const { ok, value, reason, message } = raw as Record<string, unknown>;
@@ -83,7 +83,10 @@ function envelope(schema: LanguageSchema, failure: { reason: string; message?: s
 }
 
 /** R4. One read as the viewer. A rejection's text may carry host internals, so it is never copied. */
-async function readSources<V>(args: RenderArgs<V>, calls: readonly SourceCall[]): Promise<unknown> {
+async function readSources<V>(
+  args: Pick<HostWiring<V>, "resolve"> & { readonly viewer: V },
+  calls: readonly SourceCall[],
+): Promise<unknown> {
   if (!calls.length) return undefined;
   try {
     return await args.resolve(calls, args.viewer);
@@ -100,10 +103,10 @@ function fitData(
   report: (alias: string, source: string, reason: Reason) => void,
 ): Result<Record<string, Json>> {
   const data: Record<string, Json> = {};
-  for (const { alias, source } of calls) {
+  for (const { id, alias, source } of calls) {
     const schema = capabilities.sources[source]?.result;
     if (!schema) return { ok: false, errors: refuse("unknown-name", "/data", "Undeclared source") };
-    const answer = sourceResult(results, alias);
+    const answer = sourceResult(results, id);
     if (!answer.ok) report(alias, source, answer.reason);
     const value = answer.ok ? answer.value : envelope(schema, answer);
     if (value === undefined) return { ok: false, errors: refuse("render-failed", `/data/${alias}`, "Source failed") };
@@ -272,8 +275,8 @@ async function refusedAdmission<V>(
 }
 
 /**
- * R2. `loadPlacement`, then `admit` when the host gives one. Every pipeline load goes through here, so nothing runs,
- * writes or dispatches for a package the app refused. A failure raises `load-failed`.
+ * R2. `loadPlacement`, then `admit` when the host gives one. Every pipeline load goes through here or `admitted`, so
+ * nothing runs, writes or dispatches for a package the app refused. A failure raises `load-failed`.
  */
 export async function loadAdmitted<V>(
   wiring: HostWiring<V> & { readonly viewer: V },
@@ -281,11 +284,31 @@ export async function loadAdmitted<V>(
   placementId: string,
   inputs: { readonly scope: string; readonly state?: unknown },
 ): Promise<Result<Loaded>> {
+  const [loaded] = await loadPlacements(
+    wiring.store,
+    [loadRequest(wiring, install, placementId, inputs)],
+    wiring.verified,
+  );
+  return admitted(wiring, placementId, loaded as Result<Loaded>);
+}
+
+/** What `loadPlacements` is asked for one placement, under the host's limits. */
+function loadRequest<V>(
+  wiring: HostWiring<V>,
+  install: Installs[string],
+  id: string,
+  inputs: { readonly scope: string; readonly state?: unknown },
+): LoadRequest {
   const limits = wiring.runOptions?.limits;
-  const loaded = await loadPlacement(wiring.store, placementId, limits ? { ...install, limits } : install, {
-    ...inputs,
-    ...(wiring.verified ? { verified: wiring.verified } : {}),
-  });
+  return { id, options: limits ? { ...install, limits } : install, ...inputs };
+}
+
+/** R2a and the `load-failed` report for a placement already loaded. */
+async function admitted<V>(
+  wiring: HostWiring<V> & { readonly viewer: V },
+  placementId: string,
+  loaded: Result<Loaded>,
+): Promise<Result<Loaded>> {
   const errors = !loaded.ok
     ? loaded.errors
     : wiring.admit && (await refusedAdmission(wiring.admit, loaded.value, wiring.viewer));
@@ -300,24 +323,82 @@ export async function loadAdmitted<V>(
  * the injected effects.
  */
 export async function renderPlacement<V>(args: RenderArgs<V>): Promise<Result<Rendered>> {
-  const { placementId, catalogId, installs } = args;
-  const notify = notifier(args.onEvent);
-
-  // R1. The install.
-  if (!Object.hasOwn(installs, catalogId)) {
-    const errors = refuse("catalog-mismatch", "/catalogId", "Unknown catalog");
-    notify?.({ type: "load-failed", placementId, errors });
-    return { ok: false, errors };
-  }
-  const install = installs[catalogId] as Installs[string];
+  const install = installFor(args);
+  if (!install.ok) return install;
 
   // R2. Load and verify the stored records, then let the app admit them.
-  const loaded = await loadAdmitted(args, install, placementId, {
-    scope: args.scope ?? "",
-    ...(args.state === undefined ? {} : { state: args.state }),
-  });
+  const loaded = await loadAdmitted(args, install.value, args.placementId, loadInputs(args));
   if (!loaded.ok) return loaded;
-  return renderLoaded(args, install, loaded.value);
+  return renderLoaded(args, install.value, loaded.value);
+}
+
+/** R1. The install; an unknown catalog raises `load-failed`. */
+function installFor<V>(args: RenderArgs<V>): Result<Installs[string]> {
+  if (Object.hasOwn(args.installs, args.catalogId))
+    return { ok: true, value: args.installs[args.catalogId] as Installs[string] };
+  const errors = refuse("catalog-mismatch", "/catalogId", "Unknown catalog");
+  notifier(args.onEvent)?.({ type: "load-failed", placementId: args.placementId, errors });
+  return { ok: false, errors };
+}
+
+function loadInputs<V>(args: RenderArgs<V>): { scope: string; state?: Json } {
+  return { scope: args.scope ?? "", ...(args.state === undefined ? {} : { state: args.state }) };
+}
+
+/** The most requests one `renderPlacements` call takes. */
+const MAX_PAGE = 64;
+
+/** One placement of a page: `renderPlacement`'s arguments without the wiring and the viewer, which the page shares. */
+export type PageRequest = Omit<RenderArgs<unknown>, keyof HostWiring<unknown> | "viewer">;
+
+/**
+ * Render a page of placements (spec §7.7): one round of reads (one `Store.load` call when the store has it), one
+ * `resolve` call with every source call of the page, then R5–R11 per placement. Each call's `id` is
+ * `JSON.stringify([index, alias])`, so two placements that bind one alias get their own data. Resolves one result per
+ * request, in order; one placement's failure is only its own.
+ */
+export async function renderPlacements<V>(
+  wiring: HostWiring<V> & { readonly viewer: V },
+  requests: readonly PageRequest[],
+): Promise<Result<Rendered>[]> {
+  if (requests.length > MAX_PAGE) {
+    const errors = refuse("limit-exceeded", "/requests", `Expected at most ${MAX_PAGE} requests`);
+    return requests.map(() => ({ ok: false, errors }));
+  }
+  const pages: RenderArgs<V>[] = requests.map((request) => ({ ...wiring, ...request }));
+
+  // R1–R2 for every placement, the reads in one round.
+  const installs = pages.map(installFor);
+  const wanted = pages.flatMap((args, i) => {
+    const install = installs[i] as Result<Installs[string]>;
+    return install.ok ? [loadRequest(wiring, install.value, args.placementId, loadInputs(args))] : [];
+  });
+  const reads = await loadPlacements(wiring.store, wanted, wiring.verified);
+  let next = 0;
+  const loads = await Promise.all(
+    pages.map((args, i) => {
+      const install = installs[i] as Result<Installs[string]>;
+      return install.ok ? admitted(args, args.placementId, reads[next++] as Result<Loaded>) : install;
+    }),
+  );
+
+  // R3 for every placement, then R4 once for the page.
+  const prepared = loads.map((loaded, i) =>
+    loaded.ok
+      ? prepare(pages[i] as RenderArgs<V>, (installs[i] as { value: Installs[string] }).value, loaded.value, (alias) =>
+          JSON.stringify([i, alias]),
+        )
+      : loaded,
+  );
+  const results = await readSources(
+    wiring,
+    prepared.flatMap((step) => (step.ok ? step.value.calls : [])),
+  );
+
+  // R5–R11 per placement.
+  return Promise.all(
+    prepared.map((step, i) => (step.ok ? finish(pages[i] as RenderArgs<V>, step.value, results) : step)),
+  );
 }
 
 /** R2 (reports) to R11 for a placement the caller has already loaded; `handleIntent` shares it after a state write. */
@@ -326,32 +407,81 @@ export async function renderLoaded<V>(
   install: Installs[string],
   loaded: Loaded,
 ): Promise<Result<Rendered>> {
-  const { placementId, catalogId, context, previous } = args;
+  const prepared = prepare(args, install, loaded, (alias) => alias);
+  if (!prepared.ok) return prepared;
+  return finish(args, prepared.value, await readSources(args, prepared.value.calls));
+}
+
+/** A placement bound and ready to read: what R4 asks for and what R5–R11 continue from. */
+type Prepared = {
+  readonly install: Installs[string];
+  readonly loaded: Loaded;
+  readonly bound: Served["bound"];
+  readonly calls: readonly SourceCall[];
+};
+
+/** `render-failed` or `tree-rejected`, reported for this placement. */
+function failure<V>(args: RenderArgs<V>, type: "render-failed" | "tree-rejected", errors: readonly LiveframeError[]) {
+  notifier(args.onEvent)?.({ type, placementId: args.placementId, errors });
+  return { ok: false, errors } as const;
+}
+
+/** A malformed installed document or a non-JSON input; the host still gets a typed answer. */
+function contain<V>(args: RenderArgs<V>, error: unknown): Result<never> {
+  if (error instanceof LiveframeFailure) return failure(args, "render-failed", error.errors);
+  if (error instanceof TypeError) return failure(args, "render-failed", refuse("invalid-document", "", error.message));
+  throw error;
+}
+
+/** R2 (reports) and R3: bind the manifest's sources to this render's inputs, each call named by `id(alias)`. */
+function prepare<V>(
+  args: RenderArgs<V>,
+  install: Installs[string],
+  loaded: Loaded,
+  id: (alias: string) => string,
+): Result<Prepared> {
+  const { placementId, context } = args;
   const notify = notifier(args.onEvent);
-  const scope = args.scope ?? "";
-  const failed = (type: "render-failed" | "tree-rejected", errors: readonly LiveframeError[]) => {
-    notify?.({ type, placementId, errors });
-    return { ok: false, errors } as const;
-  };
-  const { package: pkg, params, state, reset, migrated, libraries } = loaded;
+  const { package: pkg, params, state, reset, migrated } = loaded;
   if (reset) notify?.({ type: "state-reset", placementId, errors: reset });
   if (migrated) notify?.({ type: "state-migrated", placementId, errors: migrated });
+  try {
+    const bound = bindSources(pkg.manifest, install.capabilities, { params, state, context });
+    if (!bound.ok) return failure(args, "render-failed", bound.errors);
+    const calls = Object.entries(bound.value).map(([alias, { source, params }]) => ({
+      id: id(alias),
+      placementId,
+      alias,
+      source,
+      params,
+    }));
+    return { ok: true, value: { install, loaded, bound: bound.value, calls } };
+  } catch (error) {
+    return contain(args, error);
+  }
+}
+
+/** R5–R11 for a prepared placement, given the page's `resolve` answer. */
+async function finish<V>(args: RenderArgs<V>, prepared: Prepared, results: unknown): Promise<Result<Rendered>> {
+  const { placementId, catalogId, context, previous } = args;
+  const { install, loaded, calls } = prepared;
+  const notify = notifier(args.onEvent);
+  const scope = args.scope ?? "";
+  const failed = (type: "render-failed" | "tree-rejected", errors: readonly LiveframeError[]) =>
+    failure(args, type, errors);
+  const { package: pkg, params, state, reset, migrated, libraries } = loaded;
 
   try {
-    // R3. Bind the manifest's sources to this render's inputs.
     const actions = args.actions ?? {};
-    const bound = bindSources(pkg.manifest, install.capabilities, { params, state, context });
-    if (!bound.ok) return failed("render-failed", bound.errors);
 
-    // R4–R5. Read as the viewer, then fit.
-    const calls = Object.entries(bound.value).map(([alias, { source, params }]) => ({ alias, source, params }));
+    // R5. Fit what the viewer's read answered.
     const report = (alias: string, source: string, reason: Reason) =>
       notify?.(
         reason === "pending"
           ? { type: "source-pending", placementId, alias, source }
           : { type: "source-failed", placementId, alias, source, reason },
       );
-    const fitted = fitData(install.capabilities, calls, await readSources(args, calls), report);
+    const fitted = fitData(install.capabilities, calls, results, report);
     if (!fitted.ok) return failed("render-failed", fitted.errors);
     const data = fitted.value;
 
@@ -404,7 +534,7 @@ export async function renderLoaded<V>(
       validator,
       package: { id: pkg.manifest.id, version: pkg.manifest.version, hash: pkg.hash },
       state,
-      bound: bound.value,
+      bound: prepared.bound,
       manifest: pkg.manifest,
     };
     return {
@@ -418,9 +548,6 @@ export async function renderLoaded<V>(
       },
     };
   } catch (error) {
-    // A malformed installed document or a non-JSON input; the host still gets a typed answer.
-    if (error instanceof LiveframeFailure) return failed("render-failed", error.errors);
-    if (error instanceof TypeError) return failed("render-failed", refuse("invalid-document", "", error.message));
-    throw error;
+    return contain(args, error);
   }
 }

@@ -20,8 +20,17 @@ export type Installs = Readonly<
   >
 >;
 
-/** One source read a manifest asks for, bound to this render's inputs. */
-export type SourceCall = { readonly alias: string; readonly source: string; readonly params: Json };
+/**
+ * One source read a manifest asks for, bound to this render's inputs. `resolve` answers it under `id`: the `alias` for
+ * `renderPlacement`, and an opaque key unique within the page for `renderPlacements`.
+ */
+export type SourceCall = {
+  readonly id: string;
+  readonly placementId: string;
+  readonly alias: string;
+  readonly source: string;
+  readonly params: Json;
+};
 
 /** What the host's resolver reports for one call. A failure becomes the widget's `sourceOutcome` envelope. */
 export type SourceResult =
@@ -42,7 +51,10 @@ export type HostWiring<V> = {
   readonly store: Store;
   readonly runner: Runner;
   readonly installs: Installs;
-  /** Resolve as the viewer. A rejection, a missing alias, or a `pending` answer carrying a `value` counts as `failed`. */
+  /**
+   * Resolve as the viewer, answering each call under its `id`. A rejection, a missing `id`, or a `pending` answer
+   * carrying a `value` counts as `failed`.
+   */
   readonly resolve: (calls: readonly SourceCall[], viewer: V) => Promise<Readonly<Record<string, SourceResult>>>;
   readonly verified?: ReturnType<typeof verifiedPackages>;
   /**

@@ -1,6 +1,7 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import type { WidgetPackage } from "../formats/package.ts";
 import type { ActionStatus, Intent, IntentOrigin, Json, UiTree } from "../formats/tree.ts";
+import type { TreePatch } from "../formats/tree-patch.ts";
 import { canonicalJson, digest } from "../pack/hash.ts";
 import { checkValue } from "../schema.ts";
 import { verifyPlacementInputs } from "../store/load.ts";
@@ -9,7 +10,6 @@ import { checkOffered } from "../validate/offered.ts";
 import { findNode } from "../validate/patch.ts";
 import { notifier } from "./events.ts";
 import { cut, loadAdmitted, renderLoaded, renderPlacement } from "./render.ts";
-import type { TreePatch } from "../formats/tree-patch.ts";
 import type { Actions, HostEvent, HostWiring, Installs, Rendered, Served } from "./types.ts";
 
 /** The most results one surface carries (spec §8); the oldest settled ones make room. */

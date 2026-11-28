@@ -8,7 +8,7 @@ export {
   type IntentArgs,
   type IntentContext,
 } from "./intent.ts";
-export { type RenderArgs, renderPlacement } from "./render.ts";
+export { type PageRequest, type RenderArgs, renderPlacement, renderPlacements } from "./render.ts";
 export { type ReviveWiring, reviveServed, toServedRecord } from "./served.ts";
 export { memoryServedStore, type ServedStore } from "./served-store.ts";
 export {

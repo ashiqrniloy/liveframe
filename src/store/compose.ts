@@ -50,16 +50,20 @@ export function loadByReads(store: Store, requests: Parameters<NonNullable<Store
       const placement = await store.getPlacement(placementId);
       if (placement === undefined) return undefined;
       const widget = (placement as { widget?: { id?: unknown; version?: unknown } } | null)?.widget;
-      const [pkg, state] = await Promise.all([
+      // Both reads start together, but a failure is reported in `loadPlacement`'s check order: the package, its
+      // libraries, then the state, whichever read happens to reject first.
+      const stateRead = store.getState(placementId, scope);
+      stateRead.catch(() => {});
+      const pkg =
         typeof widget?.id === "string" && typeof widget.version === "string"
-          ? store.getPackage(widget.id, widget.version)
-          : undefined,
-        store.getState(placementId, scope),
-      ]);
+          ? await store.getPackage(widget.id, widget.version)
+          : undefined;
+      const libraries = pkg === undefined ? [] : await pinned(store, pkg);
+      const state = await stateRead;
       return {
         placement,
         ...(pkg === undefined ? {} : { package: pkg }),
-        libraries: pkg === undefined ? [] : await pinned(store, pkg),
+        libraries,
         ...(state === undefined ? {} : { state }),
       };
     }),

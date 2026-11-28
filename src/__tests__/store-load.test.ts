@@ -869,3 +869,21 @@ test("store_load_answers_are_verified_like_separate_reads", async () => {
     ).state,
   ).toEqual({ count: 2 });
 });
+
+test("store_load_reports_the_package_failure_before_a_state_failure_that_rejects_first", async () => {
+  const store = await installed();
+  const failure = (message: string) => ({ kind: "invalid-document" as const, pointer: "", message });
+  // The state read rejects at once, the package read later: the package's error still wins, as with separate reads.
+  const racing: Store = {
+    ...store,
+    getState: async () => {
+      throw failure("bad state");
+    },
+    getPackage: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      throw failure("bad package");
+    },
+  };
+  expect(racing.load).toBeDefined();
+  expect(await loadPlacement(racing, "home", options)).toEqual({ ok: false, errors: [failure("bad package")] });
+});

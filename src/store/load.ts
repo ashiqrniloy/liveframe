@@ -71,34 +71,29 @@ type Records = {
   library(id: string, version: string): Promise<unknown>;
 };
 
-/**
- * The one place records are read. With `Store.load`, one round trip for everything; otherwise the placement first
- * (a missing one costs one read), then its package and state together, then each dependency level together.
- * `state: false` when the caller passed its own: then nothing reads state, `load` included.
- */
-async function read(store: Store, id: string, scope: string, state: boolean): Promise<Result<Records>> {
-  // An explicit state is never read, so that call reads separately.
-  if (!store.load || !state)
-    return {
-      ok: true,
-      value: {
-        placement: await store.getPlacement(id),
-        rest: (widget) => ({
-          package: started(store.getPackage(widget.id, widget.version)),
-          state: state ? started(store.getState(id, scope)) : Promise.resolve(undefined),
-        }),
-        library: (libId, version) => store.getPackage(libId, version),
-      },
-    };
-  const answers: unknown = await store.load([{ placementId: id, scope }]);
-  if (!Array.isArray(answers) || answers.length !== 1)
-    return problem("invalid-document", "/load", "Expected one answer per request");
+/** Separate reads: the placement first (a missing one costs one read), then its package and state together. */
+async function separate(store: Store, id: string, scope: string, state: boolean): Promise<Result<Records>> {
+  return {
+    ok: true,
+    value: {
+      placement: await store.getPlacement(id),
+      rest: (widget) => ({
+        package: started(store.getPackage(widget.id, widget.version)),
+        state: state ? started(store.getState(id, scope)) : Promise.resolve(undefined),
+      }),
+      library: (libId, version) => store.getPackage(libId, version),
+    },
+  };
+}
+
+/** One answer of `Store.load`, at position `i` of its call, read as a placement's records. */
+function answered(raw: unknown, i: number): Result<Records> {
   // A missing placement answers `undefined`; read it as an answer with nothing in it.
-  const answer: unknown = answers[0] === undefined ? { libraries: [] } : answers[0];
+  const answer: unknown = raw === undefined ? { libraries: [] } : raw;
   type Answer = { placement?: unknown; package?: unknown; libraries?: unknown; state?: unknown };
   const { placement, package: doc, libraries, state: stored } = (answer ?? {}) as Answer;
   if (typeof answer !== "object" || answer === null || !Array.isArray(libraries))
-    return problem("invalid-document", "/load/0", "Expected a placement's records");
+    return problem("invalid-document", `/load/${i}`, "Expected a placement's records");
   type Named = { manifest?: { id?: unknown; version?: unknown } } | null | undefined;
   const named = (libId: string, version: string) =>
     (libraries as Named[]).find((lib) => lib?.manifest?.id === libId && lib?.manifest?.version === version);
@@ -110,6 +105,19 @@ async function read(store: Store, id: string, scope: string, state: boolean): Pr
       library: async (libId, version) => named(libId, version),
     },
   };
+}
+
+/** One `Store.load` call for every request; an answer of another length fails each of them at `/load`. */
+async function fromLoad(
+  store: Store,
+  requests: readonly { placementId: string; scope: string }[],
+): Promise<Result<Records>[]> {
+  const answers: unknown = await store.load?.(requests);
+  if (!Array.isArray(answers) || answers.length !== requests.length) {
+    const failure = problem("invalid-document", "/load", "Expected one answer per request");
+    return requests.map(() => failure);
+  }
+  return answers.map(answered);
 }
 
 /**
@@ -183,6 +191,85 @@ export function verifyPlacementInputs(
   };
 }
 
+type Verified = ReturnType<typeof verifiedPackages>;
+type Loaded = Inputs & { package: WidgetPackage; libraries?: readonly WidgetPackage[] };
+
+/** One placement to load: its id, the install to verify against, and `scope` and `state` as `loadPlacement` takes them. */
+export type LoadRequest = {
+  readonly id: string;
+  readonly options: Install;
+  readonly scope?: string;
+  readonly state?: unknown;
+};
+
+/** A store's typed refusal as a result; anything else (an I/O failure) still rejects. */
+function contained(error: unknown): Result<never> {
+  if (error instanceof LiveframeFailure) return { ok: false, errors: error.errors };
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "kind" in error &&
+    error.kind === "invalid-document" &&
+    "pointer" in error &&
+    typeof error.pointer === "string" &&
+    "message" in error &&
+    typeof error.message === "string"
+  )
+    return { ok: false, errors: [error as LiveframeError] };
+  throw error;
+}
+
+const validScope = (scope: string): boolean => {
+  try {
+    assertScope(scope);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Load several placements: one `Store.load` call for every request that reads its stored state, when the store has
+ * it, and separate reads otherwise, all started together. Each answer is checked exactly as `loadPlacement` checks
+ * one, and one request's failure is only its own. Internal: `renderPlacements` is the public way to load a page.
+ */
+export async function loadPlacements(
+  store: Store,
+  requests: readonly LoadRequest[],
+  verified?: Verified,
+): Promise<Result<Loaded>[]> {
+  const scopes = requests.map((request) => request.scope ?? "");
+  // An explicit state is never read, so that request reads separately; an invalid scope is refused before any read.
+  const batched = store.load
+    ? requests.flatMap((request, i) => (!Object.hasOwn(request, "state") && validScope(scopes[i] as string) ? [i] : []))
+    : [];
+  const answers =
+    store.load && batched.length
+      ? started(
+          fromLoad(
+            store,
+            batched.map((i) => ({ placementId: (requests[i] as LoadRequest).id, scope: scopes[i] as string })),
+          ),
+        )
+      : undefined;
+  return Promise.all(
+    requests.map(async (request, i) => {
+      try {
+        const scope = scopes[i] as string;
+        assertScope(scope);
+        const at = batched.indexOf(i);
+        const records =
+          answers && at >= 0
+            ? ((await answers)[at] as Result<Records>)
+            : await separate(store, request.id, scope, !Object.hasOwn(request, "state"));
+        return records.ok ? await check(records.value, request, verified) : records;
+      } catch (error) {
+        return contained(error);
+      }
+    }),
+  );
+}
+
 /** Verify stored data without executing code or writing a reset back to the host's store. */
 export async function loadPlacement(
   store: Store,
@@ -190,85 +277,72 @@ export async function loadPlacement(
   options: Install,
   inputs: { scope?: string; state?: unknown; verified?: ReturnType<typeof verifiedPackages> } = {},
 ): Promise<Result<Inputs & { package: WidgetPackage; libraries?: readonly WidgetPackage[] }>> {
-  try {
-    const scope = inputs.scope === undefined ? "" : inputs.scope;
-    assertScope(scope);
-    const records = await read(store, id, scope, !Object.hasOwn(inputs, "state"));
-    if (!records.ok) return records;
-    const stored = records.value.placement;
-    if (stored === undefined)
-      return { ok: false, errors: [{ kind: "not-found", pointer: "", message: `Placement ${id} not found` }] };
-    const checked = validatePlacement(stored);
-    if (!checked.ok) return checked;
-    const placement = checked.value;
-    if (placement.id !== id)
-      return {
-        ok: false,
-        errors: [{ kind: "invalid-document", pointer: "/id", message: "Stored placement id does not match its key" }],
-      };
-    const reads = records.value.rest(placement.widget);
-    const doc = await reads.package;
-    if (doc === undefined)
-      return {
-        ok: false,
-        errors: [
-          {
-            kind: "not-found",
-            pointer: "/widget",
-            message: `Package ${placement.widget.id}@${placement.widget.version} not found`,
-          },
-        ],
-      };
-    // A pin is checked before verification and the cache, so a swapped package with a recomputed hash never loads.
-    const pin = placement.widget.hash;
-    if (pin !== undefined && (doc as { readonly hash?: unknown } | null)?.hash !== pin)
-      return {
-        ok: false,
-        errors: [
-          {
-            kind: "hash-mismatch",
-            pointer: "/widget/hash",
-            message: "Package hash does not match the placement's pin",
-          },
-        ],
-      };
-    const verified = verifyStoredPackage(doc, options, inputs.verified);
-    if (!verified.ok) return verified;
-    const pkg = verified.value;
-    const manifest = pkg.manifest;
-    if (manifest.id !== placement.widget.id || manifest.version !== placement.widget.version)
-      return {
-        ok: false,
-        errors: [
-          {
-            kind: "invalid-document",
-            pointer: "/widget",
-            message: "Package identity does not match the placement's widget",
-          },
-        ],
-      };
-    const libraries = pkg.manifest.dependencies?.length
-      ? await loadLibraries(records.value.library, pkg, options, inputs.verified)
-      : undefined;
-    if (libraries && !libraries.ok) return libraries;
-    const state = Object.hasOwn(inputs, "state") ? inputs.state : await reads.state;
-    const loaded = verifyPlacementInputs(pkg, { params: placement.params, state });
-    return loaded.ok
-      ? { ok: true, value: { package: pkg, ...loaded.value, ...(libraries ? { libraries: libraries.value } : {}) } }
-      : loaded;
-  } catch (error) {
-    if (error instanceof LiveframeFailure) return { ok: false, errors: error.errors };
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "kind" in error &&
-      error.kind === "invalid-document" &&
-      "pointer" in error &&
-      typeof error.pointer === "string" &&
-      "message" in error &&
-      typeof error.message === "string"
-    )
-      return { ok: false, errors: [error as LiveframeError] };
-    throw error;
-  }
+  const { verified, ...rest } = inputs;
+  return (await loadPlacements(store, [{ id, options, ...rest }], verified))[0] as Result<Loaded>;
+}
+
+/** Every check of one placement's records, in the order that decides which error wins. */
+async function check(records: Records, request: LoadRequest, cache?: Verified): Promise<Result<Loaded>> {
+  const { id, options } = request;
+  const stored = records.placement;
+  if (stored === undefined)
+    return { ok: false, errors: [{ kind: "not-found", pointer: "", message: `Placement ${id} not found` }] };
+  const checked = validatePlacement(stored);
+  if (!checked.ok) return checked;
+  const placement = checked.value;
+  if (placement.id !== id)
+    return {
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer: "/id", message: "Stored placement id does not match its key" }],
+    };
+  const reads = records.rest(placement.widget);
+  const doc = await reads.package;
+  if (doc === undefined)
+    return {
+      ok: false,
+      errors: [
+        {
+          kind: "not-found",
+          pointer: "/widget",
+          message: `Package ${placement.widget.id}@${placement.widget.version} not found`,
+        },
+      ],
+    };
+  // A pin is checked before verification and the cache, so a swapped package with a recomputed hash never loads.
+  const pin = placement.widget.hash;
+  if (pin !== undefined && (doc as { readonly hash?: unknown } | null)?.hash !== pin)
+    return {
+      ok: false,
+      errors: [
+        {
+          kind: "hash-mismatch",
+          pointer: "/widget/hash",
+          message: "Package hash does not match the placement's pin",
+        },
+      ],
+    };
+  const verified = verifyStoredPackage(doc, options, cache);
+  if (!verified.ok) return verified;
+  const pkg = verified.value;
+  const manifest = pkg.manifest;
+  if (manifest.id !== placement.widget.id || manifest.version !== placement.widget.version)
+    return {
+      ok: false,
+      errors: [
+        {
+          kind: "invalid-document",
+          pointer: "/widget",
+          message: "Package identity does not match the placement's widget",
+        },
+      ],
+    };
+  const libraries = pkg.manifest.dependencies?.length
+    ? await loadLibraries(records.library, pkg, options, cache)
+    : undefined;
+  if (libraries && !libraries.ok) return libraries;
+  const state = Object.hasOwn(request, "state") ? request.state : await reads.state;
+  const loaded = verifyPlacementInputs(pkg, { params: placement.params, state });
+  return loaded.ok
+    ? { ok: true, value: { package: pkg, ...loaded.value, ...(libraries ? { libraries: libraries.value } : {}) } }
+    : loaded;
 }

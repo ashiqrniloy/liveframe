@@ -21,7 +21,7 @@ const host = {
   store,                       // a Store (memoryStore, fileStore or yours)
   runner,                      // your Runner: the sandbox is yours (spec §7.5)
   installs: { "acme.ui@1": { catalog, capabilities } },
-  resolve,                     // (calls, viewer) => Promise<Record<alias, SourceResult>>
+  resolve,                     // (calls, viewer) => Promise<Record<call.id, SourceResult>>
   verified: verifiedPackages(), // supply in production: a hit compares the stored record instead of re-verifying it
   onEvent: (event) => log(event.type, event),
 };
@@ -55,15 +55,17 @@ to 1.3 ms CPU (`fileStore`: 11.1 ms to 0.81 ms; Task 1 baseline under load 16:
 0.033 ms. Deeply freeze `catalog` and `capabilities` so the installation part of
 the cache key is canonicalised once per pair rather than on every load.
 
-`resolve` gets every source read of the render at once, so you can batch:
+`resolve` gets every source read of the render at once, so you can batch. Answer
+each call under its `id`: for `renderPlacement` it equals the call's `alias`, and
+for a page ([Render a page](#render-a-page)) it is unique across the page.
 
 ```ts
 const resolve = async (calls, viewer) =>
   Object.fromEntries(
     await Promise.all(
-      calls.map(async ({ alias, source, params }) => {
-        if (!allowed(viewer, source)) return [alias, { ok: false, reason: "unauthorized" }];
-        return [alias, { ok: true, value: await read(source, params, viewer) }];
+      calls.map(async ({ id, source, params }) => {
+        if (!allowed(viewer, source)) return [id, { ok: false, reason: "unauthorized" }];
+        return [id, { ok: true, value: await read(source, params, viewer) }];
       }),
     ),
   );
@@ -93,9 +95,9 @@ const reading = new Map<string, Promise<void>>();
 
 const resolve = async (calls, viewer) =>
   Object.fromEntries(
-    calls.map(({ alias, source, params }) => {
+    calls.map(({ id, source, params }) => {
       const key = `${source}:${canonicalJson(params)}`;
-      if (cache.has(key)) return [alias, { ok: true, value: { status: "ok", value: cache.get(key) } }];
+      if (cache.has(key)) return [id, { ok: true, value: { status: "ok", value: cache.get(key) } }];
       if (!reading.has(key))
         reading.set(
           key,
@@ -106,7 +108,7 @@ const resolve = async (calls, viewer) =>
             for (const id of dependents([...servedByPlacement.values()], { source, params })) await rerender(id);
           }),
         );
-      return [alias, { ok: false, reason: "pending" }];
+      return [id, { ok: false, reason: "pending" }];
     }),
   );
 ```
@@ -415,6 +417,42 @@ if (handled.ok) {
   `resolve`, `authorize` and `dispatch` are yours. A skipped render (unchanged `renderKey`) makes
   re-rendering a placement that did not really change cheap.
 
+## Render a page
+
+A page of several placements costs one round of reads and one `resolve` call with `renderPlacements`:
+
+```ts
+import { renderPlacements } from "@arnilo/liveframe/host";
+
+const page = await renderPlacements({ ...host, viewer: session.user }, placements.map((id) => ({
+  placementId: id,
+  catalogId: "acme.ui@1",
+  scope: session.userId,
+  context: { locale: "en" },
+  previous: servedByPlacement.get(id),
+})));
+for (const [i, result] of page.entries()) {
+  if (!result.ok || result.value.skipped) continue;
+  servedByPlacement.set(placements[i], result.value.served);
+  send(placements[i], result.value.patch ?? result.value.served.tree);
+}
+```
+
+- **One request per placement, one result per request, in order.** A request takes `renderPlacement`'s
+  per-placement arguments; the wiring and `viewer` are the page's. At most 64 requests: more fails every
+  entry with `limit-exceeded` at `/requests`.
+- **One round of reads.** With `Store.load`, the store answers every placement in one call; without it, each
+  placement's reads start together. A request with its own `state` is read separately, as in `renderPlacement`.
+- **One `resolve` call.** It receives every source call of the page, each with its `placementId` and an
+  opaque `id` that is unique across the page, so two placements that bind the same alias get their own
+  data. Answer by `id`: a resolver that answers by `alias` gets `failed` for every call of the page.
+  Answers under an `id` the page did not ask for are ignored.
+- **Each entry fails alone.** A placement that fails to load, read, render or validate is that entry's error.
+  A `resolve` that rejects fails every call of the page, with no text copied, as it does for one render.
+  A store that rejects (an I/O failure, not a typed refusal) rejects the call, as `renderPlacement` does.
+- **Each `served` is what `renderPlacement` would return** for the same arguments, tree, key, patch and
+  events included. Runners still render one widget at a time.
+
 ## What stays yours
 
 The library never holds these, on purpose. The [security checklist](security-checklist.md) lists every duty, with what the library checks beside it.
@@ -440,8 +478,8 @@ The library never holds these, on purpose. The [security checklist](security-che
 - **`served` is trusted.** `handleIntent` checks an intent against the frame you hand back and, for an
   action, reads no store before `authorize` unless you give `admit`. When you replace, delete or disable a placement, drop its
   `served` (and revoke what it offered) so a stale tab cannot act on the old tree.
-- **Read de-duplication.** Wrap `resolve` with a per-request memo if several
-  placements read the same source.
+- **Read de-duplication.** `renderPlacements` hands a page's reads to `resolve` in one call, but two
+  placements that read the same source still make two calls in it: de-duplicate them there.
 - **Transport, sessions, identity, tenancy, approval.** Approval includes pinning: put the approved package's
   `hash` on each placement's `widget.hash`, so `renderPlacement` refuses a package swapped under the same
   `id@version` (`hash-mismatch` at `/widget/hash`) before any runner call. Revocation goes in

@@ -1,5 +1,7 @@
 // Plan 030 T2-T4: pipeline overhead of renderPlacement and handleIntent beyond the injected calls (budget 0.2 ms), and dependents over 1,000 placements.
 // Plan 045 T3: reviveServed on the 679-node agent-home tree (budget 12 ms).
+// Plan 045 T7: a page of twelve placements through renderPlacements against twelve renderPlacement calls (CPU no
+// higher, within 10% for noise), with one `Store.load` call and one `resolve` call per page.
 // Plan 045 T5: a skipped createSession render on that tree over memoryServedStore (budget 27 ms, twice the first measurement): the skip plus one revive and one copy.
 
 import { strict as assert } from "node:assert";
@@ -16,8 +18,10 @@ import {
   handleIntent,
   memoryServedStore,
   renderPlacement,
+  renderPlacements,
   reviveServed,
   type Served,
+  type SourceCall,
   toServedRecord,
 } from "../src/host/index.ts";
 import { idempotencyKey } from "../src/host/intent.ts";
@@ -36,7 +40,7 @@ import { checkPackages, pack } from "../src/pack/index.ts";
 import { inProcessRunner, templateRunner } from "../src/preview/index.ts";
 import type { Runner } from "../src/preview/runner.ts";
 import { fileStore } from "../src/store/fs/index.ts";
-import { loadPlacement, memoryStore, verifiedPackages, verifyPlacementInputs } from "../src/store/index.ts";
+import { loadPlacement, memoryStore, type Store, verifiedPackages, verifyPlacementInputs } from "../src/store/index.ts";
 import { verifyStoredPackage } from "../src/store/verified.ts";
 import { compileValidator } from "../src/validate/compile.ts";
 import { compileSchema } from "../src/validate/schema.ts";
@@ -227,9 +231,41 @@ const bound = (i: number) =>
 const placements = Array.from({ length: 1000 }, (_, i) => ({ placementId: `p${i}`, bound: bound(i) }));
 const scanned = await time(() => dependents(placements, { source: "selection.current", params: { id: "1" } }));
 
+// Plan 045 T7: a page of twelve. The stub runner's tree has surface "p", so every request asks for it.
+const pageIds = Array.from({ length: 12 }, (_, i) => `page${i}`);
+for (const id of pageIds)
+  await store.putPlacement({ id, slot: "main", widget: { id: "bench", version: "1" }, params: {} });
+const pageCounts = { loads: 0, resolves: 0 };
+const pageStore: Store = {
+  ...store,
+  load(requests) {
+    pageCounts.loads++;
+    return (store.load as NonNullable<Store["load"]>).call(store, requests);
+  },
+};
+const byId = async (calls: readonly SourceCall[]) => {
+  pageCounts.resolves++;
+  return Object.fromEntries(calls.map((call) => [call.id, { ok: true as const, value: "n" }]));
+};
+const pageWiring = { ...wiring, store: pageStore, resolve: byId };
+const pageRequests = pageIds.map((placementId) => ({
+  placementId,
+  catalogId: install.catalog.catalogId,
+  context: {},
+  surfaceId: "p",
+}));
+assert.ok((await renderPlacements(pageWiring, pageRequests)).every((entry) => entry.ok));
+assert.deepEqual(pageCounts, { loads: 1, resolves: 1 });
+const pageMs = await time(() => renderPlacements(pageWiring, pageRequests));
+const twelveMs = await time(() =>
+  Promise.all(pageRequests.map((request) => renderPlacement({ ...pageWiring, ...request }))),
+);
+
 console.log(
   JSON.stringify({
     dependentsMs: scanned,
+    pageOfTwelveMs: pageMs,
+    twelveSeparateMs: twelveMs,
     intentMs: handled,
     intentBaselineMs: baseline,
     intentPipelineMs: intentOverhead,
@@ -252,6 +288,11 @@ metric("host_pipeline_ms", overhead);
 metric("host_load_ms", load);
 metric("host_intent_ms", handled);
 metric("host_dependents_1000_ms", scanned);
+metric("host_page_of_twelve_ms", pageMs);
+budget(
+  pageMs <= twelveMs * 1.1,
+  `renderPlacements page of twelve ${pageMs.toFixed(3)} ms exceeds twelve renderPlacement calls ${twelveMs.toFixed(3)} ms`,
+);
 metric("host_intent_pipeline_ms", intentOverhead);
 metric("host_intent_claim_ms", claimMs);
 metric("host_intent_idempotency_key_ms", idempotencyMs);

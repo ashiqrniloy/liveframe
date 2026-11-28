@@ -90,6 +90,7 @@ test("host_export_surface", () => {
     "handleIntent",
     "memoryServedStore",
     "renderPlacement",
+    "renderPlacements",
     "reviveServed",
     "toServedRecord",
     "validateServedRecord",

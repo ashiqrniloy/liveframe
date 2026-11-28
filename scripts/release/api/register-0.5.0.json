@@ -558,6 +558,30 @@
   },
   {
     "subpath": "./host",
+    "name": "SourceCall",
+    "change": "widened",
+    "reason": "Each call gains `id`, the key `resolve` answers it under, and `placementId`. `id` equals `alias` for `renderPlacement`, so a resolver that answers by alias is unchanged; for `renderPlacements` it is unique within the page (LF-30).",
+    "hostAction": "None for `renderPlacement`. Answer by `call.id` before using `renderPlacements`; code that builds a `SourceCall` adds both fields.",
+    "task": "045 T7"
+  },
+  {
+    "subpath": "./host",
+    "name": "renderPlacements",
+    "change": "added",
+    "reason": "Renders a page of up to 64 placements with one round of reads (one `Store.load` call when present) and one `resolve` call, one `Result<Rendered>` per request in order (LF-30).",
+    "hostAction": "None.",
+    "task": "045 T7"
+  },
+  {
+    "subpath": "./host",
+    "name": "PageRequest",
+    "change": "added",
+    "reason": "One placement of a `renderPlacements` page: `renderPlacement`'s arguments without the wiring and the viewer (LF-30).",
+    "hostAction": "None.",
+    "task": "045 T7"
+  },
+  {
+    "subpath": "./host",
     "name": "Answered",
     "change": "added",
     "reason": "What `Session.intent` answers: the `Handled` and the last frame not already published, if any (LF-28).",

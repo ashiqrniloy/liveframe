@@ -19,7 +19,9 @@ import {
   type HostEvent,
   handleIntent,
   memoryServedStore,
+  type Rendered,
   renderPlacement,
+  renderPlacements,
   reviveServed,
   type Served,
   type SourceCall,
@@ -187,8 +189,9 @@ test("host_guide_examples_send_nothing_for_a_skipped_render", async () => {
   );
 
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
-  expect(blocks).toHaveLength(9);
-  const [renderBlock, resolveBlock, , , , , , intentBlock, coordinateBlock] = blocks as [
+  expect(blocks).toHaveLength(10);
+  const [renderBlock, resolveBlock, , , , , , intentBlock, coordinateBlock, pageBlock] = blocks as [
+    string,
     string,
     string,
     string,
@@ -505,6 +508,39 @@ test("host_guide_examples_send_nothing_for_a_skipped_render", async () => {
   const countAfterFirstCoord = sent.length;
   await callCoordinate(servedByPlacement.get("list")!, "t2");
   expect(sent).toHaveLength(countAfterFirstCoord);
+
+  // 5. Run the guide's `Render a page` example: one `resolve` call for the three placements, each sent once.
+  const resolved: (readonly SourceCall[])[] = [];
+  const pageHost = {
+    ...host,
+    resolve: (calls: readonly SourceCall[], viewer: string) => {
+      resolved.push(calls);
+      return resolve(calls, viewer);
+    },
+  };
+  const runPageExample = compileBlock(
+    pageBlock,
+    ["renderPlacements", "host", "session", "placements", "servedByPlacement", "send", "keep"],
+    "keep(page);",
+  );
+  const countBeforePage = sent.length;
+  let page: Result<Rendered>[] = [];
+  await runPageExample(
+    renderPlacements,
+    pageHost,
+    session,
+    ["tasks", "list", "detail"],
+    servedByPlacement,
+    (target: unknown, payload: UiTree | TreePatch) => sent.push({ target, payload }),
+    (answer: Result<Rendered>[]) => {
+      page = answer;
+    },
+  );
+  expect(page.map((entry) => entry.ok)).toEqual([true, true, true]);
+  expect(resolved).toHaveLength(1);
+  expect(resolved[0]!.map((call) => [call.placementId, call.alias])).toEqual([["detail", "selected"]]);
+  const drawnIds = ["tasks", "list", "detail"].filter((_, i) => !(page[i] as { value: Rendered }).value.skipped);
+  expect(sent.slice(countBeforePage).map((entry) => entry.target)).toEqual(drawnIds);
 });
 
 test("guide_pending_example_answers_pending_then_rerenders_the_readers", async () => {
@@ -533,7 +569,7 @@ test("guide_pending_example_answers_pending_then_rerenders_the_readers", async (
     calls: readonly SourceCall[],
     viewer: unknown,
   ) => Promise<Record<string, SourceResult>>;
-  const calls = [{ alias: "digest", source: "tasks.digest", params: {} }];
+  const calls = [{ id: "digest", placementId: "digest", alias: "digest", source: "tasks.digest", params: {} }];
   expect(await resolve(calls, "ada")).toEqual({ digest: { ok: false, reason: "pending" } });
   // A second render before the read lands does not start a second read.
   expect(await resolve(calls, "ada")).toEqual({ digest: { ok: false, reason: "pending" } });
