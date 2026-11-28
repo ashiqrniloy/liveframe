@@ -31,6 +31,23 @@ export interface Store {
    * that placement and scope, and may keep at most the newest 1,024.
    */
   claimIntent?(placementId: string, scope: string, intentId: string, revision: number): Promise<boolean>;
+  /**
+   * Optional (spec §7.4): the records of each requested placement in one round trip, in request order: the
+   * placement, its package, the libraries it pins (dependencies of dependencies too) and the state in `scope`, or
+   * `undefined` for a missing placement. The answers are untrusted; `loadPlacement` verifies them as it verifies
+   * separate reads.
+   */
+  load?(requests: readonly { readonly placementId: string; readonly scope: string }[]): Promise<
+    readonly (
+      | {
+          readonly placement: Placement;
+          readonly package?: WidgetPackage;
+          readonly libraries: readonly WidgetPackage[];
+          readonly state?: Json;
+        }
+      | undefined
+    )[]
+  >;
   putStyle(style: StyleRecord): Promise<void>;
   getStyle(kind: StyleRecord["kind"], id: string, version: string): Promise<StyleRecord | undefined>;
 }

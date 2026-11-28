@@ -10,6 +10,7 @@ import {
   verifiedPackages,
   verifyPlacementInputs,
 } from "@arnilo/liveframe/store";
+import { libraryFixture } from "../conformance/fixture.ts";
 import * as packageFormat from "../formats/package.ts";
 import { int, obj, type Result, str, validateCapabilities, validateCatalog } from "../index.ts";
 import { freezeCopy } from "../internal.ts";
@@ -63,6 +64,10 @@ function rejects(r: Result<unknown>, kind: string, pointer?: string) {
     expect(r.errors.length).toBeLessThanOrEqual(20);
   }
 }
+const withoutLoad = (store: Store): Store => {
+  const { load: _, ...plain } = store;
+  return plain;
+};
 async function installed() {
   const store = memoryStore();
   await store.putPackage(pkg);
@@ -72,6 +77,7 @@ async function installed() {
 
 test("load_placement_explicit_state_resets_like_stored", async () => {
   const store = await installed();
+  // `load` composes the store's reads, so it would reach this `getState` too: an explicit state reads separately.
   const noRead: Store = {
     ...store,
     getState: async () => {
@@ -551,4 +557,315 @@ test("placement_hash_must_be_a_package_hash", async () => {
       "/widget/hash",
     );
   }
+});
+
+// Plan 045 T6 (LF-30): overlapping reads and `Store.load`.
+
+/** A library and a widget pinning two libraries of one level, from the conformance fixture. */
+function twoLibraries() {
+  const { options, library, dependent, placement } = libraryFixture();
+  const { dependencies: _, ...dependentManifest } = dependent.manifest;
+  const second = value(
+    pack(
+      {
+        files: { "entry.ts": "export const other = 1; export default () => null;" },
+        entry: "entry.ts",
+        manifest: { ...library.manifest, id: "conformance.lib2", exports: ["other"] },
+        scenarios: [{ name: "default", params: {}, context: {}, data: {} }],
+      },
+      options,
+    ),
+  );
+  const both = value(
+    pack(
+      {
+        files: {
+          "entry.ts":
+            'import { answer } from "liveframe:lib/conformance.lib@1"; import { other } from "liveframe:lib/conformance.lib2@1"; export default () => answer + other;',
+        },
+        entry: "entry.ts",
+        manifest: { ...dependentManifest, id: "conformance.both" },
+        scenarios: [{ name: "default", params: {}, context: {}, data: {} }],
+      },
+      { ...options, libraries: [library, second] },
+    ),
+  );
+  return { options, library, second, dependent, both, placement };
+}
+
+/** `store`'s reads held until the test releases a round; `load` only when `withLoad`. */
+function gated(store: Store, withLoad: boolean) {
+  let held: (() => void)[] = [];
+  const gate = <T>(run: () => Promise<T>) => new Promise<void>((release) => held.push(release)).then(run);
+  const spy: Store = {
+    ...withoutLoad(store),
+    getPlacement: (id) => gate(() => store.getPlacement(id)),
+    getPackage: (id, version) => gate(() => store.getPackage(id, version)),
+    getState: (id, scope) => gate(() => store.getState(id, scope)),
+    ...(withLoad ? { load: (requests) => gate(() => (store.load as NonNullable<Store["load"]>)(requests)) } : {}),
+  };
+  /** Releases every held read once per round until `running` settles; the rounds it took. */
+  async function rounds(running: Promise<Result<unknown>>): Promise<number> {
+    let done = false;
+    void running.then(() => {
+      done = true;
+    });
+    for (let count = 0; ; count++) {
+      await Bun.sleep(0);
+      if (done) {
+        value(await running);
+        return count;
+      }
+      if (!held.length) throw new Error("Stalled with no read held");
+      const now = held;
+      held = [];
+      for (const release of now) release();
+    }
+  }
+  return { spy, rounds };
+}
+
+test("package_and_state_are_read_in_one_round", async () => {
+  const plain = await installed();
+  await plain.putState("home", "", { count: 3 });
+  const { options: libOptions, library, second, both, placement: libPlacement } = twoLibraries();
+  const libs = memoryStore();
+  for (const p of [library, second, both]) await libs.putPackage(p);
+  await libs.putPlacement({ ...libPlacement, widget: { id: both.manifest.id, version: both.manifest.version } });
+  const count = (store: Store, withLoad: boolean, install: typeof options, id: string) => {
+    const { spy, rounds } = gated(store, withLoad);
+    return rounds(loadPlacement(spy, id, install));
+  };
+  // Placement, then package with state; with a level of two libraries, one more round for both.
+  expect(await count(plain, false, options, "home")).toBe(2);
+  expect(await count(libs, false, libOptions, "home")).toBe(3);
+  expect(await count(plain, true, options, "home")).toBe(1);
+  expect(await count(libs, true, libOptions, "home")).toBe(1);
+  expect(value(await loadPlacement(libs, "home", libOptions)).libraries?.map((lib) => lib.hash)).toEqual([
+    library.hash,
+    second.hash,
+  ]);
+});
+
+test("load_placement_gives_equal_results_with_and_without_store_load", async () => {
+  const { options: libOptions, library, dependent, placement: libPlacement } = libraryFixture();
+  const tampered = { ...pkg, code: `${pkg.code}\n// changed` };
+  const other = value(
+    pack(
+      {
+        files,
+        entry: "entry.ts",
+        manifest: { ...manifest, id: "other" },
+        scenarios: [{ name: "default", params: { "a/~": "ok" }, context: {}, data: {} }],
+      } as never,
+      options,
+    ),
+  );
+  const cases: [string, () => Promise<Store>, typeof options][] = [
+    ["missing placement", async () => memoryStore(), options],
+    [
+      "missing package",
+      async () => {
+        const s = memoryStore();
+        await s.putPlacement(placement);
+        return s;
+      },
+      options,
+    ],
+    [
+      "tampered package",
+      async () => {
+        const s = memoryStore();
+        await s.putPackage(tampered);
+        await s.putPlacement(placement);
+        return s;
+      },
+      options,
+    ],
+    [
+      "another placement's record",
+      async () => {
+        const s = await installed();
+        return { ...s, getPlacement: async () => ({ ...placement, id: "other" }) };
+      },
+      options,
+    ],
+    [
+      "corrupt placement",
+      async () => {
+        const s = await installed();
+        return { ...s, getPlacement: async () => null as never };
+      },
+      options,
+    ],
+    [
+      "package of another identity",
+      async () => {
+        const s = await installed();
+        return { ...s, getPackage: async () => other };
+      },
+      options,
+    ],
+    [
+      "pin naming other content",
+      async () => {
+        const s = await installed();
+        await s.putPlacement({ ...placement, widget: { ...placement.widget, hash: `sha256-${"0".repeat(64)}` } });
+        return s;
+      },
+      options,
+    ],
+    [
+      "bad params",
+      async () => {
+        const s = await installed();
+        await s.putPlacement({ ...placement, params: { "a/~": 1 } });
+        return s;
+      },
+      options,
+    ],
+    [
+      "valid state",
+      async () => {
+        const s = await installed();
+        await s.putState("home", "viewer:1", { count: 4 });
+        return s;
+      },
+      options,
+    ],
+    [
+      "state that resets",
+      async () => {
+        const s = await installed();
+        await s.putState("home", "viewer:1", { count: "old" });
+        return s;
+      },
+      options,
+    ],
+    [
+      "pinned library",
+      async () => {
+        const s = memoryStore();
+        await s.putPackage(library);
+        await s.putPackage(dependent);
+        await s.putPlacement(libPlacement);
+        return s;
+      },
+      libOptions,
+    ],
+    [
+      "missing library",
+      async () => {
+        const s = memoryStore();
+        await s.putPackage(dependent);
+        await s.putPlacement(libPlacement);
+        return s;
+      },
+      libOptions,
+    ],
+    [
+      "library unlike its pin",
+      async () => {
+        const s = memoryStore();
+        await s.putPackage(dependent);
+        await s.putPlacement(libPlacement);
+        const swappedLib = { ...library, code: `${library.code}\n//`, hash: `sha256-${"1".repeat(64)}` };
+        return {
+          ...s,
+          getPackage: async (id, version) => (id === library.manifest.id ? swappedLib : s.getPackage(id, version)),
+        };
+      },
+      libOptions,
+    ],
+  ];
+  for (const [name, make, install] of cases)
+    for (const inputs of [
+      { scope: "viewer:1" },
+      { scope: "viewer:1", state: { count: 9 } },
+      { verified: verifiedPackages() },
+    ]) {
+      const store = await make();
+      expect(store.load, name).toBeDefined();
+      const separate = await loadPlacement(withoutLoad(store), "home", install, inputs);
+      expect(await loadPlacement(store, "home", install, inputs), name).toEqual(separate);
+    }
+});
+
+test("store_load_answers_are_verified_like_separate_reads", async () => {
+  const { options: libOptions, library, dependent, placement: libPlacement } = libraryFixture();
+  const other = value(
+    pack(
+      {
+        files,
+        entry: "entry.ts",
+        manifest: { ...manifest, id: "other" },
+        scenarios: [{ name: "default", params: { "a/~": "ok" }, context: {}, data: {} }],
+      } as never,
+      options,
+    ),
+  );
+  const answer = { placement, package: pkg, libraries: [] };
+  const libAnswer = { placement: libPlacement, package: dependent, libraries: [library] };
+  // A valid package under the library's id and version, but not the content the dependent pinned.
+  const unlike = value(
+    pack(
+      {
+        files: { "entry.ts": "export const answer = 43; export default () => null;" },
+        entry: "entry.ts",
+        manifest: library.manifest,
+        scenarios: [{ name: "default", params: {}, context: {}, data: {} }],
+      },
+      libOptions,
+    ),
+  );
+  const answering = (answers: unknown): Store => ({ ...memoryStore(), load: async () => answers as never });
+  const cases: [string, unknown, typeof options, string, string][] = [
+    [
+      "another placement's record",
+      [{ ...answer, placement: { ...placement, id: "other" } }],
+      options,
+      "invalid-document",
+      "/id",
+    ],
+    ["a package of another identity", [{ ...answer, package: other }], options, "invalid-document", "/widget"],
+    [
+      "a library unlike its pin",
+      [{ ...libAnswer, libraries: [unlike] }],
+      libOptions,
+      "hash-mismatch",
+      "/manifest/dependencies/0/hash",
+    ],
+    ["an omitted library", [{ ...libAnswer, libraries: [] }], libOptions, "not-found", "/manifest/dependencies/0"],
+    ["no package", [{ placement, libraries: [] }], options, "not-found", "/widget"],
+    ["too few answers", [], options, "invalid-document", "/load"],
+    ["too many answers", [answer, answer], options, "invalid-document", "/load"],
+    ["an answer that is not records", [null], options, "invalid-document", "/load/0"],
+    ["libraries that are not a list", [{ ...answer, libraries: {} }], options, "invalid-document", "/load/0"],
+    ["not a list", { 0: answer, length: 1 }, options, "invalid-document", "/load"],
+  ];
+  for (const [name, answers, install, kind, pointer] of cases) {
+    const loaded = await loadPlacement(answering(answers), "home", install);
+    expect(loaded.ok ? undefined : [loaded.errors[0]?.kind, loaded.errors[0]?.pointer], name).toEqual([kind, pointer]);
+  }
+  rejects(await loadPlacement(answering([undefined]), "home", options), "not-found", "");
+  // State that fails its schema resets, reported, as a separately read state does.
+  const reset = value(await loadPlacement(answering([{ ...answer, state: { count: "old" } }]), "home", options));
+  expect(reset.state).toEqual({ count: 0 });
+  expect(reset.reset?.[0]?.pointer).toBe("/state/count");
+  // An explicit state is never read: `load` is not called.
+  expect(
+    value(
+      await loadPlacement(
+        {
+          ...(await installed()),
+          load: async () => {
+            throw new Error("load must not run");
+          },
+        },
+        "home",
+        options,
+        { state: { count: 2 } },
+      ),
+    ).state,
+  ).toEqual({ count: 2 });
 });

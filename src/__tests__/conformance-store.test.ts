@@ -64,11 +64,11 @@ test("store_suite_catches_broken_stores", async () => {
 
 test("store_suite_cases_are_independent_and_runner_agnostic", async () => {
   const cases: ConformanceCase[] = storeSuite({ create: async () => memoryStore() });
-  expect(cases).toHaveLength(24);
-  expect(new Set(cases.map((c) => c.name)).size).toBe(24);
+  expect(cases).toHaveLength(25);
+  expect(new Set(cases.map((c) => c.name)).size).toBe(25);
   await Promise.all(cases.map((c) => c.run()));
   const reopened = storeSuite({ create: memoryStore, reopen: async (store) => store });
-  expect(reopened).toHaveLength(25);
+  expect(reopened).toHaveLength(26);
   await Promise.all(reopened.map((c) => c.run()));
 });
 
@@ -205,5 +205,34 @@ test("store_suite_round_trips_a_pinned_placement", async () => {
     return { ...store, putPlacement: (placement) => store.putPlacement(strip(placement)) };
   }, "round_trips_a_pinned_placement");
   for (const c of storeSuite({ create: memoryStore }).filter((c) => c.name === rule("round_trips_a_pinned_placement")))
+    await c.run();
+});
+
+test("store_suite_checks_load_only_when_present", async () => {
+  // Drops every pinned library from its answers.
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      load: async (requests) =>
+        (await (store.load as NonNullable<Store["load"]>)(requests)).map(
+          (answer) => answer && { ...answer, libraries: [] },
+        ),
+    };
+  }, "load_answers_like_separate_reads");
+  // Answers the shared scope's state for every request.
+  await fails(() => {
+    const store = memoryStore();
+    return {
+      ...store,
+      load: (requests) =>
+        (store.load as NonNullable<Store["load"]>)(requests.map((request) => ({ ...request, scope: "" }))),
+    };
+  }, "load_answers_like_separate_reads");
+  // A store without the method passes the case.
+  const { load: _, ...plain } = memoryStore();
+  for (const c of storeSuite({ create: () => plain }).filter(
+    (c) => c.name === rule("load_answers_like_separate_reads"),
+  ))
     await c.run();
 });

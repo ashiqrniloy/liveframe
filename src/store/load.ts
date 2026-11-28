@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_ERRORS, type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
 import type { WidgetPackage } from "../formats/package.ts";
-import { validatePlacement, validateState } from "../formats/records.ts";
+import { type Placement, validatePlacement, validateState } from "../formats/records.ts";
 import type { Json } from "../formats/tree.ts";
 import { libraryKey, MAX_GRAPH_DEPTH, MAX_GRAPH_PACKAGES } from "../pack/libraries.ts";
 import type { verifyPackage } from "../pack/verify.ts";
@@ -39,16 +39,15 @@ function problem(kind: LiveframeError["kind"], pointer: string, message: string)
 
 type Pin = NonNullable<WidgetPackage["manifest"]["dependencies"]>[number];
 
-/** One pinned library read from the store and verified; `not-found` when missing, `hash-mismatch` when it differs. */
-async function loadPin(
-  store: Store,
+/** One pinned library as read, verified; `not-found` when missing, `hash-mismatch` when it differs. */
+function checkPin(
+  doc: unknown,
   pin: Pin,
   at: string,
   install: Install,
   cache?: ReturnType<typeof verifiedPackages>,
-): Promise<Result<WidgetPackage>> {
+): Result<WidgetPackage> {
   const key = libraryKey(pin.id, pin.version);
-  const doc = await store.getPackage(pin.id, pin.version);
   if (doc === undefined) return problem("not-found", at, `Library ${key} not found`);
   const verified = verifyStoredPackage(doc, install, cache);
   if (!verified.ok) return verified;
@@ -57,27 +56,90 @@ async function loadPin(
   return verified;
 }
 
+/** `read`, marked handled so a read whose check is never reached cannot reject unobserved. */
+function started<T>(read: Promise<T>): Promise<T> {
+  read.catch(() => {});
+  return read;
+}
+
+/** The raw records of one placement, from `Store.load` or separate reads; every one is still untrusted. */
+type Records = {
+  /** `undefined` when the placement is missing. */
+  readonly placement: unknown;
+  /** Starts the package and state reads together; each is awaited only when its check is reached. */
+  rest(widget: Placement["widget"]): { readonly package: Promise<unknown>; readonly state: Promise<unknown> };
+  library(id: string, version: string): Promise<unknown>;
+};
+
+/**
+ * The one place records are read. With `Store.load`, one round trip for everything; otherwise the placement first
+ * (a missing one costs one read), then its package and state together, then each dependency level together.
+ * `state: false` when the caller passed its own: then nothing reads state, `load` included.
+ */
+async function read(store: Store, id: string, scope: string, state: boolean): Promise<Result<Records>> {
+  // An explicit state is never read, so that call reads separately.
+  if (!store.load || !state)
+    return {
+      ok: true,
+      value: {
+        placement: await store.getPlacement(id),
+        rest: (widget) => ({
+          package: started(store.getPackage(widget.id, widget.version)),
+          state: state ? started(store.getState(id, scope)) : Promise.resolve(undefined),
+        }),
+        library: (libId, version) => store.getPackage(libId, version),
+      },
+    };
+  const answers: unknown = await store.load([{ placementId: id, scope }]);
+  if (!Array.isArray(answers) || answers.length !== 1)
+    return problem("invalid-document", "/load", "Expected one answer per request");
+  // A missing placement answers `undefined`; read it as an answer with nothing in it.
+  const answer: unknown = answers[0] === undefined ? { libraries: [] } : answers[0];
+  type Answer = { placement?: unknown; package?: unknown; libraries?: unknown; state?: unknown };
+  const { placement, package: doc, libraries, state: stored } = (answer ?? {}) as Answer;
+  if (typeof answer !== "object" || answer === null || !Array.isArray(libraries))
+    return problem("invalid-document", "/load/0", "Expected a placement's records");
+  type Named = { manifest?: { id?: unknown; version?: unknown } } | null | undefined;
+  const named = (libId: string, version: string) =>
+    (libraries as Named[]).find((lib) => lib?.manifest?.id === libId && lib?.manifest?.version === version);
+  return {
+    ok: true,
+    value: {
+      placement,
+      rest: () => ({ package: Promise.resolve(doc), state: Promise.resolve(stored) }),
+      library: async (libId, version) => named(libId, version),
+    },
+  };
+}
+
 /**
  * The library packages `pkg` pins, dependencies first and each once (spec §7.4): read by `(id, version)`,
  * verified like any stored package (through the host's cache when given), and required to have the
  * pinned hash. A pin whose package is missing is `not-found`; one whose content differs is
- * `hash-mismatch`. Nothing is returned for a package without dependencies.
+ * `hash-mismatch`. Nothing is returned for a package without dependencies. The pins of one package are read
+ * together and checked in order, so the first bad pin wins as if they were read in turn.
  */
 async function loadLibraries(
-  store: Store,
+  library: Records["library"],
   pkg: WidgetPackage,
   install: Install,
   cache?: ReturnType<typeof verifiedPackages>,
 ): Promise<Result<readonly WidgetPackage[]>> {
   const ordered = new Map<string, WidgetPackage>();
   const visit = async (owner: WidgetPackage, trail: readonly string[]): Promise<Result<undefined>> => {
-    for (const [i, pin] of (owner.manifest.dependencies ?? []).entries()) {
+    const pins = owner.manifest.dependencies ?? [];
+    const reads = pins.map((pin) =>
+      trail.length >= MAX_GRAPH_DEPTH || trail.includes(libraryKey(pin.id, pin.version))
+        ? Promise.resolve(undefined)
+        : started(library(pin.id, pin.version)),
+    );
+    for (const [i, pin] of pins.entries()) {
       const at = `/manifest/dependencies/${i}`;
       const key = libraryKey(pin.id, pin.version);
       if (trail.includes(key)) return problem("invalid-document", at, `Dependency cycle at ${key}`);
       if (trail.length >= MAX_GRAPH_DEPTH)
         return problem("limit-exceeded", at, `Expected dependencies at most ${MAX_GRAPH_DEPTH} deep`);
-      const found = await loadPin(store, pin, at, install, cache);
+      const found = checkPin(await reads[i], pin, at, install, cache);
       if (!found.ok) return found;
       const lib = found.value;
       if (ordered.has(lib.hash)) continue;
@@ -131,7 +193,9 @@ export async function loadPlacement(
   try {
     const scope = inputs.scope === undefined ? "" : inputs.scope;
     assertScope(scope);
-    const stored = await store.getPlacement(id);
+    const records = await read(store, id, scope, !Object.hasOwn(inputs, "state"));
+    if (!records.ok) return records;
+    const stored = records.value.placement;
     if (stored === undefined)
       return { ok: false, errors: [{ kind: "not-found", pointer: "", message: `Placement ${id} not found` }] };
     const checked = validatePlacement(stored);
@@ -142,7 +206,8 @@ export async function loadPlacement(
         ok: false,
         errors: [{ kind: "invalid-document", pointer: "/id", message: "Stored placement id does not match its key" }],
       };
-    const doc = await store.getPackage(placement.widget.id, placement.widget.version);
+    const reads = records.value.rest(placement.widget);
+    const doc = await reads.package;
     if (doc === undefined)
       return {
         ok: false,
@@ -183,10 +248,10 @@ export async function loadPlacement(
         ],
       };
     const libraries = pkg.manifest.dependencies?.length
-      ? await loadLibraries(store, pkg, options, inputs.verified)
+      ? await loadLibraries(records.value.library, pkg, options, inputs.verified)
       : undefined;
     if (libraries && !libraries.ok) return libraries;
-    const state = Object.hasOwn(inputs, "state") ? inputs.state : await store.getState(id, scope);
+    const state = Object.hasOwn(inputs, "state") ? inputs.state : await reads.state;
     const loaded = verifyPlacementInputs(pkg, { params: placement.params, state });
     return loaded.ok
       ? { ok: true, value: { package: pkg, ...loaded.value, ...(libraries ? { libraries: libraries.value } : {}) } }

@@ -319,9 +319,9 @@
     "subpath": "./store",
     "name": "Store",
     "change": "widened",
-    "reason": "Adds the optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`, an atomic first-claim check within one placement and scope, implemented by `memoryStore()` and `fileStore()` (LF-23).",
+    "reason": "Adds the optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`, an atomic first-claim check within one placement and scope, implemented by `memoryStore()` and `fileStore()` (LF-23). Adds the optional `load(requests)`, the raw records of several placements (placement, package, pinned libraries, state) in one round trip; `loadPlacement` uses it when present and verifies the answers like separate reads, and both reference stores implement it (LF-30).",
     "hostAction": "None.",
-    "task": "044 T5"
+    "task": "044 T5, 045 T6"
   },
   {
     "subpath": "./host",

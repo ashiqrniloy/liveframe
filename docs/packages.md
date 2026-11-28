@@ -238,6 +238,7 @@ Import `Store`, `Placement` and `StyleRecord` as types from
 | `putState(placementId, scope, state)` | `Promise<void>` | Store any JSON value, including `null`, for this placement and scope. |
 | `getState(placementId, scope)` | `Promise<Json \| undefined>` | Read only this scope; distinguish absent state from JSON `null`. |
 | `putStateIf(placementId, scope, expected, next)` (optional) | `Promise<boolean>` | Atomically write `next` only if the stored state equals `expected` by canonical JSON (`undefined`: none stored); resolve whether it wrote. `handleIntent` uses it for `setState`. |
+| `load(requests)` (optional) | `Promise<(answer \| undefined)[]>` | For each `{ placementId, scope }`, in order: `{ placement, package?, libraries, state? }`, with every library the package pins (theirs too), or `undefined` for a missing placement. One round trip; `loadPlacement` uses it when it needs the stored state and verifies the answers like separate reads. |
 | `putStyle(style)` | `Promise<void>` | Store `{ kind, id, version, body }`; kind is `theme` or `designSystem`. |
 | `getStyle(kind, id, version)` | `Promise<StyleRecord \| undefined>` | Return a style record, or `undefined` if absent. |
 
@@ -262,7 +263,9 @@ process its `putStateIf` runs each compare and write in turn.
 For your own database, implement `Store` with the same conflict, copy, missing
 record and deletion rules. Implement `putStateIf` as one conditional update (for
 example `UPDATE … WHERE state = $expected`, or an insert that fails when a row
-exists for `expected: undefined`) if more than one process writes state. Enforce the package hash rule atomically in your
+exists for `expected: undefined`) if more than one process writes state. Implement `load` when your backend can
+fetch a placement, its package, its pinned libraries and its state in one query: `loadPlacement` then needs one round
+trip instead of two or more. Return what is stored, unchecked; `loadPlacement` verifies it. Enforce the package hash rule atomically in your
 backend. Keep tenant scoping, authorization and active style selection in the
 app. Stores persist records without validating their semantics; treat every
 read as untrusted. `validatePlacement`, `validateState` and `validateStyleRecord`

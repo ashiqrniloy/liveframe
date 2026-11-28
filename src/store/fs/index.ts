@@ -10,6 +10,7 @@ import { queue } from "../../internal.ts";
 import { sha256 } from "../../pack/hash.ts";
 import { isRecord } from "../../schema.ts";
 import { type Claims, claim } from "../claims.ts";
+import { loadByReads } from "../compose.ts";
 import type { Store } from "../index.ts";
 import { sameState } from "../same.ts";
 import { assertScope } from "../scope.ts";
@@ -163,5 +164,8 @@ export function fileStore(dir: string): Store {
     },
     putStyle: (style) => write(path("styles", style.kind, style.id, style.version), JSON.stringify(style)),
     getStyle: (kind, id, version) => read<StyleRecord>(path("styles", kind, id, version)),
+    load(requests) {
+      return loadByReads(this, requests);
+    },
   };
 }

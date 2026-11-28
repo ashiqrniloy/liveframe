@@ -3,6 +3,7 @@ import type { WidgetPackage } from "../formats/package.ts";
 import type { Placement, StyleRecord } from "../formats/records.ts";
 import type { Json } from "../formats/tree.ts";
 import { type Claims, claim } from "./claims.ts";
+import { loadByReads } from "./compose.ts";
 import type { Store } from "./index.ts";
 import { sameState } from "./same.ts";
 import { assertScope } from "./scope.ts";
@@ -92,6 +93,9 @@ export function memoryStore(): Store {
     },
     async getStyle(kind, id, version) {
       return copy(styles.get(JSON.stringify([kind, id, version])));
+    },
+    load(requests) {
+      return loadByReads(this, requests);
     },
   };
 }

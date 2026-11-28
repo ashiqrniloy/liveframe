@@ -246,6 +246,29 @@ export function storeSuite({
     const loaded = await loadPlacement(store, placement.id, options);
     equal(loaded.ok ? undefined : loaded.errors[0]?.kind, "not-found", "A pinned library the store lacks is not-found");
   });
+  // Optional method (spec §7.4): a store without `load` passes this case unchanged.
+  add("load_answers_like_separate_reads", async (store, equal) => {
+    if (!store.load) return;
+    const { options, library, dependent, placement } = libraryFixture();
+    await store.putPackage(library);
+    await store.putPackage(dependent);
+    await store.putPlacement(placement);
+    await store.putState(placement.id, "viewer:42", { count: 4 });
+    const answers = await store.load([
+      { placementId: placement.id, scope: "viewer:42" },
+      { placementId: "missing", scope: "" },
+      { placementId: placement.id, scope: "" },
+    ]);
+    equal(answers.length, 3, "load must answer once per request, in order");
+    equal(answers[0]?.placement, placement, "load must answer the stored placement");
+    equal(answers[0]?.package, dependent, "load must answer the placement's package");
+    equal(answers[0]?.libraries, [library], "load must answer every library the package pins");
+    equal(answers[0]?.state, { count: 4 }, "load must answer the state in the requested scope");
+    equal(answers[1], undefined, "load must answer undefined for a missing placement");
+    equal(answers[2]?.state, undefined, "load must not answer another scope's state");
+    const loaded = await loadPlacement(store, placement.id, options, { scope: "viewer:42" });
+    equal(loaded.ok ? loaded.value.libraries : loaded.errors[0]?.kind, [library], "A placement must load through load");
+  });
   add("keeps_every_valid_id", async (store, equal) => {
     const { placement } = storeFixture();
     // 128 code points is the longest record id the formats allow; the rest cover
