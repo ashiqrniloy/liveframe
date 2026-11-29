@@ -180,7 +180,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - The result's `Accepted.ids` is copied and edited the same way.
       - Task 4's 1 ms gate is measured on a stream of patches, so it pays that one build only on the first patch. `Accepted.references` holds each reference's `path` as the walk saw it, so a move or insert above a referring node leaves that path stale. Task 3 must re-derive the pointer of any error from the whole walk (V.5 already requires that) and must not report a recorded path.
 
-- [ ] Task 3: Add `validatePatched`, which checks only what a patch touches (LF-35)
+- [x] Task 3: Add `validatePatched`, which checks only what a patch touches (LF-35)
   - Acceptance Criteria:
     - Functional:
       - `validatePatched(base, patch, validator, options?)` is a root export beside `applyPatch`. For every input its result equals `applyPatch(base, patch)` followed by `validator.validateTree(result, options)`: the same `ok`, a deep-equal tree, and the same errors in the same order with the same pointers.
@@ -238,6 +238,35 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `validate_patched_falls_back_for_an_unknown_base`: a JSON copy of the base gives the same result through a whole walk.
     - `second_patch_on_the_same_base_is_also_incremental`: a node-check spy counts only the touched nodes on both calls, and both results equal a whole walk's; proves the copy and that the base's record is not edited.
     - `apply_patch_results_are_unchanged`: `patch-differential.test.ts` and the `conformance/patch/*.json` vectors pass untouched.
+  - Notes (executed 2026-11-29):
+    - **What changed.**
+      - `src/validate/patched.ts` (new) holds `validatePatched`, exported from the root and so from `/validator.bundle.js`, which re-exports the root (`scripts/validator-bundle.ts`; no script change).
+      - It applies the patch, then, for a known base (`acceptedWithin` with `options.limits`, and a valid `maxErrors`), classifies each result node against the base by id and parent id:
+        - **reused**: the base's own object, so its subtree is unchanged;
+        - **rebuilt**: a copy holding the base node's own fields by identity, made only to hold new children (`applyPatch`'s path copy);
+        - **fresh**: every other node, which is set or inserted.
+      - Two walks seeded from the record then run the walk's own functions.
+        - The base's walk counts what leaves: the tree's fields and every node not kept, which covers set nodes' old versions and removed subtrees.
+        - The result's walk, seeded with the rest, counts what arrives. Fresh nodes are checked in full. Rebuilt nodes are checked for their place (`structure.node`) and their children array (framing, forbidden children, count rules). A kept child under a parent whose kind changed is placed again.
+        - `checkReferences` and `checkFocus` then run over the whole reference list.
+      - Any error, a doubled claim on one base node, or a thrown error means a whole walk. On success the result gets its own record: the id set, `gated` set and references copied and edited, and nodes, bytes and expressions exact. The deepest level is kept as an upper bound (V.4).
+      - `src/validate/tree.ts` exports the walk's entry points internally: `walk`, `add`, `checkReferences`, `checkFocus`, `totals` and `seededWalk`. `compileTree` registers its compiled parts under its facts key, so `seededWalk` runs the same checks. `TreeContext` gains `skip`, asked at the top of `enterNode`. A whole walk leaves it unset, so the hot path gains one optional-call check per node.
+      - `src/validate/patch.ts`: `applyPatch` is now `applyIndexed`, which also returns the base's index carried to the result (touched entries point at their replacements). `validatePatched` keeps that index for the result through `keepIndex` only when the base was known and the result is recorded, since unique ids make the carried index exact. A chain of patches therefore builds the 1.0 ms index once (Task 2 note). `applyPatch`'s results and caching are unchanged.
+      - Spec §9.1 replaces "There is no renderer patch prop or incremental validation" with the `validatePatched` contract. §10 says the incremental path runs the walk's checks and is proved equal to it, and §13's root row names `validatePatched`. `docs/formats.md`'s patch example now uses it. The register has `added` for `validatePatched`. The CHANGELOG has the LF-35 Added line and a Changed line for `checkOffered`'s larger-limits result (Task 2), and the `docs/adopters-0.5.md` LF-35 row is filled.
+    - **Deviation: `validate_patched_walks_only_touched_nodes` counts two node walks, not one.** The base side walks the set node's old version to count its bytes and expression nodes out, as V.3 says for removed subtrees. So the count is the old row and the new row, and nothing else, not even the rebuilt root.
+      - The compiled walk's node check is a closure that no spy reaches, so the test counts walks with a `Proxy` on each node's `props`, which `applyPatch` copies by reference and never enumerates.
+    - **Proof.**
+      - `src/__tests__/patched.test.ts` has the five named cases. The fuzzed stream runs 400 steps over agent-home and 60 over a 4,900-node tree, with sets, kind changes, `when` added and dropped, inserts (bad ids, duplicates, unknown kinds, menus without items, `describedBy` references), removes, moves, focus changes and a tight `nodes` limit. After each step the result equals `applyPatch` then `validateTree`, the record equals a fresh walk's totals (depth at least as large), and a known base with an accepted result is never walked whole.
+      - The rejection cases cover each item under Security, plus a base object placed twice and a patch object copying a base node's own fields placed twice.
+      - A mutation check removed each guard in turn: the reference check, the focus check, the re-placement after a kind change, the parent match for reused and for rebuilt nodes, the rebuilt node's `structure.node`, the double-claim check, the node subtraction, the children member's bytes, and `sameOwn`. Each made a test fail.
+      - `validator-bundle.test.ts` gains the two foreign-realm `validatePatched` cases. The corpus, `tree-patch`, `patch-differential`, `accepted`, `offered` and `tree-rule-parity` suites pass unchanged.
+      - `exports.test.ts`'s `root_export_surface` lists `validatePatched`. The register entry's `hostAction` is "None.", as for every other additive entry.
+    - **Check.** `bun run check` was run twice at load 18 to 30. Build, gen, typecheck, lint and format passed both times. The tests failed only on timeouts in browser and stream tests this task does not touch.
+      - First run: 2,463 pass, 6 skip, 4 fail. Two were this task's export list and register wording, since fixed. The other two were the starter's `controls-browser.test.ts`.
+      - Second run: hit the 30-minute timeout, with 18 fails. Seventeen were chromium cases of the starter's `browser.test.ts`, cascading after one 8 s timeout. The other was `stream_enforces_the_tree_expression_bound`, at 19.7 s.
+      - Each failing file passes on its own. `stream_enforces_the_tree_expression_bound` takes 0.67 to 0.71 s on this tree and 0.70 to 0.75 s on the base commit.
+      - Re-run on a quiet host before plan 049's release gate, with the `bench/validator.bench.ts` A/B for the new `skip` check in `enterNode`.
+    - **Measured (indicative, load 12), for Task 4.** A one-row `set` at 4,900 nodes, chained 400 times, has a median of 1.08 ms for `validatePatched`, against 4.5 ms for `applyPatch` then `validateTree`. `applyPatch` alone is 0.07 ms. The rest is three passes over the root's 4,899 children: the classification, the base side and the result side, each with a walk call and a `Map` lookup per child. That meets this task's criterion (touched nodes plus the siblings of each touched parent), but not Task 4's 1 ms budget for apply, accept and context build together. Task 4 is amended below.
 
 - [ ] Task 4: Gate a one-row patch at 4,900 nodes under 1 ms, and put the client path on `validatePatched` (LF-35)
   - Acceptance Criteria:
@@ -249,6 +278,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `docs/model.md`, "Performance", records the budget and the measured figures.
     - Performance: median CPU time under 1 ms for apply, accept and context build together at 4,900 nodes, on the bench's CPU-time row (plan 036). The whole-tree arrival rows of `bench/streaming.bench.ts` do not regress, checked with `bench/ab.ts`.
     - Code Quality: the bench follows `bench/metrics.ts` (`metric`, `timed`, `budget`). The reuse-pass change is one early return, and the context build's child loop (`branch`, `src/surface/core.ts:897-920`) gets the same identity early return: Task 1 measured the build at 1.1 to 1.3 ms with validation skipped, about 250 ns per cached child, against 0.012 to 0.018 ms for an identity compare over 4,900 children (design M1.2). No wall-clock assertion enters `bun run check`.
+      - **Amended by Task 3 (2026-11-29).** `validatePatched` alone measured 1.08 ms at 4,900 nodes (load 12), almost all of it three walk-driven passes over the touched parent's siblings (`src/validate/patched.ts`). Within this budget it must visit a rebuilt node's children by identity only. Each child is compared positionally with the base pair's children, and only non-matching ones are looked up in the index. The children framing comes from the two child counts. The forbidden-children and count rules are re-run only when a child is fresh or the count changed. The base side scans a rebuilt node's base children only when some are gone. The differential and mutation tests of Task 3 must still pass.
     - Security: law 2. The React adapter prepares an arrival while rendering (`src/react/renderer.tsx:348`); the skipped walk there is the same record read as Task 2, so no new path reaches the renderer. A test proves a patched tree with one invalid row still draws the fallback.
   - Approach:
     - Skills to Use:
@@ -271,6 +301,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Files to Create/Edit:
       - `bench/patched.bench.ts`: new. `package.json`: add it to `bench`.
       - `src/surface/share.ts`, `src/surface/core.ts`: the identity early return.
+      - `src/validate/patched.ts`: the identity-only sibling passes (amended by Task 3).
       - `src/surface/transport.ts` (its one `patched` step, the seam plan 045 left for this change; the demo client calls `createTransport` and needs no change of its own), `examples/demo-host/client.tsx`, `examples/demo-host/tests/host.ts`.
       - `bench/streaming-client.tsx`: the `--patches` path uses `validatePatched`.
       - `docs/renderer.md`, `docs/security.md`, `docs/conformance.md`, `docs/model.md`.

@@ -306,6 +306,7 @@ test("root_export_surface", () => {
       "ariaRoles",
       "auditContrast",
       "diffTrees",
+      "validatePatched",
       "validateTreePatch",
       "arr",
       "bool",

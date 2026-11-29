@@ -672,5 +672,13 @@
     "reason": "The published schema of `liveframe-served/1` (`urn:liveframe:served:1`); its `tree` references `urn:liveframe:ui-tree:1` (LF-28).",
     "hostAction": "None.",
     "task": "045 T3"
+  },
+  {
+    "subpath": ".",
+    "name": "validatePatched",
+    "change": "added",
+    "reason": "`applyPatch` followed by `validator.validateTree`, errors included; for a base the same validator accepted, only the nodes the patch touched are checked and the whole-tree totals are updated by difference, and the result is known to that validator (LF-35).",
+    "hostAction": "None.",
+    "task": "046 T3"
   }
 ]

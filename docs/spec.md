@@ -1431,7 +1431,9 @@ Success returns a new tree envelope retaining format/catalog/surface with the ne
 
 Diffing compares JSON objects independent of property insertion order and arrays in order. Walk retained parents in next-tree preorder: set changed own fields, remove absent children in reverse sibling order, then scan next children left to right, inserting absent subtrees or moving retained children to their next index and recursing. Emit no descendant ops beneath inserted or removed subtrees. Parent changes carry new key-path ids. Avoid redundant sets/moves; no minimal-edit or linear sibling-reorder guarantee is made. Identical logical inputs produce byte-identical canonical JSON.
 
-  On any failure retain the last accepted tree and request a whole tree. `checkOffered` still checks the accepted revision; superseded origins fail as `version-conflict`. There is no renderer patch prop or incremental validation.
+  On any failure retain the last accepted tree and request a whole tree. `checkOffered` still checks the accepted revision; superseded origins fail as `version-conflict`. There is no renderer patch prop.
+
+`validatePatched(base: UiTree, patch: unknown, validator: CompiledValidator, options?: ValidateTreeOptions): Result<UiTree>` returns what `applyPatch` followed by `validator.validateTree(result, options)` returns, errors included. When this library copy's validator accepted `base` (§10) and its nodes, bytes and depth fit `options.limits`, it checks only the nodes the patch touches and updates the whole-tree budgets by difference, and the result is known to that validator as well, so a surface core does not walk it again. The base stays known, so a second patch of the same base is checked the same way. Otherwise it validates the whole result. Every error comes from the whole walk: the incremental path only decides that a result is accepted.
 
 **Rationale**
 
@@ -1465,6 +1467,8 @@ String schema checks skip `pattern` when the string falls outside its length bou
 Three implementations apply these rules: the arrival walk (`validateTree`), the build pass of `render()` and `renderElements`, which checks each node as it emits it, and the stream build of `streamElements`. The walk is the authority, and `src/__tests__/tree-rule-parity.test.ts` checks the other two against it, case by case.
 
 **Accepted trees.** The arrival walk records each tree it accepts, by object identity and by validator, with its totals: nodes, bytes, deepest level, expression nodes, the node ids, the ids that carry `when`, the `refProps` references and the focus mark. A tree so recorded is not walked again by that validator while its nodes, bytes and depth fit the limits in use (`createSurfaceCore`, `<Surface>`, `/dom` `mount`); `checkOffered` reads the record as membership, since a host may have accepted the tree under larger limits. A copy of a tree, a tree from another realm and any validator this copy of the library did not compile are unknown, and are walked. Changing an accepted tree afterwards is a caller error: the library may keep treating it as accepted. No export writes the record and no public type shows it.
+
+`validatePatched` (§9.1) also writes the record, for a result it accepts without a whole walk. Its incremental path runs the walk's own node checks on the nodes a patch touched: each set or inserted node in full, a node copied only to hold new children for its place and its child rules, a kept child for its place when its parent's kind changed, and every reference and the focus mark again. Nodes, bytes and expression nodes are updated by exact difference; the deepest level is kept as an upper bound. It is not a fourth implementation of the rules: `src/__tests__/patched.test.ts` proves it equal to the walk over the tree-patch corpus and seeded patch streams.
 
 **Errors.** Every validator returns `Result<T>`: `{ ok: true, value } | { ok: false, errors }`.
 
@@ -1756,7 +1760,7 @@ Before building the library, prove the model's central claim: **that a small pri
 
   | Import | Holds |
   |---|---|
-  | `@arnilo/liveframe` | Definition, catalog, theme, design-system, UI-tree and tree-patch formats; `validateTreePatch`, `diffTrees` and `applyPatch`; the validator; `bindSources` (§7.1); `auditContrast` (§6.5); `checkUrl(value, rule)` and `UrlRule`, the `url` check (§5) for a trusted implementation that draws a link from text; the recipe resolver; `LiveframeFailure`, `LiveframeError` and `NodeRef` |
+  | `@arnilo/liveframe` | Definition, catalog, theme, design-system, UI-tree and tree-patch formats; `validateTreePatch`, `diffTrees`, `applyPatch` and `validatePatched`; the validator; `bindSources` (§7.1); `auditContrast` (§6.5); `checkUrl(value, rule)` and `UrlRule`, the `url` check (§5) for a trusted implementation that draws a link from text; the recipe resolver; `LiveframeFailure`, `LiveframeError` and `NodeRef` |
   | `@arnilo/liveframe/sdk` | The JSX runtime (`/sdk/jsx-runtime`, `/sdk/jsx-dev-runtime`), intent helpers, `ref()`, `render()`, `renderElements()` and `streamElements()` |
   | `@arnilo/liveframe/sdk/gen` | The host-side emitters behind `liveframe gen`: `generate()`, `generateDefinitions()`, `generateElementsSchema()`, `generateTemplateSchema()` and `generateDigest()` |
   | `@arnilo/liveframe/surface` | Host-API-free `createSurfaceCore()` and its `NodeContext` and `SurfaceSnapshot` types: the framework-independent half of a renderer (§11), the `SurfaceFrame` type a host session answers (§7.7), and `createTransport()`, which applies those frames on the client (§11) |

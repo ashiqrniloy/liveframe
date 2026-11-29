@@ -17,8 +17,8 @@ function put(index: Index, entry: Entry): void {
 }
 
 const indexes = new WeakMap<UiTree, TreeIndex>();
-/** A tree's index, built once on first use and kept while the tree lives. */
-function indexTree(tree: UiTree): TreeIndex {
+/** @internal A tree's index, built once on first use and kept while the tree lives. */
+export function indexTree(tree: UiTree): TreeIndex {
   const cached = indexes.get(tree);
   if (cached) return cached;
   const index: Index = new Map();
@@ -48,6 +48,26 @@ const failure = (kind: LiveframeError["kind"], pointer: string, message: string)
  * values must remain immutable while in use; this function neither mutates nor freezes them.
  */
 export function applyPatch(base: UiTree, patch: unknown): Result<UiTree> {
+  const applied = applyIndexed(base, patch);
+  return applied.ok ? { ok: true, value: applied.value.tree } : applied;
+}
+
+/**
+ * @internal Keep `index` as the index of `tree`. Only for an index `applyIndexed` carried to a tree whose ids
+ * a validator has proved unique, so it describes that tree exactly and `applyPatch` need not rebuild it.
+ */
+export function keepIndex(tree: UiTree, index: TreeIndex): void {
+  indexes.set(tree, index);
+}
+
+/**
+ * @internal `applyPatch`, also returning the base's index carried to the result: each touched entry points at
+ * its replacement, inserted entries are added and removed ones deleted. Exact when the result's ids are unique.
+ */
+export function applyIndexed(
+  base: UiTree,
+  patch: unknown,
+): Result<{ readonly tree: UiTree; readonly index: TreeIndex }> {
   const error = realmError(base);
   if (error) return { ok: false, errors: [error] };
   const checked = validateTreePatch(patch);
@@ -154,15 +174,15 @@ export function applyPatch(base: UiTree, patch: unknown): Result<UiTree> {
     const edited = edit(op, entry, path);
     if (!edited.ok) return edited;
   }
+  for (const [entry, node] of replacements)
+    if (index.get(node.id) === entry) index.set(node.id, { node, parentId: entry.parentId });
   const { focus: _focus, ...framing } = base;
   const focus = doc.focus === undefined ? base.focus : doc.focus;
-  return {
-    ok: true,
-    value:
-      focus === null || focus === undefined
-        ? { ...framing, revision: doc.revision, root }
-        : { ...framing, revision: doc.revision, focus, root },
-  };
+  const tree: UiTree =
+    focus === null || focus === undefined
+      ? { ...framing, revision: doc.revision, root }
+      : { ...framing, revision: doc.revision, focus, root };
+  return { ok: true, value: { tree, index } };
 }
 
 /**

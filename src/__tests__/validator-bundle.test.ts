@@ -65,6 +65,8 @@ test("every_entry_point_names_a_foreign_realm", async () => {
     ),
     ["applyPatch patch", () => api.applyPatch(inner.tree, patch), ""],
     ["applyPatch base", () => api.applyPatch(tree as liveframe.UiTree, inner.patch), ""],
+    ["validatePatched patch", () => api.validatePatched(inner.tree, patch, compiled), ""],
+    ["validatePatched base", () => api.validatePatched(tree as liveframe.UiTree, inner.patch, compiled), ""],
     ["diffTrees prev", () => api.diffTrees(tree as liveframe.UiTree, { ...inner.tree, revision: 2 }), ""],
     ["diffTrees next", () => api.diffTrees(inner.tree, { ...tree, revision: 2 } as liveframe.UiTree), ""],
     [

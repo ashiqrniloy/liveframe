@@ -471,19 +471,17 @@ schema validation alone does not establish those guarantees.
 Hosts can transport an optional `liveframe/tree-patch/1` document instead of a whole tree. Whole trees remain the fallback. The renderer takes the resulting whole tree.
 
 ```ts
-import { applyPatch, validateTreePatch, type TreePatch, type PatchOp } from "@arnilo/liveframe";
+import { validatePatched, validateTreePatch, type TreePatch, type PatchOp } from "@arnilo/liveframe";
 
 const patch: TreePatch = {
   format: "liveframe/tree-patch/1", catalogId: current.catalogId,
   surfaceId: current.surfaceId, base: current.revision, revision: current.revision + 1,
   ops: [{ op: "set", id: "root/status", kind: "text", props: { text: "Done" } }],
 };
-const result = applyPatch(current, patch);
-if (result.ok) {
-  const checked = validator.validateTree(result.value);
-  if (checked.ok) current = checked.value;
-  else requestWholeTree();
-} else requestWholeTree();
+// applyPatch, then validator.validateTree: the same result, errors included.
+const result = validatePatched(current, patch, validator, { limits });
+if (result.ok) current = result.value; // pass it to <Surface tree> or core.accept: no second walk
+else requestWholeTree(result.errors);
 ```
 
 `validateTreePatch(unknown)` checks closed shapes and JSON values, including node and intent fields. `schemas/tree-patch.json` (`urn:liveframe:tree-patch:1`) agrees on standalone shape; the validator additionally checks `revision > base`. Revisions and indexes are nonnegative safe integers. Empty ops advance the revision.
@@ -497,6 +495,8 @@ Operations address node ids and run in order: `set` replaces kind, props and opt
 **Validate the complete result before accepting or serving it.** Application is structural only; renderer arrival validation remains independent. `checkOffered` uses the accepted patched revision and rejects superseded origins. On failure retain the accepted tree and request a whole tree. A host must never reuse one catalog/surface/revision for different content; patches carry no content hash.
 
 Untouched subtrees share identity with the base; changed nodes and ancestors are copied. Neither input is mutated or frozen. Treat served trees and all nested values as immutable while in use. See [the wire contract](spec.md#91-optional-tree-patches).
+
+`validatePatched(base, patch, validator, options?)` is `applyPatch` followed by `validator.validateTree(result, options)`, with the same result and errors. When `validator` (compiled by this copy of the library) already accepted the very `base` object, and its totals fit `options.limits`, it checks only what the patch touched: set and inserted nodes in full, the place and child rules of each copied ancestor, and every reference and the focus mark again. It updates the node, byte and expression totals by difference. The result is then known to `validator`, so `createSurfaceCore`, `<Surface>` and `/dom`'s `mount` do not walk it again. The base stays known too, so a retried or second patch of the same base is checked the same way. A JSON copy of the base, a base the validator never accepted, or a wrapped validator gets the whole walk. A patch that fails any check gets it as well, so every error comes from the whole walk.
 
 `diffTrees(prev, next)` runs on the host's previously validated, immutable trees and returns `Result<TreePatch>`. Catalog and surface must match and the revision must increase. Either input containing an explicit empty `children` array returns `invalid-document`; send that whole tree unchanged instead. This SDK-form restriction applies only to diffing, not whole-tree validation. Successful diffs round-trip exactly through `applyPatch`.
 

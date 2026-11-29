@@ -55,4 +55,5 @@ export { checkUrl, type UrlRule } from "./url.ts";
 export { type CompiledValidator, type CompileValidatorOptions, compileValidator } from "./validate/compile.ts";
 export { checkOffered } from "./validate/offered.ts";
 export { applyPatch, diffTrees } from "./validate/patch.ts";
+export { validatePatched } from "./validate/patched.ts";
 export type { ValidateTreeOptions } from "./validate/tree.ts";

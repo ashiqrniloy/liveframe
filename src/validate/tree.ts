@@ -33,8 +33,14 @@ export const DEFAULT_LIMITS = { nodes: 5000, depth: 64, bytes: 1024 * 1024 } as 
 const treeFields = new Set(Object.keys(treeSchema.properties));
 type Mode = "tree" | "node" | "children" | "json";
 
+/**
+ * @internal Asked before the walk enters a node: true when the caller already knows the node and its subtree, so
+ * the walk counts its place among its siblings but does not enter it (`validatePatched`, spec §10).
+ */
+export type Skip = (ctx: TreeContext, node: unknown, depth: number, parentId: string, parentKind: string) => boolean;
+
 /** One validation's state, passed to every step of the walk. A plain object, so each step is a module-level function. */
-type TreeContext = {
+export type TreeContext = {
   readonly checkNode: SchemaCheck;
   readonly structure: CompiledStructure;
   readonly metadata: ReadonlyMap<string, SchemaCheck>;
@@ -60,7 +66,18 @@ type TreeContext = {
   stopped: boolean;
   bounded: boolean;
   lastNodeId: string;
+  /** Unset for a whole walk. */
+  readonly skip: Skip | undefined;
 };
+
+/** What a compiled walk was built from, by its validator's facts entry, so a seeded walk can run the same checks. */
+type Parts = {
+  readonly checkNode: SchemaCheck;
+  readonly structure: CompiledStructure;
+  readonly metadata: ReadonlyMap<string, SchemaCheck>;
+  readonly refProps: ReadonlyMap<string, readonly string[]>;
+};
+const compiled = new WeakMap<object, Parts>();
 
 /**
  * One walk checks node relationships and counts the bytes of all accepted JSON values. With `key` (the
@@ -82,6 +99,7 @@ export function compileTree(
   const refProps = new Map(
     catalog.definitions.filter((d) => d.refProps?.length).map((d) => [d.kind, d.refProps?.slice() ?? []]),
   );
+  if (key) compiled.set(key, { checkNode, structure, metadata, refProps });
   return (tree, options = {}) => {
     const ctx = createContext(checkNode, structure, metadata, options, refProps);
     const { budget, errors, maxErrors } = ctx;
@@ -122,7 +140,8 @@ export function compileTree(
   };
 }
 
-function totals(ctx: TreeContext): Accepted {
+/** @internal The totals a walk counted, as its record (spec §10). */
+export function totals(ctx: TreeContext): Accepted {
   const { nodes, bytes, depth, ids, gated, references, focus } = ctx;
   return Object.freeze({
     nodes,
@@ -163,7 +182,8 @@ function collectReferences(ctx: TreeContext, props: unknown, names: readonly str
   }
 }
 
-function checkReferences(ctx: TreeContext): void {
+/** @internal */
+export function checkReferences(ctx: TreeContext): void {
   for (const reference of ctx.references) {
     if (ctx.stopped) break;
     const found = ctx.ids.has(reference.target);
@@ -184,7 +204,7 @@ function checkReferences(ctx: TreeContext): void {
 }
 
 /** The focus mark names a node of this tree that is always rendered, as a `refProps` target does (spec §9). */
-function checkFocus(ctx: TreeContext): void {
+export function checkFocus(ctx: TreeContext): void {
   const { focus } = ctx;
   if (focus === undefined || ctx.stopped) return;
   const found = ctx.ids.has(focus);
@@ -206,12 +226,55 @@ export function isNodeId(value: unknown): value is string {
   return typeof value === "string" && (value === "root" || (value.startsWith("root/") && keyPath.test(value.slice(5))));
 }
 
+/** @internal Totals a seeded walk starts from: what the caller already counted for the nodes it will skip. */
+export type Seed = {
+  readonly nodes: number;
+  readonly bytes: number;
+  readonly depth: number;
+  readonly expressions: number;
+  readonly ids: Set<string>;
+  readonly gated: Set<string>;
+  readonly references: TreeContext["references"];
+};
+
+/**
+ * @internal A walk with the checks the validator with facts `key` compiled, which asks `skip` before entering a
+ * node and starts from `seed`; `undefined` for a key no compiled walk registered. It stops at its first error.
+ */
+export function seededWalk(
+  key: object,
+  limits: ValidateTreeOptions["limits"],
+  skip: Skip,
+  seed?: Seed,
+): TreeContext | undefined {
+  const parts = compiled.get(key);
+  if (!parts) return undefined;
+  const ctx = createContext(
+    parts.checkNode,
+    parts.structure,
+    parts.metadata,
+    limits === undefined ? { maxErrors: 1 } : { limits, maxErrors: 1 },
+    parts.refProps,
+    skip,
+    seed,
+  );
+  if (seed) {
+    ctx.nodes = seed.nodes;
+    ctx.bytes = seed.bytes;
+    ctx.depth = seed.depth;
+    ctx.sink.expressions.nodes = seed.expressions;
+  }
+  return ctx;
+}
+
 function createContext(
   checkNode: SchemaCheck,
   structure: CompiledStructure,
   metadata: ReadonlyMap<string, SchemaCheck>,
   options: ValidateTreeOptions,
   refProps: ReadonlyMap<string, readonly string[]>,
+  skip?: Skip,
+  seed?: Seed,
 ): TreeContext {
   const errors: LiveframeError[] = [];
   const budget = { ...DEFAULT_LIMITS, ...options.limits };
@@ -227,10 +290,10 @@ function createContext(
     errors,
     path,
     sink: { errors, maxErrors, expressions: { nodes: 0 } },
-    ids: new Set<string>(),
-    gated: new Set<string>(),
+    ids: seed?.ids ?? new Set<string>(),
+    gated: seed?.gated ?? new Set<string>(),
     refProps,
-    references: [],
+    references: seed?.references ?? [],
     focus: undefined,
     ancestors,
     jsonSink: {
@@ -264,6 +327,7 @@ function createContext(
     stopped: false,
     bounded: false,
     lastNodeId: "root",
+    skip,
   };
   return ctx;
 }
@@ -293,7 +357,8 @@ function limit(ctx: TreeContext, expected: string, nodeId: string): undefined {
   fail(ctx, expected, nodeId, "limit-exceeded");
   ctx.stopped = true;
 }
-function add(ctx: TreeContext, amount: number, nodeId: string): undefined {
+/** @internal Counts `amount` bytes, reporting the limit once they pass it. */
+export function add(ctx: TreeContext, amount: number, nodeId: string): undefined {
   ctx.bytes += amount;
   if (ctx.bytes > ctx.budget.bytes) limit(ctx, `a tree of at most ${ctx.budget.bytes} UTF-8 JSON bytes`, nodeId);
 }
@@ -315,7 +380,7 @@ function annotate(ctx: TreeContext, start: number, nodeId: string): void {
  * Walks one value in its mode: the tree object, a node, a node's children array, or a JSON value.
  * Node and tree modes check the value first, then every mode but `json` walks the container itself.
  */
-function walk(
+export function walk(
   ctx: TreeContext,
   value: unknown,
   mode: Mode,
@@ -379,6 +444,7 @@ function enterNode(
   parentId: string,
   parentKind: string,
 ): boolean | undefined {
+  if (ctx.skip?.(ctx, value, depth, parentId, parentKind)) return;
   const { budget } = ctx;
   if (ctx.nodes >= budget.nodes) return limit(ctx, `at most ${budget.nodes} nodes`, parentId);
   if (depth > budget.depth) return limit(ctx, `at most ${budget.depth} node levels (root is level 1)`, parentId);
