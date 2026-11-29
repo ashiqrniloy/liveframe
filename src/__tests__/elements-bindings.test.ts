@@ -192,6 +192,20 @@ test("stream_enforces_the_tree_expression_bound", () => {
   }
 });
 
+test("stream_counts_open_shells_against_the_tree_expression_bound", () => {
+  // The open root's `when` holds 61 nodes too, so 163 rows under it pass 10,000 for the tree before it closes.
+  const when = { $and: Array.from({ length: 20 }, () => ({ $eq: [{ $path: "local.q" }, ""] })) };
+  const doc = {
+    kind: "stack",
+    when,
+    children: Array.from({ length: 170 }, (_, i) => ({ kind: "text", key: i, props: { text: "x" }, when })),
+  };
+  const { trees, final } = streamed(doc);
+  expect(final.ok).toBe(false);
+  expect(trees.length).toBeGreaterThan(0);
+  for (const tree of trees) expect(withLocal.validateTree(tree).ok, `${tree.root.children?.length} rows`).toBe(true);
+});
+
 test("element_json_accepts_from_local_and_compound_local_writes", () => {
   const doc = {
     kind: "stack",

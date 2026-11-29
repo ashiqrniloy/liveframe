@@ -3,6 +3,7 @@ import { type ElementStream, renderElements, streamElements } from "@arnilo/live
 import type { LiveframeError, Result } from "../errors.ts";
 import type { UiTree } from "../formats/tree.ts";
 import { applyPatch, compileValidator, diffTrees } from "../index.ts";
+import { utf8Length } from "../internal.ts";
 import { ephemeralManifest } from "../sdk/elements.ts";
 import * as renderModule from "../sdk/render.ts";
 import cases from "./fixtures/elements.json" with { type: "json" };
@@ -501,4 +502,44 @@ test("take_after_end_returns_the_final_tree_once", () => {
   failed.push('{"kind":"text"');
   expect(failed.end().ok).toBe(false);
   expect(failed.take()).toBeUndefined();
+});
+
+/** Nested stacks with long keys, each beside a text, so open shells hold many bytes before they close. */
+function nestedShells(levels: number): unknown {
+  let node: Record<string, unknown> | undefined;
+  for (let i = levels - 1; i >= 0; i--) {
+    const text = { kind: "text", key: "t", props: { text: "x".repeat(30) } };
+    node = { kind: "stack", key: `s${i}${"k".repeat(20)}`, props: {}, ...(node ? { children: [node, text] } : {}) };
+  }
+  return node;
+}
+
+test("taken_trees_fit_the_byte_budget", () => {
+  const doc = nestedShells(6);
+  const text = JSON.stringify(doc);
+  const whole = renderElements(doc, { ...options, revision: 1 });
+  if (!whole.ok) throw new Error(JSON.stringify(whole.errors));
+  const size = utf8Length(JSON.stringify(whole.value));
+  let drawnAtSize = 0;
+  for (let bytes = size + 2; bytes > 150; bytes--) {
+    const limits = { bytes };
+    const stream = streamElements({ ...options, limits });
+    let taken = 0;
+    for (const chunk of [...text]) {
+      stream.push(chunk);
+      const frame = stream.take();
+      if (!frame) continue;
+      taken++;
+      // The open shells, the closing bracket and the revision's digits all count (spec §10).
+      const checked = validator.validateTree(frame.tree, { limits });
+      expect(checked.ok, `budget ${bytes}, revision ${frame.tree.revision}`).toBe(true);
+    }
+    if (bytes === size) drawnAtSize = taken;
+    const final = stream.end();
+    const revision = taken + 1;
+    expect(final.ok, `budget ${bytes}`).toBe(renderElements(doc, { ...options, limits, revision }).ok);
+    if (final.ok) expect(utf8Length(JSON.stringify(final.value))).toBeLessThanOrEqual(bytes);
+  }
+  // The budget withholds only what would not fit: at the document's own size, trees are still drawn.
+  expect(drawnAtSize).toBeGreaterThan(5);
 });

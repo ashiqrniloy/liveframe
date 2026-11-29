@@ -114,6 +114,9 @@ function verdicts(validator: CompiledValidator, tree: UiTree, limits?: Limits): 
   const built = renderElements(element, render);
   const stream = streamElements({ ...render, revision: tree.revision - 1 });
   stream.push(JSON.stringify(element));
+  // A taken tree is drawable, so it passes the walk under the same limits whatever the verdict on the whole.
+  const taken = stream.take();
+  if (taken) expect(validator.validateTree(taken.tree, options).ok).toBe(true);
   const streamed = stream.end();
   // An accepted tree is rebuilt node for node; the stream's revision counts its takes.
   if (walked.ok && built.ok) expect(built.value).toEqual(tree);

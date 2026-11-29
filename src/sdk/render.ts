@@ -130,6 +130,9 @@ export type StreamNode = OpenNode;
 /** What a stream step added to its parent: the nodes, and whether any still holds an unresolved reference. */
 export type Placed = { readonly nodes: readonly UiNode[]; readonly references: boolean };
 
+/** What the open shells drawn in one stream tree add to the build's counts, which cover only closed nodes. */
+export type ShellTotals = { bytes: number; expressions: number };
+
 export type StreamBuild = {
   /** True once a limit or the error bound stopped the build; nothing more can be added. */
   readonly stopped: boolean;
@@ -140,10 +143,24 @@ export type StreamBuild = {
   whole(element: Element, parent: StreamNode | null): Placed | undefined;
   /** Finishes an opened node once its children are all in. Undefined (and nothing kept) if it was invalid. */
   close(node: StreamNode): Placed | undefined;
-  /** The node as it stands with the children `shown` (`counts` is how many of each kind), or undefined when that is not a valid node yet. */
-  shell(node: StreamNode, shown: readonly UiNode[], counts: ReadonlyMap<string, number>): UiNode | undefined;
-  /** A tree around a root, with the framing `renderElements` would give it. */
-  tree(root: UiNode, revision: number): UiTree;
+  /**
+   * The node as it stands with the children `shown` (`counts` is how many of each kind), or undefined
+   * when that is not a valid node yet. A drawn shell adds its own bytes, its children's framing and its
+   * expression nodes to `totals`.
+   */
+  shell(
+    node: StreamNode,
+    shown: readonly UiNode[],
+    counts: ReadonlyMap<string, number>,
+    totals: ShellTotals,
+  ): UiNode | undefined;
+  /**
+   * A tree around a root, with the framing `renderElements` would give it, or undefined when it would
+   * pass the byte budget or the tree's expression bound. The count is the closed nodes, the shells
+   * `shell` drew into `totals`, the closing bracket and the revision's digits. Invalid nodes, and shells
+   * a left-out ancestor drops, stay in it: it may overcount, which only delays drawing, and never undercounts.
+   */
+  tree(root: UiNode, revision: number, totals: ShellTotals): UiTree | undefined;
   /** The end of the document: the same closing steps `renderElements` takes. */
   finish(revision: number): Result<UiTree>;
   /** The errors of a stopped build, with the bound marker. */
@@ -167,7 +184,19 @@ export function streamBuild(
   const roots: UiNode[] = [];
   const root = rootParent(roots);
   const scratch: LiveframeError[] = [];
-  const scratchSink = { errors: scratch, maxErrors: 1 };
+  const scratchSink = { errors: scratch, maxErrors: 1, expressions: { nodes: 0 } };
+  const measure: JsonWalk = {
+    ancestors: new Set(),
+    path: [],
+    nodeId: "",
+    bytes: 0,
+    maximum: Number.POSITIVE_INFINITY,
+    stopped: false,
+    fail() {},
+    limit() {},
+  };
+  /** The digits a revision adds to the framing, which was counted for the first one. */
+  const revisionBytes = (revision: number) => String(revision).length - String(options.revision).length;
   let silent = true;
   const quiet = {
     reject() {
@@ -215,11 +244,13 @@ export function streamBuild(
       // References made while the node's children arrived count too.
       return { nodes: node.into.slice(before), references: ctx.references.length > node.referenceStart };
     },
-    shell(node, shown, counts) {
+    shell(node, shown, counts, totals) {
       if (node.hasReferences) return undefined;
       if (node.fieldsValid === undefined) {
         scratch.length = 0;
+        scratchSink.expressions.nodes = 0;
         node.fieldsValid = options.validator.checkNode(node.record, "", scratchSink);
+        node.ownExpressions = scratchSink.expressions.nodes;
       }
       if (!node.fieldsValid) return undefined;
       const { structure } = ctx;
@@ -243,12 +274,17 @@ export function streamBuild(
         }
         if (!node.countsValid) return undefined;
       }
+      addShell(totals, node, shown.length, measure);
       return copyNode(node.record, has ? shown : undefined);
     },
-    tree(root, revision) {
+    tree(root, revision, totals) {
+      const bytes = ctx.bytes + totals.bytes + BRACKET_BYTES + revisionBytes(revision);
+      const expressions = (ctx.sink.expressions?.nodes ?? 0) + totals.expressions;
+      if (bytes > ctx.budget.bytes || expressions > MAX_TREE_EXPRESSION_NODES) return undefined;
       return { format: FORMAT, catalogId, surfaceId: options.surfaceId, revision, root } as UiTree;
     },
     finish(revision) {
+      addBytes(ctx, revisionBytes(revision), "/root", "root");
       return conclude(ctx, roots, { ...options, revision }, catalogId);
     },
     failure() {
@@ -758,6 +794,20 @@ function copyNode(record: Readonly<Record<string, unknown>>, children: readonly 
 }
 
 /**
+ * Adds what a drawn shell holds to `totals`: its own bytes, measured once by the shared JSON walk
+ * (spec §10), the framing of its `children`, and its expression nodes.
+ */
+function addShell(totals: ShellTotals, node: OpenNode, children: number, measure: JsonWalk): void {
+  if (node.ownBytes === undefined) {
+    measure.bytes = 0;
+    walkJson(copyNode(node.record, undefined), measure);
+    node.ownBytes = measure.bytes;
+  }
+  totals.bytes += node.ownBytes + (children ? childrenFramingBytes(children) : 0);
+  totals.expressions += node.ownExpressions ?? 0;
+}
+
+/**
  * A node whose id is claimed but whose children are not yet emitted; the parent of those children.
  * `openNode` fills `record` with the node's own fields and returns it once they are classified.
  */
@@ -783,6 +833,9 @@ type OpenNode = {
   countsLength?: number;
   countsKind?: string;
   countsValid?: boolean;
+  /** A drawn shell's own bytes (its fields, without children) and expression nodes, measured once. */
+  ownBytes?: number;
+  ownExpressions?: number;
 };
 
 /**

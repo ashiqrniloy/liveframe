@@ -8,7 +8,7 @@ import { DEFAULT_LIMITS } from "../validate/tree.ts";
 import type { Element } from "./element.ts";
 import { Reject } from "./element-node.ts";
 import { convertElement, convertShell, renderElements } from "./elements.ts";
-import { type RenderLimits, type StreamBuild, type StreamNode, streamBuild } from "./render.ts";
+import { type RenderLimits, type ShellTotals, type StreamBuild, type StreamNode, streamBuild } from "./render.ts";
 
 export type StreamElementsOptions = {
   readonly validator: CompiledValidator;
@@ -565,6 +565,8 @@ class Stream implements Sink<Frame> {
   private readonly pointers = new WeakMap<Element, string>();
   /** The elements opened and not yet closed, outermost first. */
   private readonly chain: Opened[] = [];
+  /** What the open shells drawn in the tree being taken add to the build's counts. */
+  private readonly totals: ShellTotals = { bytes: 0, expressions: 0 };
   private result: Result<UiTree> | undefined;
   private revision: number;
   private rootNode: UiNode | undefined;
@@ -710,11 +712,15 @@ class Stream implements Sink<Frame> {
     return failure;
   }
 
-  /** The tree of the nodes completed so far: each open shell around its drawn children, innermost first. */
+  /**
+   * The tree of the nodes completed so far: each open shell around its drawn children, innermost
+   * first. Undefined when it would pass the byte budget or the expression bound with its shells.
+   */
   private snapshot(): UiTree | undefined {
-    const { build } = this;
+    const { build, totals } = this;
     if (!build || !this.changed || this.poisoned) return undefined;
     this.changed = false;
+    totals.bytes = totals.expressions = 0;
     let child: UiNode | undefined;
     for (let k = this.chain.length - 1; k >= 0; k--) {
       const { open, shown, counts } = this.chain[k] as Opened;
@@ -722,13 +728,15 @@ class Stream implements Sink<Frame> {
         counts.set(child.kind, (counts.get(child.kind) ?? 0) + 1);
         const children = shown.slice();
         children.push(child);
-        const shell = build.shell(open, children, counts);
+        const shell = build.shell(open, children, counts, totals);
         counts.set(child.kind, (counts.get(child.kind) as number) - 1);
         child = shell;
-      } else child = build.shell(open, shown.slice(), counts);
+      } else child = build.shell(open, shown.slice(), counts, totals);
     }
     const root = this.chain.length ? child : this.rootNode;
-    return root ? build.tree(root, ++this.revision) : undefined;
+    const tree = root && build.tree(root, this.revision + 1, totals);
+    if (tree) this.revision++;
+    return tree;
   }
 
   private conclude(): Result<UiTree> {

@@ -71,6 +71,10 @@ Added:
 
 - **A placement can pin its package's content (LF-19).** `Placement.widget` accepts an optional `hash` in the package hash form. `loadPlacement` compares it with the stored package's `hash` before verification and before the `verified` cache, and refuses a difference, or a package record with no string `hash`, as `hash-mismatch` at `/widget/hash`, so a store that swaps content under the same `id@version` with a recomputed hash never reaches a runner. Unpinned placements load as before. `storeSuite` gains `store_round_trips_a_pinned_placement`, and the corpus has pinned and malformed-pin placements ([security](docs/security.md#what-is-not-protected)).
 
+Fixed:
+
+- **A streamed tree stays within `limits.bytes` and the expression bound.** `streamElements` counted a node's bytes and expression nodes only when its object closed, so a tree it drew could pass the budget by as much as its open shells held: at a 200-byte budget, a 1 KB tree. Its framing was counted for the first revision only, so a later tree, and the one `end()` returned, could be a byte or two over even at a budget `renderElements` accepts. A taken tree now counts its open shells, its closing bracket and its revision's digits, and `take()` returns `undefined` when the tree would not fit; `end()` counts the final revision's digits as `renderElements` does. A client that validates each update under the same limits already rejected such trees; the stream no longer offers them.
+
 ## 0.4.1 — 2026-11-24
 
 0.4.1 is a security patch for 0.4.0. A host upgrading from 0.4.0 changes no code, and upgrades the four packages together: every addition is optional, and an outcome changes only where 0.4.0 accepted or leaked something it should have refused or kept back. See the [compatibility notes](docs/compatibility.md#041) and [adopter notes](docs/adopters-0.4.md#041--security-hardening).

@@ -795,7 +795,7 @@ Capabilities are how an author, person or agent, learns what exists, and what le
 
   A tree holds every node whose object has closed and passed the checks `renderElements` makes, plus the shell of each node still open once its own fields are in (the members before its `children`), around the children completed so far. A half-written node and the siblings after it are left out. A shell the catalog's child rules do not yet accept (a kind that requires children, before its first child closes) is left out until it is valid.
 
-  Every taken tree is a valid tree (law 2), numbered `revision + 1`, `revision + 2`, … in take order, so a host can send `diffTrees(previous, next)` patches (§9.1). Taken trees are not recorded as accepted (§10): the stream build is not the arrival walk.
+  Every taken tree is a valid tree (law 2), numbered `revision + 1`, `revision + 2`, … in take order, so a host can send `diffTrees(previous, next)` patches (§9.1). Its size and expression nodes count the open shells it draws, its closing bracket and its revision's digits, so a take that would pass `limits.bytes` or the tree's expression bound (§8) returns `undefined`, and the limit is reported once the nodes holding it close. Taken trees are not recorded as accepted (§10): the stream build is not the arrival walk.
 
   A node that fails its checks is left out of the trees and is not fatal; `end()` reports it. A node that carries a `$ref` is drawn when the text ends, once references resolve. A member written after `children` stops further trees, and `end()` is still exact.
 

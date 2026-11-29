@@ -344,8 +344,10 @@ Things to know:
 - **Failure.** Malformed JSON is `invalid-document` at `/$stream/<offset>`, reported
   once the value that holds the fault closes. A tree past `limits.bytes`, `limits.nodes`,
   `limits.depth` or 10,000 expression nodes, or a text longer than four times `limits.bytes` characters, is
-  `limit-exceeded`. After a failure `push` and `end` keep returning it, `take` returns
-  `undefined`, and the stream holds nothing more.
+  `limit-exceeded`. A take counts its open shells against those bounds, so near
+  them `take` returns `undefined` rather than a tree that would not fit; the limit is
+  reported once the nodes that hold it close. After a failure `push` and `end` keep
+  returning it, `take` returns `undefined`, and the stream holds nothing more.
 - **Cost.** `push` is linear in the text and builds nothing. Each `take` builds one
   tree, sharing every closed node with the last one. Over the 679-node agent-home
   document fed in 64-byte chunks, the whole stream costs about 2.4 times one
