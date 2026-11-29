@@ -285,26 +285,24 @@ An agent that writes element JSON token by token can be drawn before it finishes
 chunk of the text with `push`. It builds no tree: it returns `{ changed }`, true when
 the nodes that can be drawn changed since the last `take()`. Call `take()` when you
 want to draw, say once per frame: it builds the tree of the nodes completed so far,
-numbered one above the last taken tree (`revision + 1`, `revision + 2`, and so on), or
+numbered one above the last taken tree (`revision + 1`, `revision + 2`, and so on), with
+the `liveframe/tree-patch/1` patch from the last taken tree (none for the first), or
 returns `undefined` when nothing changed. A stream changes about once per closed node,
 far more often than a screen can show, so the loop below takes and sends at most one
 update per frame, plus the final tree after `end()`. `now` is your clock
 (`() => performance.now()` on a server); the loop starts no timer:
 
 ```ts
-import { diffTrees, type UiTree } from "@arnilo/liveframe";
 import { streamElements } from "@arnilo/liveframe/sdk";
 
 const FRAME_MS = 16; // at most one update per display frame
 const stream = streamElements({ validator, surfaceId: "chat-42" });
-let shown: UiTree | undefined; // the tree the client holds
 let sentAt = Number.NEGATIVE_INFINITY;
 const flush = () => {
   const frame = stream.take(); // undefined when nothing changed since the last take
   if (!frame) return;
-  const patch = shown && diffTrees(shown, frame.tree);
-  send(patch?.ok ? { patch: patch.value } : { tree: frame.tree });
-  shown = frame.tree;
+  // The patch goes from the last taken tree, which is the one the client holds.
+  send(frame.patch ? { patch: frame.patch } : { tree: frame.tree });
   sentAt = now();
 };
 for await (const chunk of llm) {
@@ -317,9 +315,13 @@ if (final.ok) flush(); // one more take gives the final tree, when it differs
 ```
 
 Every tree `take` returns has passed the compiled validator, and the client still
-validates each update it receives. A patch that `diffTrees` cannot make is sent as
-the whole tree, so the client never falls behind `shown`. After a failure the loop
-sends nothing more.
+validates each update it receives: a patch is data, checked with `validatePatched`
+against the tree the client accepted. The stream writes its patch from what it knows:
+it only appends, so it compares the open path of the two trees and nothing to its
+left. Where the text is not an append (a member after `children`, a `$ref` resolved
+at the end) it falls back to one `diffTrees`. A take with no patch, the first or one
+neither could make, sends the whole tree, so the client never falls behind. After a
+failure the loop sends nothing more.
 
 A tree holds each node whose object has closed and passed every check
 `renderElements` makes, and the shells of the nodes still open (their own fields
@@ -327,8 +329,8 @@ are in; their `children` are arriving). A half-written node, and the siblings af
 it, are left out until it closes, and a shell that the catalog's child rules would
 reject yet (a `list` that needs an item, before the first item closes) waits for its
 first valid child. Every taken tree is a validated tree, so `<Surface tree={shown}>` can
-draw each one, and successive taken trees are valid inputs to `diffTrees`, so the loop
-above can send a patch from any tree it sent to any later one.
+draw each one. Successive taken trees are also valid inputs to `diffTrees`, which
+stays the way to patch between trees from any other producer.
 
 Things to know:
 
@@ -352,11 +354,11 @@ Things to know:
   tree, sharing every closed node with the last one. Over the 679-node agent-home
   document fed in 64-byte chunks, the whole stream costs about 2.4 times one
   `renderElements` with a take after every push, and about 2.1 times with one take
-  at the end (`bun run bench` gates both at 3 times). Each update the loop
-  sends costs more than that: one `diffTrees` of two whole trees on the host, then one
-  `applyPatch` and a validation of the whole tree in the client. Sending one per
-  closed node makes the whole loop grow with the square of the document, which is
-  why the loop takes and sends per frame and not per change.
+  at the end (`bun run bench` gates both at 3 times). A take's patch costs the
+  nodes added since the last take plus the depth of the open path, not a diff of two
+  whole trees. Each update still costs the client a patch and its validation, and
+  every message has framing, so sending one per closed node costs far more than
+  sending one per frame; the loop takes and sends per frame and not per change.
 
 ## Sources that may be pending
 

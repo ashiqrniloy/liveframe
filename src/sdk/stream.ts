@@ -3,7 +3,9 @@
 
 import type { LiveframeError, Result } from "../errors.ts";
 import type { UiNode, UiTree } from "../formats/tree.ts";
+import type { PatchOp, TreePatch } from "../formats/tree-patch.ts";
 import type { CompiledValidator } from "../validate/compile.ts";
+import { diffTrees, ownChanged } from "../validate/patch.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
 import type { Element } from "./element.ts";
 import { Reject } from "./element-node.ts";
@@ -30,9 +32,10 @@ export type ElementStream = {
    * The tree of the nodes completed so far, numbered one above the last taken tree (the first is
    * `revision + 1`), or undefined when nothing changed since the last take, nothing can be drawn
    * yet, or the stream failed. After a successful `end()`, one more take returns the final tree
-   * when it differs from the last taken one.
+   * when it differs from the last taken one. `patch` goes from the last taken tree to this one; the
+   * first take has none, and so does a take whose patch cannot be built (send the tree then).
    */
-  take(): { readonly tree: UiTree } | undefined;
+  take(): { readonly tree: UiTree; readonly patch?: TreePatch } | undefined;
   /** Ends the document: the result `renderElements` gives the whole text. */
   end(): Result<UiTree>;
 };
@@ -573,8 +576,8 @@ class Stream implements Sink<Frame> {
   private rootPlaced = false;
   /** The drawn nodes changed since the last take. */
   private changed = false;
-  /** The root of the last taken tree; the final tree is taken once when its root differs. */
-  private takenRoot: UiNode | undefined;
+  /** The last taken tree; the final tree is taken once when its root differs. */
+  private taken: UiTree | undefined;
   /** The final tree was taken, or is the last taken tree. */
   private finalTaken = false;
   /** Something was invalid: the drawn trees stay valid, and `end()` reports through `renderElements`. */
@@ -598,20 +601,13 @@ class Stream implements Sink<Frame> {
     return this.fatal() ?? (this.changed && !this.poisoned ? CHANGED : UNCHANGED);
   }
 
-  take(): { readonly tree: UiTree } | undefined {
-    const { result } = this;
-    if (!result) {
-      const tree = this.snapshot();
-      if (tree) this.takenRoot = tree.root;
-      return tree && { tree };
-    }
-    if (!result.ok || this.finalTaken) return undefined;
-    this.finalTaken = true;
-    const tree = result.value;
-    // A snapshot never carries focus, so a final tree with focus always differs.
-    if (tree.root === this.takenRoot && tree.focus === undefined) return undefined;
-    this.takenRoot = tree.root;
-    return { tree };
+  take(): { readonly tree: UiTree; readonly patch?: TreePatch } | undefined {
+    const tree = this.next();
+    if (!tree) return undefined;
+    const last = this.taken;
+    this.taken = tree;
+    const patch = last && streamPatch(last, tree);
+    return patch ? { tree, patch } : { tree };
   }
 
   end(): Result<UiTree> {
@@ -739,6 +735,18 @@ class Stream implements Sink<Frame> {
     return tree;
   }
 
+  /** The tree to take: a snapshot while the text arrives, then the final tree once. */
+  private next(): UiTree | undefined {
+    const { result } = this;
+    if (!result) return this.snapshot();
+    if (!result.ok || this.finalTaken) return undefined;
+    this.finalTaken = true;
+    const tree = result.value;
+    // A snapshot never carries focus, so a final tree with focus always differs.
+    if (tree.root === this.taken?.root && tree.focus === undefined) return undefined;
+    return tree;
+  }
+
   private conclude(): Result<UiTree> {
     const revision = ++this.revision;
     if (this.build && this.rootPlaced && !this.dirty && !this.poisoned) return this.build.finish(revision);
@@ -748,13 +756,75 @@ class Stream implements Sink<Frame> {
 }
 
 /**
+ * The patch between two trees a stream took in order (spec §7.2). A stream only appends in document
+ * order: every node left of the open path is the same object in both trees, so only the last child
+ * of each node on that path is compared. When the trees are not such an append (a member after
+ * `children`, a reference resolved at the end, the whole text rendered again) it diffs them once,
+ * and gives no patch when that fails.
+ */
+function streamPatch(before: UiTree, after: UiTree): TreePatch | undefined {
+  const ops: PatchOp[] = [];
+  if (before.root.id !== after.root.id || !appended(before.root, after.root, ops)) {
+    const diffed = diffTrees(before, after);
+    return diffed.ok ? diffed.value : undefined;
+  }
+  return {
+    format: "liveframe/tree-patch/1",
+    catalogId: after.catalogId,
+    surfaceId: after.surfaceId,
+    base: before.revision,
+    revision: after.revision,
+    ...(before.focus === after.focus ? {} : { focus: after.focus ?? null }),
+    ops,
+  };
+}
+
+/**
+ * Adds the operations from `before` to `after`, one node of the open path in both trees, or returns
+ * false when they are not an append. New children follow the last old one.
+ */
+function appended(before: UiNode, after: UiNode, ops: PatchOp[]): boolean {
+  if (ownChanged(before, after)) {
+    const { children: _children, ...own } = after;
+    ops.push({ op: "set", ...own });
+  }
+  const next = after.children ?? [];
+  const from = lastChild(before.children ?? [], next, ops);
+  if (from === undefined) return false;
+  for (let i = from; i < next.length; i++)
+    ops.push({ op: "insert", parent: after.id, index: i, node: next[i] as UiNode });
+  return true;
+}
+
+/**
+ * Adds the operations for the last of the `prior` children and returns the index new children start
+ * at, or undefined when the lists are not an append. A last child that is a new object with the same
+ * id is the same node drawn again; one whose id is gone was dropped by the child rules.
+ */
+function lastChild(prior: readonly UiNode[], next: readonly UiNode[], ops: PatchOp[]): number | undefined {
+  const last = prior.length - 1;
+  if (last < 0) return 0;
+  // Everything left of the last child is unchanged, so checking its neighbour is enough.
+  if (last > 0 && prior[last - 1] !== next[last - 1]) return undefined;
+  const old = prior[last] as UiNode;
+  const now = next[last];
+  if (now === old) return prior.length;
+  if (now?.id === old.id) return appended(old, now, ops) ? prior.length : undefined;
+  // Drawn again further right is a reorder, which an append never makes.
+  for (let i = last + 1; i < next.length; i++) if ((next[i] as UiNode).id === old.id) return undefined;
+  ops.push({ op: "remove", id: old.id });
+  return last;
+}
+
+/**
  * Draws agent element JSON while it is still arriving (spec §7.2). Feed it chunks of the JSON text
  * with `push`, which says whether anything drawable changed; `take()` then builds a valid tree of
  * the nodes completed so far — a node whose object closed and passed the same checks
  * `renderElements` makes, and the shells of the nodes still open, once their own fields are in.
  * The host takes at its own rate, say once per frame. Taken trees are numbered upward from
- * `revision`, so a host can send `diffTrees(previous, next)` patches. `end()` returns what
- * `renderElements` returns for the whole text, and one more `take()` gives that final tree.
+ * `revision`, and each take after the first carries the patch from the last taken tree, so a host
+ * sends patches without diffing. `end()` returns what `renderElements` returns for the whole text,
+ * and one more `take()` gives that final tree and its patch.
  *
  * Progressive drawing needs an element's `children` to come after its other members, which is how
  * `generateElementsSchema` orders them; a member after `children` ends it and `end()` still gives

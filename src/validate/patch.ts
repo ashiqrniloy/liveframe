@@ -217,6 +217,19 @@ function diffChildren(before: UiNode, after: UiNode, ops: PatchOp[], visit: (bef
   }
 }
 
+/** @internal Whether a node's own fields, everything but `children`, differ: the test that makes a `set`. */
+export function ownChanged(before: UiNode, after: UiNode): boolean {
+  return (
+    before.kind !== after.kind ||
+    before.variant !== after.variant ||
+    difference(before.props, after.props) !== undefined ||
+    difference(before.style, after.style) !== undefined ||
+    difference(before.events, after.events) !== undefined ||
+    difference(before.when, after.when) !== undefined ||
+    difference(before.bind, after.bind) !== undefined
+  );
+}
+
 /** Diff validated, immutable SDK-form trees; send the whole tree if diffing fails. */
 export function diffTrees(prev: UiTree, next: UiTree): Result<TreePatch> {
   for (const tree of [prev, next]) {
@@ -241,15 +254,7 @@ export function diffTrees(prev: UiTree, next: UiTree): Result<TreePatch> {
   }
   const ops: PatchOp[] = [];
   function visit(before: UiNode, after: UiNode) {
-    if (
-      before.kind !== after.kind ||
-      before.variant !== after.variant ||
-      difference(before.props, after.props) !== undefined ||
-      difference(before.style, after.style) !== undefined ||
-      difference(before.events, after.events) !== undefined ||
-      difference(before.when, after.when) !== undefined ||
-      difference(before.bind, after.bind) !== undefined
-    ) {
+    if (ownChanged(before, after)) {
       const { children: _children, ...own } = after;
       ops.push({ op: "set", ...own });
     }

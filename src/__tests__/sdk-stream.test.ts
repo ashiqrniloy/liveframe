@@ -2,10 +2,11 @@ import { expect, spyOn, test } from "bun:test";
 import { type ElementStream, renderElements, streamElements } from "@arnilo/liveframe/sdk";
 import type { LiveframeError, Result } from "../errors.ts";
 import type { UiTree } from "../formats/tree.ts";
-import { applyPatch, compileValidator, diffTrees } from "../index.ts";
+import { applyPatch, compileValidator, diffTrees, validatePatched } from "../index.ts";
 import { utf8Length } from "../internal.ts";
 import { ephemeralManifest } from "../sdk/elements.ts";
 import * as renderModule from "../sdk/render.ts";
+import * as patchModule from "../validate/patch.ts";
 import cases from "./fixtures/elements.json" with { type: "json" };
 import capabilities from "./fixtures/proof/capabilities.json" with { type: "json" };
 import catalogDocument from "./fixtures/proof/catalog.json" with { type: "json" };
@@ -542,4 +543,191 @@ test("taken_trees_fit_the_byte_budget", () => {
   }
   // The budget withholds only what would not fit: at the document's own size, trees are still drawn.
   expect(drawnAtSize).toBeGreaterThan(5);
+});
+
+type Frame = { readonly tree: UiTree; readonly patch?: unknown };
+
+/** Pushes each chunk and takes a frame after every `every`-th push, then once more after `end()`. */
+function frames(doc: unknown, chunks: readonly string[], every: number, own = validatorOf(doc)): Frame[] {
+  const stream = streamElements({ ...options, validator: own });
+  const out: Frame[] = [];
+  for (const [i, chunk] of chunks.entries()) {
+    stream.push(chunk);
+    const frame = (i + 1) % every === 0 ? stream.take() : undefined;
+    if (frame) out.push(frame);
+  }
+  stream.end();
+  const last = stream.take();
+  if (last) out.push(last);
+  return out;
+}
+
+/** Splits text into pieces of `size` characters. */
+function pieces(text: string, size: number): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < text.length; at += size) out.push(text.slice(at, at + size));
+  return out;
+}
+
+/** Counts calls to the patch module's `diffTrees` and `ownChanged` while `body` runs. */
+function countPatchWork<T>(body: () => T): { readonly value: T; readonly diffs: number; readonly compared: number } {
+  const diff = spyOn(patchModule, "diffTrees");
+  const own = spyOn(patchModule, "ownChanged");
+  try {
+    const value = body();
+    return { value, diffs: diff.mock.calls.length, compared: own.mock.calls.length };
+  } finally {
+    diff.mockRestore();
+    own.mockRestore();
+  }
+}
+
+const runs = documents.flatMap(({ name, doc, validator: own }) =>
+  [1, 4, 64].flatMap((size) => [1, 32].map((every) => ({ name, doc, own, size, every }))),
+);
+
+test("stream_patch_round_trips_through_apply_patch", () => {
+  for (const { name, doc, own, size, every } of runs) {
+    const taken = frames(doc, pieces(JSON.stringify(doc), size), every, own);
+    expect(taken.length, name).toBeGreaterThan(0);
+    expect(taken[0]?.patch, name).toBeUndefined();
+    for (let k = 1; k < taken.length; k++) {
+      const { tree, patch } = taken[k] as Frame;
+      const label = `${name} size ${size} every ${every} take ${k}`;
+      expect(patch, label).toBeDefined();
+      expect(applyPatch((taken[k - 1] as Frame).tree, patch), label).toEqual({ ok: true, value: tree });
+    }
+  }
+});
+
+test("stream_patch_matches_diff_trees_in_effect", () => {
+  for (const { name, doc, own, size, every } of runs) {
+    const taken = frames(doc, pieces(JSON.stringify(doc), size), every, own);
+    for (let k = 1; k < taken.length; k++) {
+      const before = (taken[k - 1] as Frame).tree;
+      const { tree, patch } = taken[k] as Frame;
+      const diffed = diffTrees(before, tree);
+      if (!diffed.ok) throw new Error(`${name}: diffTrees failed`);
+      expect(applyPatch(before, patch), name).toEqual(applyPatch(before, diffed.value));
+    }
+  }
+});
+
+test("stream_patch_falls_back_for_a_ref_document_and_a_late_member", () => {
+  const catalog = {
+    ...catalogDocument,
+    definitions: catalogDocument.definitions.map((d) =>
+      d.kind === "text"
+        ? {
+            ...d,
+            refProps: ["describedBy"],
+            props: {
+              ...d.props,
+              properties: { ...d.props.properties, describedBy: { type: "string", maxLength: 1024 } },
+            },
+          }
+        : d,
+    ),
+  };
+  const manifest = ephemeralManifest({ catalogId: catalog.catalogId, actions: [] });
+  const refs = compileValidator({ catalog, capabilities, manifest });
+  const referenced = {
+    kind: "stack",
+    props: {},
+    children: [
+      { kind: "text", key: "plain", props: { text: "Plain" } },
+      { kind: "text", key: "field", props: { text: "Field", describedBy: { $ref: "hint" } } },
+      { kind: "text", key: "hint", $anchor: "hint", props: { text: "Hint" } },
+    ],
+  };
+  const late = {
+    kind: "stack",
+    props: {},
+    children: [
+      { kind: "text", key: "a", props: { text: "a" } },
+      { kind: "stack", props: {}, children: [{ kind: "text", props: { text: "b" } }], key: "late" },
+    ],
+  };
+  for (const [doc, own] of [
+    [referenced, refs],
+    [late, validator],
+  ] as const) {
+    const { value: taken, diffs } = countPatchWork(() => frames(doc, [...JSON.stringify(doc)], 1, own));
+    // Only the final frame is not an append: it is diffed once, and still a patch.
+    expect(diffs).toBe(1);
+    const final = taken.at(-1) as Frame;
+    const before = taken.at(-2) as Frame;
+    expect(final.patch).toBeDefined();
+    expect(applyPatch(before.tree, final.patch)).toEqual({ ok: true, value: final.tree });
+  }
+});
+
+test("stream_patch_work_is_bounded_by_new_nodes", () => {
+  const perTake = (rows: number) => {
+    const doc = {
+      kind: "stack",
+      props: {},
+      children: Array.from({ length: rows }, (_, i) => ({ kind: "text", key: `r${i}`, props: { text: `Row ${i}` } })),
+    };
+    const { value: taken, diffs, compared } = countPatchWork(() => frames(doc, pieces(JSON.stringify(doc), 8), 1));
+    expect(diffs).toBe(0);
+    const patched = taken.filter((frame) => frame.patch).length;
+    return compared / patched;
+  };
+  // One take compares the open path only, here the root, never its siblings.
+  expect(perTake(100)).toBe(1);
+  expect(perTake(4000)).toBe(1);
+});
+
+test("tampered_stream_patch_is_rejected_by_validate_patched", () => {
+  const { doc, validator: own } = documents[0] as (typeof documents)[number];
+  const taken = frames(doc, pieces(JSON.stringify(doc), 16), 1, own);
+  const accepted = own.validateTree(JSON.parse(JSON.stringify((taken[0] as Frame).tree)));
+  if (!accepted.ok) throw new Error("The first tree must be accepted");
+  let base = accepted.value;
+  let tampered = 0;
+  for (const frame of taken.slice(1)) {
+    const patch = JSON.parse(JSON.stringify(frame.patch));
+    const insert = patch.ops.find((op: { op: string }) => op.op === "insert");
+    if (insert) {
+      const bad = structuredClone(patch);
+      bad.ops[bad.ops.indexOf(bad.ops.find((op: { op: string }) => op.op === "insert"))].node.kind = "script";
+      expect(validatePatched(base, bad, own).ok).toBe(false);
+      tampered++;
+    }
+    const next = validatePatched(base, patch, own);
+    if (!next.ok) throw new Error(`The stream's own patch must be accepted: ${JSON.stringify(next.errors)}`);
+    expect(next.value).toEqual(frame.tree);
+    base = next.value;
+  }
+  expect(tampered).toBeGreaterThan(0);
+});
+
+test("stream_patch_removes_a_shell_the_child_rules_drop", () => {
+  // A menu holds at most 100 items: drawn while it fits, dropped at the 101st, then a sibling follows.
+  const items = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ kind: "menuItem", key: `i${i}`, props: { label: `Item ${i}` } }));
+  const doc = {
+    kind: "stack",
+    props: {},
+    children: [
+      { kind: "text", key: "a", props: { text: "a" } },
+      { kind: "menu", key: "m", props: { label: "Menu" }, children: items(101) },
+      { kind: "text", key: "b", props: { text: "b" } },
+    ],
+  };
+  const { value: taken, diffs } = countPatchWork(() => frames(doc, pieces(JSON.stringify(doc), 16), 1));
+  expect(diffs).toBe(0);
+  const removes = taken.filter((frame) =>
+    (frame.patch as { ops: { op: string; id?: string }[] } | undefined)?.ops.some(
+      (op) => op.op === "remove" && op.id === "root/m",
+    ),
+  );
+  expect(removes.length).toBe(1);
+  for (let k = 1; k < taken.length; k++)
+    expect(applyPatch((taken[k - 1] as Frame).tree, (taken[k] as Frame).patch)).toEqual({
+      ok: true,
+      value: (taken[k] as Frame).tree,
+    });
+  expect(taken.at(-1)?.tree.root.children?.map((child) => child.id)).toEqual(["root/a", "root/b"]);
 });

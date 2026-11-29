@@ -685,8 +685,8 @@
     "subpath": "./sdk",
     "name": "ElementStream",
     "change": "changed",
-    "reason": "`push(chunk)` returns `Result<{ readonly changed: boolean }>` and builds no tree, where it returned `Result<UiTree> | undefined` with a new tree per change. Adds `take()`, which builds the tree of the nodes completed so far, numbered one above the last taken tree, or returns `undefined` when nothing changed; after a successful `end()` one more `take()` gives the final tree when it differs from the last taken one (LF-36).",
-    "hostAction": "Call `stream.take()` where you read the tree from `push`, at most once per frame; check `push(chunk).ok` for a failure and `.value.changed` before taking.",
+    "reason": "`push(chunk)` returns `Result<{ readonly changed: boolean }>` and builds no tree, where it returned `Result<UiTree> | undefined` with a new tree per change. Adds `take()`, which builds the tree of the nodes completed so far, numbered one above the last taken tree, or returns `undefined` when nothing changed; after a successful `end()` one more `take()` gives the final tree when it differs from the last taken one. Each take after the first carries `patch`, the `liveframe/tree-patch/1` patch from the last taken tree (LF-36).",
+    "hostAction": "Call `stream.take()` where you read the tree from `push`, at most once per frame; check `push(chunk).ok` for a failure and `.value.changed` before taking. Send `frame.patch` where you diffed the last sent tree with `diffTrees`.",
     "task": "046 T5",
     "migration": "streamElements: push reports a change, take builds the tree",
     "behavior": {

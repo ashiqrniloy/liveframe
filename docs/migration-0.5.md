@@ -333,7 +333,10 @@ numbered one above the last taken tree (the first is `revision + 1`), or returns
 `undefined` when nothing changed, nothing can be drawn yet, or the stream
 failed. `end()` is unchanged. After a successful `end()`, one more `take()`
 returns the final tree when it differs from the last taken one. A take after
-every push gives exactly the trees the 0.4 `push` returned.
+every push gives exactly the trees the 0.4 `push` returned. Each take after the
+first also carries `patch`, the patch from the last taken tree, so a host that
+sent `diffTrees(previous, next)` sends `frame.patch` instead, and the tree when a
+take has no patch.
 
 ```ts
 import { streamElements } from "@arnilo/liveframe/sdk";
@@ -369,6 +372,7 @@ Adopter checklist:
 - [ ] Take at the rate you draw or send, such as once per frame, not after every push.
 - [ ] After `end()`, call `take()` once more instead of sending `end()`'s tree whole, so the last update can be a patch.
 - [ ] If you counted trees by `push` results, count `take()` results.
+- [ ] Send `frame.patch` where you called `diffTrees` on the last sent tree, and `frame.tree` when `patch` is absent.
 
 ## Other changes to check
 

@@ -1,11 +1,11 @@
 import { strict as assert } from "node:assert";
 import { cpus, loadavg, platform, release } from "node:os";
 import { chunksOf, streamLoopDocument, streamLoopValidator } from "../src/__tests__/fixtures/stream-loop.ts";
-import { applyPatch, diffTrees, type UiTree } from "../src/index.ts";
+import { applyPatch, type UiTree } from "../src/index.ts";
 import { streamElements } from "../src/sdk/stream.ts";
 import { metric } from "./metrics.ts";
 
-// The documented streaming loop end to end (plan 042 Task 4, LF-36): host `streamElements` and `diffTrees`,
+// The documented streaming loop end to end (plan 042 Task 4, LF-36): host `streamElements` and its patches,
 // client `applyPatch` and arrival validation, over generated documents in 4-character chunks fed as fast as
 // the host reads them. Informational in 0.4.1: plan 046 adds the gate (4,003 nodes under 500 ms, patch bytes
 // under 1.5 times the document).
@@ -33,15 +33,12 @@ function streamLoop(chunks: readonly string[], frameMs: number): Totals {
   };
   const start = performance.now();
   const stream = streamElements({ validator, surfaceId: "bench" });
-  let shown: UiTree | undefined;
   let sentAt = Number.NEGATIVE_INFINITY;
   // The host's clock leaves out the client's time: the client runs on another machine.
   const flush = () => {
     const frame = stream.take();
     if (!frame) return;
-    const patch = shown && diffTrees(shown, frame.tree);
-    send(patch?.ok ? { patch: patch.value } : { tree: frame.tree });
-    shown = frame.tree;
+    send(frame.patch ? { patch: frame.patch } : { tree: frame.tree });
     sentAt = performance.now() - totals.client;
   };
   for (const chunk of chunks) {
