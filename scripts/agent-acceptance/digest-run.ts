@@ -53,7 +53,10 @@ if (mode === "digest") {
   // The same text streamed in 64-character chunks gives the same final tree.
   const stream = streamElements({ validator, surfaceId: "agent-digest", revision: 0 });
   let drawn = 0;
-  for (let i = 0; i < text.length; i += 64) if (stream.push(text.slice(i, i + 64))?.ok) drawn++;
+  for (let i = 0; i < text.length; i += 64) {
+    stream.push(text.slice(i, i + 64));
+    if (stream.take()) drawn++;
+  }
   const streamed = stream.end();
   const tree = rendered.value;
   const nodes: UiNode[] = [];

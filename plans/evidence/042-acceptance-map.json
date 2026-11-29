@@ -905,7 +905,7 @@
         "stream_guide_loop_reaches_the_tree_render_elements_gives"
       ],
       "docs": [
-        "docs/sdk.md :: Every tree `push` returns has passed the compiled validator"
+        "docs/sdk.md :: Every tree `take` returns has passed the compiled validator"
       ]
     },
     "042.T5.F1": {

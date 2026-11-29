@@ -680,5 +680,18 @@
     "reason": "`applyPatch` followed by `validator.validateTree`, errors included; for a base the same validator accepted, only the nodes the patch touched are checked and the whole-tree totals are updated by difference, and the result is known to that validator (LF-35).",
     "hostAction": "None.",
     "task": "046 T3"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "ElementStream",
+    "change": "changed",
+    "reason": "`push(chunk)` returns `Result<{ readonly changed: boolean }>` and builds no tree, where it returned `Result<UiTree> | undefined` with a new tree per change. Adds `take()`, which builds the tree of the nodes completed so far, numbered one above the last taken tree, or returns `undefined` when nothing changed; after a successful `end()` one more `take()` gives the final tree when it differs from the last taken one (LF-36).",
+    "hostAction": "Call `stream.take()` where you read the tree from `push`, at most once per frame; check `push(chunk).ok` for a failure and `.value.changed` before taking.",
+    "task": "046 T5",
+    "migration": "streamElements: push reports a change, take builds the tree",
+    "behavior": {
+      "file": "src/__tests__/sdk-stream.test.ts",
+      "test": "taken_trees_equal_the_trees_the_old_push_returned"
+    }
   }
 ]

@@ -195,8 +195,9 @@ test("streamed_trees_carry_the_mark_only_when_the_document_ends", () => {
   const stream = streamElements(options);
   const partial: UiTree[] = [];
   for (let i = 0; i < text.length; i += 16) {
-    const result = stream.push(text.slice(i, i + 16));
-    if (result?.ok) partial.push(result.value);
+    stream.push(text.slice(i, i + 16));
+    const taken = stream.take();
+    if (taken) partial.push(taken.tree);
   }
   expect(partial.length).toBeGreaterThan(0);
   for (const drawn of partial) expect(Object.hasOwn(drawn, "focus")).toBe(false);

@@ -318,6 +318,58 @@ Adopter checklist:
   run `storeSuite()` again: it now covers paging, the slot filter and the bounds.
 - [ ] Where you list a slot's placements, pass `slot` and follow `next` instead of filtering every placement.
 
+### streamElements: push reports a change, take builds the tree
+
+Before: `ElementStream.push(chunk)` returned a new `Result<UiTree>` each time the
+nodes completed so far changed, and `undefined` when they did not. It built a
+whole tree per change, about one per closed node, whether or not the host drew
+it.
+
+After: `push(chunk)` builds no tree. It returns `Result<{ changed }>`, where
+`changed` is true when the nodes that can be drawn changed since the last
+`take()`; a malformed document or a reached limit is the failure, from then on,
+as before. The new `take()` builds the tree of the nodes completed so far,
+numbered one above the last taken tree (the first is `revision + 1`), or returns
+`undefined` when nothing changed, nothing can be drawn yet, or the stream
+failed. `end()` is unchanged. After a successful `end()`, one more `take()`
+returns the final tree when it differs from the last taken one. A take after
+every push gives exactly the trees the 0.4 `push` returned.
+
+```ts
+import { streamElements } from "@arnilo/liveframe/sdk";
+
+const stream = streamElements({ validator, surfaceId: "chat-42" });
+
+// Before (0.4):
+// for await (const chunk of llm) {
+//   const next = stream.push(chunk);
+//   if (!next) continue;
+//   if (!next.ok) break;
+//   draw(next.value);
+// }
+
+// After (0.5)
+for await (const chunk of llm) {
+  const pushed = stream.push(chunk);
+  if (!pushed.ok) break;
+  if (pushed.value.changed && frameIsDue()) {
+    const frame = stream.take();
+    if (frame) draw(frame.tree);
+  }
+}
+if (stream.end().ok) {
+  const final = stream.take();
+  if (final) draw(final.tree);
+}
+```
+
+Adopter checklist:
+
+- [ ] Replace `stream.push(chunk)?.ok` and `next.value` with `stream.push(chunk).ok` and `stream.take()?.tree`.
+- [ ] Take at the rate you draw or send, such as once per frame, not after every push.
+- [ ] After `end()`, call `take()` once more instead of sending `end()`'s tree whole, so the last update can be a patch.
+- [ ] If you counted trees by `push` results, count `take()` results.
+
 ## Other changes to check
 
 These are not registered breaks, but code that relied on the old behaviour notices them:

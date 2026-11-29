@@ -115,7 +115,7 @@ function verdicts(validator: CompiledValidator, tree: UiTree, limits?: Limits): 
   const stream = streamElements({ ...render, revision: tree.revision - 1 });
   stream.push(JSON.stringify(element));
   const streamed = stream.end();
-  // An accepted tree is rebuilt node for node; the stream's revision counts its snapshots.
+  // An accepted tree is rebuilt node for node; the stream's revision counts its takes.
   if (walked.ok && built.ok) expect(built.value).toEqual(tree);
   if (walked.ok && streamed.ok) expect(streamed.value.root).toEqual(tree.root);
   const focusAt = tree.focus === undefined ? undefined : nodePointer(tree.root, tree.focus, "/root");

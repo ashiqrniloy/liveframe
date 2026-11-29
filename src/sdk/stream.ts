@@ -21,14 +21,30 @@ export type StreamElementsOptions = {
 
 export type ElementStream = {
   /**
-   * Reads the next chunk of the JSON text. Returns a new tree when the nodes completed so far changed,
-   * `undefined` when they did not, and the failure (the same one from then on) when the JSON is
-   * malformed or a limit was reached.
+   * Reads the next chunk of the JSON text. It builds no tree. `changed` is true when the nodes that
+   * can be drawn changed since the last `take()`. Returns the failure (the same one from then on)
+   * when the JSON is malformed or a limit was reached.
    */
-  push(chunk: string): Result<UiTree> | undefined;
+  push(chunk: string): Result<{ readonly changed: boolean }>;
+  /**
+   * The tree of the nodes completed so far, numbered one above the last taken tree (the first is
+   * `revision + 1`), or undefined when nothing changed since the last take, nothing can be drawn
+   * yet, or the stream failed. After a successful `end()`, one more take returns the final tree
+   * when it differs from the last taken one.
+   */
+  take(): { readonly tree: UiTree } | undefined;
   /** Ends the document: the result `renderElements` gives the whole text. */
   end(): Result<UiTree>;
 };
+
+const CHANGED: Result<{ readonly changed: boolean }> = Object.freeze({
+  ok: true,
+  value: Object.freeze({ changed: true }),
+});
+const UNCHANGED: Result<{ readonly changed: boolean }> = Object.freeze({
+  ok: true,
+  value: Object.freeze({ changed: false }),
+});
 
 /** Same bound as element JSON nesting in `renderElements`. */
 const ELEMENT_DEPTH = 128;
@@ -520,6 +536,8 @@ class Reader<F> {
   }
 }
 
+type Failure = Extract<Result<never>, { readonly ok: false }>;
+
 /** One element object as the stream sees it. */
 type Frame = {
   readonly object: Record<string, unknown>;
@@ -551,7 +569,12 @@ class Stream implements Sink<Frame> {
   private revision: number;
   private rootNode: UiNode | undefined;
   private rootPlaced = false;
+  /** The drawn nodes changed since the last take. */
   private changed = false;
+  /** The root of the last taken tree; the final tree is taken once when its root differs. */
+  private takenRoot: UiNode | undefined;
+  /** The final tree was taken, or is the last taken tree. */
+  private finalTaken = false;
   /** Something was invalid: the drawn trees stay valid, and `end()` reports through `renderElements`. */
   private dirty = false;
   /** A member followed `children`, so the opened shells may be wrong: nothing more is drawn. */
@@ -567,10 +590,26 @@ class Stream implements Sink<Frame> {
     this.reader = new Reader<Frame>(this, INPUT_FACTOR * (options.limits?.bytes ?? DEFAULT_LIMITS.bytes));
   }
 
-  push(chunk: string): Result<UiTree> | undefined {
-    if (this.result) return this.result;
+  push(chunk: string): Result<{ readonly changed: boolean }> {
+    if (this.result) return this.result.ok ? UNCHANGED : this.result;
     this.reader.feed(chunk);
-    return this.fatal() ?? this.snapshot();
+    return this.fatal() ?? (this.changed && !this.poisoned ? CHANGED : UNCHANGED);
+  }
+
+  take(): { readonly tree: UiTree } | undefined {
+    const { result } = this;
+    if (!result) {
+      const tree = this.snapshot();
+      if (tree) this.takenRoot = tree.root;
+      return tree && { tree };
+    }
+    if (!result.ok || this.finalTaken) return undefined;
+    this.finalTaken = true;
+    const tree = result.value;
+    // A snapshot never carries focus, so a final tree with focus always differs.
+    if (tree.root === this.takenRoot && tree.focus === undefined) return undefined;
+    this.takenRoot = tree.root;
+    return { tree };
   }
 
   end(): Result<UiTree> {
@@ -662,15 +701,17 @@ class Stream implements Sink<Frame> {
   }
 
   /** A malformed document or a stopped build ends the stream where it is. */
-  private fatal(): Result<UiTree> | undefined {
+  private fatal(): Failure | undefined {
     const { error } = this.reader;
-    if (error) this.result = { ok: false, errors: [error] };
-    else if (this.build?.stopped) this.result = { ok: false, errors: this.build.failure() };
-    return this.result;
+    const errors = error ? [error] : this.build?.stopped ? this.build.failure() : undefined;
+    if (!errors) return undefined;
+    const failure: Failure = { ok: false, errors };
+    this.result = failure;
+    return failure;
   }
 
   /** The tree of the nodes completed so far: each open shell around its drawn children, innermost first. */
-  private snapshot(): Result<UiTree> | undefined {
+  private snapshot(): UiTree | undefined {
     const { build } = this;
     if (!build || !this.changed || this.poisoned) return undefined;
     this.changed = false;
@@ -687,7 +728,7 @@ class Stream implements Sink<Frame> {
       } else child = build.shell(open, shown.slice(), counts);
     }
     const root = this.chain.length ? child : this.rootNode;
-    return root ? { ok: true, value: build.tree(root, ++this.revision) } : undefined;
+    return root ? build.tree(root, ++this.revision) : undefined;
   }
 
   private conclude(): Result<UiTree> {
@@ -699,12 +740,13 @@ class Stream implements Sink<Frame> {
 }
 
 /**
- * Draws agent element JSON while it is still arriving (spec §7.2). Feed it chunks of the JSON text;
- * after each it returns a valid tree of the nodes completed so far — a node whose object closed
- * and passed the same checks `renderElements` makes, and the shells of the nodes still open, once
- * their own fields are in. Trees are numbered upward from `revision`, so a host can send
- * `diffTrees(previous, next)` patches. `end()` returns what `renderElements` returns for the whole
- * text.
+ * Draws agent element JSON while it is still arriving (spec §7.2). Feed it chunks of the JSON text
+ * with `push`, which says whether anything drawable changed; `take()` then builds a valid tree of
+ * the nodes completed so far — a node whose object closed and passed the same checks
+ * `renderElements` makes, and the shells of the nodes still open, once their own fields are in.
+ * The host takes at its own rate, say once per frame. Taken trees are numbered upward from
+ * `revision`, so a host can send `diffTrees(previous, next)` patches. `end()` returns what
+ * `renderElements` returns for the whole text, and one more `take()` gives that final tree.
  *
  * Progressive drawing needs an element's `children` to come after its other members, which is how
  * `generateElementsSchema` orders them; a member after `children` ends it and `end()` still gives
@@ -713,5 +755,5 @@ class Stream implements Sink<Frame> {
  */
 export function streamElements(options: StreamElementsOptions): ElementStream {
   const stream = new Stream(options);
-  return { push: (chunk) => stream.push(chunk), end: () => stream.end() };
+  return { push: (chunk) => stream.push(chunk), take: () => stream.take(), end: () => stream.end() };
 }

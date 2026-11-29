@@ -1,0 +1,114 @@
+{
+  "agent-home": {
+    "7": {
+      "trees": 460,
+      "digest": "0b18ae7137bf8e0f89c0e4c473070a11"
+    },
+    "64": {
+      "trees": 392,
+      "digest": "2adb729d8af97ab319f77f7b4e82f9f6"
+    },
+    "1024": {
+      "trees": 81,
+      "digest": "f2f85e2d4c99373d76ba7ce60718643b"
+    }
+  },
+  "core-queue.small": {
+    "7": {
+      "trees": 5,
+      "digest": "e421f5d14da8113b088c2f1d2638a660"
+    },
+    "64": {
+      "trees": 5,
+      "digest": "e421f5d14da8113b088c2f1d2638a660"
+    },
+    "1024": {
+      "trees": 2,
+      "digest": "bd836dc76e9a2a4edecee33ad1f963f7"
+    }
+  },
+  "core-queue.medium": {
+    "7": {
+      "trees": 266,
+      "digest": "e1a7602dce225e5f1c9d1e8e69ee7e59"
+    },
+    "64": {
+      "trees": 212,
+      "digest": "c01dafd6d8c7a4cfae2b84560a2f20b8"
+    },
+    "1024": {
+      "trees": 53,
+      "digest": "71c19d94f1733d69d20114a9e96b3ad5"
+    }
+  },
+  "core-queue.large": {
+    "7": {
+      "trees": 285,
+      "digest": "ffb2cb2b564af78f5609021aa958d759"
+    },
+    "64": {
+      "trees": 226,
+      "digest": "82dd30884353b8b0400687e6ad390347"
+    },
+    "1024": {
+      "trees": 57,
+      "digest": "5d370e2d74413e87bf5c47c9c78cc77e"
+    }
+  },
+  "core-queue.full": {
+    "7": {
+      "trees": 302,
+      "digest": "aebbaf0947c6610cf7189e207b518f9d"
+    },
+    "64": {
+      "trees": 242,
+      "digest": "2ac82daf9bc62d3f45b8a89e9d61e528"
+    },
+    "1024": {
+      "trees": 59,
+      "digest": "fdb32c39bd1dfa63b00d9a99bf8cc007"
+    }
+  },
+  "git-status": {
+    "7": {
+      "trees": 16,
+      "digest": "d55acd77ec98c24d72448013fd9adb16"
+    },
+    "64": {
+      "trees": 15,
+      "digest": "03175c192e5f8f9a5152f6f5ea984d14"
+    },
+    "1024": {
+      "trees": 12,
+      "digest": "1a31ddc22a956d08b0edcdb90f909345"
+    }
+  },
+  "rack-module": {
+    "7": {
+      "trees": 196,
+      "digest": "bc0735e65860aecc3616fb5a1ab33d15"
+    },
+    "64": {
+      "trees": 177,
+      "digest": "44b38a8d0d8a646d45b9db7bd1f0e146"
+    },
+    "1024": {
+      "trees": 21,
+      "digest": "16b385ca246bc5751eceff0a76595902"
+    }
+  },
+  "synthetic-queue": {
+    "7": {
+      "trees": 315,
+      "digest": "3df8850bbb2c95eaf6240312adcc9c76"
+    },
+    "64": {
+      "trees": 297,
+      "digest": "97406d7aafc7c3a4a239ca6782bac107"
+    },
+    "1024": {
+      "trees": 36,
+      "digest": "6d7b48e52b8d66143d4b2639ea51b9d8"
+    }
+  }
+}

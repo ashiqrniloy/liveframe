@@ -15,7 +15,7 @@ const validator = streamLoopValidator;
 
 type Totals = { host: number; client: number; updates: number; bytes: number };
 
-/** The loop of `docs/sdk.md` "Draw agent JSON while it streams"; `frameMs` 0 is the 0.4.0 loop (one update per tree). */
+/** The loop of `docs/sdk.md` "Draw agent JSON while it streams"; `frameMs` 0 takes and sends after every change. */
 function streamLoop(chunks: readonly string[], frameMs: number): Totals {
   const totals: Totals = { host: 0, client: 0, updates: 0, bytes: 0 };
   let client: UiTree | undefined;
@@ -33,27 +33,25 @@ function streamLoop(chunks: readonly string[], frameMs: number): Totals {
   };
   const start = performance.now();
   const stream = streamElements({ validator, surfaceId: "bench" });
-  let latest: UiTree | undefined;
   let shown: UiTree | undefined;
   let sentAt = Number.NEGATIVE_INFINITY;
   // The host's clock leaves out the client's time: the client runs on another machine.
   const flush = () => {
-    if (!latest || latest === shown) return;
-    const patch = shown && diffTrees(shown, latest);
-    send(patch?.ok ? { patch: patch.value } : { tree: latest });
-    shown = latest;
+    const frame = stream.take();
+    if (!frame) return;
+    const patch = shown && diffTrees(shown, frame.tree);
+    send(patch?.ok ? { patch: patch.value } : { tree: frame.tree });
+    shown = frame.tree;
     sentAt = performance.now() - totals.client;
   };
   for (const chunk of chunks) {
-    const next = stream.push(chunk);
-    if (!next) continue;
-    assert(next.ok);
-    latest = next.value;
-    if (performance.now() - totals.client - sentAt >= frameMs) flush();
+    const pushed = stream.push(chunk);
+    assert(pushed.ok);
+    if (pushed.value.changed && performance.now() - totals.client - sentAt >= frameMs) flush();
   }
   const final = stream.end();
   assert(final.ok);
-  send({ tree: final.value });
+  flush();
   totals.host = performance.now() - start - totals.client;
   return totals;
 }

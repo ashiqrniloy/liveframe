@@ -70,7 +70,10 @@ test("stream_guide_loop_sends_at_most_one_update_per_frame", async () => {
   const { sent, frames } = await runLoop(loopChunks);
   let trees = 0;
   const stream = streamElements({ validator: streamLoopValidator, surfaceId: "chat-42" });
-  for (const chunk of loopChunks) if (stream.push(chunk)?.ok) trees++;
+  for (const chunk of loopChunks) {
+    stream.push(chunk);
+    if (stream.take()) trees++;
+  }
   expect(trees).toBeGreaterThan(1_000);
   expect(sent.length).toBeGreaterThan(2);
   expect(sent.length).toBeLessThanOrEqual(frames + 2);
@@ -99,14 +102,15 @@ test("stream_guide_loop_reaches_the_tree_render_elements_gives", async () => {
   });
   if (!whole.ok || !client) throw new Error("The document must render");
   expect(client.root).toEqual(whole.value.root);
-  expect(sent.at(-1)?.message.tree?.root).toEqual(whole.value.root);
+  // The final tree is taken after `end()` and sent as a patch, not whole.
+  expect(sent.at(-1)?.message.patch).toBeDefined();
 });
 
 test("stream_guide_loop_sends_nothing_after_a_failure", async () => {
   const cut = loopText.indexOf('"key":"r600"');
   const broken = chunksOf(`${loopText.slice(0, cut)}]]${loopText.slice(cut)}`, 4);
   const stream = streamElements({ validator: streamLoopValidator, surfaceId: "chat-42" });
-  const failedAt = broken.findIndex((chunk) => stream.push(chunk)?.ok === false) + 1;
+  const failedAt = broken.findIndex((chunk) => !stream.push(chunk).ok) + 1;
   expect(failedAt).toBeGreaterThan(0);
   const { sent } = await runLoop(broken);
   expect(sent.length).toBeGreaterThan(0);

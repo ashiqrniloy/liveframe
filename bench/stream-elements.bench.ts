@@ -11,7 +11,8 @@ import { streamElements } from "../src/sdk/stream.ts";
 import { budget, metric, timed } from "./metrics.ts";
 
 // streamElements (plan 028 Task 7): the total work over a whole stream of the agent-home element document
-// (679 nodes) in 64-byte chunks, against one renderElements of the same document. Budget: ≤ 3×.
+// (679 nodes) in 64-byte chunks, against one renderElements of the same document. Budget: ≤ 3×, both with a
+// `take()` after every push (the trees the 0.4 `push` built) and with one `take()` at the end (plan 046 Task 5).
 const CHUNK = 64;
 const BATCHES = 5;
 const BATCH_MS = 50;
@@ -47,9 +48,18 @@ let trees = 0;
 const streamed = () => {
   const stream = streamElements(options);
   trees = 0;
-  for (const chunk of chunks) if (stream.push(chunk)?.ok) trees++;
+  for (const chunk of chunks) {
+    stream.push(chunk);
+    if (stream.take()) trees++;
+  }
   const result = stream.end();
   assert(result.ok);
+};
+const takenOnce = () => {
+  const stream = streamElements(options);
+  for (const chunk of chunks) stream.push(chunk);
+  assert(stream.take());
+  assert(stream.end().ok);
 };
 const parseOnly = () => {
   // The floor any reader pays: one JSON.parse of the whole text, then renderElements.
@@ -65,13 +75,19 @@ const renderOnce = () => {
 for (let i = 0; i < 50; i++) {
   renderOnce();
   streamed();
+  takenOnce();
 }
 const PAIRS = 9;
-const timedPairs = Array.from({ length: PAIRS }, () => ({ render: batch(renderOnce), stream: batch(streamed) }));
+const timedPairs = Array.from({ length: PAIRS }, () => ({
+  render: batch(renderOnce),
+  stream: batch(streamed),
+  once: batch(takenOnce),
+}));
 const pairs = timedPairs
   .map(({ render, stream }) => ({ render: render.wallMs, stream: stream.wallMs, ratio: stream.wallMs / render.wallMs }))
   .sort((a, b) => a.ratio - b.ratio);
 const { render: renderMs, stream: streamMs, ratio } = pairs[PAIRS >> 1] as (typeof pairs)[number];
+const takeOnceRatio = middle(timedPairs.map((pair) => pair.once.wallMs / pair.render.wallMs));
 const renderCpuMs = middle(timedPairs.map((pair) => pair.render.cpuMs));
 const streamCpuMs = middle(timedPairs.map((pair) => pair.stream.cpuMs));
 const parseMs = measure(parseOnly);
@@ -79,6 +95,7 @@ const parseMs = measure(parseOnly);
 metric("stream.agentHome.renderMs", renderMs);
 metric("stream.agentHome.streamMs", streamMs);
 metric("stream.agentHome.ratio", ratio);
+metric("stream.agentHome.takeOnceRatio", takeOnceRatio);
 metric("stream.agentHome.renderCpuMs", renderCpuMs);
 metric("stream.agentHome.streamCpuMs", streamCpuMs);
 console.log(`Bun ${Bun.version}; ${platform()} ${release()}; ${cpus()[0]?.model}; load ${loadavg().join(", ")}`);
@@ -87,9 +104,14 @@ console.log(
 );
 console.log(
   `renderElements ${renderMs.toFixed(3)} ms (${((renderMs * 1000) / nodes).toFixed(2)} µs/node); JSON.parse + renderElements ${parseMs.toFixed(3)} ms; ` +
-    `streamElements ${streamMs.toFixed(3)} ms = ${ratio.toFixed(2)}× renderElements (budget 3×)`,
+    `streamElements with a take per push ${streamMs.toFixed(3)} ms = ${ratio.toFixed(2)}× renderElements, ` +
+    `with one take ${takeOnceRatio.toFixed(2)}× (budget 3× each)`,
 );
-budget(ratio <= 3, `streamElements: ${ratio.toFixed(2)}× renderElements exceeds the 3× budget`);
+budget(ratio <= 3, `streamElements, a take per push: ${ratio.toFixed(2)}× renderElements exceeds the 3× budget`);
+budget(
+  takeOnceRatio <= 3,
+  `streamElements, one take: ${takeOnceRatio.toFixed(2)}× renderElements exceeds the 3× budget`,
+);
 
 // Expressions (plan 039 Task 2): the same document with a filter field bound to `local.q` and a `when` on
 // each keyed row box. Budgets: renderElements ≤ 1.3× the expression-free document; the stream ≤ 3× its own.
@@ -131,7 +153,10 @@ const renderFiltered = () => {
 };
 const streamFiltered = () => {
   const stream = streamElements(filteredOptions);
-  for (const chunk of filteredChunks) stream.push(chunk);
+  for (const chunk of filteredChunks) {
+    stream.push(chunk);
+    stream.take();
+  }
   assert(stream.end().ok);
 };
 // An A/B base from before element JSON took expressions (`bench/ab.ts`) reports the plain rows only.

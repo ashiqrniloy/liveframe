@@ -281,13 +281,15 @@ for the mapping, the refusal table and a worked starter mapping.
 ## Draw agent JSON while it streams
 
 An agent that writes element JSON token by token can be drawn before it finishes.
-`streamElements({ validator, surfaceId })` returns `{ push, end }`. Feed it each
-chunk of the text; it returns a new tree whenever the nodes completed so far
-changed (and `undefined` when they did not), numbered `revision + 1`, `revision + 2`,
-and so on. That is about one tree per closed node, far more than a screen can show,
-so the loop below keeps only the newest tree and sends at most one update per frame,
-plus the final tree after `end()`. `now` is your clock (`() => performance.now()`
-on a server); the loop starts no timer:
+`streamElements({ validator, surfaceId })` returns `{ push, take, end }`. Feed it each
+chunk of the text with `push`. It builds no tree: it returns `{ changed }`, true when
+the nodes that can be drawn changed since the last `take()`. Call `take()` when you
+want to draw, say once per frame: it builds the tree of the nodes completed so far,
+numbered one above the last taken tree (`revision + 1`, `revision + 2`, and so on), or
+returns `undefined` when nothing changed. A stream changes about once per closed node,
+far more often than a screen can show, so the loop below takes and sends at most one
+update per frame, plus the final tree after `end()`. `now` is your clock
+(`() => performance.now()` on a server); the loop starts no timer:
 
 ```ts
 import { diffTrees, type UiTree } from "@arnilo/liveframe";
@@ -295,40 +297,37 @@ import { streamElements } from "@arnilo/liveframe/sdk";
 
 const FRAME_MS = 16; // at most one update per display frame
 const stream = streamElements({ validator, surfaceId: "chat-42" });
-let latest: UiTree | undefined; // the newest tree; most are never sent
 let shown: UiTree | undefined; // the tree the client holds
 let sentAt = Number.NEGATIVE_INFINITY;
 const flush = () => {
-  if (!latest || latest === shown) return;
-  const patch = shown && diffTrees(shown, latest);
-  send(patch?.ok ? { patch: patch.value } : { tree: latest });
-  shown = latest;
+  const frame = stream.take(); // undefined when nothing changed since the last take
+  if (!frame) return;
+  const patch = shown && diffTrees(shown, frame.tree);
+  send(patch?.ok ? { patch: patch.value } : { tree: frame.tree });
+  shown = frame.tree;
   sentAt = now();
 };
 for await (const chunk of llm) {
-  const next = stream.push(chunk);
-  if (!next) continue; // nothing new has completed
-  if (!next.ok) break; // malformed JSON or a limit: `next.errors` says where
-  latest = next.value;
-  if (now() - sentAt >= FRAME_MS) flush();
+  const pushed = stream.push(chunk);
+  if (!pushed.ok) break; // malformed JSON or a limit: `pushed.errors` says where
+  if (pushed.value.changed && now() - sentAt >= FRAME_MS) flush();
 }
 const final = stream.end(); // the same result `renderElements` gives the whole text
-if (final.ok) send({ tree: final.value });
+if (final.ok) flush(); // one more take gives the final tree, when it differs
 ```
 
-Every tree `push` returns has passed the compiled validator, and the client still
-validates each update it receives, so dropping the trees between frames never
-sends an unvalidated one. A patch that `diffTrees` cannot make is sent as the whole
-tree, so the client never falls behind `shown`. After a failure the loop sends
-nothing more.
+Every tree `take` returns has passed the compiled validator, and the client still
+validates each update it receives. A patch that `diffTrees` cannot make is sent as
+the whole tree, so the client never falls behind `shown`. After a failure the loop
+sends nothing more.
 
 A tree holds each node whose object has closed and passed every check
 `renderElements` makes, and the shells of the nodes still open (their own fields
 are in; their `children` are arriving). A half-written node, and the siblings after
 it, are left out until it closes, and a shell that the catalog's child rules would
 reject yet (a `list` that needs an item, before the first item closes) waits for its
-first valid child. Every tree is a validated tree, so `<Surface tree={shown}>` can
-draw each one, and successive trees are valid inputs to `diffTrees`, so the loop
+first valid child. Every taken tree is a validated tree, so `<Surface tree={shown}>` can
+draw each one, and successive taken trees are valid inputs to `diffTrees`, so the loop
 above can send a patch from any tree it sent to any later one.
 
 Things to know:
@@ -345,15 +344,17 @@ Things to know:
 - **Failure.** Malformed JSON is `invalid-document` at `/$stream/<offset>`, reported
   once the value that holds the fault closes. A tree past `limits.bytes`, `limits.nodes`,
   `limits.depth` or 10,000 expression nodes, or a text longer than four times `limits.bytes` characters, is
-  `limit-exceeded`. After a failure `push` and `end` keep returning it; the stream
-  holds nothing more.
-- **Cost.** The work inside `streamElements` over a whole stream is linear in the
-  text: about 2.8 times one `renderElements` of the same 679-node document fed in
-  64-byte chunks (`bun run bench` gates it at 3 times). Each update the loop sends
-  costs more than that: one `diffTrees` of two whole trees on the host, then one
+  `limit-exceeded`. After a failure `push` and `end` keep returning it, `take` returns
+  `undefined`, and the stream holds nothing more.
+- **Cost.** `push` is linear in the text and builds nothing. Each `take` builds one
+  tree, sharing every closed node with the last one. Over the 679-node agent-home
+  document fed in 64-byte chunks, the whole stream costs about 2.4 times one
+  `renderElements` with a take after every push, and about 2.1 times with one take
+  at the end (`bun run bench` gates both at 3 times). Each update the loop
+  sends costs more than that: one `diffTrees` of two whole trees on the host, then one
   `applyPatch` and a validation of the whole tree in the client. Sending one per
   closed node makes the whole loop grow with the square of the document, which is
-  why the loop sends per frame and not per tree.
+  why the loop takes and sends per frame and not per change.
 
 ## Sources that may be pending
 

@@ -147,8 +147,9 @@ function streamed(doc: unknown, validator = withLocal) {
   const text = JSON.stringify(doc);
   const trees: UiTree[] = [];
   for (let at = 0; at < text.length; at += 7) {
-    const result = stream.push(text.slice(at, at + 7));
-    if (result?.ok) trees.push(result.value);
+    stream.push(text.slice(at, at + 7));
+    const taken = stream.take();
+    if (taken) trees.push(taken.tree);
   }
   return { trees, final: stream.end() };
 }
