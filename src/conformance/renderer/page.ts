@@ -46,8 +46,21 @@ export type ConformancePageApi = {
   events(): SurfaceEvent[];
   /** How many times an implementation drew since the page loaded. */
   renders(): number;
-  /** React only: hydrates server markup and reports recoverable errors and whether the server nodes were kept. */
-  hydrate?(markup: string, input: unknown, styles: Styles): Promise<{ errors: string[]; retained: boolean }>;
+  /**
+   * React only: how many committed draws the renderer made of each node's implementation, by `domId`, since the last
+   * mount or hydration. Updates inside an implementation and renders React discards are not counted.
+   */
+  draws?(): Record<string, number>;
+  /**
+   * React only: hydrates server markup, inside a Suspense boundary when `suspense` is true, and reports recoverable
+   * errors and whether the server nodes were kept.
+   */
+  hydrate?(
+    markup: string,
+    input: unknown,
+    styles: Styles,
+    suspense?: boolean,
+  ): Promise<{ errors: string[]; retained: boolean }>;
   /** DOM only: the fallback's markup as the page serializes it, or canonical as `structure` writes it. */
   fallbackMarkup?(canonical?: boolean): string;
   /** DOM only: mounts `input` afresh and reports what it drew. */

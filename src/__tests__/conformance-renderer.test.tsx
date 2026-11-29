@@ -107,6 +107,7 @@ test("renderer_server_cases_pass_and_are_runner_independent", async () => {
     "invalid_arrival_renders_only_the_fallback",
     "ref_props_resolve_to_elements_in_the_surface",
     "failed_binding_draws_the_node_fallback",
+    "surface_streams_inside_suspense_with_the_same_markup",
   ]);
   await Promise.all(cases.map((c) => c.run()));
 });
@@ -117,6 +118,7 @@ test("renderer_server_cases_catch_broken_implementations", async () => {
   await fails(implementations("style"), slots);
   await fails(implementations("classes"), slots);
   await fails(implementations("throw"), "every_example_renders_on_the_server_under_every_design_system");
+  await fails(implementations("throw"), "surface_streams_inside_suspense_with_the_same_markup");
   await fails(implementations().slice(1), "registry_check_passes");
   // A reference whose target never renders its domId names no element.
   await fails(implementations("id"), "ref_props_resolve_to_elements_in_the_surface");

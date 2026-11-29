@@ -6,7 +6,14 @@ import { type BrowserFixtures, rendererBrowserSuite } from "../conformance/react
 import { compileValidator } from "../index.ts";
 import { createRenderer } from "../react/index.ts";
 import { launchBrowser } from "./fixtures/browser.ts";
-import { examples, fixtures, overlayFixtures, pageOptions, textFixtures } from "./fixtures/conformance-browser.tsx";
+import {
+  examples,
+  fixtures,
+  implementations,
+  overlayFixtures,
+  pageOptions,
+  textFixtures,
+} from "./fixtures/conformance-browser.tsx";
 import { browserHost } from "./fixtures/conformance-browser-host.ts";
 
 let server: Awaited<ReturnType<typeof browserHost>>;
@@ -33,6 +40,7 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
   // outcomes are the tests below.
   expect(suite().map((c) => c.name)).toEqual([
     "every_example_hydrates_without_mismatch",
+    "surface_hydrates_inside_suspense_without_recoverable_errors",
     "invalid_arrival_shows_only_the_fallback_and_recovers",
     "keep_last_invalid_arrival_keeps_the_last_tree_marked",
     "interactions_raise_one_complete_intent",
@@ -174,6 +182,26 @@ for (const [mode, name] of [
       expect((error as ConformanceFailure).rule).toBe(name);
     }
   }, 120000);
+
+const suspenseRule = "surface_hydrates_inside_suspense_without_recoverable_errors";
+test("suspense_hydration_case_passes_with_an_overlay_and_catches_portal_content_on_the_server", async () => {
+  // The overlay example holds the declared dialog, whose portal content the server must leave out.
+  const withOverlay = (mode = "") =>
+    rendererBrowserSuite({
+      ...pageOptions,
+      implementations: implementations(mode),
+      examples: [...examples, ...overlayFixtures.map((fixture) => fixture.tree)],
+      fixtures,
+      page: () => browser.newPage(),
+      url: server.url.href,
+    }).find((c) => c.name === suspenseRule);
+  await withOverlay()?.run();
+  // The page hydrates with the reference bindings; only the server's markup holds the dialog's content.
+  await expect(withOverlay("server-portal")?.run()).rejects.toMatchObject({
+    rule: suspenseRule,
+    details: expect.arrayContaining([expect.stringContaining("Hydration failed")]),
+  });
+}, 120000);
 
 const localRules = [
   "when_false_node_is_not_drawn",

@@ -809,12 +809,54 @@ can report a recoverable mismatch and switch to client rendering. Do not treat
 that replacement path as mismatch-free hydration. On the client, an implementation
 render failure shows `fallback` at that node; healthy siblings remain visible.
 
+### Stream the server render
+
+`Surface` also renders with React's streaming server APIs, `renderToPipeableStream`
+on Node and `renderToReadableStream` on Bun, Deno, edge runtimes and the browser,
+and inside a `<Suspense>` boundary. It never suspends: it validates and draws the
+tree as it renders, so its boundary is complete in the shell, and the streamed
+markup is what `renderToString` gives for the same boundary. An invalid tree
+streams the fallback and calls no implementation.
+
+```tsx
+import { Suspense } from "react";
+import { renderToPipeableStream } from "react-dom/server";
+
+const { pipe } = renderToPipeableStream(
+  <Suspense fallback={null}>
+    <GuideSurface tree={tree} onIntent={() => {}} />
+  </Suspense>,
+  { bootstrapModules: ["/client.js"], onShellReady: () => pipe(response), onError: reportError },
+);
+```
+
+Hydrate with the same boundary around the surface. Each boundary hydrates on its
+own, so the surface answers intents while a sibling boundary is still waiting for
+the server, and a tree that arrives then is validated once and drawn; its revision
+is the one intents carry. Keep the tree's state inside the surface's boundary.
+State held above a sibling that is still pending re-renders that sibling, and
+React drops its server markup and renders it on the client instead.
+
+A streaming server changes how an implementation that throws is reported. Outside
+any boundary it fails the shell (`onShellError`); inside one, React calls `onError`,
+streams that boundary's fallback, and renders the boundary on the client, where
+the node fallback shows at the failing node. `renderToString` still throws, as
+above.
+
+What the server's markup holds of an overlay depends on where the implementation
+draws it. Content an implementation draws into `portal` is not in the server's
+HTML: `portal` is undefined there, and the content appears after mount. An
+overlay the implementation keeps in the DOM tree, such as an always-rendered
+dialog element or a popover that the top layer shows, is in the server's HTML
+like any other node.
+
 React documents [error-boundary limitations](https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary)
 and [matching hydration output](https://react.dev/reference/react-dom/client/hydrateRoot#caveats).
 The executable example is [renderer-guide.tsx](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/fixtures/renderer-guide.tsx);
 its test checks that this page includes it verbatim, validates its tree and checks
 server markup and invalid-tree fallback. Existing renderer browser tests exercise
-hydration, state retention, overlays and switching.
+hydration, streamed hydration beside a pending boundary, state retention, overlays
+and switching.
 
 ## Render without a framework
 

@@ -79,6 +79,13 @@ export function implementations(mode = "") {
             style={input.style}
           />
         );
+      // `server-portal`: a mutant that draws its portal content into the server's markup.
+      if (definition.kind === "dialog" && mode === "server-portal" && typeof document === "undefined")
+        return (
+          <div className={input.slot("root")} style={input.style}>
+            <div role="dialog">Overlay content</div>
+          </div>
+        );
       if (definition.kind === "dialog")
         return (
           <div className={input.slot("root")} style={input.style}>

@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Browser } from "playwright";
-import { renderToString } from "react-dom/server";
+import { renderToReadableStream, renderToString } from "react-dom/server";
 import { primitiveCss } from "../../proof/renderer/primitives/base.ts";
 import { baseCss, designSystemCss, themeCss } from "../css/index.ts";
 import type { Catalog, DesignSystem, Result, Theme } from "../index.ts";
 import { launchBrowser, measureSwitching } from "./fixtures/browser.ts";
+import { lateText, StreamDocument } from "./fixtures/react-streaming.tsx";
 import { hydrationTree, renderer, surfaceProps, tree as surfaceTree } from "./fixtures/react-surface.tsx";
 
 const read = (name: string) => Bun.file(new URL(`./fixtures/proof/${name}.json`, import.meta.url)).json();
@@ -127,19 +128,38 @@ test("form_submit_carries_all_fields", async () => {
 });
 let server: ReturnType<typeof Bun.serve>;
 let browser: Browser;
+let releaseLate = () => {};
 beforeAll(async () => {
-  const build = await Bun.build({
-    entrypoints: [new URL("./fixtures/react-client.tsx", import.meta.url).pathname],
-    target: "browser",
-  });
-  if (!build.success) throw new AggregateError(build.logs);
-  const output = build.outputs[0];
-  if (!output) throw new Error("Missing bundle");
-  const bundle = await output.text();
+  const bundles = await Promise.all(
+    ["react-client.tsx", "react-streaming-client.tsx"].map(async (name) => {
+      const build = await Bun.build({
+        entrypoints: [new URL(`./fixtures/${name}`, import.meta.url).pathname],
+        target: "browser",
+      });
+      if (!build.success) throw new AggregateError(build.logs);
+      const output = build.outputs[0];
+      if (!output) throw new Error("Missing bundle");
+      return output.text();
+    }),
+  );
+  const [bundle, streamBundle] = bundles;
   server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
-    fetch: (request) => {
+    fetch: async (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/stream-client.js")
+        return new Response(streamBundle, { headers: { "Content-Type": "text/javascript" } });
+      // A progressive response: the shell and the surface's boundary now, the sibling boundary on `releaseLate()`.
+      if (pathname === "/stream") {
+        const ready = new Promise<string>((resolve) => {
+          releaseLate = () => resolve(lateText);
+        });
+        const stream = await renderToReadableStream(<StreamDocument ready={ready} />, {
+          bootstrapModules: ["/stream-client.js"],
+        });
+        return new Response(stream, { headers: { "Content-Type": "text/html" } });
+      }
       const mode = new URL(request.url).searchParams.get("ssr");
       let markup = "";
       if (mode) {
@@ -1039,6 +1059,65 @@ test("hydration_reports_no_recoverable_error", async () => {
     } finally {
       await page.close();
     }
+  }
+});
+
+test("surface_hydrates_while_a_sibling_boundary_is_pending", async () => {
+  const page = await browser.newPage();
+  try {
+    // The response is still open, so wait only for it to start.
+    await page.goto(`${server.url}stream`, { waitUntil: "commit" });
+    await page.waitForFunction(() => window.streamTest?.hydrated());
+    expect(await page.locator("#late-pending").isVisible()).toBe(true);
+    expect(await page.locator("#late").count()).toBe(0);
+    // The surface's boundary hydrated first: it answers, its server nodes are kept, and the portal is mounted.
+    await page.getByRole("button", { name: "Commit 0" }).click();
+    expect(await page.evaluate(() => window.streamTest.emissions())).toMatchObject([
+      { intent: { type: "setState", key: "reason", value: "committed" }, origin: { revision: 1 } },
+    ]);
+    await page.waitForSelector("[data-lf-portal] [role=dialog]");
+    expect(await page.evaluate(() => window.streamTest.retained())).toBe(true);
+    releaseLate();
+    await page.waitForSelector("#late");
+    expect(await page.locator("#late").textContent()).toBe("Late content");
+    expect(await page.evaluate(() => window.streamTest.errors())).toEqual([]);
+  } finally {
+    releaseLate();
+    await page.close();
+  }
+});
+
+test("arrival_during_pending_hydration_is_accepted_once", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(`${server.url}stream`, { waitUntil: "commit" });
+    await page.waitForFunction(() => window.streamTest?.hydrated());
+    const next = hydrationTree("valid");
+    const arrival: unknown = {
+      ...next,
+      revision: 2,
+      root: {
+        ...next.root,
+        children: [
+          { id: "root/first", kind: "text", props: { text: "Revision two" } },
+          ...(next.root.children ?? []).slice(1),
+        ],
+      },
+    };
+    await page.evaluate((tree) => window.streamTest.arrive(tree), arrival);
+    await page.waitForSelector("text=Revision two");
+    // The sibling is still pending; the new tree was validated once and is the one intents carry.
+    expect(await page.locator("#late-pending").isVisible()).toBe(true);
+    expect((await page.evaluate(() => window.streamTest.checked())).filter((revision) => revision === 2)).toEqual([2]);
+    await page.getByRole("button", { name: "Commit 0" }).click();
+    expect(await page.evaluate(() => window.streamTest.emissions().map(({ origin }) => origin.revision))).toEqual([2]);
+    releaseLate();
+    await page.waitForSelector("#late");
+    expect(await page.locator("#app").textContent()).toContain("Revision two");
+    expect(await page.evaluate(() => window.streamTest.errors())).toEqual([]);
+  } finally {
+    releaseLate();
+    await page.close();
   }
 });
 

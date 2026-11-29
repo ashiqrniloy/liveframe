@@ -41,7 +41,8 @@ export function withRoot(root: UiNode): UiTree {
 /** What an implementation receives: `portal` is present only on the kinds declared with it (the dialog). */
 export type Observed = ImplementationProps & { readonly portal?: HTMLElement | undefined };
 
-export function renderer(observe: (kind: string, props: Observed) => void = () => {}) {
+/** `inTree` draws the dialog where it stands, an overlay kept in the DOM tree, so it declares no portal. */
+export function renderer(observe: (kind: string, props: Observed) => void = () => {}, { inTree = false } = {}) {
   return createRenderer({
     catalog,
     implementations: catalog.definitions.map((definition) => {
@@ -78,6 +79,14 @@ export function renderer(observe: (kind: string, props: Observed) => void = () =
               </span>
             </button>
           );
+        if (definition.kind === "dialog" && inTree)
+          return (
+            <div className={className}>
+              <div role="dialog" aria-label={String(input.props.label)} className={input.slot("content")}>
+                {input.children}
+              </div>
+            </div>
+          );
         if (definition.kind === "dialog")
           return input.portal
             ? createPortal(
@@ -104,7 +113,7 @@ export function renderer(observe: (kind: string, props: Observed) => void = () =
         );
       }
       // Only the dialog draws into the portal, so only it declares it.
-      return definition.kind === "dialog"
+      return definition.kind === "dialog" && !inTree
         ? implement(definition, Primitive, { portal: true })
         : implement(definition, Primitive);
     }),

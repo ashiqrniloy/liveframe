@@ -1,4 +1,4 @@
-import { Profiler, type ReactNode, useEffect } from "react";
+import { Profiler, type ReactNode, Suspense, useEffect, useLayoutEffect } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { baseCss, designSystemCss, themeCss } from "../../css/index.ts";
@@ -37,6 +37,9 @@ export function conformancePage(options: PageOptions) {
   const catalog = value(validateCatalog(options.catalog));
   const validator = compileValidator(options);
   let renders = 0;
+  // The committed draws of each node's binding, by `domId`, since the last mount or hydration. Unlike `renders`,
+  // they leave out updates inside the implementation and renders React discards, such as a restarted hydration.
+  let draws: Record<string, number> = {};
   let profiled = false;
   const { Surface } = createRenderer({
     catalog,
@@ -45,6 +48,10 @@ export function conformancePage(options: PageOptions) {
       // biome-ignore lint/correctness/noComponentHookFactories: One wrapper per binding, created once before mounting.
       const Counted = (props: ImplementationProps & { readonly portal?: HTMLElement | undefined }) => {
         renders++;
+        // No dependency list: it runs on every commit of this binding's draw.
+        useLayoutEffect(() => {
+          draws[props.domId] = (draws[props.domId] ?? 0) + 1;
+        });
         return (
           <Profiler
             id={definition.kind}
@@ -141,19 +148,22 @@ export function conformancePage(options: PageOptions) {
   const api = {
     mount(input: unknown, nextStyles: Styles, mode: "fallback" | "keep-last" = "fallback") {
       accept(input, nextStyles);
+      draws = {};
       invalid = mode;
       draw();
     },
-    async hydrate(markup: string, input: unknown, nextStyles: Styles) {
+    async hydrate(markup: string, input: unknown, nextStyles: Styles, suspense = false) {
       accept(input, nextStyles);
       if (root) flushSync(() => root?.unmount());
       recorded = [];
       events = [];
+      draws = {};
       container.innerHTML = markup;
       const nodes = [...container.querySelectorAll("*")];
       const errors: string[] = [];
       await new Promise<void>((resolve, reject) => {
-        root = hydrateRoot(container, <Mounted ready={resolve}>{surface()}</Mounted>, {
+        const mounted = <Mounted ready={resolve}>{surface()}</Mounted>;
+        root = hydrateRoot(container, suspense ? <Suspense fallback={null}>{mounted}</Suspense> : mounted, {
           onRecoverableError: (error) => errors.push(String(error)),
           onCaughtError: (error) => errors.push(String(error)),
           onUncaughtError: reject,
@@ -177,6 +187,7 @@ export function conformancePage(options: PageOptions) {
     emissions: () => structuredClone(recorded),
     /** What the surface reported to `onEvent`, such as `focus-missed`. */
     events: () => structuredClone(events),
+    draws: () => ({ ...draws }),
     renders() {
       if (renders && !profiled)
         throw new Error("Conformance render counts require a development or profiling React build");
