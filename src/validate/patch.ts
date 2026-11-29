@@ -4,20 +4,30 @@ import { type PatchOp, type TreePatch, validateTreePatch } from "../formats/tree
 import { realmError } from "../internal.ts";
 import { difference } from "./difference.ts";
 
-type Entry = { node: UiNode; parent: Entry | undefined };
-const indexes = new WeakMap<UiTree, Map<string, readonly Entry[]>>();
-function indexTree(tree: UiTree): Map<string, readonly Entry[]> {
+/** One node of a tree's index: the node and its parent's id (`undefined` at the root). */
+export type Entry = { readonly node: UiNode; readonly parentId: string | undefined };
+/** A tree's nodes by id. An id more than one node holds maps to all of them; a validated tree has none. */
+export type TreeIndex = ReadonlyMap<string, Entry | readonly Entry[]>;
+type Index = Map<string, Entry | readonly Entry[]>;
+const entriesOf = (found: Entry | readonly Entry[] | undefined): readonly Entry[] =>
+  found === undefined ? [] : "node" in found ? [found] : found;
+function put(index: Index, entry: Entry): void {
+  const found = index.get(entry.node.id);
+  index.set(entry.node.id, found === undefined ? entry : [...entriesOf(found), entry]);
+}
+
+const indexes = new WeakMap<UiTree, TreeIndex>();
+/** A tree's index, built once on first use and kept while the tree lives. */
+function indexTree(tree: UiTree): TreeIndex {
   const cached = indexes.get(tree);
   if (cached) return cached;
-  const index = new Map<string, Entry[]>();
-  const pending: Entry[] = [{ node: tree.root, parent: undefined }];
+  const index: Index = new Map();
+  const pending: Entry[] = [{ node: tree.root, parentId: undefined }];
   while (pending.length) {
     const entry = pending.pop();
     if (!entry) break;
-    const entries = index.get(entry.node.id) ?? [];
-    entries.push(entry);
-    index.set(entry.node.id, entries);
-    for (const node of entry.node.children ?? []) pending.push({ node, parent: entry });
+    put(index, entry);
+    for (const node of entry.node.children ?? []) pending.push({ node, parentId: entry.node.id });
   }
   indexes.set(tree, index);
   return index;
@@ -25,7 +35,7 @@ function indexTree(tree: UiTree): Map<string, readonly Entry[]> {
 
 /** The node with `id` in a validated tree, whose ids are unique; the index is shared with `applyPatch`. */
 export function findNode(tree: UiTree, id: string): UiNode | undefined {
-  return indexTree(tree).get(id)?.[0]?.node;
+  return entriesOf(indexTree(tree).get(id))[0]?.node;
 }
 const failure = (kind: LiveframeError["kind"], pointer: string, message: string): Result<never> => ({
   ok: false,
@@ -48,18 +58,23 @@ export function applyPatch(base: UiTree, patch: unknown): Result<UiTree> {
   if (doc.catalogId !== base.catalogId)
     return failure("invalid-document", "/catalogId", "Patch catalog differs from base");
   // Each application owns its index map; cached entries always describe the original tree.
-  const index = new Map(indexTree(base));
+  const index: Index = new Map(indexTree(base));
   const replacements = new Map<Entry, UiNode>();
   const current = (entry: Entry) => replacements.get(entry) ?? entry.node;
+  /** The entry whose node holds `node` as a child. Only a base with duplicate ids needs the containment test. */
+  function parentOf(entry: Entry, node: UiNode): Entry | undefined {
+    if (entry.parentId === undefined) return undefined;
+    const found = index.get(entry.parentId);
+    if (found === undefined || "node" in found) return found;
+    return found.find((candidate) => current(candidate).children?.includes(node));
+  }
   let root = base.root;
   function update(entry: Entry, node: UiNode) {
-    const previous = current(entry);
+    let old = current(entry);
     replacements.set(entry, node);
     let child = entry;
     let replacement = node;
-    let old = previous;
-    while (child.parent) {
-      const parent = child.parent;
+    for (let parent = parentOf(child, old); parent; parent = parentOf(child, old)) {
       const before = current(parent);
       replacement = {
         ...before,
@@ -71,13 +86,13 @@ export function applyPatch(base: UiTree, patch: unknown): Result<UiTree> {
     }
     root = replacement;
   }
-  function add(node: UiNode, parent: Entry | undefined) {
-    const pending: Entry[] = [{ node, parent }];
+  function add(node: UiNode, parentId: string) {
+    const pending: Entry[] = [{ node, parentId }];
     while (pending.length) {
       const entry = pending.pop();
       if (!entry) break;
-      index.set(entry.node.id, [...(index.get(entry.node.id) ?? []), entry]);
-      for (const child of entry.node.children ?? []) pending.push({ node: child, parent: entry });
+      put(index, entry);
+      for (const child of entry.node.children ?? []) pending.push({ node: child, parentId: entry.node.id });
     }
   }
   function remove(entry: Entry) {
@@ -85,12 +100,15 @@ export function applyPatch(base: UiTree, patch: unknown): Result<UiTree> {
     while (pending.length) {
       const target = pending.pop();
       if (!target) break;
-      const entries = index.get(target.node.id)?.filter((value) => value !== target) ?? [];
-      if (entries.length) index.set(target.node.id, entries);
+      const rest = entriesOf(index.get(target.node.id)).filter((value) => value !== target);
+      if (rest.length) index.set(target.node.id, rest.length === 1 ? (rest[0] as Entry) : rest);
       else index.delete(target.node.id);
+      // Each child is one entry; two entries alike in node and parent stand for the same place.
       for (const child of current(target).children ?? []) {
-        for (const candidate of index.get(child.id) ?? [])
-          if (candidate.parent === target && current(candidate) === child) pending.push(candidate);
+        const found = entriesOf(index.get(child.id)).find(
+          (candidate) => candidate.parentId === target.node.id && current(candidate) === child,
+        );
+        if (found) pending.push(found);
       }
     }
   }
@@ -106,12 +124,13 @@ export function applyPatch(base: UiTree, patch: unknown): Result<UiTree> {
       if (op.index > children.length) return failure("invalid-document", `${path}/index`, "Index outside children");
       children.splice(op.index, 0, op.node);
       update(entry, { ...node, children });
-      add(op.node, entry);
+      add(op.node, node.id);
       return { ok: true, value: undefined };
     }
     {
-      if (!entry.parent) return failure("invalid-document", `${path}/id`, "Cannot remove or move root");
-      const parent = current(entry.parent);
+      const parentEntry = parentOf(entry, node);
+      if (!parentEntry) return failure("invalid-document", `${path}/id`, "Cannot remove or move root");
+      const parent = current(parentEntry);
       const children = [...(parent.children ?? [])];
       const position = children.indexOf(node);
       if (op.op === "move" && op.index >= children.length)
@@ -121,7 +140,7 @@ export function applyPatch(base: UiTree, patch: unknown): Result<UiTree> {
       if (op.op === "move") children.splice(op.index, 0, node);
       else remove(entry);
       const { children: _children, ...own } = parent;
-      update(entry.parent, children.length ? { ...own, children } : own);
+      update(parentEntry, children.length ? { ...own, children } : own);
     }
     return { ok: true, value: undefined };
   }
@@ -129,11 +148,9 @@ export function applyPatch(base: UiTree, patch: unknown): Result<UiTree> {
     const field = op.op === "insert" ? "parent" : "id";
     const id = op.op === "insert" ? op.parent : op.id;
     const path = `/ops/${i}`;
-    const entries = index.get(id);
-    if (!entries?.length) return failure("not-found", `${path}/${field}`, "Unknown target node");
-    if (entries.length !== 1) return failure("duplicate-key", `${path}/${field}`, "Ambiguous target node");
-    const entry = entries[0];
-    if (!entry) continue;
+    const entry = index.get(id);
+    if (!entry) return failure("not-found", `${path}/${field}`, "Unknown target node");
+    if (!("node" in entry)) return failure("duplicate-key", `${path}/${field}`, "Ambiguous target node");
     const edited = edit(op, entry, path);
     if (!edited.ok) return edited;
   }

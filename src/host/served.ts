@@ -1,7 +1,6 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import { type ServedRecord, validateServedEnvelope } from "../formats/served.ts";
 import { verifyStoredPackage } from "../store/verified.ts";
-import { markValidated } from "../validate/offered.ts";
 import { compileFor } from "./render.ts";
 import type { HostWiring, Installs, Served } from "./types.ts";
 
@@ -70,7 +69,6 @@ export async function reviveServed(record: unknown, wiring: ReviveWiring): Promi
   if (!valid.ok) return under("/tree", valid.errors);
   if (valid.value.revision !== data.revision)
     return refuse("invalid-document", "/revision", "Expected the tree's revision");
-  markValidated(valid.value, validator);
 
   return { ok: true, value: { ...data, tree: valid.value, validator, manifest: pkg.manifest } };
 }

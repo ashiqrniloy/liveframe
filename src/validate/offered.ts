@@ -4,6 +4,7 @@ import type { Definition } from "../formats/catalog.ts";
 import { carriesValue } from "../formats/events.ts";
 import { sameJson } from "../formats/json.ts";
 import type { Intent, IntentOrigin, Json, UiTree } from "../formats/tree.ts";
+import { acceptedBy } from "./accepted.ts";
 import { type CompiledValidator, factsOf, UNKNOWN_VALIDATOR } from "./compile.ts";
 import { complete } from "./complete.ts";
 import { difference } from "./difference.ts";
@@ -11,21 +12,6 @@ import { findNode } from "./patch.ts";
 import type { SchemaCheck } from "./schema.ts";
 
 export type OfferedEvent = { carries: Definition["events"][string]["carries"]; check: SchemaCheck | undefined };
-/**
- * Which validators have already accepted each served tree, so a repeated check skips the walk. This records
- * what a tree was validated by, not what a validator was compiled from (that is `factsOf` in `compile.ts`).
- */
-const validated = new WeakMap<UiTree, WeakSet<CompiledValidator>>();
-
-/**
- * Record that `validator` has accepted `tree`, so `checkOffered` does not walk it again. Only for a caller that has
- * just validated this very object with this validator (`reviveServed`); not part of any public export.
- */
-export function markValidated(tree: UiTree, validator: CompiledValidator): void {
-  const validators = validated.get(tree) ?? new WeakSet<CompiledValidator>();
-  validators.add(validator);
-  validated.set(tree, validators);
-}
 
 /** The intent id grammar (spec §8). */
 const INTENT_ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -44,12 +30,12 @@ export function checkOffered(
 ): Result<void> {
   const fields = checkOrigin(tree, origin);
   if (!fields.ok) return fields;
-  const checks = factsOf(validator)?.offered;
-  if (!checks) return failure("invalid-prop", "/validator", UNKNOWN_VALIDATOR);
-  if (!validated.get(tree)?.has(validator)) {
+  const facts = factsOf(validator);
+  if (!facts) return failure("invalid-prop", "/validator", UNKNOWN_VALIDATOR);
+  // Membership only: a host may have accepted the tree under larger limits than the defaults (spec §10).
+  if (!acceptedBy(tree, facts)) {
     const checked = validator.validateTree(tree);
     if (!checked.ok) return checked;
-    markValidated(tree, validator);
   }
   const node = findNode(tree, origin.nodeId);
   if (!node) return failure("not-found", "/origin/nodeId", "Unknown origin node");
@@ -79,6 +65,7 @@ export function checkOffered(
   for (const marker of ["bind", "bindAll", "local", "fromLocal"])
     if (Object.hasOwn(intent, marker)) return failure("invalid-prop", at("", marker), "Expected a completed intent");
   const errors: LiveframeError[] = [];
+  const checks = facts.offered;
   if (!checks.intent(intent, "", { errors, maxErrors: 1 })) return { ok: false, errors };
   const event = checks.events.get(node.kind)?.get(origin.event);
   if (!event) return failure("undeclared-event", "/origin/event", "Unknown catalog event");

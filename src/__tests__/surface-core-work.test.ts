@@ -132,24 +132,25 @@ describe("surface core work", () => {
     };
     // Recorded before intent raising and context construction left the core's closure. The frame slots of
     // `local`, `self` and `shown` are fixed once per module, so compiling a node's bindings builds one scope fewer.
+    // Plan 046 Task 2: the walk freezes and writes its acceptance record, and the core looks it up once.
     const none = { freezes: 0, mapGet: 0, setHas: 0, sets: 0, weakMapGet: 0, weakMapSet: 0, weakSetHas: 0 };
     expect(counts).toEqual({
       firstArrival: {
-        freezes: 157,
+        freezes: 158,
         mapGet: 827,
         setHas: 1245,
         sets: 206,
-        weakMapGet: 618,
-        weakMapSet: 309,
+        weakMapGet: 620,
+        weakMapSet: 311,
         weakSetHas: 0,
       },
       nextRevision: {
-        freezes: 153,
+        freezes: 154,
         mapGet: 822,
         setHas: 1245,
         sets: 204,
-        weakMapGet: 609,
-        weakMapSet: 303,
+        weakMapGet: 611,
+        weakMapSet: 305,
         weakSetHas: 103,
       },
       sameInput: none,

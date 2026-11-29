@@ -5,6 +5,9 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { schemaDocument } from "../formats/registry.ts";
 import { type PatchOp, type Result, type TreePatch, type UiNode, type UiTree, validateTreePatch } from "../index.ts";
 import { difference } from "../validate/difference.ts";
+import manifest from "./fixtures/proof/agent-home.manifest.json" with { type: "json" };
+import capabilities from "./fixtures/proof/capabilities.json" with { type: "json" };
+import proofCatalog from "./fixtures/proof/catalog.json" with { type: "json" };
 
 const node = (id: string): UiNode => ({ id, kind: "text", props: { text: id } });
 const base: UiTree = {
@@ -132,6 +135,75 @@ test("apply_patch_rejects_stale_base_and_is_all_or_nothing", () => {
     "duplicate-key",
     "/ops/2/id",
   );
+});
+
+test("apply_patch_on_a_validated_base_equals_its_copy", () => {
+  // An accepted base (spec §10) and its JSON copy give the same result, applied once and again on a kept index.
+  const validator = compileValidator({ catalog: proofCatalog, capabilities, manifest });
+  const known: UiTree = {
+    ...base,
+    catalogId: proofCatalog.catalogId,
+    root: {
+      ...base.root,
+      children: [node("root/a"), { id: "root/s", kind: "stack", props: {}, children: [node("root/s/x")] }],
+    },
+  };
+  expect(validator.validateTree(known).ok).toBe(true);
+  const doc = {
+    ...patch([
+      {
+        op: "insert",
+        parent: "root/s",
+        index: 1,
+        node: { ...node("root/s/c"), kind: "stack", children: [node("root/s/c/d")] },
+      },
+      { op: "set", id: "root/s/c/d", kind: "text", props: { text: "inserted" } },
+      { op: "move", id: "root/s/c", index: 0 },
+      { op: "remove", id: "root/s/x" },
+      { op: "set", id: "root/a", kind: "text", props: { text: "edited" } },
+    ]),
+    catalogId: known.catalogId,
+  };
+  const fromRecord = value(applyPatch(known, doc));
+  expect(fromRecord).toEqual(value(applyPatch(JSON.parse(JSON.stringify(known)), doc)));
+  expect(fromRecord.root.children?.[1]?.children?.map((n) => n.id)).toEqual(["root/s/c"]);
+  expect(value(applyPatch(known, doc))).toEqual(fromRecord);
+});
+
+test("apply_patch_resolves_a_duplicated_ancestor_by_its_children", () => {
+  // Out of contract (the base and result must be validated), and kept as it was: an op on a unique node under
+  // a duplicated id edits that node, and removing one duplicate makes the other a target again.
+  const nested = { id: "root/a", kind: "stack", props: {}, children: [node("root/a/z")] };
+  const edited = value(
+    applyPatch(
+      base,
+      patch([
+        { op: "insert", parent: "root", index: 0, node: nested },
+        { op: "set", id: "root/a/z", kind: "text", props: { text: "z!" } },
+      ]),
+    ),
+  );
+  expect(edited.root.children?.[0]?.children?.[0]?.props).toEqual({ text: "z!" });
+  expect(edited.root.children?.[1]).toBe(base.root.children?.[0] as UiNode);
+  const restored = value(
+    applyPatch(
+      base,
+      patch([
+        {
+          op: "insert",
+          parent: "root",
+          index: 0,
+          node: { id: "root/q", kind: "stack", props: {}, children: [node("root/a")] },
+        },
+        { op: "remove", id: "root/q" },
+        { op: "set", id: "root/a", kind: "text", props: { text: "again" } },
+      ]),
+    ),
+  );
+  expect(restored.root.children?.map((n) => [n.id, n.props])).toEqual([
+    ["root/a", { text: "again" }],
+    ["root/b", { text: "root/b" }],
+  ]);
 });
 
 test("tree_patch_schema_matches_validator", () => {

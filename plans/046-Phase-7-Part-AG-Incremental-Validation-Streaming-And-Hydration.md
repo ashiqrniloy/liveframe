@@ -99,7 +99,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Findings that amend later tasks (applied above): Task 2 removes `markValidated` from `reviveServed`, `checkOffered` reads membership only, and the index carries `parentId`. Task 3 copies the record. Task 4 extends the early return to the context build. Task 5's `push` shape is settled, and taken trees are **not** recorded: the draft contradicted Task 2's two-writer rule, and recording them would trust the stream build in place of the walk (design S.5). Task 7 has the new frame and byte gate. Task 8 must keep drawing the tree once hydrated, even before the portal ref is set (design H.5). The spec line numbers this plan cited moved with plan 045 and are corrected.
     - No spec, code or register change in this task. The measurement scripts were throwaway and are not committed. The design note gives each method, and Tasks 4 and 7 replace them with committed benches.
 
-- [ ] Task 2: Record what each validator accepted, and let the surface core read it (LF-35)
+- [x] Task 2: Record what each validator accepted, and let the surface core read it (LF-35)
   - Acceptance Criteria:
     - Functional:
       - One module-private record holds, per accepted tree object and per validator, the totals the walk already counts: nodes, bytes, deepest level, expression nodes, the id index, the ids that carry `when`, the `refProps` references and the focus mark.
@@ -150,6 +150,35 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `wrapped_validator_is_unknown`: `{ ...validator }` still draws the fallback (plan 033 D5) and writes no record.
     - `known_tree_over_the_cores_limits_is_rejected_with_the_walks_error`: accepted at 5,000 nodes, offered to a core with `limits.nodes: 10`; fails if totals are not compared.
     - `check_offered_results_are_unchanged`: the existing `offered.test.ts` cases, plus one that a mutated-then-reoffered tree behaves as it does today.
+  - Notes (executed 2026-11-29):
+    - **What changed.**
+      - `src/validate/accepted.ts` (new) holds the record and imports no values.
+      - The compiled walk records each tree it accepts. `compileTree` gains a `key` argument, which `compileValidator` passes as the validator's facts entry. The record holds the walk's own id `Set` and the deepest level, which the walk now tracks.
+      - `acceptedWithin` in `src/validate/tree.ts` (the owner of `DEFAULT_LIMITS`) compares the totals with a merged budget, the way the walk does. It also treats a limit that is not a positive safe integer as unknown, so the walk reports it.
+      - The core's `check` skips the walk on a known input. It reads the key from the facts it already caches per core (`knownFacts`), so the facts table is still read once per core (`surface_core_reads_the_validator_facts_once_per_core`).
+      - `checkOffered` reads membership only. `markValidated` and its `reviveServed` call are gone.
+      - `applyPatch`'s index entries are `{ node, parentId }` in place of a parent `Entry` (`Entry` and `TreeIndex` are exported internally from `patch.ts`). It still builds the index once per tree on first use and keeps it.
+      - Spec §10 gains "Accepted trees", and §11's `core.accept` says a known tree within the limits is not walked again.
+      - No declaration changed, so there is no register entry.
+    - **Deviation from design A.1 and the performance criterion: the record holds the id set, not the node index.**
+      - The first version built `{ node, parentId }` entries in the walk and recorded them. `bench/ab.ts HEAD bench/validator.bench.ts` (load 9 to 55) measured the walk slower: `agent-home.compiledCpuMs` 1.041 [1.007, 1.164], `core-queue.full.compiledCpuMs` 1.053 [1.006, 1.117] and `git-status.compiledCpuMs` 1.045 [1.016, 1.087], against the bench's 1.02 threshold. That is about one allocation and one `Map.set` per node.
+      - `applyPatch` and `findNode` take no validator, so they could not have reached an index keyed by facts entry anyway.
+      - So the walk keeps its id `Set`, and `patch.ts` builds the node index once per tree, on first use, as before. A tree is still indexed once.
+      - `acceptedBy(tree, key)` takes the facts entry rather than the validator, so `accepted.ts` imports nothing.
+    - **`applyPatch` on a base with duplicate ids.** That case is out of contract (the base must be validated). Its working index maps an id to one entry or to several. A duplicated ancestor is resolved by which candidate's children hold the node, and a removed subtree takes one entry per child. `apply_patch_resolves_a_duplicated_ancestor_by_its_children` pins the old behaviour and passes on the base commit too. A validated base and its JSON copy give equal results (`apply_patch_on_a_validated_base_equals_its_copy`).
+    - **One result changes, as design A.5 intended.** A host that validated a tree itself under larger limits used to have `checkOffered` walk it again under the defaults and reject it. Now the record answers, as it already did for a tree `reviveServed` revived (`check_offered_reads_a_tree_its_validator_accepted_under_larger_limits`). Task 3's LF-35 CHANGELOG row carries this (amended above).
+    - **Changed counts.** `surface_core_work_per_arrival_and_event_is_unchanged` moves only by what the record adds: `freezes`, `weakMapGet` and `weakMapSet` rise by 1, 2 and 2 for each arrival.
+    - **Bench.** `bench/ab.ts HEAD bench/validator.bench.ts --gate` on the five walk rows, at load 15 to 35, gave **inconclusive**, not pass.
+      - The host was too busy for a verdict: the control intervals reached 1.5 to 1.9.
+      - Unlike the entry-building version above, no gated interval lies wholly above 1.0. `agent-home.compiledCpuMs` was 1.036 [0.921, 1.489] and `core-queue.full.compiledCpuMs` 1.017 [0.965, 1.066].
+      - `applyPatch.medianMs` was 0.846 [0.798, 0.937].
+      - The walk now adds only the depth compare per node and one frozen object and one `WeakMap` write per tree.
+      - Re-run on a quiet host before plan 049's release gate.
+    - **Tests.** `src/__tests__/accepted.test.ts` has the five named cases plus `a_rejected_tree_is_not_recorded` and `the_record_holds_the_walks_totals`. The `checkOffered` cases are in `offered.test.ts` and the `applyPatch` cases in `tree-patch.test.ts`. `bun run check` passed: 2,457 pass, 6 skip, 0 fail (typecheck, lint, format, gen and tests).
+    - **For Task 3.**
+      - The base's node index is `patch.ts`'s cache (`indexTree`). The first `validatePatched` on a known base builds it, at the 1.0 ms of M1. After that the result's index is carried: `new Map(index)`, with the touched path's entries set and the inserted and removed subtrees' entries added and deleted, stored in that cache for the result.
+      - The result's `Accepted.ids` is copied and edited the same way.
+      - Task 4's 1 ms gate is measured on a stream of patches, so it pays that one build only on the first patch. `Accepted.references` holds each reference's `path` as the walk saw it, so a move or insert above a referring node leaves that path stale. Task 3 must re-derive the pointer of any error from the whole walk (V.5 already requires that) and must not report a recorded path.
 
 - [ ] Task 3: Add `validatePatched`, which checks only what a patch touches (LF-35)
   - Acceptance Criteria:
@@ -201,7 +230,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `docs/spec.md`: §9.1, §10, §13 (root export row).
       - `docs/formats.md`: the patch section (`:445-472`).
       - `scripts/release/api/register-0.5.0.json`: `added` for `validatePatched`.
-      - `CHANGELOG.md`, `docs/adopters-0.5.md`: the LF-35 row.
+      - `CHANGELOG.md`, `docs/adopters-0.5.md`: the LF-35 row. It also covers Task 2's record: an accepted tree is not walked again by its validator, and `checkOffered` now accepts a tree its validator accepted under larger limits than the defaults, where it used to walk it again and reject it.
   - Test Cases to Write:
     - `validate_patched_equals_apply_then_validate_over_the_corpus`: every case under `conformance/corpus/tree-patch/`, on a known and on an unknown base; fails on any difference in `ok`, tree or errors.
     - `validate_patched_equals_whole_validation_on_a_fuzzed_patch_stream`: seeded streams of valid and invalid patches (each rejection listed under Security) chained over the agent-home tree and a 4,900-node tree; after every step the result and the recorded totals equal a fresh whole walk's. Fails when the incremental path accepts what the walk rejects, or the reverse.

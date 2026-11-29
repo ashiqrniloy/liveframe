@@ -191,6 +191,41 @@ test("check_offered_caches_validation_and_accepts_json_transport", () => {
   });
 });
 
+test("check_offered_results_are_unchanged", () => {
+  // The first check walks and records the tree; a caller that changes it afterwards (a caller error, spec §10)
+  // gets the changed node without another walk, as it did when `checkOffered` kept its own map.
+  const tree = JSON.parse(JSON.stringify(bound)) as UiTree;
+  const validate = spyOn(surfaceProps.validator, "validateTree");
+  try {
+    expect(checkOffered(tree, origin(tree), intent, surfaceProps.validator).ok).toBe(true);
+    delete (tree.root as { events?: unknown }).events;
+    expect(checkOffered(tree, origin(tree), intent, surfaceProps.validator)).toMatchObject({
+      ok: false,
+      errors: [{ kind: "undeclared-event", pointer: "/origin/event" }],
+    });
+    expect(validate).toHaveBeenCalledTimes(1);
+  } finally {
+    validate.mockRestore();
+  }
+});
+
+test("check_offered_reads_a_tree_its_validator_accepted_under_larger_limits", () => {
+  // Membership only (design A.5): the host's own limits stand, as they did for a revived served tree.
+  const filler = Array.from({ length: 5000 }, (_, i) => ({ id: `root/r${i}`, kind: "text", props: { text: "r" } }));
+  const big: UiTree = {
+    ...bound,
+    root: { id: "root", kind: "stack", props: {}, children: [{ ...bound.root, id: "root/field" }, ...filler] },
+  };
+  expect(surfaceProps.validator.validateTree(big).ok).toBe(false);
+  expect(surfaceProps.validator.validateTree(big, { limits: { nodes: 6000 } }).ok).toBe(true);
+  const source = { ...origin(big), nodeId: "root/field" };
+  expect(checkOffered(big, source, intent, surfaceProps.validator).ok).toBe(true);
+  expect(checkOffered(structuredClone(big), source, intent, surfaceProps.validator)).toMatchObject({
+    ok: false,
+    errors: [{ kind: "limit-exceeded" }],
+  });
+});
+
 test("bind_all_cannot_fill_an_unoffered_optional_action_argument", () => {
   const validator = compileValidator({
     ...form,

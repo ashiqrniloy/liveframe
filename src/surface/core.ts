@@ -20,7 +20,7 @@ import {
 import { complete } from "../validate/complete.ts";
 import { carriesCheck } from "../validate/intent.ts";
 import type { SchemaCheck } from "../validate/schema.ts";
-import type { ValidateTreeOptions } from "../validate/tree.ts";
+import { acceptedWithin, type ValidateTreeOptions } from "../validate/tree.ts";
 import { type Bindings, compileBindings, evaluateBindings, type LocalState } from "./bindings.ts";
 import { shareNodes } from "./share.ts";
 
@@ -343,7 +343,13 @@ type Pending = {
 /** One node's rated event: its timer, the act it will send, and the `emit` promises that send settles. */
 type Rate = { handle: unknown; pending: Pending | undefined; waiters: (() => void)[] };
 
-type CoreFacts = { readonly actions: ActionFacts; readonly local: LocalFacts; readonly keys: readonly string[] };
+type CoreFacts = {
+  /** The validator's facts entry, which is also the key its walk records accepted trees under (spec §10). */
+  readonly key: object;
+  readonly actions: ActionFacts;
+  readonly local: LocalFacts;
+  readonly keys: readonly string[];
+};
 
 /**
  * Everything one surface core holds. The fields after the tables are every mutable binding of the core; the
@@ -396,13 +402,25 @@ type CoreState = {
   staged: Prepared | undefined;
 };
 
-function facts(core: CoreState): CoreFacts {
+/** The validator's facts, read once per core; `undefined` for a validator this copy did not compile. */
+function knownFacts(core: CoreState): CoreFacts | undefined {
   if (!core.known) {
     const found = factsOf(core.options.validator);
-    if (!found) throw new LiveframeFailure(UNKNOWN_VALIDATOR);
-    core.known = { actions: found.actions, local: found.local, keys: Object.keys(found.local.schema.properties) };
+    if (found)
+      core.known = {
+        key: found,
+        actions: found.actions,
+        local: found.local,
+        keys: Object.keys(found.local.schema.properties),
+      };
   }
   return core.known;
+}
+
+function facts(core: CoreState): CoreFacts {
+  const known = knownFacts(core);
+  if (!known) throw new LiveframeFailure(UNKNOWN_VALIDATOR);
+  return known;
 }
 
 function spec(core: CoreState, kind: string): KindSpec {
@@ -1030,7 +1048,13 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     const { checked } = core;
     if (checked && checked.input === input) return { arrival: checked.arrival, fresh: false };
     const { limits } = options;
-    const arrival = named(input, validator.validateTree(input, limits !== undefined ? { limits } : undefined));
+    // A tree this validator already accepted, within these limits, is not walked again (spec §10).
+    const arrival = named(
+      input,
+      acceptedWithin(input, knownFacts(core)?.key, limits)
+        ? { ok: true, value: input as UiTree }
+        : validator.validateTree(input, limits !== undefined ? { limits } : undefined),
+    );
     core.checked = { input, arrival };
     if (!arrival.ok) reportRejected(arrival.errors);
     return { arrival, fresh: true };

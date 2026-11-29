@@ -5,6 +5,7 @@ import { validateJson } from "../formats/json.ts";
 import { treeSchema, type UiTree } from "../formats/tree.ts";
 import { realmError } from "../internal.ts";
 import { str } from "../schema.ts";
+import { type Accepted, acceptedBy, recordAccepted } from "./accepted.ts";
 import { isGated } from "./bindings.ts";
 import { CONTAINER_BYTES, memberBytes, SEPARATOR_BYTES } from "./bytes.ts";
 import { closed, field } from "./checks.ts";
@@ -41,7 +42,7 @@ type TreeContext = {
   readonly maxErrors: number;
   readonly errors: LiveframeError[];
   readonly path: (string | number)[];
-  readonly sink: SchemaSink;
+  readonly sink: SchemaSink & { readonly expressions: { nodes: number } };
   readonly ids: Set<string>;
   /** Ids of nodes carrying a `when`; a node is gated when it or an ancestor is in here (spec §8). */
   readonly gated: Set<string>;
@@ -54,16 +55,22 @@ type TreeContext = {
   readonly structureSink: StructureSink & { nodeId: string };
   bytes: number;
   nodes: number;
+  /** The deepest node level entered. */
+  depth: number;
   stopped: boolean;
   bounded: boolean;
   lastNodeId: string;
 };
 
-/** One walk checks node relationships and counts the bytes of all accepted JSON values. */
+/**
+ * One walk checks node relationships and counts the bytes of all accepted JSON values. With `key` (the
+ * validator's facts entry), each tree it accepts is recorded under that key with the walk's totals (spec §10).
+ */
 export function compileTree(
   catalog: Catalog,
   checkNode: SchemaCheck,
   structure: CompiledStructure = compileStructure(catalog),
+  key?: object,
 ): TreeValidator {
   const { pattern: _installedPattern, ...catalogId } = treeSchema.properties.catalogId;
   const metadata = new Map([
@@ -109,8 +116,43 @@ export function compileTree(
     checkReferences(ctx);
     checkFocus(ctx);
     if (ctx.bounded) addBoundMarker(errors, ctx.lastNodeId);
-    return errors.length ? { ok: false, errors } : { ok: true, value: tree as UiTree };
+    if (errors.length) return { ok: false, errors };
+    if (key) recordAccepted(tree as UiTree, key, totals(ctx));
+    return { ok: true, value: tree as UiTree };
   };
+}
+
+function totals(ctx: TreeContext): Accepted {
+  const { nodes, bytes, depth, ids, gated, references, focus } = ctx;
+  return Object.freeze({
+    nodes,
+    bytes,
+    depth,
+    expressions: ctx.sink.expressions.nodes,
+    ids,
+    gated,
+    references,
+    focus,
+  });
+}
+
+/**
+ * @internal What the walk compiled with facts `key` recorded for this very object, when its totals fit `limits`
+ * as a walk under them would apply them; otherwise `undefined`, and the caller walks the tree.
+ */
+export function acceptedWithin(
+  tree: unknown,
+  key: object | undefined,
+  limits?: ValidateTreeOptions["limits"],
+): Accepted | undefined {
+  const accepted = acceptedBy(tree, key);
+  if (!accepted) return undefined;
+  const budget = { ...DEFAULT_LIMITS, ...limits };
+  for (const name of ["nodes", "depth", "bytes"] as const) {
+    const bound = budget[name];
+    if (!Number.isSafeInteger(bound) || bound < 1 || accepted[name] > bound) return undefined;
+  }
+  return accepted;
 }
 
 function collectReferences(ctx: TreeContext, props: unknown, names: readonly string[], nodeId: string): void {
@@ -218,6 +260,7 @@ function createContext(
     },
     bytes: 0,
     nodes: 0,
+    depth: 0,
     stopped: false,
     bounded: false,
     lastNodeId: "root",
@@ -340,6 +383,7 @@ function enterNode(
   if (ctx.nodes >= budget.nodes) return limit(ctx, `at most ${budget.nodes} nodes`, parentId);
   if (depth > budget.depth) return limit(ctx, `at most ${budget.depth} node levels (root is level 1)`, parentId);
   ctx.nodes++;
+  if (depth > ctx.depth) ctx.depth = depth;
   const nodeId = isRecord(value) && typeof value.id === "string" ? value.id : parentId;
   const start = ctx.errors.length;
   const valid = ctx.checkNode(value, "", ctx.sink);

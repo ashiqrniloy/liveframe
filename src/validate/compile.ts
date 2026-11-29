@@ -434,13 +434,9 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
     if (!valid) rebaseErrors(sink, start, path, node);
     return valid;
   };
-  const validator: CompiledValidator = {
-    checkNode,
-    validateTree: compileTree(catalog, checkNode, work.structure),
-  };
   const local = manifest.local ?? NO_LOCAL;
   const data = dataSchema(manifest, work.capabilities);
-  table.set(validator, {
+  const validatorFacts: ValidatorFacts = {
     build: {
       catalogId: catalog.catalogId,
       kinds: facts,
@@ -475,6 +471,12 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
       checks: new Map(Object.entries(local.properties).map(([key, schema]) => [key, compileSchema(schema)])),
     },
     offered: { intent: intent("none"), events: work.offered },
-  });
+  };
+  // The facts entry is also the key the walk records accepted trees under (spec §10).
+  const validator: CompiledValidator = {
+    checkNode,
+    validateTree: compileTree(catalog, checkNode, work.structure, validatorFacts),
+  };
+  table.set(validator, validatorFacts);
   return validator;
 }
