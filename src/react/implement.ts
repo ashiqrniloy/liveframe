@@ -23,6 +23,13 @@ export type ImplementationProps<D extends Definition = Definition, P = Props<D>>
   readonly events: Events<D>;
   readonly children: ReactNode;
   readonly items: readonly Item[];
+};
+
+/**
+ * The props of an implementation declared with `{ portal: true }`: the surface's scoped overlay container,
+ * `undefined` on the server and while hydrating. Only declared implementations draw again once it mounts.
+ */
+export type PortalProps<D extends Definition = Definition, P = Props<D>> = ImplementationProps<D, P> & {
   readonly portal: HTMLElement | undefined;
 };
 
@@ -31,14 +38,31 @@ export const binding = Symbol("liveframe.implementation");
 export type Implementation = {
   readonly [binding]: {
     readonly definition: Definition;
-    readonly Component: ComponentType<ImplementationProps>;
+    /** Only a declared implementation (`portal: true`) is given `portal`. */
+    readonly Component: ComponentType<ImplementationProps & { readonly portal?: HTMLElement | undefined }>;
+    readonly portal: boolean;
   };
 };
 
 export function implement<D extends Definition, P = Props<D>>(
   definition: D,
   Component: ComponentType<ImplementationProps<NoInfer<D>, NoInfer<P>>>,
+): Implementation;
+/** `{ portal: true }` declares that the implementation draws into the surface's portal container. */
+export function implement<D extends Definition, P = Props<D>>(
+  definition: D,
+  Component: ComponentType<PortalProps<NoInfer<D>, NoInfer<P>>>,
+  options: { readonly portal: true },
+): Implementation;
+export function implement<D extends Definition, P>(
+  definition: D,
+  Component: ComponentType<ImplementationProps<D, P>> | ComponentType<PortalProps<D, P>>,
+  options?: { readonly portal: true },
 ): Implementation {
-  // Arrival validation establishes these types before an implementation is called.
-  return { [binding]: { definition, Component: Component as unknown as ComponentType<ImplementationProps> } };
+  // Arrival validation establishes these types before an implementation is called, and the renderer gives
+  // `portal` to exactly the implementations declared with it.
+  const bound = Component as unknown as ComponentType<
+    ImplementationProps & { readonly portal?: HTMLElement | undefined }
+  >;
+  return { [binding]: { definition, Component: bound, portal: options?.portal === true } };
 }

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { surfaceAttributes } from "../../css/index.ts";
 import { type CompileValidatorOptions, compileValidator, type Json, validateCatalog } from "../../index.ts";
 import { binding } from "../../react/implement.ts";
-import { createRenderer, type Implementation, implement } from "../../react/index.ts";
+import { createRenderer, type Implementation, type ImplementationProps, implement } from "../../react/index.ts";
 import type { SurfaceEvent } from "../../surface/index.ts";
 import type { ConformanceCase } from "../case.ts";
 import type { DrawCall } from "../renderer/page.ts";
@@ -25,11 +25,14 @@ export function rendererSuite(
   // Each implementation records its call, so the cases see what was drawn without reading React internals.
   let calls: DrawCall[] = [];
   const recorded = implementations.map((implementation) => {
-    const { definition, Component } = implementation[binding];
-    return implement(definition, (props) => {
+    const { definition, Component, portal } = implementation[binding];
+    // biome-ignore lint/correctness/noComponentHookFactories: One wrapper per binding, created once before rendering.
+    const Recorded = (props: ImplementationProps & { readonly portal?: HTMLElement | undefined }) => {
       calls.push({ kind: definition.kind, domId: props.domId, props: props.props as Readonly<Record<string, Json>> });
       return <Component {...props} />;
-    });
+    };
+    // The wrapper keeps the app's portal declaration.
+    return portal ? implement(definition, Recorded, { portal: true }) : implement(definition, Recorded);
   });
   const open = async () => {
     const installed = validateCatalog(catalog);

@@ -1,8 +1,7 @@
-import { StrictMode, startTransition, use, useState } from "react";
+import { StrictMode, startTransition, use, useLayoutEffect, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { applyPatch, compileValidator, type Intent, type TreePatch, type UiNode, type UiTree } from "../../index.ts";
-import type { ImplementationProps } from "../../react/index.ts";
 import { createRenderer, implement } from "../../react/index.ts";
 import { installConfirmation } from "./confirmation.tsx";
 import * as form from "./object-events.ts";
@@ -10,13 +9,23 @@ import { ObjectForm } from "./object-form.tsx";
 import manifest from "./proof/agent-home.manifest.json" with { type: "json" };
 import agentHome from "./proof/agent-home.tree.json" with { type: "json" };
 import capabilities from "./proof/capabilities.json" with { type: "json" };
-import { catalog, failing, hydrationTree, renderer, surfaceProps, tree, validator } from "./react-surface.tsx";
+import {
+  catalog,
+  failing,
+  hydrationTree,
+  type Observed,
+  renderer,
+  surfaceProps,
+  tree,
+  validator,
+} from "./react-surface.tsx";
 
 let renders = 0;
 const switchingRenderer = createRenderer({
   catalog,
-  implementations: catalog.definitions.map((definition) =>
-    implement(definition, (input) => {
+  implementations: catalog.definitions.map((definition) => {
+    // biome-ignore lint/correctness/noComponentHookFactories: Test bindings are created once, before mounting Surface.
+    const Primitive = (input: Observed) => {
       renders++;
       if (definition.kind === "button")
         return (
@@ -42,8 +51,11 @@ const switchingRenderer = createRenderer({
           {input.children}
         </div>
       );
-    }),
-  ),
+    };
+    return definition.kind === "dialog"
+      ? implement(definition, Primitive, { portal: true })
+      : implement(definition, Primitive);
+  }),
 });
 const switchTree: UiTree = {
   ...(agentHome as UiTree),
@@ -88,15 +100,17 @@ let currentLimits: import("../../index.ts").ValidateTreeOptions["limits"];
 
 const firstPortals: Record<string, boolean> = {};
 const withoutPortal = new Set<string>();
-let button: ImplementationProps | undefined;
+let button: Observed | undefined;
 const nodeRenders: Record<string, number> = {};
 let rootItems: readonly import("../../react/index.ts").Item[] = [];
 const { Surface } = renderer((kind, props) => {
   nodeRenders[kind] = (nodeRenders[kind] ?? 0) + 1;
   if (kind === "stack") rootItems = props.items;
+  if (kind === "button") button = props;
+  // Only declared kinds are given `portal`; the others never see it.
+  if (!("portal" in props)) return;
   firstPortals[kind] ??= props.portal !== undefined;
   if (props.portal === undefined) withoutPortal.add(kind);
-  if (kind === "button") button = props;
 });
 let intents: Intent[] = [];
 const events: import("../../surface/index.ts").SurfaceEvent[] = [];
@@ -107,7 +121,19 @@ let onIntent = (intent: Intent, origin: import("../../index.ts").IntentOrigin) =
 };
 const container = document.getElementById("app");
 if (!container) throw new Error("Missing app");
-const mode = new URL(location.href).searchParams.get("ssr");
+const params = new URL(location.href).searchParams;
+const mode = params.get("ssr");
+// `?invalid=keep-last` hydrates a keep-last surface; `?early` presses and focuses the button in the hydration
+// commit, before the portal's mount redraws the declared nodes.
+const hydrateInvalid = params.get("invalid") === "keep-last" ? ("keep-last" as const) : undefined;
+function EarlyPress() {
+  useLayoutEffect(() => {
+    const target = container?.querySelector("button");
+    target?.focus();
+    target?.click();
+  }, []);
+  return null;
+}
 const hydrationErrors: string[] = [];
 const serverNodes = [...container.querySelectorAll("*")];
 let checks = 0;
@@ -132,15 +158,19 @@ let currentValidator = checkedValidator;
 const root = mode
   ? hydrateRoot(
       container,
-      <Surface
-        {...surfaceProps}
-        validator={currentValidator}
-        tree={input}
-        onIntent={onIntent}
-        fallback={fallback}
-        {...(continuity === undefined ? {} : { focusContinuity: continuity })}
-        {...(diagnostics ? { diagnostics } : {})}
-      />,
+      <>
+        <Surface
+          {...surfaceProps}
+          validator={currentValidator}
+          tree={input}
+          onIntent={onIntent}
+          fallback={fallback}
+          {...(hydrateInvalid ? { invalid: hydrateInvalid } : {})}
+          {...(continuity === undefined ? {} : { focusContinuity: continuity })}
+          {...(diagnostics ? { diagnostics } : {})}
+        />
+        {params.has("early") ? <EarlyPress /> : null}
+      </>,
       { onCaughtError: () => {}, onRecoverableError: (error) => hydrationErrors.push(String(error)) },
     )
   : createRoot(container, { onCaughtError: () => {} });

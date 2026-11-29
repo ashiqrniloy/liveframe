@@ -1,5 +1,5 @@
 import type { Definition } from "@arnilo/liveframe";
-import { type ImplementationProps, implement } from "@arnilo/liveframe/react";
+import { type ImplementationProps, implement, type PortalProps } from "@arnilo/liveframe/react";
 import { createElement, type ReactNode, useState } from "react";
 import * as Aria from "react-aria-components";
 import { catalog } from "../app.ts";
@@ -10,6 +10,12 @@ function bind<P>(kind: string, Component: (context: ImplementationProps<Definiti
   const definition = catalog.definitions.find((entry) => entry.kind === kind);
   if (!definition) throw new Error(`Missing primitive: ${kind}`);
   return implement<Definition, P>(definition, Component);
+}
+/** An overlay draws into the surface's portal, so it declares it and draws again once the portal mounts. */
+function bindOverlay<P>(kind: string, Component: (context: PortalProps<Definition, P>) => ReactNode) {
+  const definition = catalog.definitions.find((entry) => entry.kind === kind);
+  if (!definition) throw new Error(`Missing primitive: ${kind}`);
+  return implement<Definition, P>(definition, Component, { portal: true });
 }
 
 // A host-owned value follows the incoming one when the widget sends a new one, and is local between renders.
@@ -117,35 +123,38 @@ export const implementations = [
       </Aria.TextField>
     );
   }),
-  bind<{ label: string; open?: boolean }>("dialog", function Dialog({ props, slot, style, children, emit, portal }) {
-    const [open, setOpen] = useValue(props.open ?? false);
-    return (
-      <div className={slot("root")} style={style}>
-        {/* A modal that mounts before the scoped portal exists is hidden by the later mount and never dismissed
+  bindOverlay<{ label: string; open?: boolean }>(
+    "dialog",
+    function Dialog({ props, slot, style, children, emit, portal }) {
+      const [open, setOpen] = useValue(props.open ?? false);
+      return (
+        <div className={slot("root")} style={style}>
+          {/* A modal that mounts before the scoped portal exists is hidden by the later mount and never dismissed
             (plan 010 F1), so an already-open dialog waits for the portal. */}
-        <Aria.ModalOverlay
-          {...(portal ? { UNSTABLE_portalContainer: portal } : {})}
-          isOpen={open && portal !== undefined}
-          isDismissable
-          onOpenChange={(next) => {
-            setOpen(next);
-            if (!next) emit("onClose");
-          }}
-          className={slot("backdrop")}
-        >
-          <Aria.Modal>
-            <Aria.Dialog className={slot("content")} aria-label={props.label}>
-              <Aria.Heading slot="title" className={slot("title")}>
-                {props.label}
-              </Aria.Heading>
-              {children}
-              <Aria.Button slot="close" className={slot("close")}>
-                Close
-              </Aria.Button>
-            </Aria.Dialog>
-          </Aria.Modal>
-        </Aria.ModalOverlay>
-      </div>
-    );
-  }),
+          <Aria.ModalOverlay
+            {...(portal ? { UNSTABLE_portalContainer: portal } : {})}
+            isOpen={open && portal !== undefined}
+            isDismissable
+            onOpenChange={(next) => {
+              setOpen(next);
+              if (!next) emit("onClose");
+            }}
+            className={slot("backdrop")}
+          >
+            <Aria.Modal>
+              <Aria.Dialog className={slot("content")} aria-label={props.label}>
+                <Aria.Heading slot="title" className={slot("title")}>
+                  {props.label}
+                </Aria.Heading>
+                {children}
+                <Aria.Button slot="close" className={slot("close")}>
+                  Close
+                </Aria.Button>
+              </Aria.Dialog>
+            </Aria.Modal>
+          </Aria.ModalOverlay>
+        </div>
+      );
+    },
+  ),
 ];

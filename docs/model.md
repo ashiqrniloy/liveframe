@@ -89,7 +89,7 @@ Nothing after this point needs a deployment.
 **D2. LF: `<Surface tree validator theme designSystem onIntent fallback />`** (spec §11), from `createRenderer({ catalog, implementations })` in `@arnilo/liveframe/react`. See [the renderer guide](renderer.md) for implementations and host integration. The host mounts it in the placement's region. The renderer:
 - re-checks the tree with the app's compiled validator before reading its fields, then ignores lower revisions for the same surface;
 - looks up the host's React implementation for each node's `kind`;
-- passes it validated props, `slot()` (recipe and root style-prop classes), `style`, rendered `children`, `emit()`, and a scoped `portal`; collection `items` expose each child's `id`, `kind`, `variant`, `props`, `slot()`, `style`, rendered `children`, `render()` and `emit()`;
+- passes it validated props, `slot()` (recipe and root style-prop classes), `style`, rendered `children`, `emit()`, and a scoped `portal` to implementations declared with `{ portal: true }`; collection `items` expose each child's `id`, `kind`, `variant`, `props`, `slot()`, `style`, rendered `children`, `render()` and `emit()`;
 - uses `styleDeclarations(style, catalog)` for token-constrained layout (`gap: var(--lf-v-space_3)`) and responsive classes;
 - keys nodes by `id`, so focus, scroll and local state survive re-renders;
 - renders a wrapper and sibling portal container with matching `surfaceAttributes({ theme, designSystem, tree })`, including `lf_surface` and `lf_container` for responsive trees; node slots carry no scope classes;

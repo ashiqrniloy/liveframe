@@ -38,12 +38,15 @@ export function withRoot(root: UiNode): UiTree {
   return { ...tree(), root };
 }
 
-export function renderer(observe: (kind: string, props: ImplementationProps) => void = () => {}) {
+/** What an implementation receives: `portal` is present only on the kinds declared with it (the dialog). */
+export type Observed = ImplementationProps & { readonly portal?: HTMLElement | undefined };
+
+export function renderer(observe: (kind: string, props: Observed) => void = () => {}) {
   return createRenderer({
     catalog,
-    implementations: catalog.definitions.map((definition) =>
+    implementations: catalog.definitions.map((definition) => {
       // biome-ignore lint/correctness/noComponentHookFactories: Test bindings are created once, before mounting Surface.
-      implement(definition, function Primitive(input) {
+      function Primitive(input: Observed) {
         const [count, setCount] = useState(0);
         observe(definition.kind, input);
         if (input.props.text === "throw" || (failing.text && definition.kind === "text"))
@@ -93,15 +96,18 @@ export function renderer(observe: (kind: string, props: ImplementationProps) => 
             id: input.domId,
             className,
             style: input.style,
-            "data-portal": input.portal ? "mounted" : "absent",
             ...(semantics === "group" || semantics === "status" || semantics === "alert" ? { role: semantics } : {}),
             ...(typeof input.props.label === "string" ? { "aria-label": input.props.label } : {}),
           },
           input.props.text as string | undefined,
           definition.kind === "menu" ? input.items.map((item) => item.render()) : input.children,
         );
-      }),
-    ),
+      }
+      // Only the dialog draws into the portal, so only it declares it.
+      return definition.kind === "dialog"
+        ? implement(definition, Primitive, { portal: true })
+        : implement(definition, Primitive);
+    }),
   });
 }
 

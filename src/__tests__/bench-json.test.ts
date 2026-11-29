@@ -190,7 +190,9 @@ test("bench_json_reports_mount_and_focus_rows", () => {
       expect(Number.isFinite(value), `${key} must be finite`).toBe(true);
     }
     expect(metrics["mount.createRoot.renders"]).toBeGreaterThanOrEqual(679);
-    expect(metrics["mount.hydrateRoot.renders"]).toBeGreaterThanOrEqual(679);
+    // Plan 046 Task 8: hydration draws each node once, and again only the one declared dialog.
+    expect(metrics["mount.hydrateRoot.renders"]).toBe((metrics["mount.createRoot.renders"] ?? 0) + 1);
+    expect(metrics["mount.hydrateRoot.declaredRedraws"]).toBe(1);
 
     for (const key of focusMetrics) {
       const value = metrics[key];

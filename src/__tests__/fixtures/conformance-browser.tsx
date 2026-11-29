@@ -12,7 +12,7 @@ import {
   validateDesignSystem,
   validateTheme,
 } from "../../index.ts";
-import { implement } from "../../react/index.ts";
+import { type ImplementationProps, implement } from "../../react/index.ts";
 import { catalog, conformanceCapabilities, conformanceCatalog, removeAction } from "./conformance-intents.ts";
 import { manifest as formManifest, formTree } from "./object-events.ts";
 import { ObjectForm } from "./object-form.tsx";
@@ -32,9 +32,9 @@ function StaleChildren({ items }: { items: readonly { id: string; render(): Reac
   return [...seen.current].map(([id, element]) => <div key={id}>{element}</div>);
 }
 export function implementations(mode = "") {
-  return conformanceCatalog(mode !== "no-rate").definitions.map((definition) =>
+  return conformanceCatalog(mode !== "no-rate").definitions.map((definition) => {
     // biome-ignore lint/correctness/noComponentHookFactories: Test bindings are created once before mounting.
-    implement<Definition>(definition, function Primitive(input) {
+    function Primitive(input: ImplementationProps & { readonly portal?: HTMLElement | undefined }) {
       const [draft, setDraft] = useState(String(input.props.value ?? ""));
       const [open, setOpen] = useState(Boolean(input.props.open));
       useEffect(() => setOpen(Boolean(input.props.open)), [input.props.open]);
@@ -151,8 +151,12 @@ export function implementations(mode = "") {
           </div>
         </ThemeContext>
       );
-    }),
-  );
+    }
+    // Only the dialog draws into the portal, so only it declares it.
+    return definition.kind === "dialog"
+      ? implement<Definition>(definition, Primitive, { portal: true })
+      : implement<Definition>(definition, Primitive);
+  });
 }
 function value<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.errors));

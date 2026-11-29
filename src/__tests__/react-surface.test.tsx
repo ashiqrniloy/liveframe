@@ -90,7 +90,6 @@ test("surface_renders_slot_classes_styles_and_scope", () => {
   expect(html).toContain(`class="${slotClass("stack", "default", "root")}"`);
   expect(html).toContain(`gap:${styleDeclarations(styled.root.style, catalog).style.gap}`);
   expect(html).toContain('data-lf-portal=""');
-  expect(html).toContain('data-portal="absent"');
 });
 
 test("responsive_tree_gains_container_on_wrapper_only", () => {

@@ -693,5 +693,52 @@
       "file": "src/__tests__/sdk-stream.test.ts",
       "test": "taken_trees_equal_the_trees_the_old_push_returned"
     }
+  },
+  {
+    "subpath": "./react",
+    "name": "ImplementationProps",
+    "change": "changed",
+    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39).",
+    "hostAction": "Pass `{ portal: true }` as `implement`'s third argument for every implementation that reads `portal`, and type a separately declared component's props as `PortalProps`; drop `portal` from every other implementation.",
+    "task": "046 T8",
+    "migration": "implement: declare portal use",
+    "behavior": {
+      "file": "src/__tests__/react-browser.test.tsx",
+      "test": "hydration_draws_each_implementation_once"
+    }
+  },
+  {
+    "subpath": "./react",
+    "name": "implement",
+    "change": "changed",
+    "reason": "A second overload takes a third argument, `{ portal: true }`, and a component typed by `PortalProps`; the two-argument form's component receives no `portal` (LF-39).",
+    "hostAction": "Pass `{ portal: true }` as `implement`'s third argument for every implementation that reads `portal`, and type a separately declared component's props as `PortalProps`; drop `portal` from every other implementation.",
+    "task": "046 T8",
+    "migration": "implement: declare portal use",
+    "behavior": {
+      "file": "src/__tests__/react-types.test.tsx",
+      "test": "undeclared_implementation_cannot_read_portal"
+    }
+  },
+  {
+    "subpath": "./react",
+    "name": "Implementation",
+    "change": "changed",
+    "reason": "The opaque binding records whether the implementation declared `{ portal: true }`, and its component takes `portal` as optional; hosts still cannot construct one (LF-39).",
+    "hostAction": "None.",
+    "task": "046 T8",
+    "migration": "implement: declare portal use",
+    "behavior": {
+      "file": "src/__tests__/react-browser.test.tsx",
+      "test": "hydration_draws_each_implementation_once"
+    }
+  },
+  {
+    "subpath": "./react",
+    "name": "PortalProps",
+    "change": "added",
+    "reason": "`ImplementationProps & { readonly portal: HTMLElement | undefined }`: the props of an implementation declared with `{ portal: true }` (LF-39).",
+    "hostAction": "None.",
+    "task": "046 T8"
   }
 ]

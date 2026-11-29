@@ -11,7 +11,7 @@ import {
   validateCatalog,
 } from "../../index.ts";
 import { binding } from "../../react/implement.ts";
-import { createRenderer, type Implementation, implement } from "../../react/index.ts";
+import { createRenderer, type Implementation, type ImplementationProps, implement } from "../../react/index.ts";
 import type { SurfaceEvent } from "../../surface/index.ts";
 import type { ConformancePageApi, PageSettings, Styles, SuiteOptions } from "../renderer/page.ts";
 
@@ -41,8 +41,9 @@ export function conformancePage(options: PageOptions) {
   const { Surface } = createRenderer({
     catalog,
     implementations: options.implementations.map((implementation) => {
-      const { definition, Component } = implementation[binding];
-      return implement(definition, (props) => {
+      const { definition, Component, portal } = implementation[binding];
+      // biome-ignore lint/correctness/noComponentHookFactories: One wrapper per binding, created once before mounting.
+      const Counted = (props: ImplementationProps & { readonly portal?: HTMLElement | undefined }) => {
         renders++;
         return (
           <Profiler
@@ -56,7 +57,9 @@ export function conformancePage(options: PageOptions) {
             <Component {...props} />
           </Profiler>
         );
-      });
+      };
+      // The wrapper keeps the app's portal declaration, so it draws again after hydration only where the app's does.
+      return portal ? implement(definition, Counted, { portal: true }) : implement(definition, Counted);
     }),
   });
   const registry = Object.fromEntries(

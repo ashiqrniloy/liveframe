@@ -26,11 +26,13 @@ test("ssr_throw_path_is_specified", () => {
 });
 
 test("server_portal_is_undefined_and_overlay_waits_for_mount", () => {
-  const portals: unknown[] = [];
-  const { Surface } = renderer((_kind, input) => portals.push(input.portal));
+  const portals: [string, unknown][] = [];
+  const { Surface } = renderer((kind, input) => {
+    if ("portal" in input) portals.push([kind, input.portal]);
+  });
   const html = renderToString(<Surface {...surfaceProps} tree={hydrationTree("valid")} />);
-  expect(portals.length).toBeGreaterThan(0);
-  expect(portals.every((portal) => portal === undefined)).toBe(true);
+  // Only the declared dialog is given `portal`, and the server has none to give.
+  expect(portals).toEqual([["dialog", undefined]]);
   expect(html).toContain("Hydrated");
   expect(html).not.toContain('role="dialog"');
   expect(html).not.toContain("Overlay content");

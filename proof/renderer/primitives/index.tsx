@@ -1,5 +1,5 @@
 import type { Definition } from "@arnilo/liveframe";
-import { type ImplementationProps, implement } from "@arnilo/liveframe/react";
+import { type ImplementationProps, implement, type PortalProps } from "@arnilo/liveframe/react";
 import { createElement, useState } from "react";
 import * as Aria from "react-aria-components";
 import { catalog } from "../../css/fixtures.ts";
@@ -13,6 +13,15 @@ function bind<K extends PrimitiveDefinition["kind"]>(
   const definition = catalog.definitions.find((entry) => entry.kind === kind);
   if (!definition) throw new Error(`Missing primitive: ${kind}`);
   return implement<Definition, PrimitiveProps<Def<K>>>(definition, Component);
+}
+/** An overlay draws into the surface's portal, so it declares it and draws again once the portal mounts. */
+function bindOverlay<K extends PrimitiveDefinition["kind"]>(
+  kind: K,
+  Component: (context: PortalProps<Definition, PrimitiveProps<Def<K>>>) => React.ReactNode,
+) {
+  const definition = catalog.definitions.find((entry) => entry.kind === kind);
+  if (!definition) throw new Error(`Missing primitive: ${kind}`);
+  return implement<Definition, PrimitiveProps<Def<K>>>(definition, Component, { portal: true });
 }
 function useValue<T>(incoming: T) {
   const [value, setValue] = useState(incoming);
@@ -255,7 +264,7 @@ export const implementations = [
       </Aria.TextField>
     );
   }),
-  bind("select", function Select({ props, slot, style, emit, portal }) {
+  bindOverlay("select", function Select({ props, slot, style, emit, portal }) {
     const [value, setValue] = useValue<string | null>(props.value ?? null);
     return (
       <Aria.Select
@@ -335,7 +344,7 @@ export const implementations = [
       </Aria.Switch>
     );
   }),
-  bind("menu", ({ props, slot, style, items, portal }) => (
+  bindOverlay("menu", ({ props, slot, style, items, portal }) => (
     <div className={slot("root")} style={style}>
       <Aria.MenuTrigger>
         <Aria.Button className={slot("trigger")} isDisabled={props.disabled ?? false}>
@@ -377,7 +386,7 @@ export const implementations = [
       <span className={slot("label")}>{props.label}</span>
     </Aria.MenuItem>
   )),
-  bind("popover", ({ props, slot, style, children, portal }) => (
+  bindOverlay("popover", ({ props, slot, style, children, portal }) => (
     <div className={slot("root")} style={style}>
       <Aria.DialogTrigger>
         <Aria.Button className={slot("trigger")}>{props.label}</Aria.Button>
@@ -387,7 +396,7 @@ export const implementations = [
       </Aria.DialogTrigger>
     </div>
   )),
-  bind("dialog", function Dialog({ props, slot, style, children, emit, portal }) {
+  bindOverlay("dialog", function Dialog({ props, slot, style, children, emit, portal }) {
     const [open, setOpen] = useValue(props.open ?? false);
     return (
       <div className={slot("root")} style={style}>
@@ -416,7 +425,7 @@ export const implementations = [
       </div>
     );
   }),
-  bind("tooltip", ({ props, slot, style, children, portal }) => (
+  bindOverlay("tooltip", ({ props, slot, style, children, portal }) => (
     <span className={slot("root")} style={style}>
       <Aria.TooltipTrigger>
         <Aria.Focusable>

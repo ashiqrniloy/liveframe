@@ -285,42 +285,46 @@ export const implementations: Implementation[] = [
       </Aria.TextField>
     );
   }),
-  implement(Select, function SelectImplementation({ props, slot, style, emit, portal }) {
-    const [value, setValue] = useValue<string | null>(props.value ?? null);
-    return (
-      <Aria.Select
-        aria-label={props.label}
-        className={slot("root")}
-        style={style}
-        selectedKey={value}
-        isDisabled={props.disabled ?? false}
-        onSelectionChange={(key) => {
-          const next = key === null ? null : String(key);
-          setValue(next);
-          if (next !== null) emit("onChange", next);
-        }}
-      >
-        <Aria.Label className={slot("label")}>{props.label}</Aria.Label>
-        <Aria.Button className={slot("trigger")}>
-          <Aria.SelectValue />
-        </Aria.Button>
-        <Aria.Popover {...(portal ? { UNSTABLE_portalContainer: portal } : {})}>
-          <Aria.ListBox className={slot("list")} items={props.options}>
-            {(option) => (
-              <Aria.ListBoxItem
-                id={option.value}
-                textValue={option.label}
-                isDisabled={option.disabled ?? false}
-                className={slot("option")}
-              >
-                {option.label}
-              </Aria.ListBoxItem>
-            )}
-          </Aria.ListBox>
-        </Aria.Popover>
-      </Aria.Select>
-    );
-  }),
+  implement(
+    Select,
+    function SelectImplementation({ props, slot, style, emit, portal }) {
+      const [value, setValue] = useValue<string | null>(props.value ?? null);
+      return (
+        <Aria.Select
+          aria-label={props.label}
+          className={slot("root")}
+          style={style}
+          selectedKey={value}
+          isDisabled={props.disabled ?? false}
+          onSelectionChange={(key) => {
+            const next = key === null ? null : String(key);
+            setValue(next);
+            if (next !== null) emit("onChange", next);
+          }}
+        >
+          <Aria.Label className={slot("label")}>{props.label}</Aria.Label>
+          <Aria.Button className={slot("trigger")}>
+            <Aria.SelectValue />
+          </Aria.Button>
+          <Aria.Popover {...(portal ? { UNSTABLE_portalContainer: portal } : {})}>
+            <Aria.ListBox className={slot("list")} items={props.options}>
+              {(option) => (
+                <Aria.ListBoxItem
+                  id={option.value}
+                  textValue={option.label}
+                  isDisabled={option.disabled ?? false}
+                  className={slot("option")}
+                >
+                  {option.label}
+                </Aria.ListBoxItem>
+              )}
+            </Aria.ListBox>
+          </Aria.Popover>
+        </Aria.Select>
+      );
+    },
+    { portal: true },
+  ),
   implement(Checkbox, function CheckboxImplementation({ props, slot, style, emit }) {
     const [value, setValue] = useValue(props.checked ?? false);
     return (
@@ -365,36 +369,40 @@ export const implementations: Implementation[] = [
       </Aria.Switch>
     );
   }),
-  implement(Menu, ({ props, slot, style, items, portal }) => (
-    <div className={slot("root")} style={style}>
-      <Aria.MenuTrigger>
-        <Aria.Button className={slot("trigger")} isDisabled={props.disabled ?? false}>
-          {props.label}
-        </Aria.Button>
-        <Aria.Popover
-          {...(portal ? { UNSTABLE_portalContainer: portal } : {})}
-          className={slot("content")}
-          data-open=""
-        >
-          <Aria.Menu aria-label={props.label} items={items}>
-            {(node) => (
-              <Aria.MenuItem
-                id={node.id}
-                textValue={String(node.props.label)}
-                isDisabled={node.props.disabled === true}
-                className={node.slot("root")}
-                style={node.style}
-                onAction={() => node.emit("onPress")}
-              >
-                {icon(typeof node.props.icon === "string" ? node.props.icon : undefined, node.slot("icon"))}
-                <span className={node.slot("label")}>{String(node.props.label)}</span>
-              </Aria.MenuItem>
-            )}
-          </Aria.Menu>
-        </Aria.Popover>
-      </Aria.MenuTrigger>
-    </div>
-  )),
+  implement(
+    Menu,
+    ({ props, slot, style, items, portal }) => (
+      <div className={slot("root")} style={style}>
+        <Aria.MenuTrigger>
+          <Aria.Button className={slot("trigger")} isDisabled={props.disabled ?? false}>
+            {props.label}
+          </Aria.Button>
+          <Aria.Popover
+            {...(portal ? { UNSTABLE_portalContainer: portal } : {})}
+            className={slot("content")}
+            data-open=""
+          >
+            <Aria.Menu aria-label={props.label} items={items}>
+              {(node) => (
+                <Aria.MenuItem
+                  id={node.id}
+                  textValue={String(node.props.label)}
+                  isDisabled={node.props.disabled === true}
+                  className={node.slot("root")}
+                  style={node.style}
+                  onAction={() => node.emit("onPress")}
+                >
+                  {icon(typeof node.props.icon === "string" ? node.props.icon : undefined, node.slot("icon"))}
+                  <span className={node.slot("label")}>{String(node.props.label)}</span>
+                </Aria.MenuItem>
+              )}
+            </Aria.Menu>
+          </Aria.Popover>
+        </Aria.MenuTrigger>
+      </div>
+    ),
+    { portal: true },
+  ),
   // Drawn by its `menu`, which reads the item's props, slots and events; this binding satisfies the registry.
   implement(MenuItem, ({ props, slot, style, emit }) => (
     <Aria.MenuItem
@@ -408,62 +416,74 @@ export const implementations: Implementation[] = [
       <span className={slot("label")}>{props.label}</span>
     </Aria.MenuItem>
   )),
-  implement(Popover, ({ props, slot, style, children, portal }) => (
-    <div className={slot("root")} style={style}>
-      <Aria.DialogTrigger>
-        <Aria.Button className={slot("trigger")}>{props.label}</Aria.Button>
-        <Aria.Popover {...(portal ? { UNSTABLE_portalContainer: portal } : {})} className={slot("content")}>
-          <Aria.Dialog aria-label={props.label}>{children}</Aria.Dialog>
-        </Aria.Popover>
-      </Aria.DialogTrigger>
-    </div>
-  )),
-  implement(Dialog, function DialogImplementation({ props, slot, style, children, emit, portal }) {
-    const [open, setOpen] = useValue(props.open ?? false);
-    return (
+  implement(
+    Popover,
+    ({ props, slot, style, children, portal }) => (
       <div className={slot("root")} style={style}>
-        {/* A modal that mounts before the scoped portal exists is hidden by the later mount and never dismissed,
-            so an already-open dialog waits for the portal. */}
-        <Aria.ModalOverlay
-          {...(portal ? { UNSTABLE_portalContainer: portal } : {})}
-          isOpen={open && portal !== undefined}
-          isDismissable
-          onOpenChange={(next) => {
-            setOpen(next);
-            if (!next) emit("onClose");
-          }}
-          className={slot("backdrop")}
-        >
-          <Aria.Modal>
-            <Aria.Dialog className={slot("content")} aria-label={props.label}>
-              <Aria.Heading slot="title" className={slot("title")}>
-                {props.label}
-              </Aria.Heading>
-              {children}
-              <Aria.Button slot="close" className={slot("close")}>
-                Close
-              </Aria.Button>
-            </Aria.Dialog>
-          </Aria.Modal>
-        </Aria.ModalOverlay>
+        <Aria.DialogTrigger>
+          <Aria.Button className={slot("trigger")}>{props.label}</Aria.Button>
+          <Aria.Popover {...(portal ? { UNSTABLE_portalContainer: portal } : {})} className={slot("content")}>
+            <Aria.Dialog aria-label={props.label}>{children}</Aria.Dialog>
+          </Aria.Popover>
+        </Aria.DialogTrigger>
       </div>
-    );
-  }),
-  implement(Tooltip, ({ props, slot, style, children, portal }) => (
-    <span className={slot("root")} style={style}>
-      <Aria.TooltipTrigger>
-        <Aria.Focusable>
-          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Non-interactive tooltip content needs a keyboard focus target. */}
-          <span tabIndex={0} className={slot("trigger")}>
-            {children}
-          </span>
-        </Aria.Focusable>
-        <Aria.Tooltip {...(portal ? { UNSTABLE_portalContainer: portal } : {})} className={slot("content")}>
-          {props.text}
-        </Aria.Tooltip>
-      </Aria.TooltipTrigger>
-    </span>
-  )),
+    ),
+    { portal: true },
+  ),
+  implement(
+    Dialog,
+    function DialogImplementation({ props, slot, style, children, emit, portal }) {
+      const [open, setOpen] = useValue(props.open ?? false);
+      return (
+        <div className={slot("root")} style={style}>
+          {/* A modal that mounts before the scoped portal exists is hidden by the later mount and never dismissed,
+            so an already-open dialog waits for the portal. */}
+          <Aria.ModalOverlay
+            {...(portal ? { UNSTABLE_portalContainer: portal } : {})}
+            isOpen={open && portal !== undefined}
+            isDismissable
+            onOpenChange={(next) => {
+              setOpen(next);
+              if (!next) emit("onClose");
+            }}
+            className={slot("backdrop")}
+          >
+            <Aria.Modal>
+              <Aria.Dialog className={slot("content")} aria-label={props.label}>
+                <Aria.Heading slot="title" className={slot("title")}>
+                  {props.label}
+                </Aria.Heading>
+                {children}
+                <Aria.Button slot="close" className={slot("close")}>
+                  Close
+                </Aria.Button>
+              </Aria.Dialog>
+            </Aria.Modal>
+          </Aria.ModalOverlay>
+        </div>
+      );
+    },
+    { portal: true },
+  ),
+  implement(
+    Tooltip,
+    ({ props, slot, style, children, portal }) => (
+      <span className={slot("root")} style={style}>
+        <Aria.TooltipTrigger>
+          <Aria.Focusable>
+            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Non-interactive tooltip content needs a keyboard focus target. */}
+            <span tabIndex={0} className={slot("trigger")}>
+              {children}
+            </span>
+          </Aria.Focusable>
+          <Aria.Tooltip {...(portal ? { UNSTABLE_portalContainer: portal } : {})} className={slot("content")}>
+            {props.text}
+          </Aria.Tooltip>
+        </Aria.TooltipTrigger>
+      </span>
+    ),
+    { portal: true },
+  ),
   implement(Tabs, function TabsImplementation({ props, slot, style, items, emit }) {
     const [value, setValue] = useValue(props.value ?? String(items[0]?.props.value));
     return (

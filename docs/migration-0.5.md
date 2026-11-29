@@ -374,6 +374,56 @@ Adopter checklist:
 - [ ] If you counted trees by `push` results, count `take()` results.
 - [ ] Send `frame.patch` where you called `diffTrees` on the last sent tree, and `frame.tree` when `patch` is absent.
 
+### implement: declare portal use
+
+Before: every `/react` implementation received `portal`, the surface's scoped
+overlay container. A hydrating `<Surface>` drew the whole tree twice: once with
+`portal` undefined, to match the server's markup, and again after mount with
+`portal` set. A 679-node surface made 1,358 implementation renders.
+
+After: only an implementation declared with `implement(definition, Component,
+{ portal: true })` receives `portal`, typed by the new `PortalProps`. Every
+other implementation's props have no `portal`, so reading it no longer
+compiles; collection `items` carry none either. A hydrating `<Surface>` draws
+each implementation once, as the server did, and after mount draws again only
+the declared ones, with `portal` set. A client mount that does not hydrate is
+unchanged: each implementation draws once, declared ones with `portal` already
+set. `/dom`'s `implement` and its `node.portal` do not change.
+
+```tsx
+import { implement, type PortalProps } from "@arnilo/liveframe/react";
+
+// Before (0.4): every implementation received `portal`.
+// implement(Popover, ({ props, slot, children, portal }) => (
+//   <Aria.Popover {...(portal ? { UNSTABLE_portalContainer: portal } : {})}>{children}</Aria.Popover>
+// ));
+
+// After (0.5): declare it where you draw into it.
+implement(
+  Popover,
+  ({ props, slot, children, portal }) => (
+    <Aria.Popover {...(portal ? { UNSTABLE_portalContainer: portal } : {})} className={slot("content")}>
+      {children}
+    </Aria.Popover>
+  ),
+  { portal: true },
+);
+
+// A component declared on its own takes `PortalProps`.
+function DialogView({ portal, children }: PortalProps<typeof Dialog>) {
+  return portal ? createPortal(<div role="dialog">{children}</div>, portal) : null;
+}
+implement(Dialog, DialogView, { portal: true });
+```
+
+Adopter checklist:
+
+- [ ] Find every implementation that reads `portal` (the compiler now lists them) and pass `{ portal: true }` as `implement`'s third argument.
+- [ ] Type a component written apart from its `implement` call as `PortalProps<typeof Definition>` instead of `ImplementationProps`.
+- [ ] Remove `portal` from implementations whose overlays use the top layer, or that never draw an overlay.
+- [ ] A wrapper that rebuilds bindings from another binding (a test harness that counts renders) must keep the declaration.
+- [ ] Count on one draw per implementation during hydration: an implementation that relied on a second draw after mount to read the DOM should read it in an effect.
+
 ## Other changes to check
 
 These are not registered breaks, but code that relied on the old behaviour notices them:

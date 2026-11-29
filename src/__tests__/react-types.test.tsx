@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Component } from "react";
 import { bool, type Definition, defineComponent, type Json, obj, str } from "../index.ts";
-import { type Implementation, type ImplementationProps, implement } from "../react/index.ts";
+import { type Implementation, type ImplementationProps, implement, type PortalProps } from "../react/index.ts";
 import { Carries } from "./fixtures/widgets/carries.definitions.gen.ts";
 import { Button } from "./fixtures/widgets/ui.definitions.gen.ts";
 
@@ -80,7 +80,7 @@ test("emit_result_is_optional_and_void_compatible", () => {
 });
 
 test("implement_types_follow_const_definitions", () => {
-  const binding: Implementation = implement(field, ({ props, slot, emit, style, children, items, portal }) => {
+  const binding: Implementation = implement(field, ({ props, slot, emit, style, children, items }) => {
     const label: string = props.label;
     const hint: string | undefined = props.hint;
     slot("root");
@@ -123,7 +123,7 @@ test("implement_types_follow_const_definitions", () => {
     emit("onToggle", "true");
     // @ts-expect-error carries none accepts no value
     emit("onPress", "value");
-    void [hint, wrong, items, portal];
+    void [hint, wrong, items];
     return (
       <div className={slot("root")} style={style}>
         {label}
@@ -137,6 +137,26 @@ test("implement_types_follow_const_definitions", () => {
   // @ts-expect-error bindings cannot be constructed by hosts
   const forged: Implementation = {};
   void forged;
+});
+
+test("undeclared_implementation_cannot_read_portal", () => {
+  // @ts-expect-error only an implementation declared with `{ portal: true }` is given `portal`
+  implement(field, ({ portal }) => <div>{String(portal)}</div>);
+  // @ts-expect-error a component typed for `portal` needs the declaration
+  implement(field, (input: PortalProps<typeof field>) => <div>{String(input.portal)}</div>);
+  const declared: Implementation = implement(
+    field,
+    ({ portal, slot }) => {
+      const container: HTMLElement | undefined = portal;
+      return <div className={slot("root")}>{String(container)}</div>;
+    },
+    { portal: true },
+  );
+  // @ts-expect-error the declaration is `portal: true`, nothing else
+  implement(field, ({ portal }) => <div>{String(portal)}</div>, { portal: false });
+  // @ts-expect-error collection items carry no portal either
+  implement(field, ({ items }) => <div>{String(items[0]?.portal)}</div>);
+  expect(declared).toBeDefined();
 });
 
 test("json_definitions_use_json_props_and_allow_explicit_narrowing", () => {

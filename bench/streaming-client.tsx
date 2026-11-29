@@ -27,6 +27,8 @@ type MountSample = {
   readonly renders: number;
   readonly pass1Renders: number;
   readonly pass2Renders: number;
+  /** Pass-2 draws that were declared nodes given the portal: on hydration, every pass-2 draw. */
+  readonly declaredRedraws: number;
   readonly wallMs: number;
   readonly pass1Ms: number;
   readonly pass2Ms: number;
@@ -55,13 +57,19 @@ let trackingMount = false;
 let mountPass1Count = 0;
 let mountPass2Count = 0;
 let mountPass2Start = 0;
+// Pass 1 is each node's first draw in a mount, pass 2 any draw of a node already drawn. Hydration draws again only
+// the nodes declared with `{ portal: true }`, once the portal mounts (plan 046 Task 8).
+const mountDrawn = new Set<string>();
+let mountDeclaredRedraws = 0;
 const { Surface: MountSurface } = renderer((_kind, input) => {
   if (!trackingMount) return;
-  if (input.portal === undefined) {
+  if (!mountDrawn.has(input.domId)) {
+    mountDrawn.add(input.domId);
     mountPass1Count++;
   } else {
     if (mountPass2Start === 0) mountPass2Start = performance.now();
     mountPass2Count++;
+    if ("portal" in input && input.portal !== undefined) mountDeclaredRedraws++;
   }
 });
 
@@ -184,6 +192,8 @@ async function measureMount(treeJson: string, ssrHtml: string, runs: number, war
       mountPass1Count = 0;
       mountPass2Count = 0;
       mountPass2Start = 0;
+      mountDeclaredRedraws = 0;
+      mountDrawn.clear();
       validationMs = 0;
       trackingMount = true;
       const started = performance.now();
@@ -200,6 +210,7 @@ async function measureMount(treeJson: string, ssrHtml: string, runs: number, war
           renders: mountPass1Count + mountPass2Count,
           pass1Renders: mountPass1Count,
           pass2Renders: mountPass2Count,
+          declaredRedraws: mountDeclaredRedraws,
           wallMs,
           pass1Ms,
           pass2Ms,
@@ -217,6 +228,8 @@ async function measureMount(treeJson: string, ssrHtml: string, runs: number, war
       mountPass1Count = 0;
       mountPass2Count = 0;
       mountPass2Start = 0;
+      mountDeclaredRedraws = 0;
+      mountDrawn.clear();
       validationMs = 0;
       let hydrationErrors = 0;
       let hRoot: Root | undefined;
@@ -244,6 +257,7 @@ async function measureMount(treeJson: string, ssrHtml: string, runs: number, war
           renders: mountPass1Count + mountPass2Count,
           pass1Renders: mountPass1Count,
           pass2Renders: mountPass2Count,
+          declaredRedraws: mountDeclaredRedraws,
           wallMs,
           pass1Ms,
           pass2Ms,

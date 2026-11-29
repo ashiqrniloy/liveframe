@@ -17,7 +17,7 @@ import {
 import { countNodes } from "../src/__tests__/fixtures/render-workloads.ts";
 import capabilities from "../src/__tests__/fixtures/widgets/capabilities.json" with { type: "json" };
 import { proofWidgets } from "../src/__tests__/fixtures/widgets/index.ts";
-import { applyPatch, compileValidator, diffTrees, type UiTree } from "../src/index.ts";
+import { applyPatch, compileValidator, diffTrees, type UiNode, type UiTree } from "../src/index.ts";
 import { renderElements } from "../src/sdk/elements.ts";
 import { render } from "../src/sdk/render.ts";
 import { budget, jsonMode, metric } from "./metrics.ts";
@@ -123,7 +123,27 @@ for (let index = 0; index < REVISIONS; index++) {
   previous = tree;
 }
 
-const mountTree = revisionTree(0);
+// The mount adds one open dialog, the one kind the fixture declares with `{ portal: true }`, so hydration's
+// redraw of declared nodes is counted (plan 046 Task 8): 681 nodes, one of them declared.
+const agentHomeTree = revisionTree(0);
+const mountTree: UiTree = {
+  ...agentHomeTree,
+  root: {
+    ...agentHomeTree.root,
+    children: [
+      ...(agentHomeTree.root.children ?? []),
+      {
+        id: "root/mount-dialog",
+        kind: "dialog",
+        props: { label: "Mount overlay", open: true },
+        children: [{ id: "root/mount-dialog/text", kind: "text", props: { text: "Overlay content" } }],
+      },
+    ],
+  },
+};
+function countKind(node: UiNode, kind: string): number {
+  return (node.kind === kind ? 1 : 0) + (node.children ?? []).reduce((sum, child) => sum + countKind(child, kind), 0);
+}
 const mountTreeJson = JSON.stringify(mountTree);
 const { Surface: SsrSurface } = surfaceRenderer();
 const ssrHtml = renderToString(
@@ -161,6 +181,7 @@ type MountSample = {
   readonly renders: number;
   readonly pass1Renders: number;
   readonly pass2Renders: number;
+  readonly declaredRedraws: number;
   readonly wallMs: number;
   readonly pass1Ms: number;
   readonly pass2Ms: number;
@@ -331,6 +352,7 @@ try {
     const renders = median(samples.map((s) => s.renders));
     const pass1Renders = median(samples.map((s) => s.pass1Renders));
     const pass2Renders = median(samples.map((s) => s.pass2Renders));
+    const declaredRedraws = median(samples.map((s) => s.declaredRedraws));
     const wall = median(samples.map((s) => s.wallMs));
     const pass1 = median(samples.map((s) => s.pass1Ms));
     const pass2 = median(samples.map((s) => s.pass2Ms));
@@ -338,20 +360,28 @@ try {
     metric(`mount.${mode}.renders`, renders);
     metric(`mount.${mode}.pass1Renders`, pass1Renders);
     metric(`mount.${mode}.pass2Renders`, pass2Renders);
+    metric(`mount.${mode}.declaredRedraws`, declaredRedraws);
     metric(`mount.${mode}.wallMs`, wall);
     metric(`mount.${mode}.pass1Ms`, pass1);
     metric(`mount.${mode}.pass2Ms`, pass2);
     metric(`mount.${mode}.secondPassShare`, share);
-    return { mode, samples, renders, pass1Renders, pass2Renders, wall, pass1, pass2, share };
+    return { mode, samples, renders, pass1Renders, pass2Renders, declaredRedraws, wall, pass1, pass2, share };
   });
 
   // Plan 035 Task 3: a client mount draws each implementation once, with the portal already set.
-  // Hydration's first pass draws every node once, so it gives the node count.
+  // Plan 046 Task 8: hydration draws each node once, and again only the nodes declared with `{ portal: true }`
+  // (the fixture declares `dialog`). Gated in every run, smoke runs and the production build included.
   {
     const [created, hydrated] = mountSummary as [(typeof mountSummary)[0], (typeof mountSummary)[0]];
+    const nodes = countNodes(mountTree.root);
+    const declared = countKind(mountTree.root, "dialog");
     budget(
-      created.pass1Renders === 0 && created.renders === hydrated.pass1Renders,
-      `createRoot mount rendered ${created.renders} implementations (${created.pass1Renders} without the portal) for ${hydrated.pass1Renders} nodes`,
+      created.renders === nodes && created.pass2Renders === 0,
+      `createRoot mount rendered ${created.renders} implementations (${created.pass2Renders} redrawn) for ${nodes} nodes`,
+    );
+    budget(
+      hydrated.renders === nodes + declared && hydrated.pass2Renders === hydrated.declaredRedraws,
+      `hydrateRoot rendered ${hydrated.renders} implementations (${hydrated.pass2Renders} redrawn, ${hydrated.declaredRedraws} of them declared nodes given the portal) for ${nodes} nodes and ${declared} portal-declaring nodes`,
     );
   }
 
@@ -455,7 +485,7 @@ try {
           "",
         ]
       : []),
-    "## Mount (agent-home, 679 nodes)",
+    `## Mount (agent-home plus one open dialog, ${countNodes(mountTree.root)} nodes, ${countKind(mountTree.root, "dialog")} declared with \`{ portal: true }\`)`,
     "",
     `- Runs: ${MOUNT_WARMUP} warmup + ${MOUNT_RUNS} measured per mode.`,
     "",

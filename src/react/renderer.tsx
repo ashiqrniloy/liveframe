@@ -14,8 +14,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { surfaceAttributes } from "../css/index.ts";
-import type { LiveframeError } from "../errors.ts";
-import type { CompiledValidator, Intent, IntentOrigin, UiTree, ValidateTreeOptions } from "../index.ts";
 import {
   createFocusMark,
   type FocusScope,
@@ -24,10 +22,12 @@ import {
   moveFocus,
   restoreFocus,
 } from "../dom/focus.ts";
-import { createMotion, type MotionPlan } from "../dom/motion.ts";
 import { randomIntentId } from "../dom/intent-id.ts";
-import { platformTimers } from "../dom/timers.ts";
+import { createMotion, type MotionPlan } from "../dom/motion.ts";
 import { beginSwitch } from "../dom/switching.ts";
+import { platformTimers } from "../dom/timers.ts";
+import type { LiveframeError } from "../errors.ts";
+import type { CompiledValidator, Intent, IntentOrigin, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createStagedCore } from "../surface/core.ts";
 import type { NodeContext, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
 import { type CatalogBinding, checkRegistries, RendererError, refusal, refusedCore } from "../surface/registry.ts";
@@ -73,6 +73,11 @@ type SurfaceProps = {
  */
 const FallbackContext = createContext<ReactNode>(null);
 const DiagnosedContext = createContext<ReadonlySet<string>>(new Set());
+/**
+ * The surface's portal container once it has mounted. Only implementations declared with `{ portal: true }`
+ * read it, so its arrival after hydration redraws those nodes and nothing else (spec §11).
+ */
+const PortalContext = createContext<HTMLElement | undefined>(undefined);
 
 /** Rendered only by a failed node, so only failed nodes subscribe to the fallback. */
 function NodeFallback() {
@@ -117,6 +122,11 @@ class Boundary extends Component<{
 function Node({ item, implementation }: { item: Item; implementation: Implementation }) {
   const { Component } = implementation[binding];
   return <Component {...item} />;
+}
+
+function PortalNode({ item, implementation }: { item: Item; implementation: Implementation }) {
+  const { Component } = implementation[binding];
+  return <Component {...item} portal={useContext(PortalContext)} />;
 }
 
 /**
@@ -212,7 +222,6 @@ type Elements = {
   core: SurfaceCore;
   registry: ReadonlyMap<string, Implementation>;
   items: WeakMap<NodeContext, Item>;
-  portal: HTMLDivElement | null;
   diagnosed: boolean;
 };
 
@@ -220,7 +229,7 @@ type Elements = {
 function item(state: Elements, context: NodeContext): Item {
   const cached = state.items.get(context);
   if (cached) return cached;
-  const { core, registry, items: cache, portal, diagnosed } = state;
+  const { core, registry, items: cache, diagnosed } = state;
   const implementation = registry.get(context.kind);
   if (!implementation) throw new Error(`Missing implementation: ${context.kind}`);
   const items = context.items.map((child) => item(state, child));
@@ -236,19 +245,12 @@ function item(state: Elements, context: NodeContext): Item {
     emit: context.emit,
     children: items.map((child) => child.render()),
     items,
-    portal: portal ?? undefined,
     render: () => element,
   };
+  const Draw = implementation[binding].portal ? PortalNode : Node;
+  const drawn = <Draw item={result} implementation={implementation} />;
   // A node whose bindings failed draws the node fallback, as an implementation that throws does.
-  const body = context.fault ? (
-    <NodeFallback />
-  ) : diagnosed ? (
-    <Diagnosed id={context.id}>
-      <Node item={result} implementation={implementation} />
-    </Diagnosed>
-  ) : (
-    <Node item={result} implementation={implementation} />
-  );
+  const body = context.fault ? <NodeFallback /> : diagnosed ? <Diagnosed id={context.id}>{drawn}</Diagnosed> : drawn;
   const element = (
     <Boundary key={context.id} context={context} core={core}>
       {body}
@@ -351,8 +353,9 @@ export function createRenderer(
     // effect, so an implementation's effects already see it.
     const prepared = core.prepare(tree);
     const snapshot = prepared.snapshot;
-    // Hydration draws what the server drew, portal undefined; a client mount commits the wrapper and
-    // portal first, and the portal's ref redraws with the tree in the same task, before paint.
+    // Hydration draws what the server drew, portal undefined, and the portal's mount then redraws only the nodes
+    // declared with `{ portal: true }`. A client mount commits the wrapper and portal first, and the portal's ref
+    // draws the tree in the same task, before paint.
     const hydrating = useSyncExternalStore(subscribeNever, notHydrating, isHydrating);
     // The server never commits, so it applies the arrival as it draws; hydration is the first draw, with nothing
     // committed for it to overtake.
@@ -362,7 +365,9 @@ export function createRenderer(
     const [, redraw] = useReducer((count: number) => count + 1, 0);
     useLayoutEffect(() => core.subscribe(redraw), [core]);
     const [portal, setPortal] = useState<HTMLDivElement | null>(null);
-    const drawTree = hydrating || portal !== null;
+    // A surface that hydrated keeps drawing its tree, even in a render that runs before the portal's ref is set.
+    const [hydrated] = useState(hydrating);
+    const drawTree = hydrated || hydrating || portal !== null;
     const wrapper = useRef<HTMLDivElement>(null);
     const requestedScope = useMemo(
       () => ({
@@ -389,11 +394,10 @@ export function createRenderer(
     const flagged = useMemo(() => new Set(diagnostics?.flatMap((error) => error.nodeId ?? [])), [flaggedKey]);
     // The cached elements capture these generation inputs; a change of any of them draws afresh.
     // biome-ignore lint/correctness/useExhaustiveDependencies: The inputs are keys, not read.
-    const items = useMemo(() => new WeakMap<NodeContext, Item>(), [core, portal, diagnosed]);
+    const items = useMemo(() => new WeakMap<NodeContext, Item>(), [core, diagnosed]);
     const root = useMemo(
-      () =>
-        drawTree && snapshot.root ? item({ core, registry, items, portal, diagnosed }, snapshot.root).render() : null,
-      [drawTree, snapshot.root, core, registry, items, portal, diagnosed],
+      () => (drawTree && snapshot.root ? item({ core, registry, items, diagnosed }, snapshot.root).render() : null),
+      [drawTree, snapshot.root, core, registry, items, diagnosed],
     );
     useFocusMark(
       drawTree,
@@ -408,34 +412,36 @@ export function createRenderer(
     return (
       <FallbackContext value={fallback}>
         <DiagnosedContext value={flagged}>
-          <div
-            {...mergeHostProps(scope, wrapperProps)}
-            ref={wrapper}
-            tabIndex={focusContinuity ? -1 : undefined}
-            data-lf-stale={stale ? "" : undefined}
-            aria-busy={stale ? true : undefined}
-          >
-            {!drawTree ? null : snapshot.valid || stale ? (
-              <Motion
-                key={snapshot.tree?.surfaceId}
-                root={snapshot.root}
-                identity={`${appliedScope.designSystem.id}@${appliedScope.designSystem.version}`}
-                switching={requestedScope !== appliedScope}
-                scope={() => [wrapper.current, portal]}
-              >
-                {focusContinuity ? (
-                  <FocusContinuity scope={() => [wrapper.current, portal]} wrapper={() => wrapper.current}>
-                    {root}
-                  </FocusContinuity>
-                ) : (
-                  root
-                )}
-              </Motion>
-            ) : (
-              fallback
-            )}
-          </div>
-          <div {...mergeHostProps(scope, portalProps)} data-lf-portal="" ref={setPortal} />
+          <PortalContext value={portal ?? undefined}>
+            <div
+              {...mergeHostProps(scope, wrapperProps)}
+              ref={wrapper}
+              tabIndex={focusContinuity ? -1 : undefined}
+              data-lf-stale={stale ? "" : undefined}
+              aria-busy={stale ? true : undefined}
+            >
+              {!drawTree ? null : snapshot.valid || stale ? (
+                <Motion
+                  key={snapshot.tree?.surfaceId}
+                  root={snapshot.root}
+                  identity={`${appliedScope.designSystem.id}@${appliedScope.designSystem.version}`}
+                  switching={requestedScope !== appliedScope}
+                  scope={() => [wrapper.current, portal]}
+                >
+                  {focusContinuity ? (
+                    <FocusContinuity scope={() => [wrapper.current, portal]} wrapper={() => wrapper.current}>
+                      {root}
+                    </FocusContinuity>
+                  ) : (
+                    root
+                  )}
+                </Motion>
+              ) : (
+                fallback
+              )}
+            </div>
+            <div {...mergeHostProps(scope, portalProps)} data-lf-portal="" ref={setPortal} />
+          </PortalContext>
         </DiagnosedContext>
       </FallbackContext>
     );

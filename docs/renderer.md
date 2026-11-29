@@ -145,10 +145,10 @@ not walk the result again; any other tree is validated whole, on arrival or by
 `validatePatched` itself. Keep served
 trees immutable: a patched tree shares untouched nodes, and `Surface` reuses their
 contexts and React elements. Unchanged primitives can still update their own local
-state; their events name the currently accepted revision. Replacing the validator or
-portal container, or turning diagnostics on or off, resets the node cache. A new
-`fallback` element or `diagnostics` array does not, so an inline `fallback={<p>…</p>}`
-is fine.
+state; their events name the currently accepted revision. Replacing the validator,
+or turning diagnostics on or off, resets the node cache. The portal container's
+mount, a new `fallback` element or a new `diagnostics` array does not, so an inline
+`fallback={<p>…</p>}` is fine.
 
 A host may pass a new `tree` inside `startTransition`. `Surface` validates and builds
 it while rendering but applies it only when React commits that render, so an urgent
@@ -356,7 +356,7 @@ arrival validation still establishes the contract either way.
 | `domId` | Put it on the element this node renders (`<p id={domId}>`), so another node's reference can name it. Stable across re-renders, unique per `<Surface>` instance. |
 | `children` | Render the already rendered child nodes once for an ordinary container. |
 | `items` | For collections, use each child's context: `id`, `domId`, `kind`, `variant`, `props`, `slot`, `style`, `events`, `children`, `emit` and `render()`. Metadata belongs to that child. |
-| `portal` | Use this surface's scoped overlay container after mount; it is initially `undefined`. |
+| `portal` | Only with `implement(definition, Component, { portal: true })`: this surface's scoped overlay container after mount, initially `undefined`. The props type is then `PortalProps`; an undeclared implementation has no `portal`. |
 
 A collection can call `item.render()` to draw the child's implementation, or use
 its slots, props and rendered children to build collection-specific parts such as
@@ -701,8 +701,27 @@ unmounts the region.
 An overlay may use the browser's top layer while retaining DOM ancestry, or
 portal into the supplied `portal` element. Do not portal into `document.body`:
 it loses the surface's theme, typography and responsive scope. For portals,
-return no overlay until `portal` exists; pass it to your app's behaviour library
-or React's `createPortal(content, portal)`. The container exists only after mount.
+declare the use with `implement(definition, Component, { portal: true })`,
+return no overlay until `portal` exists, and pass it to your app's behaviour
+library or React's `createPortal(content, portal)`. The container exists only
+after mount.
+
+```tsx
+implement(
+  Popover,
+  ({ props, slot, style, children, portal }) => (
+    <div className={slot("root")} style={style}>
+      <Aria.DialogTrigger>
+        <Aria.Button className={slot("trigger")}>{props.label}</Aria.Button>
+        <Aria.Popover {...(portal ? { UNSTABLE_portalContainer: portal } : {})} className={slot("content")}>
+          <Aria.Dialog aria-label={props.label}>{children}</Aria.Dialog>
+        </Aria.Popover>
+      </Aria.DialogTrigger>
+    </div>
+  ),
+  { portal: true },
+);
+```
 
 The base sheet gives the portal `position: fixed; inset: 0; pointer-events: none`
 and its direct children `pointer-events: auto`. It takes no grid track or flex
@@ -746,11 +765,14 @@ points. The host independently checks the committed string against its schema.
 Use the same implementations, installed documents, tree, identities and fallback
 on the server and first client render. Implementations must render without DOM
 access. `portal` is `undefined` during server rendering and the first,
-hydrating client render, so portal overlays wait until mount and the tree is
-drawn again with `portal` set. A client mount that does not hydrate
+hydrating client render, so portal overlays wait until mount. Hydration draws
+each implementation once, as the server did; after mount, only the
+implementations declared with `{ portal: true }` draw again, with `portal` set,
+and nothing else re-renders. Content an implementation draws into `portal` is
+therefore not in the server's markup. A client mount that does not hydrate
 (`createRoot`) commits the wrapper and portal container first and then draws
 the tree once with `portal` already set, before the browser paints, so each
-implementation renders once and never sees `portal` undefined.
+implementation renders once and a declared one never sees `portal` undefined.
 
 On the server, React's error boundaries do not catch implementation failures.
 Catch around `renderToString` and supply fallback markup:

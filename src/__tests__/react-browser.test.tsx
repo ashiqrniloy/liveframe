@@ -327,7 +327,6 @@ test("validator_runs_once_per_tree", async () => {
     await page.goto(server.url.href);
     await page.waitForSelector("button");
     expect(await page.evaluate(() => window.surfaceTest.checks())).toBe(1);
-    expect(await page.locator("[data-portal=mounted]").count()).toBe(2);
     await page.evaluate(() => {
       window.surfaceTest.redraw();
       window.surfaceTest.redraw();
@@ -436,7 +435,7 @@ test("empty_row_appears_when_every_filtered_sibling_is_hidden_and_disappears_whe
     await page.goto(server.url.href);
     await page.waitForSelector("button");
     await page.evaluate(() => window.surfaceTest.mountFiltered());
-    const texts = () => page.locator("#app div[data-portal]:not(:has(*))").allTextContents();
+    const texts = () => page.locator("#app div[id]:not(:has(*))").allTextContents();
     expect(await texts()).toEqual(["alpha", "beta"]);
     await page.getByRole("button", { name: /^none/ }).click();
     expect(await texts()).toEqual(["No matches"]);
@@ -911,7 +910,7 @@ test("overlay_mounts_after_hydration_without_mismatch", async () => {
     await page.reload();
     await page.waitForSelector("[data-lf-portal] [role=dialog]");
     const hydration = await page.evaluate(() => window.surfaceTest.hydration());
-    expect(hydration.firstPortals).toEqual({ stack: false, text: false, button: false, dialog: false });
+    expect(hydration.firstPortals).toEqual({ dialog: false });
     expect(hydration.errors).toEqual([]);
     expect(hydration.retained).toBe(true);
   } finally {
@@ -971,13 +970,11 @@ test("client_mount_passes_the_portal_on_the_first_draw", async () => {
   try {
     await page.goto(server.url.href);
     await page.waitForSelector("button");
-    expect(await page.evaluate(() => window.surfaceTest.hydration().firstPortals)).toEqual({
-      stack: true,
-      text: true,
-      button: true,
-    });
+    // No declared kind in the first tree; the mounted dialog sees the portal on its only draw.
+    expect(await page.evaluate(() => window.surfaceTest.hydration().firstPortals)).toEqual({});
     const mount = await page.evaluate(() => window.surfaceTest.clientMount());
     expect(mount.withoutPortal).toEqual([]);
+    expect(mount.renders.dialog).toBe(1);
   } finally {
     await page.close();
   }
@@ -991,8 +988,72 @@ test("hydration_still_matches_and_supplies_the_portal_after_mount", async () => 
     const hydration = await page.evaluate(() => window.surfaceTest.hydration());
     expect(hydration.errors).toEqual([]);
     expect(hydration.retained).toBe(true);
-    // The first client render matches the server: no implementation sees the portal yet.
-    expect(hydration.firstPortals).toEqual({ stack: false, text: false, button: false, dialog: false });
+    // The first client render matches the server: the declared dialog does not see the portal yet.
+    expect(hydration.firstPortals).toEqual({ dialog: false });
+  } finally {
+    await page.close();
+  }
+});
+
+test("hydration_draws_each_implementation_once", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(`${server.url}?ssr=valid`);
+    await page.waitForSelector("[data-lf-portal] [role=dialog]");
+    // Only the declared dialog draws again, once the portal mounts; its text child first draws then, into the portal.
+    expect((await page.evaluate(() => window.surfaceTest.reuse())).renders).toEqual({
+      stack: 1,
+      text: 2,
+      button: 1,
+      dialog: 2,
+    });
+  } finally {
+    await page.close();
+  }
+});
+
+test("portal_declaring_implementation_draws_again_with_the_portal", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(`${server.url}?ssr=valid`);
+    await page.waitForSelector("[data-lf-portal] [role=dialog]");
+    expect(await page.locator("[data-lf-portal] [role=dialog]").textContent()).toBe("Overlay content");
+    expect(await page.locator("#app > :not([data-lf-portal]) [role=dialog]").count()).toBe(0);
+    const hydration = await page.evaluate(() => window.surfaceTest.hydration());
+    expect(hydration.firstPortals).toEqual({ dialog: false });
+  } finally {
+    await page.close();
+  }
+});
+
+test("hydration_reports_no_recoverable_error", async () => {
+  for (const query of ["ssr=valid", "ssr=invalid", "ssr=valid&invalid=keep-last", "ssr=invalid&invalid=keep-last"]) {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${server.url}?${query}`);
+      await page.waitForFunction(() => window.surfaceTest?.checks() === 1);
+      if (query.startsWith("ssr=valid")) await page.waitForSelector("[data-lf-portal] [role=dialog]");
+      const hydration = await page.evaluate(() => window.surfaceTest.hydration());
+      expect(hydration.errors, query).toEqual([]);
+      expect(hydration.retained, query).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+test("local_state_and_focus_survive_the_portal_mount", async () => {
+  const page = await browser.newPage();
+  try {
+    // The button is pressed and focused in the hydration commit, before the portal's mount redraws the dialog.
+    await page.goto(`${server.url}?ssr=valid&early`);
+    await page.waitForSelector("[data-lf-portal] [role=dialog]");
+    expect(await page.locator("#app button").textContent()).toBe("Commit 1");
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Commit 1");
+    expect(await page.evaluate(() => window.surfaceTest.intents())).toEqual([
+      { type: "setState", key: "reason", value: "committed" },
+    ]);
+    expect((await page.evaluate(() => window.surfaceTest.hydration())).errors).toEqual([]);
   } finally {
     await page.close();
   }

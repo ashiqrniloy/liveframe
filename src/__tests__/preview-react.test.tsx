@@ -195,7 +195,6 @@ test("preview_axes_and_ready_are_published_for_capture_and_invalid_url_defaults"
     expect(gaps[2]).toBe(gaps[3]);
     expect(gaps[0]).not.toBe(gaps[2]);
     expect(gaps).not.toContain("normal");
-    expect(await page.locator('[data-portal="absent"]').count()).toBe(0);
   } finally {
     await page.close();
   }
