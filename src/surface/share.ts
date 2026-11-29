@@ -6,6 +6,16 @@ type FailedNodes = { has(node: UiNode): boolean };
 
 type Shared = { node: UiNode; equal: boolean; blocked: boolean };
 
+/**
+ * The previous children by id, built on the first mismatch. Past the previous children with no mismatch so far,
+ * a child is new: one that moved there would have left a mismatch at its old position, which comes earlier. So
+ * an append builds no map.
+ */
+function idsOf(before: readonly UiNode[] | undefined, byId: Map<string, UiNode> | undefined, index: number) {
+  if (byId || index < (before?.length ?? 0)) return byId ?? new Map(before?.map((node) => [node.id, node]));
+  return undefined;
+}
+
 // Bottom-up so a subtree is compared and substituted once. A node is reused only when its
 // whole subtree is unchanged and nothing in it failed; a failed node's ancestors must not be
 // reused either, or their cached element would keep the failed child's boundary on fallback.
@@ -38,8 +48,8 @@ function shareNode(previous: UiNode | undefined, next: UiNode, failed: FailedNod
     // In place and the accepted tree's own object: an identity compare is the whole check.
     if (prior === child && !failed) continue;
     if (prior?.id !== child.id) {
-      byId ??= new Map(before?.map((node) => [node.id, node]));
-      prior = byId.get(child.id);
+      byId = idsOf(before, byId, index);
+      prior = byId?.get(child.id);
     }
     const shared = shareNode(prior, child, failed);
     // The parent is unchanged only if each child is unchanged and still in the same position.

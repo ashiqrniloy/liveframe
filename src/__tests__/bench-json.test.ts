@@ -201,3 +201,25 @@ test("bench_json_reports_mount_and_focus_rows", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("stream_e2e_bench_smoke", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lf-bench-e2e-json-"));
+  try {
+    const file = join(dir, "stream-e2e.json");
+    const args = ["--rows", "200", "--runs", "1", "--json", file];
+    const run = Bun.spawnSync(["bun", "--conditions", "liveframe:source", "bench/stream-e2e.bench.ts", ...args], {
+      cwd: root,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(run.exitCode, run.stderr.toString()).toBe(0);
+    const metrics = JSON.parse(readFileSync(file, "utf8")) as Record<string, number>;
+    const keys = ["everyChange", "perFrame"].flatMap((row) =>
+      ["ms", "cpuMs", "clientMs", "updates", "patchBytesRatio"].map((name) => `streamE2e.203.${row}.${name}`),
+    );
+    expect(Object.keys(metrics).sort()).toEqual(keys.sort());
+    for (const key of keys) expect(Number.isFinite(metrics[key]), `${key} must be finite`).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);

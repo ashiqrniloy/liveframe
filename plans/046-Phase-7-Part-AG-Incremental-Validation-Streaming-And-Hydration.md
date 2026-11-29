@@ -472,14 +472,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - **Measured** (indicative, load 11 to 12, while `bun run check` ran). `bench/stream-loop.bench.ts` at 4,003 nodes, coalesced: 128 ms, 4 updates, 1.83 times the document's bytes (Task 5: 303 ms, 7 updates, 1.96 times). Per change: host 295 ms against the request's 3.4 s of `diffTrees`; client 10.7 s, all of it `applyPatch` plus whole validation, which Task 7's pipeline replaces with `validatePatched`. Per-change bytes are unchanged at 4.33 times.
     - **Check.** `bun run check` at load 10 to 12: build, gen, typecheck, lint and format passed. Tests: 2,485 pass, 6 skip, 1 fail. The failure was `spec_paragraphs_stay_short`: the new §7.2 paragraph was too long, so it was split in two at "Where two taken trees". That test and the five other suites that read `docs/spec.md` then passed (49 pass), and so did `format:check`. The whole suite was not run again (19 minutes), since the fix only split one spec paragraph.
 
-- [ ] Task 7: Gate a streamed surface end to end (LF-36)
+- [x] Task 7: Gate a streamed surface end to end (LF-36)
   - Acceptance Criteria:
     - Functional:
       - `bench/stream-e2e.bench.ts` streams a generated element document of 4,003 nodes in 4-character chunks through the whole pipeline: `streamElements`, the stream's patch, JSON serialisation, JSON parse, `validatePatched` and `createSurfaceCore().accept`. Its header describes the document's shape. It runs in `bun run bench`.
       - Two gated rows: a `take()` after every push that reports a change (the worst case), and one `take()` per 1,024 characters (the guide's per-frame loop, modelled without a clock: about one 16 ms frame of a 64 KB/s source). Task 1 found a 128-character frame envelope-bound under any patch format (design B.6).
       - `docs/sdk.md`'s loop is the gated loop, and `sdk-guide.test.ts` executes it.
       - `plans/evidence/046-stream-e2e.md` records both rows beside the request's reproduction (0.86 s at 1,003 nodes and 16.0 s at 4,003).
-    - Performance: total under 500 ms for the 4,003-node stream on both rows. Patch bytes, summed over the stream, under 2.5 times the document's bytes on the per-frame row (Task 1 measured 2.26 times with `diffTrees` patches; design M2). The every-change row's ratio (4.28 times) is recorded, not gated. Plan 050 tightens the per-frame gate to 1.5 times with its multi-node insert. A 1,003-node row is recorded to show the growth is linear.
+    - Performance: total under 500 ms for the 4,003-node stream on both rows (**amended in execution, 2026-11-29: the per-frame row only; the every-change row is recorded, and plan 050 owns its cost; see Notes**). Patch bytes, summed over the stream, under 2.5 times the document's bytes on the per-frame row (Task 1 measured 2.26 times with `diffTrees` patches; design M2). The every-change row's ratio (4.28 times) is recorded, not gated. Plan 050 tightens the per-frame gate to 1.5 times with its multi-node insert. A 1,003-node row is recorded to show the growth is linear.
     - Code Quality: one bench file on `bench/metrics.ts`. The document generator lives in the bench, not in `src/`.
     - Security: n/a — a measurement. The bench asserts the final client tree deep-equals `renderElements` of the whole text, so the gated path is the validated one.
   - Approach:
@@ -508,6 +508,26 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `sdk_guide_stream_loop_runs`: `sdk-guide.test.ts` executes the guide's loop and checks the client's final tree equals `renderElements` of the text.
     - `stream_e2e_bench_smoke`: `bench-json.test.ts` runs the bench at 203 nodes and checks the metric keys exist; it asserts no time.
     - Bench gates `streamE2e.4003.everyChange.ms < 500`, `streamE2e.4003.perFrame.ms < 500`, `streamE2e.4003.perFrame.patchBytesRatio < 2.5`.
+  - Notes (executed 2026-11-29):
+    - **What changed.**
+      - `bench/stream-e2e.bench.ts` (new, in `bun run bench` after `stream-loop`) runs the loop of `docs/sdk.md` from the guide's own text. `guideStreamLoop()` in `src/__tests__/fixtures/stream-loop.ts` extracts it, and `sdk-guide.test.ts` now uses the same extractor. Its client does `JSON.parse`, then `validatePatched` against the tree it accepted, then `createSurfaceCore().accept`. The guide's clock is replaced by one counted in the text: every push is a frame (everyChange), or one frame per 1,024 characters (perFrame). It records `ms`, `cpuMs`, `clientMs`, `updates` and `patchBytesRatio` per row at 1,003 and 4,003 nodes, and asserts that the client ends on `renderElements`' root. `--rows` and `--runs` exist for the smoke test.
+      - Deviation: the document is `streamLoopDocument` from the test fixtures, not a generator in the bench. It is the shape of the request's reproduction and of plan 042's baseline, so the rows compare, and the fixture is not published.
+      - `docs/sdk.md` (the "Cost" bullet), `docs/model.md` "Performance" (a table of both rows), the `docs/adopters-0.5.md` LF-36 row, and the `bench/stream-loop.bench.ts` header (it now points to the gated bench). `plans/evidence/046-stream-e2e.md` holds the record and the command.
+    - **Finding, and the amended gate.** At first the every-change row took 2.9 s at 4,003 nodes (load 7), 2.7 s of it on the client. A profile found two of Task 4's identity reuses missing for a list below the root, which is every streamed document's shape. Both are fixed here:
+      - `subtreeOf` (`src/surface/core.ts`) passed no `previous` to its recursion, so its in-place skip fired only for the root's own children.
+      - `shareNode` (`src/surface/share.ts`) built an id map of the previous children for every appended child. A child past their end with no mismatch before it is new, since one that moved there would have mismatched at its old place earlier, so no map is needed.
+      - Two copies are cheaper as well: `applyPatch`'s insert slices the children rather than spreading them, and `drawnItems` copies the in-place prefix's contexts in one `slice`. Results are unchanged.
+      - With all four, the row is about 1.0 s at load 16 to 18. What remains grows with the tree on every update. `validatePatched` copies the carried id index and the id set, the copy Task 1 chose over a move from one patch's 0.05 ms, which comes to about 200 ms over 4,002 updates. About eight passes compare the growing list's children by identity. So that row's total grows with the square of the document.
+      - The owner chose (2026-11-29) to gate only the per-frame row and record the every-change one. Plan 050 now has a constraint that hands its cost to Task 9, which extends the carried index (whether the result takes the base's index and id set instead of copying them, and whether the passes can skip an append's prefix).
+      - The 1,003-node rows show the growth is not linear, unlike what the criterion expected. Per-frame grows 7.4 times and every-change 12.5 times for four times the document. The per-frame row's cost per update also follows the tree.
+    - **Measured** (indicative, load 16 to 18, wall, median of 5). At 4,003 nodes: per-frame 154 ms (client 109 ms), 226 updates, 2.26 times the bytes (gated: under 500 ms and 2.5 times). Every change: 1,018 ms (client 864 ms), 4,002 updates, 4.36 times. At 1,003 nodes: 21 ms and 81 ms. The request's loop took 16.0 s at 4,003 nodes. `bench/patched.bench.ts` still passes at 0.74 ms CPU (load 16).
+    - **Tests.**
+      - `sdk_guide_stream_loop_runs` (`sdk-guide.test.ts`) runs the guide's loop with the bench's client and checks the client's root equals `renderElements`' root. The existing `stream_guide_loop_*` cases are kept, since plan 042's acceptance map names them.
+      - `stream_e2e_bench_smoke` (`bench-json.test.ts`) runs the bench at 203 nodes and checks the ten metric keys. It asserts no time.
+      - `appending_to_a_nested_list_does_table_work_independent_of_its_length` (`surface-core-work.test.ts`) appends to a list under the root at 100 and at 2,000 rows. The core's table lookups and the entries of every map it builds are equal at both sizes. It fails with either reuse fix removed: `weakMapGet` 2,023 against 123 without the first, and `mapEntries` without the second.
+      - The `shareNode` fix moved the map decision into `idsOf`, to stay under the lint complexity bound.
+    - **Hand-off.** Plan 050's constraints gain "The every-change stream row lands here too" (Task 9).
+    - **Check.** `bun run check` at load 16 to 18: build, gen, typecheck, lint, format, and 2,489 tests pass, 6 skip, 0 fail.
 
 - [ ] Task 8: Hydrate a surface in a single draw (LF-39)
   - Acceptance Criteria:

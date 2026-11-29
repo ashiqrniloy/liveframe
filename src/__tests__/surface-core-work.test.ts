@@ -263,4 +263,79 @@ describe("surface core work", () => {
     expect(after.value.root?.items[1]?.items[0]?.props).toEqual({ text: "again" });
     expect(after.value.root?.items[0]).toBe(shared.value.root?.items[0]);
   });
+
+  // Plan 046 Task 7: a streamed list grows below the root, one appended row per patch. Accepting the append does
+  // a constant amount of table work, whatever the list's length: the reuse pass builds no id map for an appended
+  // tail (`mapEntries` counts the entries of every map built), and the read analysis matches the list with the node it replaces, as the context build does.
+  test("appending_to_a_nested_list_does_table_work_independent_of_its_length", () => {
+    const appendWork = (rows: number) => {
+      const list: UiNode = {
+        id: "root/rows",
+        kind: "stack",
+        props: {},
+        children: Array.from({ length: rows }, (_, i) => ({
+          id: `root/rows/r${i}`,
+          kind: "text",
+          props: { text: `${i}` },
+        })),
+      };
+      const title: UiNode = { id: "root/title", kind: "text", props: { text: "title" } };
+      const base: UiTree = {
+        format: "liveframe/1",
+        catalogId: catalog.catalogId,
+        surfaceId: "s",
+        revision: 1,
+        root: { id: "root", kind: "stack", props: {}, children: [title, list] },
+      };
+      const core = createSurfaceCore({ catalog, validator, onIntent: () => {} });
+      let current = base;
+      expect(core.accept(current).ok).toBe(true);
+      let counts: Record<string, number> = {};
+      // The second append is measured: the first builds the base's id index.
+      for (const i of [rows, rows + 1]) {
+        const patched = validatePatched(
+          current,
+          {
+            format: "liveframe/tree-patch/1",
+            catalogId: current.catalogId,
+            surfaceId: current.surfaceId,
+            base: current.revision,
+            revision: current.revision + 1,
+            ops: [
+              {
+                op: "insert",
+                parent: "root/rows",
+                index: i,
+                node: { id: `root/rows/r${i}`, kind: "text", props: { text: `${i}` } },
+              },
+            ],
+          },
+          validator,
+        );
+        if (!patched.ok) throw new Error(JSON.stringify(patched.errors));
+        current = patched.value;
+        let accepted: ReturnType<typeof core.accept> | undefined;
+        const NativeMap = globalThis.Map;
+        let mapEntries = 0;
+        globalThis.Map = class extends NativeMap<unknown, unknown> {
+          constructor(values?: Iterable<readonly [unknown, unknown]> | null) {
+            super(values);
+            mapEntries += this.size;
+          }
+        } as MapConstructor;
+        try {
+          counts = work(() => {
+            accepted = core.accept(current);
+          });
+        } finally {
+          globalThis.Map = NativeMap;
+        }
+        counts.mapEntries = mapEntries;
+        if (!accepted?.ok) throw new Error("accepted");
+        expect(accepted.value.root?.items[1]?.items).toHaveLength(i + 1);
+      }
+      return counts;
+    };
+    expect(appendWork(2_000)).toEqual(appendWork(100));
+  });
 });

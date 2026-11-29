@@ -7,8 +7,8 @@ import { metric } from "./metrics.ts";
 
 // The documented streaming loop end to end (plan 042 Task 4, LF-36): host `streamElements` and its patches,
 // client `applyPatch` and arrival validation, over generated documents in 4-character chunks fed as fast as
-// the host reads them. Informational in 0.4.1: plan 046 adds the gate (4,003 nodes under 500 ms, patch bytes
-// under 1.5 times the document).
+// the host reads them. Informational: the gated loop, with `validatePatched` and the surface core on the
+// client, is `bench/stream-e2e.bench.ts` (plan 046 Task 7).
 const CHUNK = 4;
 const FRAME_MS = 16;
 const validator = streamLoopValidator;

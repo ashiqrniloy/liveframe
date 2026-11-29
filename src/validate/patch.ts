@@ -139,7 +139,7 @@ export function applyIndexed(
       return { ok: true, value: undefined };
     }
     if (op.op === "insert") {
-      const children = [...(node.children ?? [])];
+      const children = node.children?.slice() ?? [];
       if (op.index > children.length) return failure("invalid-document", `${path}/index`, "Index outside children");
       children.splice(op.index, 0, op.node);
       update(entry, { ...node, children });

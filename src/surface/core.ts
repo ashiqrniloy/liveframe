@@ -817,7 +817,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
   /**
    * The local keys read by a node or anything beneath it, and its children that read `shown`. When no child of
    * `previous`, the node this one replaces, read anything, its children still in place read nothing either, so only
-   * the others are looked at.
+   * the others are looked at. A child is matched with `previous`'s child of its id at its position, as in the build.
    */
   function subtreeOf(node: UiNode, previous?: UiNode): Subtree {
     const known = subtrees.get(node);
@@ -826,12 +826,14 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     const keys = new Set(bindings?.reads);
     const readers: UiNode[] = [];
     const children = node.children ?? [];
+    const old = previous?.children;
     const quiet = quietChildren(node, previous);
     let childrenRead = false;
     for (let i = 0; i < children.length; i++) {
       const child = children[i] as UiNode;
       if (quiet?.[i] === child) continue;
-      const below = subtreeOf(child);
+      const prior = old?.[i];
+      const below = subtreeOf(child, prior?.id === child.id ? prior : undefined);
       if (below.reads.length || below.readsShown) childrenRead = true;
       for (const key of below.reads) keys.add(key);
       if (below.readsShown) readers.push(child);
@@ -967,8 +969,11 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     const children = node.children ?? [];
     const old = previous?.children ?? [];
     const reuse = drawnBefore(node, local, previous);
-    const items: NodeContext[] = [];
-    for (let i = 0; i < children.length; i++) {
+    // The children still in place from the first keep their contexts as one copy, as an append leaves them.
+    let i = 0;
+    if (reuse) while (i < children.length && children[i] === old[i]) i++;
+    const items: NodeContext[] = reuse ? reuse.slice(0, i) : [];
+    for (; i < children.length; i++) {
       const child = children[i] as UiNode;
       const prior = old[i];
       const made =

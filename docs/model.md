@@ -161,6 +161,15 @@ Accepting a patch on the client is gated at 4,900 nodes: a one-row `set` patch, 
 | `applyPatch` then `validateTree` then `createSurfaceCore().accept` | 7.1 ms |
 | `validatePatched` then `createSurfaceCore().accept` (gate: under 1 ms) | 0.66–0.73 ms |
 
+A streamed surface is gated end to end: the loop of [Draw agent JSON while it streams](sdk.md#draw-agent-json-while-it-streams) with its client, over a 4,003-node document in 4-character chunks (`bench/stream-e2e.bench.ts`; `plans/evidence/046-stream-e2e.md`). The request's 0.4.0 loop took 16.0 s.
+
+| Row, 4,003 nodes (Bun 1.4.5, host load 16–18, wall time) | Total | Updates | Bytes sent |
+|---|---|---|---|
+| One take per 1,024 characters (gate: under 500 ms and 2.5 times the document) | 154 ms | 226 | 2.26× |
+| A take after every change (recorded) | 1,018 ms | 4,002 | 4.36× |
+
+Each update still costs the client work that grows with the tree (the carried id index and id set are copied), so sending every change grows with the square of the document.
+
 Request-time host pipeline measured in Plan 034 on the 204.6 KB `agent-home` code package (171.7 KB scenarios, 679 emitted nodes, `inProcessRunner()`, `verifiedPackages()` with deeply frozen install documents; Linux, Bun 1.4.4 under concurrent host load ~13–17, `bun --conditions liveframe:source bench/host.bench.ts`, CPU time):
 
 | Step | Cost (`memoryStore` / `fileStore`) |
