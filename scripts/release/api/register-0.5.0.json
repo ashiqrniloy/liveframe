@@ -629,7 +629,7 @@
     "subpath": "./surface",
     "name": "TransportOptions",
     "change": "added",
-    "reason": "The arguments of `createTransport`: `placements`, `send`, `request`, `draw` and an optional `report` (LF-62).",
+    "reason": "The arguments of `createTransport`: `placements`, `send`, `request`, `draw`, `validator` (the surface's own, so a patch accepted with `validatePatched` is not walked again; LF-35), and optional `limits` and `report` (LF-62).",
     "hostAction": "None.",
     "task": "045 T10"
   },

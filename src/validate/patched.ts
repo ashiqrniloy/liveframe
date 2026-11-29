@@ -2,22 +2,20 @@ import type { Result } from "../errors.ts";
 import { isRecord } from "../formats/capabilities.ts";
 import type { UiNode, UiTree } from "../formats/tree.ts";
 import { type Accepted, acceptedBy, recordAccepted } from "./accepted.ts";
-import { memberBytes } from "./bytes.ts";
 import { type CompiledValidator, factsOf } from "./compile.ts";
 import { applyIndexed, type Entry, indexTree, keepIndex, type TreeIndex } from "./patch.ts";
 import {
   acceptedWithin,
-  add,
   checkFocus,
   checkReferences,
+  frameChildren,
+  type Seed,
   seededWalk,
   type TreeContext,
   totals,
   type ValidateTreeOptions,
   walk,
 } from "./tree.ts";
-
-const CHILDREN_MEMBER = memberBytes("children", false);
 
 /**
  * `applyPatch(base, patch)` followed by `validator.validateTree(result, options)`, errors included (spec §9.1).
@@ -61,36 +59,70 @@ type Pending = {
   readonly path: (string | number)[];
 };
 
+/** A rebuilt node: its base pair, its parent's id (`""` at the root), and whether any child left its base place. */
+type Rebuilt = { readonly base: UiNode; readonly parent: string; readonly moved: boolean };
+
+type Kinds = {
+  readonly reused: Map<UiNode, string>;
+  readonly rebuilt: Map<UiNode, Rebuilt>;
+  /** Each rebuilt node's base pair, to the rebuilt node. */
+  readonly rebuiltBases: Map<UiNode, UiNode>;
+};
+type Queue = [unknown, string | undefined][];
+
 /**
  * The result's nodes, against the base's, by id and parent id:
  * - **reused**: the base's own object, so its whole subtree is unchanged;
  * - **rebuilt**: a copy with the base node's own fields, made only to hold new children (`applyPatch`'s path copy);
  * - otherwise **fresh**: set or inserted, and checked like any node.
- * Reused and rebuilt nodes map to their parent's id (`""` at the root), since the same object may also be placed
- * elsewhere, where it is fresh. A base node claimed twice is a duplicate this step does not model.
+ * A rebuilt node's child that is its base pair's child at the same position is kept in place and recorded nowhere:
+ * it is found again by identity. Only the other children are looked up in the index. Reused and rebuilt nodes map
+ * to their parent's id, since the same object may also be placed elsewhere, where it is fresh. A base node claimed
+ * twice is a duplicate this step does not model.
  */
-function classify(result: UiTree, index: TreeIndex) {
-  const reused = new Map<UiNode, string>();
-  const rebuilt = new Map<UiNode, string>();
-  const rebuiltBases = new Set<UiNode>();
-  const pending: [unknown, string | undefined][] = [[result.root, undefined]];
+function classify(result: UiTree, index: TreeIndex): Kinds | undefined {
+  const kinds: Kinds = { reused: new Map(), rebuilt: new Map(), rebuiltBases: new Map() };
+  const { reused, rebuilt, rebuiltBases } = kinds;
+  const pending: Queue = [[result.root, undefined]];
   while (pending.length) {
-    const [node, parentId] = pending.pop() as [unknown, string | undefined];
+    const [node, parentId] = pending.pop() as Queue[number];
     if (!isRecord(node)) continue;
-    const found = typeof node.id === "string" ? index.get(node.id) : undefined;
-    const match = found && "node" in found && found.parentId === parentId ? found.node : undefined;
+    const match = baseOf(index, node, parentId);
     if (match && (reused.has(match) || rebuiltBases.has(match))) return undefined;
     if (match === node) {
       reused.set(match, parentId ?? "");
       continue;
     }
-    if (match && sameOwn(match, node)) {
-      rebuilt.set(node as UiNode, parentId ?? "");
-      rebuiltBases.add(match);
-    }
-    if (Array.isArray(node.children)) for (const child of node.children) pending.push([child, node.id as string]);
+    const children = Array.isArray(node.children) ? (node.children as unknown[]) : undefined;
+    if (match && sameOwn(match, node) && Array.isArray(match.children) === (children !== undefined)) {
+      const moved = queueMoved(children ?? [], match.children ?? [], node.id as string, pending);
+      rebuilt.set(node as UiNode, { base: match, parent: parentId ?? "", moved });
+      rebuiltBases.set(match, node as UiNode);
+    } else if (children) for (const child of children) pending.push([child, node.id as string]);
   }
-  return { reused, rebuilt, rebuiltBases };
+  return kinds;
+}
+
+/** The base node with this node's id under the same parent, if any. */
+function baseOf(index: TreeIndex, node: Record<string, unknown>, parentId: string | undefined): UiNode | undefined {
+  const found = typeof node.id === "string" ? index.get(node.id) : undefined;
+  return found && "node" in found && found.parentId === parentId ? found.node : undefined;
+}
+
+/** Queues the children that are not the base pair's child at the same position; whether any is, or the count changed. */
+function queueMoved(
+  children: readonly unknown[],
+  before: readonly UiNode[],
+  parentId: string,
+  pending: Queue,
+): boolean {
+  let moved = before.length !== children.length;
+  for (let i = 0; i < children.length; i++) {
+    if (children[i] === before[i]) continue;
+    moved = true;
+    pending.push([children[i], parentId]);
+  }
+  return moved;
 }
 
 /** Whether two nodes hold the same own fields, by identity, apart from `children`. */
@@ -106,22 +138,12 @@ function sameOwn(base: UiNode, node: Record<string, unknown>): boolean {
 }
 
 /**
- * A rebuilt node's children member: its key framing, then the array walked, which counts the separators, checks
- * the parent's child rules, and enters only the children the walk's `skip` does not claim.
- */
-function walkChildren(ctx: TreeContext, { node, depth, path }: Pending): void {
-  if (!Object.hasOwn(node, "children")) return;
-  ctx.path.length = 0;
-  ctx.path.push(...path, "children");
-  add(ctx, CHILDREN_MEMBER, node.id);
-  walk(ctx, node.children, "children", depth, node.id, node.kind);
-}
-
-/**
  * The record of `result` when every node the patch touched passes the walk's own checks, or `undefined` for the
  * whole walk to decide. The base's walk counts what leaves (the tree's fields and every node not kept), the
- * result's walk, seeded with the rest, counts what arrives; rebuilt nodes are checked for their new place and
- * children only. References and the focus mark are checked again over the whole tree (spec §10).
+ * result's walk, seeded with the rest, counts what arrives. A rebuilt node is checked for its new place, and its
+ * children member is counted from the two child counts; only children out of their base place are walked, and the
+ * parent's child rules run again only when one is. References and the focus mark are checked again over the whole
+ * tree (spec §10).
  */
 function acceptTouched(
   key: object,
@@ -134,67 +156,125 @@ function acceptTouched(
   const index = indexTree(base);
   const kinds = classify(result, index);
   if (!kinds) return undefined;
-  const { reused, rebuilt, rebuiltBases } = kinds;
   try {
-    const leaving: Pending[] = [];
-    const gone = seededWalk(key, limits, (_ctx, node, depth, _parentId, parentKind) => {
-      if (reused.has(node as UiNode)) return true;
-      if (!rebuiltBases.has(node as UiNode)) return false;
-      leaving.push({ node: node as UiNode, depth, parentKind, path: [] });
-      return true;
-    });
-    if (!gone) return undefined;
-    walk(gone, base, "tree", 0, "root", "");
-    for (let next = leaving.pop(); next; next = leaving.pop()) walkChildren(gone, next);
-    if (gone.errors.length) return undefined;
-
-    const ids = new Set(known.ids);
-    const gated = new Set(known.gated);
-    for (const id of gone.ids) ids.delete(id);
-    for (const id of gone.gated) gated.delete(id);
-    const arriving: Pending[] = [];
-    const ctx = seededWalk(
-      key,
-      limits,
-      (ctx, node, depth, parentId, parentKind) => {
-        const parent = depth === 1 ? "" : parentId;
-        if (reused.get(node as UiNode) === parent) {
-          // A kept child under a parent whose kind changed is placed again (the walk's own placement rule).
-          if (depth > 1 && kindOf(index, parentId) !== parentKind) {
-            const child = node as UiNode;
-            ctx.structureSink.nodeId = child.id;
-            ctx.structure.node(parentKind, child.kind, depth, Object.hasOwn(child, "children"), ctx.structureSink);
-          }
-          return true;
-        }
-        if (rebuilt.get(node as UiNode) !== parent) return false;
-        arriving.push({ node: node as UiNode, depth, parentKind, path: ctx.path.slice() });
-        return true;
-      },
-      {
-        nodes: known.nodes - gone.nodes,
-        bytes: known.bytes - gone.bytes,
-        depth: known.depth,
-        expressions: known.expressions - gone.sink.expressions.nodes,
-        ids,
-        gated,
-        references: known.references.filter((reference) => !gone.ids.has(reference.nodeId)),
-      },
-    );
+    const gone = leaving(key, base, limits, kinds);
+    const ctx = gone && arriving(key, result, limits, kinds, index, seedFrom(known, gone));
     if (!ctx) return undefined;
-    walk(ctx, result, "tree", 0, "root", "");
-    for (let next = arriving.pop(); next && !ctx.stopped; next = arriving.pop()) {
-      const { node, depth, parentKind } = next;
-      ctx.structureSink.nodeId = node.id;
-      ctx.structure.node(parentKind, node.kind, depth, Object.hasOwn(node, "children"), ctx.structureSink);
-      walkChildren(ctx, next);
-    }
     checkReferences(ctx);
     checkFocus(ctx);
     return ctx.errors.length ? undefined : totals(ctx);
   } catch {
     // A runtime limit (a nesting deeper than the stack) is the whole walk's to report.
     return undefined;
+  }
+}
+
+/** The base's walk over what leaves: the tree's fields and every node not kept; `undefined` on any error. */
+function leaving(key: object, base: UiTree, limits: ValidateTreeOptions["limits"], kinds: Kinds) {
+  const { reused, rebuiltBases } = kinds;
+  const pending: Pending[] = [];
+  const gone = seededWalk(key, limits, (_ctx, node, depth, _parentId, parentKind) => {
+    if (reused.has(node as UiNode)) return true;
+    if (!rebuiltBases.has(node as UiNode)) return false;
+    pending.push({ node: node as UiNode, depth, parentKind, path: [] });
+    return true;
+  });
+  if (!gone) return undefined;
+  walk(gone, base, "tree", 0, "root", "");
+  for (let next = pending.pop(); next && !gone.stopped; next = pending.pop())
+    if (!leaveChildren(gone, next, kinds)) return undefined;
+  return gone.errors.length ? undefined : gone;
+}
+
+/** A rebuilt base node's children member and the children that left their place; false for one placed twice. */
+function leaveChildren(gone: TreeContext, { node, depth }: Pending, { reused, rebuilt, rebuiltBases }: Kinds) {
+  const children = node.children;
+  if (!children) return true;
+  frameChildren(gone, children, node.id, node.kind, false);
+  const copy = rebuiltBases.get(node) as UiNode;
+  if (!(rebuilt.get(copy) as Rebuilt).moved) return true;
+  const after = copy.children ?? [];
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i] as UiNode;
+    // A base child kept in place and claimed again elsewhere under the same parent is placed twice.
+    if (after[i] !== child) walk(gone, child, "node", depth + 1, node.id, node.kind);
+    else if (reused.has(child) || rebuiltBases.has(child)) return false;
+  }
+  return true;
+}
+
+/** What the result's walk starts from: the base's record without what left. */
+function seedFrom(known: Accepted, gone: TreeContext): Seed {
+  const ids = new Set(known.ids);
+  const gated = new Set(known.gated);
+  for (const id of gone.ids) ids.delete(id);
+  for (const id of gone.gated) gated.delete(id);
+  return {
+    nodes: known.nodes - gone.nodes,
+    bytes: known.bytes - gone.bytes,
+    depth: known.depth,
+    expressions: known.expressions - gone.sink.expressions.nodes,
+    ids,
+    gated,
+    references: known.references.filter((reference) => !gone.ids.has(reference.nodeId)),
+  };
+}
+
+/** The result's walk over what arrives, seeded with what stayed. */
+function arriving(
+  key: object,
+  result: UiTree,
+  limits: ValidateTreeOptions["limits"],
+  { reused, rebuilt }: Kinds,
+  index: TreeIndex,
+  seed: Seed,
+): TreeContext | undefined {
+  const pending: Pending[] = [];
+  const ctx = seededWalk(
+    key,
+    limits,
+    (ctx, node, depth, parentId, parentKind) => {
+      const parent = depth === 1 ? "" : parentId;
+      if (reused.get(node as UiNode) === parent) {
+        replace(ctx, node as UiNode, depth, kindOf(index, parentId), parentKind);
+        return true;
+      }
+      if (rebuilt.get(node as UiNode)?.parent !== parent) return false;
+      pending.push({ node: node as UiNode, depth, parentKind, path: ctx.path.slice() });
+      return true;
+    },
+    seed,
+  );
+  if (!ctx) return undefined;
+  walk(ctx, result, "tree", 0, "root", "");
+  for (let next = pending.pop(); next && !ctx.stopped; next = pending.pop()) arriveChildren(ctx, next, rebuilt);
+  return ctx;
+}
+
+/** A kept child under a parent whose kind changed is placed again (the walk's own placement rule). */
+function replace(ctx: TreeContext, child: UiNode, depth: number, was: string | undefined, parentKind: string): void {
+  if (depth === 1 || was === parentKind) return;
+  ctx.structureSink.nodeId = child.id;
+  ctx.structure.node(parentKind, child.kind, depth, Object.hasOwn(child, "children"), ctx.structureSink);
+}
+
+/** A rebuilt node's new place and its children member; only the children out of their base place are walked. */
+function arriveChildren(ctx: TreeContext, { node, depth, parentKind, path }: Pending, rebuilt: Kinds["rebuilt"]) {
+  ctx.structureSink.nodeId = node.id;
+  ctx.structure.node(parentKind, node.kind, depth, Object.hasOwn(node, "children"), ctx.structureSink);
+  const children = node.children;
+  if (!children) return;
+  const { base: pair, moved } = rebuilt.get(node) as Rebuilt;
+  ctx.path.length = 0;
+  ctx.path.push(...path, "children");
+  frameChildren(ctx, children, node.id, node.kind, moved);
+  if (!moved) return;
+  const before = pair.children ?? [];
+  for (let i = 0; i < children.length && !ctx.stopped; i++) {
+    if (children[i] === before[i]) continue;
+    ctx.path.push(i);
+    walk(ctx, children[i], "node", depth + 1, node.id, node.kind);
+    ctx.path.pop();
   }
 }
 

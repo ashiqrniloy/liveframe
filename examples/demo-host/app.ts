@@ -1,5 +1,8 @@
 import {
+  type CompiledValidator,
+  compileValidator,
   type DesignSystem,
+  type Manifest,
   type Result,
   type Theme,
   validateCapabilities,
@@ -22,6 +25,20 @@ export const catalog = valid(validateCatalog(catalogDocument));
 export const capabilities = valid(validateCapabilities(capabilitiesDocument));
 export const theme = valid(validateTheme(themeDocument, catalog.vocabulary));
 export const designSystem = valid(validateDesignSystem(designSystemDocument, { catalog, registry: {} }));
+
+const validators = new WeakMap<Manifest, CompiledValidator>();
+/**
+ * One validator per manifest object, compiled once. The surface and the client transport take the same object, so a
+ * patched tree the transport accepted is not walked again by the surface.
+ */
+export function validatorFor(manifest: Manifest): CompiledValidator {
+  let validator = validators.get(manifest);
+  if (!validator) {
+    validator = compileValidator({ catalog, capabilities, manifest });
+    validators.set(manifest, validator);
+  }
+  return validator;
+}
 
 // A second theme and design system, derived from the first, so a page can show and switch between two of each.
 const warm = {

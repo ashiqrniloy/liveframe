@@ -1,11 +1,31 @@
-import { expect, test } from "bun:test";
-import { diffTrees, type Intent, type IntentOrigin, type Manifest, type UiTree } from "../index.ts";
-import { createTransport, type SurfaceFrame, type TransportOptions, type TransportReport } from "../surface/index.ts";
+import { expect, spyOn, test } from "bun:test";
+import {
+  type Catalog,
+  compileValidator,
+  diffTrees,
+  type Intent,
+  type IntentOrigin,
+  type Manifest,
+  type UiTree,
+} from "../index.ts";
+import {
+  createSurfaceCore,
+  createTransport,
+  type SurfaceFrame,
+  type TransportOptions,
+  type TransportReport,
+} from "../surface/index.ts";
+import agentHome from "./fixtures/proof/agent-home.manifest.json" with { type: "json" };
+import capabilities from "./fixtures/proof/capabilities.json" with { type: "json" };
+import rawCatalog from "./fixtures/proof/catalog.json" with { type: "json" };
 
-const manifest = { format: "liveframe/manifest/1" } as unknown as Manifest;
+const catalog = rawCatalog as unknown as Catalog;
+const manifest = agentHome as unknown as Manifest;
+/** The validator the surface would use for `manifest`; the transport is handed the same object. */
+const validator = compileValidator({ catalog, capabilities, manifest });
 const tree = (revision: number, text = `r${revision}`, surfaceId = "s"): UiTree => ({
   format: "liveframe/1",
-  catalogId: "test@1",
+  catalogId: catalog.catalogId,
   surfaceId,
   revision,
   root: { id: "root", kind: "text", props: { text } },
@@ -34,6 +54,7 @@ function harness(overrides: Partial<TransportOptions> = {}) {
     send: (placementId, post) => posts.push({ placementId, post }),
     request: (placementId) => requested.push(placementId),
     draw: ({ tree }) => void drawn.push(tree),
+    validator: () => validator,
     report: (entry) => reports.push(entry),
     ...overrides,
   });
@@ -161,6 +182,38 @@ test("a_patch_that_does_not_apply_is_reported_and_asks_for_the_tree", () => {
   expect(shown()).toBe("r1");
 });
 
+test("a_patch_whose_tree_the_validator_rejects_is_reported_and_asks_for_the_tree", () => {
+  const { transport, reports, requested, drawn, shown } = harness();
+  transport.receive(whole(1));
+  const invalid = { ...tree(2), root: { id: "root", kind: "text", props: { text: 42 } } } as unknown as UiTree;
+  const diffed = diffTrees(tree(1), invalid);
+  if (!diffed.ok) throw new Error("diff failed");
+  transport.receive({ placementId: "inbox", revision: 2, hash: "h", patch: diffed.value });
+  expect(reports).toMatchObject([
+    { type: "patch-failed", placementId: "inbox", errors: [{ pointer: "/root/props/text" }] },
+  ]);
+  expect(requested).toEqual(["inbox"]);
+  expect(drawn).toHaveLength(1);
+  expect(shown()).toBe("r1");
+});
+
+test("a_patched_tree_is_drawn_without_a_second_walk", () => {
+  const core = createSurfaceCore({ catalog, validator, onIntent: () => {} });
+  const walk = spyOn(validator, "validateTree");
+  try {
+    const { transport } = harness({ draw: ({ tree }) => core.accept(tree).ok, limits: { nodes: 100 } });
+    transport.receive(whole(1));
+    // The surface walks the whole tree it is handed; the patched tree after it was accepted by the transport.
+    expect(walk).toHaveBeenCalledTimes(1);
+    transport.receive(patch(1, 2));
+    expect(transport.accepted()).toEqual({ inbox: 2 });
+    expect(walk).toHaveBeenCalledTimes(1);
+    expect(core.snapshot().root?.props).toEqual({ text: "r2" });
+  } finally {
+    walk.mockRestore();
+  }
+});
+
 test("a_tree_the_surface_rejects_does_not_advance_the_view", () => {
   let accept = false;
   const { transport } = harness({ draw: () => accept });
@@ -214,11 +267,20 @@ test("renderer_guide_transport_example_runs", async () => {
   const block = section.slice(section.indexOf("```ts\n") + 6, section.indexOf("\n```", section.indexOf("```ts\n")));
   const body = block.replace(/^import .*\n/, "");
   const shown: unknown[] = [];
-  const run = new Function("createTransport", "postIntent", "loadSurface", "show", "decodedFrames", body);
+  const run = new Function(
+    "createTransport",
+    "postIntent",
+    "loadSurface",
+    "validatorFor",
+    "show",
+    "decodedFrames",
+    body,
+  );
   run(
     createTransport,
     () => Promise.resolve(),
     () => Promise.resolve(),
+    () => validator,
     (placementId: string, shownTree: UiTree, _: Manifest, onIntent: unknown) =>
       shown.push({ placementId, revision: shownTree.revision, onIntent: typeof onIntent }),
     [whole(1), patch(1, 2)],

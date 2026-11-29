@@ -309,6 +309,8 @@ type Entry = {
   readonly shown: number | undefined;
   /** The node's children that read `shown`. */
   readonly readers: ReadonlySet<UiNode>;
+  /** The local state this entry was last built or found current under. */
+  local: LocalState;
 };
 
 /** What a node and its subtree read, found once per tree node. */
@@ -319,6 +321,8 @@ type Subtree = {
   readonly readsShown: boolean;
   /** The node's children that read `shown`. */
   readonly readers: ReadonlySet<UiNode>;
+  /** Whether any child or anything beneath it reads local state or `shown`. */
+  readonly childrenRead: boolean;
 };
 
 /** A host emit held while another is in flight: sent from a later tree only if it offers the same intent. */
@@ -766,6 +770,8 @@ export function createSurfaceCore(options: SurfaceCoreOptions): SurfaceCore {
 export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore {
   const { catalog, validator } = options;
   const failed = new WeakSet<UiNode>();
+  /** Whether any node has failed: until one does, the reuse pass skips a subtree by identity alone. */
+  let failures = false;
   const entries = new WeakMap<UiNode, Entry>();
   const compiled = new WeakMap<UiNode, Bindings | null>();
   const subtrees = new WeakMap<UiNode, Subtree>();
@@ -808,15 +814,25 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     }
     return found ?? undefined;
   }
-  /** The local keys read by a node or anything beneath it, and its children that read `shown`. */
-  function subtreeOf(node: UiNode): Subtree {
+  /**
+   * The local keys read by a node or anything beneath it, and its children that read `shown`. When no child of
+   * `previous`, the node this one replaces, read anything, its children still in place read nothing either, so only
+   * the others are looked at.
+   */
+  function subtreeOf(node: UiNode, previous?: UiNode): Subtree {
     const known = subtrees.get(node);
     if (known) return known;
     const bindings = bindingsOf(node);
     const keys = new Set(bindings?.reads);
     const readers: UiNode[] = [];
-    for (const child of node.children ?? []) {
+    const children = node.children ?? [];
+    const quiet = quietChildren(node, previous);
+    let childrenRead = false;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i] as UiNode;
+      if (quiet?.[i] === child) continue;
       const below = subtreeOf(child);
+      if (below.reads.length || below.readsShown) childrenRead = true;
       for (const key of below.reads) keys.add(key);
       if (below.readsShown) readers.push(child);
     }
@@ -824,9 +840,17 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       reads: keys.size ? Object.freeze([...keys]) : NONE,
       readsShown: bindings?.readsShown === true,
       readers: readers.length ? new Set(readers) : NO_READERS,
+      childrenRead,
     };
     subtrees.set(node, subtree);
     return subtree;
+  }
+
+  /** The children of `previous`, the node `node` replaces, when none of them read anything. */
+  function quietChildren(node: UiNode, previous: UiNode | undefined): readonly UiNode[] | undefined {
+    if (!previous || !node.children?.length) return undefined;
+    const last = subtrees.get(previous);
+    return last && !last.childrenRead ? previous.children : undefined;
   }
 
   type ResolvedWrite = { readonly key: string; readonly value: Json; readonly until?: "revision" };
@@ -911,22 +935,23 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     return items;
   }
 
-  /** A node with children: its context is reused when its props and every child context are the same objects. */
+  /**
+   * A node with children: its context is reused when its props and every child context are the same objects.
+   * `previous` is the node this one replaces in the accepted tree. When that node was built under this same local
+   * state and drew every child, a child that is still its own child object at the same position keeps the context
+   * drawn for it then, by identity alone; the others are built, each against the previous node's child of its id
+   * at its position.
+   */
   function branch(
     node: UiNode,
     before: Entry | undefined,
     bound: Readonly<Record<string, Json>> | undefined,
     local: LocalState,
     readers: ReadonlySet<UiNode>,
-  ) {
+    previous: UiNode | undefined,
+  ): NodeContext {
     const children = node.children ?? [];
-    let items: NodeContext[] = [];
-    if (readers.size) items = countedItems(children, readers, local);
-    else
-      for (const child of children) {
-        const built = build(child, local);
-        if (built) items.push(built);
-      }
+    const items = readers.size ? countedItems(children, readers, local) : drawnItems(node, local, previous);
     const prior = before?.context;
     const same =
       prior !== undefined &&
@@ -935,6 +960,35 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       prior.items.every((item, i) => item === items[i]) &&
       sameJson(before?.props, bound);
     return same ? prior : context(core, node, bound ?? node.props, items);
+  }
+
+  /** Each child's context, in order; a child still in place under `previous` keeps the one drawn for it. */
+  function drawnItems(node: UiNode, local: LocalState, previous: UiNode | undefined): NodeContext[] {
+    const children = node.children ?? [];
+    const old = previous?.children ?? [];
+    const reuse = drawnBefore(node, local, previous);
+    const items: NodeContext[] = [];
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i] as UiNode;
+      const prior = old[i];
+      const made =
+        reuse && child === prior ? reuse[i] : build(child, local, 0, prior?.id === child.id ? prior : undefined);
+      if (made) items.push(made);
+    }
+    return items;
+  }
+
+  /** The items `previous` drew under this same local state, when they line up with its children (it drew each one). */
+  function drawnBefore(
+    node: UiNode,
+    local: LocalState,
+    previous: UiNode | undefined,
+  ): readonly NodeContext[] | undefined {
+    if (!previous || previous === node || !node.children?.length) return undefined;
+    const last = entries.get(previous);
+    const context = last?.local === local ? last.context : undefined;
+    if (!context || context.fault) return undefined;
+    return context.items.length === (previous.children?.length ?? 0) ? context.items : undefined;
   }
 
   /**
@@ -998,17 +1052,21 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
   /**
    * The context of a node and its subtree, or undefined when a `when` hides it. A node is rebuilt only when
    * a local key it, or anything beneath it, reads has changed; an unchanged result keeps its identity so an
-   * adapter's cache and a framework's reconciliation skip it.
+   * adapter's cache and a framework's reconciliation skip it. `previous` is the node this one replaces in the
+   * accepted tree, if any (see `branch`).
    */
-  function build(node: UiNode, local: LocalState, shown = 0): NodeContext | undefined {
+  function build(node: UiNode, local: LocalState, shown = 0, previous?: UiNode): NodeContext | undefined {
     const before = entries.get(node);
     if (
       before &&
       (before.shown === undefined || before.shown === shown) &&
-      before.seen.every((value, i) => value === local[before.reads[i] as string])
-    )
+      (before.local === local || before.seen.every((value, i) => value === local[before.reads[i] as string]))
+    ) {
+      // Everything beneath reads only what was compared, so the recorded child contexts are current too.
+      before.local = local;
       return before.context;
-    const { reads, readers } = before ?? subtreeOf(node);
+    }
+    const { reads, readers } = before ?? subtreeOf(node, previous);
     const bindings = bindingsOf(node);
     const evaluated = bindings ? evaluateBindings(node, bindings, local, validator, shown) : undefined;
     let result: NodeContext | undefined;
@@ -1022,10 +1080,11 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       }
     } else if (!(evaluated && "hidden" in evaluated)) {
       props = evaluated?.bound ? evaluated.props : undefined;
-      result = branch(node, before, props, local, readers);
+      result = branch(node, before, props, local, readers, previous);
     }
     const read = bindings?.readsShown ? shown : undefined;
-    entries.set(node, { reads, seen: reads.map((key) => local[key]), context: result, props, shown: read, readers });
+    const seen = reads.map((key) => local[key]);
+    entries.set(node, { reads, seen, context: result, props, shown: read, readers, local });
     return result;
   }
 
@@ -1105,12 +1164,12 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     } else if (core.pendingRevert.size > 0) {
       values = revertedLocal(core.local, core.pendingRevert);
     }
-    const shared = shareNodes(tree, next, failed);
+    const shared = shareNodes(tree, next, failures ? failed : undefined);
     const snapshot = snapshotOf({
       valid: true,
       errors: NO_ERRORS,
       tree: shared,
-      root: build(shared.root, values),
+      root: build(shared.root, values, 0, tree?.root),
       local: values,
     });
     return { input, base, snapshot, result: { ok: true, value: snapshot }, accepted: true };
@@ -1160,6 +1219,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     },
     fail(node) {
       failed.add(node);
+      failures = true;
       if (options.onEvent) notify(options, { type: "implementation-failed", nodeId: node.id, kind: node.kind });
     },
   };

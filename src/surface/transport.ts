@@ -3,7 +3,9 @@
 import type { LiveframeError } from "../errors.ts";
 import type { Manifest } from "../formats/manifest.ts";
 import type { Intent, IntentOrigin, UiTree } from "../formats/tree.ts";
-import { applyPatch } from "../validate/patch.ts";
+import type { CompiledValidator } from "../validate/compile.ts";
+import { validatePatched } from "../validate/patched.ts";
+import type { ValidateTreeOptions } from "../validate/tree.ts";
 
 /** What `onIntent` posts through `send`: the intent, its origin and every revision the client has drawn. */
 export type TransportPost = {
@@ -31,6 +33,13 @@ export type TransportOptions = {
   readonly request: (placementId: string) => unknown;
   /** Hand a tree to the adapter, whose surface validates it (law 2). `false` means it was rejected: the view holds. */
   readonly draw: (view: { placementId: string; tree: UiTree; manifest: Manifest }) => unknown;
+  /**
+   * The validator the adapter's surface checks this placement's trees with: the same object, so a patched tree the
+   * transport accepted with it is not walked again by the surface (spec §10).
+   */
+  readonly validator: (view: { readonly placementId: string; readonly manifest: Manifest }) => CompiledValidator;
+  /** The `limits` that surface validates with, when they are not the defaults. */
+  readonly limits?: ValidateTreeOptions["limits"];
   readonly report?: (report: TransportReport) => void;
 };
 
@@ -52,7 +61,7 @@ type Shaped = { placementId: string; revision: number; hash: string; surfaceId: 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The shape and order fields of a frame, or `undefined`. Trees and patches are checked by the core and `applyPatch`. */
+/** The shape and order fields of a frame, or `undefined`. Trees are checked by the core, patches by `validatePatched`. */
 function shape(frame: unknown): Shaped | undefined {
   if (!isRecord(frame) || typeof frame.placementId !== "string" || typeof frame.hash !== "string") return undefined;
   const { revision } = frame;
@@ -66,10 +75,11 @@ function shape(frame: unknown): Shaped | undefined {
 
 /**
  * Connects surfaces to a host (spec §11): applies frames in revision order, asks once for a whole tree after a gap,
- * and keeps the last valid view drawn. It never validates a tree as trusted: the adapter's core does, on every arrival.
+ * and keeps the last valid view drawn. A patch is accepted with `validatePatched` against the held tree and the
+ * surface's own validator; the adapter's core validates every other arrival.
  */
 export function createTransport(options: TransportOptions): Transport {
-  const { send, request, draw, report = () => {} } = options;
+  const { send, request, draw, validator, limits, report = () => {} } = options;
   const placements = new Set(options.placements);
   const held = new Map<string, Held>();
   const awaiting = new Set<string>();
@@ -83,16 +93,17 @@ export function createTransport(options: TransportOptions): Transport {
   }
 
   /**
-   * The patch step, kept in one place so incremental validation can replace it: the view a patch gives, or
-   * `undefined` after asking for a whole tree when it is not for the held tree or does not apply.
+   * The view a patch gives, accepted by checking what it touched against the held tree (spec §9.1), or `undefined`
+   * after asking for a whole tree when it is not for the held tree, does not apply or gives an invalid tree.
    */
   function patched(next: Extract<Shaped, { patch: unknown }>, view: Held | undefined): Held | undefined {
     const { placementId } = next;
     if (awaiting.has(placementId)) return undefined;
     if (view?.tree.surfaceId === next.surfaceId && next.patch.base === view.tree.revision && next.hash === view.hash) {
-      const applied = applyPatch(view.tree, next.patch);
-      if (applied.ok) return { ...view, tree: applied.value };
-      report({ type: "patch-failed", placementId, errors: applied.errors });
+      const using = validator({ placementId, manifest: view.manifest });
+      const accepted = validatePatched(view.tree, next.patch, using, limits === undefined ? undefined : { limits });
+      if (accepted.ok) return { ...view, tree: accepted.value };
+      report({ type: "patch-failed", placementId, errors: accepted.errors });
     }
     ask(placementId);
     return undefined;

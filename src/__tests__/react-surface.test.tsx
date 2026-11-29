@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import validTree from "../../conformance/corpus/ui-tree/docs/valid.json" with { type: "json" };
 import { slotClass, styleDeclarations, surfaceAttributes } from "../css/index.ts";
-import type { UiNode, UiTree } from "../index.ts";
+import { applyPatch, type UiNode, type UiTree, validatePatched } from "../index.ts";
 import type { ImplementationProps, Item } from "../react/index.ts";
 import type { SurfaceEvent } from "../surface/index.ts";
 import { shareNodes } from "../surface/share.ts";
@@ -168,6 +168,33 @@ test("invalid_tree_renders_only_the_fallback", () => {
     expect(html).not.toContain("Revision");
     expect(html).not.toContain("lf_stack");
   }
+  expect(calls).toBe(0);
+});
+
+test("patched_tree_with_an_invalid_row_draws_the_fallback", () => {
+  let calls = 0;
+  const { Surface } = renderer(() => {
+    calls++;
+  });
+  const base = tree();
+  expect(validator.validateTree(base).ok).toBe(true);
+  const patch = {
+    format: "liveframe/tree-patch/1",
+    catalogId: base.catalogId,
+    surfaceId: base.surfaceId,
+    base: base.revision,
+    revision: base.revision + 1,
+    ops: [{ op: "set", id: "root/first", kind: "text", props: { text: 42 } }],
+  };
+  // The base is known, but the touched row fails, so `validatePatched` rejects the patch with the walk's error.
+  const next = validatePatched(base, patch, validator);
+  expect(next.ok).toBe(false);
+  // The applied tree reaches the surface unknown to its validator, which walks it and draws only the fallback.
+  const applied = applyPatch(base, patch);
+  if (!applied.ok) throw new Error("the patch applies");
+  const html = renderToString(<Surface {...surfaceProps} tree={applied.value} />);
+  expect(html).toContain("<p>Unavailable</p>");
+  expect(html).not.toContain("Counter");
   expect(calls).toBe(0);
 });
 

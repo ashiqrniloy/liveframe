@@ -10,8 +10,8 @@ import { toElements } from "../scripts/fixtures/elements.ts";
 import { browserHost } from "../src/__tests__/fixtures/conformance-browser-host.ts";
 import catalog from "../src/__tests__/fixtures/proof/catalog.json" with { type: "json" };
 import {
-  renderer as surfaceRenderer,
   surfaceProps,
+  renderer as surfaceRenderer,
   validator as surfaceValidator,
 } from "../src/__tests__/fixtures/react-surface.tsx";
 import { countNodes } from "../src/__tests__/fixtures/render-workloads.ts";
@@ -433,7 +433,7 @@ try {
           `| Host diffTrees ms | ${median(revisions.map((entry) => entry.diffMs)).toFixed(3)} | ${p95(revisions.map((entry) => entry.diffMs)).toFixed(3)} | ${Math.max(...revisions.map((entry) => entry.diffMs)).toFixed(3)} |`,
           ...(["applyMs", "endToEndMs"] as const).map(
             (name) =>
-              `| ${name === "applyMs" ? "Browser applyPatch ms" : "Browser end-to-end ms (parse + apply + flushSync)"} | ${median(axis(name)).toFixed(3)} | ${p95(axis(name)).toFixed(3)} | ${Math.max(...axis(name)).toFixed(3)} |`,
+              `| ${name === "applyMs" ? "Browser validatePatched ms" : "Browser end-to-end ms (parse + apply + flushSync)"} | ${median(axis(name)).toFixed(3)} | ${p95(axis(name)).toFixed(3)} | ${Math.max(...axis(name)).toFixed(3)} |`,
           ),
         ]
       : []),

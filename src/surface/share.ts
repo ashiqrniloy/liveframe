@@ -9,7 +9,9 @@ type Shared = { node: UiNode; equal: boolean; blocked: boolean };
 // Bottom-up so a subtree is compared and substituted once. A node is reused only when its
 // whole subtree is unchanged and nothing in it failed; a failed node's ancestors must not be
 // reused either, or their cached element would keep the failed child's boundary on fallback.
-function shareNode(previous: UiNode | undefined, next: UiNode, failed: FailedNodes): Shared {
+function shareNode(previous: UiNode | undefined, next: UiNode, failed: FailedNodes | undefined): Shared {
+  // The accepted tree's own object is unchanged, and with no failed node recorded nothing in it blocks reuse.
+  if (previous === next && !failed) return { node: next, equal: true, blocked: false };
   let equal =
     previous !== undefined &&
     previous.id === next.id &&
@@ -21,15 +23,20 @@ function shareNode(previous: UiNode | undefined, next: UiNode, failed: FailedNod
     sameJson(previous.when, next.when) &&
     sameJson(previous.bind, next.bind) &&
     (previous.children?.length ?? 0) === (next.children?.length ?? 0);
-  let blocked = previous !== undefined && failed.has(previous);
-  let changed = false;
+  let blocked = previous !== undefined && failed?.has(previous) === true;
   // Ids are unique in a validated tree, so a child's previous node is the one with its id among
   // the previous parent's children, wherever it moved. The same position is tried first, so the
   // map is built only once a child has moved.
   const before = previous?.children;
+  const after = next.children ?? [];
   let byId: Map<string, UiNode> | undefined;
-  const children = next.children?.map((child, index) => {
+  // Copied only once a child is substituted.
+  let children: UiNode[] | undefined;
+  for (let index = 0; index < after.length; index++) {
+    const child = after[index] as UiNode;
     let prior = before?.[index];
+    // In place and the accepted tree's own object: an identity compare is the whole check.
+    if (prior === child && !failed) continue;
     if (prior?.id !== child.id) {
       byId ??= new Map(before?.map((node) => [node.id, node]));
       prior = byId.get(child.id);
@@ -38,20 +45,23 @@ function shareNode(previous: UiNode | undefined, next: UiNode, failed: FailedNod
     // The parent is unchanged only if each child is unchanged and still in the same position.
     if (!shared.equal || prior !== before?.[index]) equal = false;
     if (shared.blocked) blocked = true;
-    if (shared.node !== child) changed = true;
-    return shared.node;
-  });
+    if (shared.node !== child) {
+      children ??= after.slice();
+      children[index] = shared.node;
+    }
+  }
   if (equal && !blocked && previous) return { node: previous, equal: true, blocked };
-  const node = changed ? { ...next, ...(children === undefined ? {} : { children }) } : next;
+  const node = children ? { ...next, children } : next;
   return { node, equal, blocked };
 }
 
 /**
  * Substitutes the accepted tree's node objects for every subtree whose value is unchanged since
  * that tree, so React skips it by element identity. Runs after arrival validation, so a shared
- * node draws exactly the validated value.
+ * node draws exactly the validated value. `failed` is absent while no node has failed, so a subtree that is the
+ * accepted tree's own object is reused without visiting it.
  */
-export function shareNodes(previous: UiTree | undefined, next: UiTree, failed: FailedNodes): UiTree {
+export function shareNodes(previous: UiTree | undefined, next: UiTree, failed: FailedNodes | undefined): UiTree {
   if (!previous || previous.surfaceId !== next.surfaceId) return next;
   const root = shareNode(previous.root, next.root, failed);
   return root.node === next.root ? next : { ...next, root: root.node };

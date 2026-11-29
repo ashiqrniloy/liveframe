@@ -2,13 +2,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  applyPatch,
   type Intent,
   type IntentOrigin,
+  type Manifest,
   type TreePatch,
   type UiNode,
   type UiTree,
+  validatePatched,
 } from "@arnilo/liveframe";
+import { validatorFor } from "../app.ts";
 import type { startHost } from "../server.ts";
 import { readDraft } from "../widgets/draft.ts";
 
@@ -34,20 +36,24 @@ export async function frames(response: Response): Promise<Frame[]> {
     .map((line) => JSON.parse(line) as Frame);
 }
 /**
- * The frames with every patch applied, as a client that accepts each one would hold them. A frame after the first of a
- * placement is a patch against the one before it, so a test that wants whole trees resolves the stream.
+ * The frames with every patch accepted, as a client that accepts each one would hold them. A frame after the first of
+ * a placement is a patch against the one before it, so a test that wants whole trees resolves the stream. Each patch
+ * is accepted with `validatePatched` and the validator of the placement's manifest, as the client transport does.
  */
 export function settled(sent: readonly Frame[]): Snapshot[] {
-  const held = new Map<string, UiTree>();
+  const held = new Map<string, { tree: UiTree; manifest: Manifest }>();
   return sent.map((frame) => {
     let tree = frame.tree;
+    let manifest = frame.manifest as Manifest;
     if (!tree) {
       const base = held.get(frame.placementId);
-      const applied = base && frame.patch ? applyPatch(base, frame.patch) : undefined;
-      if (!applied?.ok) throw new Error(`Frame for ${frame.placementId} has neither a tree nor a patch that applies`);
-      tree = applied.value;
+      const accepted =
+        base && frame.patch ? validatePatched(base.tree, frame.patch, validatorFor(base.manifest)) : undefined;
+      if (!accepted?.ok) throw new Error(`Frame for ${frame.placementId} has neither a tree nor a patch that is valid`);
+      tree = accepted.value;
+      manifest = base?.manifest as Manifest;
     }
-    held.set(frame.placementId, tree);
+    held.set(frame.placementId, { tree, manifest });
     return { ...frame, tree } as Snapshot;
   });
 }

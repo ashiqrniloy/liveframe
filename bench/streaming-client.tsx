@@ -1,14 +1,14 @@
 import { Profiler, version as reactVersion } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { validator as windowedValidator } from "../packages/starter/src/__tests__/windowed.tsx";
 import { catalog as starterCatalog } from "../packages/starter/src/catalog.ts";
 import { designSystem as starterDesignSystem } from "../packages/starter/src/design-system.ts";
 import { implementations as starterImplementations } from "../packages/starter/src/implementations.tsx";
 import { styles as starterStyles } from "../packages/starter/src/styles.ts";
 import { themes as starterThemes } from "../packages/starter/src/themes.ts";
-import { validator as windowedValidator } from "../packages/starter/src/__tests__/windowed.tsx";
 import { renderer, surfaceProps, validator } from "../src/__tests__/fixtures/react-surface.tsx";
-import { applyPatch, type UiTree } from "../src/index.ts";
+import { type UiTree, validatePatched } from "../src/index.ts";
 import { createRenderer } from "../src/react/index.ts";
 import { shareNodes } from "../src/surface/share.ts";
 
@@ -108,7 +108,6 @@ const validateTree = validator.validateTree;
 };
 
 let previous: UiTree | undefined;
-const noneFailed = { has: () => false };
 
 function mount(initial: string | null) {
   previous = initial === null ? undefined : (JSON.parse(initial) as UiTree);
@@ -123,8 +122,9 @@ function step(json: string, patchMode: boolean): Sample {
   let applyMs = 0;
   if (patchMode) {
     if (!previous) throw new Error("Missing patch base");
+    // Applied and accepted from what it touched, as the client transport does: the surface does not walk it again.
     const applyStarted = performance.now();
-    const applied = applyPatch(previous, parsed);
+    const applied = validatePatched(previous, parsed, validator);
     applyMs = performance.now() - applyStarted;
     if (!applied.ok) throw new Error(JSON.stringify(applied.errors));
     tree = applied.value;
@@ -132,7 +132,7 @@ function step(json: string, patchMode: boolean): Sample {
   validationMs = 0;
   // The renderer runs this same pass inside flushSync; timing it here isolates its cost.
   const reuseStarted = performance.now();
-  if (previous) shareNodes(previous, tree, noneFailed);
+  if (previous) shareNodes(previous, tree, undefined);
   const reuseMs = performance.now() - reuseStarted;
   let profilerMs: number | undefined;
   const commitStarted = performance.now();

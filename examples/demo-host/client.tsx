@@ -1,5 +1,6 @@
 import { createTransport } from "@arnilo/liveframe/surface";
 import { createRoot } from "react-dom/client";
+import { validatorFor } from "./app.ts";
 import { DemoSurface } from "./view.tsx";
 
 const app = document.getElementById("app");
@@ -25,7 +26,10 @@ const say = (message: string) => {
 };
 
 const drawn = new Set<string>();
-/** The transport keeps revision order and asks for a whole tree after a gap. <Surface> validates every tree (law 2). */
+/**
+ * The transport keeps revision order and asks for a whole tree after a gap. It accepts a patch by checking what it
+ * touched with the surface's own validator; <Surface> validates every other tree (law 2).
+ */
 const transport = createTransport({
   placements: ids,
   // Intents are requests: the server re-checks each one before it changes state or runs an action. Its answer is a
@@ -44,6 +48,7 @@ const transport = createTransport({
     await receiveAll(response);
   },
   request: (id) => load(id),
+  validator: ({ manifest }) => validatorFor(manifest),
   draw: ({ placementId, tree, manifest }) => {
     roots
       .get(placementId)

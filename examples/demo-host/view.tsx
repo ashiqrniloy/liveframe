@@ -1,7 +1,6 @@
-import { compileValidator, type Intent, type IntentOrigin, type Manifest, type UiTree } from "@arnilo/liveframe";
+import type { Intent, IntentOrigin, Manifest, UiTree } from "@arnilo/liveframe";
 import { createRenderer } from "@arnilo/liveframe/react";
-import { useMemo } from "react";
-import { capabilities, catalog, designSystem, theme } from "./app.ts";
+import { catalog, designSystem, theme, validatorFor } from "./app.ts";
 import { implementations } from "./primitives/index.tsx";
 
 const { Surface } = createRenderer({ catalog, implementations });
@@ -17,11 +16,10 @@ export function DemoSurface({
   manifest: Manifest;
   onIntent: (intent: Intent, origin: IntentOrigin) => void;
 }) {
-  const validator = useMemo(() => compileValidator({ catalog, capabilities, manifest }), [manifest]);
   return (
     <Surface
       tree={tree}
-      validator={validator}
+      validator={validatorFor(manifest)}
       theme={theme}
       designSystem={designSystem}
       onIntent={onIntent}

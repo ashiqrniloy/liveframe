@@ -1,16 +1,15 @@
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { applyPatch, diffTrees } from "../index.ts";
+import { applyPatch, diffTrees, type TreePatch, type UiTree, validatePatched } from "../index.ts";
 import { GuideSurface, tree, validator } from "./fixtures/renderer-guide.tsx";
 
-const patchSnippet = `import { applyPatch, type TreePatch, type UiTree } from "@arnilo/liveframe";
+const patchSnippet = `import { type TreePatch, type UiTree, validatePatched } from "@arnilo/liveframe";
 
 function receivePatch(current: UiTree, patch: TreePatch) {
-  const result = applyPatch(current, patch);
+  // \`validator\` is the one passed to <Surface>, so the accepted tree is not walked again.
+  const result = validatePatched(current, patch, validator);
   if (!result.ok) return requestWholeTree();
-  const checked = validator.validateTree(result.value);
-  if (!checked.ok) return requestWholeTree();
-  setTree(checked.value); // host state passed to <Surface tree={...} />
+  setTree(result.value); // host state passed to <Surface tree={...} />
 }`;
 
 test("renderer_guide_example_runs", async () => {
@@ -37,4 +36,36 @@ test("renderer_guide_example_runs", async () => {
   const html = renderToString(<GuideSurface tree={invalid} onIntent={() => {}} />);
   expect(html).toContain("<p>Unavailable</p>");
   expect(html).not.toContain("<button");
+});
+
+test("renderer_guide_patch_example_runs", () => {
+  const body = new Bun.Transpiler({ loader: "ts" }).transformSync(patchSnippet.replace(/^import .*\n/, ""));
+  const set: UiTree[] = [];
+  let asked = 0;
+  const receivePatch = new Function(
+    "validatePatched",
+    "validator",
+    "requestWholeTree",
+    "setTree",
+    `${body}\nreturn receivePatch;`,
+  )(
+    validatePatched,
+    validator,
+    () => asked++,
+    (next: UiTree) => set.push(next),
+  ) as (current: UiTree, patch: TreePatch) => void;
+  expect(validator.validateTree(tree).ok).toBe(true);
+  const next = { ...tree, revision: 2, root: { ...tree.root, props: { label: "Claimed" } } };
+  const patch = diffTrees(tree, next);
+  if (!patch.ok) throw new Error("diff failed");
+  receivePatch(tree, patch.value);
+  expect(set).toHaveLength(1);
+  expect(set[0]).toEqual(next);
+  expect(renderToString(<GuideSurface tree={set[0] as UiTree} onIntent={() => {}} />)).toContain(">Claimed<");
+  // A patch whose tree is invalid asks for the whole tree and sets nothing.
+  const bad = diffTrees(tree, { ...next, root: { ...tree.root, props: { label: 42 } } } as unknown as UiTree);
+  if (!bad.ok) throw new Error("diff failed");
+  receivePatch(tree, bad.value);
+  expect(asked).toBe(1);
+  expect(set).toHaveLength(1);
 });

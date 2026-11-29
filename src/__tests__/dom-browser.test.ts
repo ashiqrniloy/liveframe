@@ -214,6 +214,29 @@ test("two_fast_emits_under_latency_both_take_effect", async () => {
   });
 }, 30000);
 
+test("patched_tree_with_an_invalid_row_draws_the_fallback", async () => {
+  await withPage(async (page) => {
+    const outcome = await page.evaluate(() => {
+      const t = window.domTest;
+      t.update(1, [
+        ["a", "A"],
+        ["b", "B"],
+      ]);
+      // One row of a known base turns invalid: the patch is rejected, and the applied tree is validated whole.
+      const invalid = t.patch([{ op: "set", id: "root/b", kind: "text", props: { text: 42 as never } }]);
+      const fallback = t.container.querySelector(".fallback") !== null && t.element("root/a") === null;
+      // The same row made valid again is accepted from the patch alone, and draws.
+      const valid = t.patch([{ op: "set", id: "root/b", kind: "text", props: { text: "B2" } }]);
+      const props = t.element("root/b")?.querySelector("[data-props]")?.getAttribute("data-props");
+      return { invalid, fallback, valid, props };
+    });
+    expect(outcome.invalid).toEqual({ patched: false, drawn: false });
+    expect(outcome.fallback).toBe(true);
+    expect(outcome.valid).toEqual({ patched: true, drawn: true });
+    expect(outcome.props).toBe(JSON.stringify({ text: "B2" }));
+  });
+}, 30000);
+
 test("dom_invalid_arrival_draws_only_the_fallback", async () => {
   await withPage(async (page) => {
     const outcome = await page.evaluate(() => {

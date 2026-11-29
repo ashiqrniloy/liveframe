@@ -138,9 +138,12 @@ operations the manifest does not name while preserving validator behaviour;
 handle its typed errors before sending. See [capability pruning](formats.md#capabilities).
 Backend validation does not replace browser validation: the transport is untrusted.
 
-For patch streaming, apply patches in the browser host and pass the resulting whole
-tree to `Surface`. Arrival validation still checks the complete tree. Keep served
-trees immutable: `applyPatch` shares untouched nodes, and `Surface` reuses their
+For patch streaming, accept each patch with `validatePatched` in the browser host and
+pass the resulting whole tree to `Surface`. When the current tree was accepted by the
+same validator, only what the patch touched is checked against it, and `Surface` does
+not walk the result again; any other tree is validated whole, on arrival or by
+`validatePatched` itself. Keep served
+trees immutable: a patched tree shares untouched nodes, and `Surface` reuses their
 contexts and React elements. Unchanged primitives can still update their own local
 state; their events name the currently accepted revision. Replacing the validator or
 portal container, or turning diagnostics on or off, resets the node cache. A new
@@ -163,14 +166,13 @@ ancestors, so an error clears as soon as the implementation recovers. Reuse only
 substitutes deep-equal values, so the drawn tree is always the validated arrival.
 
 ```ts
-import { applyPatch, type TreePatch, type UiTree } from "@arnilo/liveframe";
+import { type TreePatch, type UiTree, validatePatched } from "@arnilo/liveframe";
 
 function receivePatch(current: UiTree, patch: TreePatch) {
-  const result = applyPatch(current, patch);
+  // `validator` is the one passed to <Surface>, so the accepted tree is not walked again.
+  const result = validatePatched(current, patch, validator);
   if (!result.ok) return requestWholeTree();
-  const checked = validator.validateTree(result.value);
-  if (!checked.ok) return requestWholeTree();
-  setTree(checked.value); // host state passed to <Surface tree={...} />
+  setTree(result.value); // host state passed to <Surface tree={...} />
 }
 ```
 
@@ -554,15 +556,18 @@ const transport = createTransport({
   placements: ["inbox"],
   send: (placementId, post) => postIntent(placementId, post), // resolves once its frames are received
   request: (placementId) => loadSurface(placementId), // its frames come back through transport.receive
+  validator: ({ manifest }) => validatorFor(manifest), // the same validator `show` gives the surface
   draw: ({ placementId, tree, manifest }) => show(placementId, tree, manifest, transport.onIntent(placementId)),
 });
 for (const frame of decodedFrames) transport.receive(frame);
 ```
 
-Here `postIntent`, `loadSurface`, `show` and the decoding are yours: the
-transport has no `fetch`, DOM or wire encoding. `show` renders `<Surface>` (or
-`/dom`'s `mount`) with the tree, a validator compiled from the manifest, and the
-`onIntent` the transport gives it.
+Here `postIntent`, `loadSurface`, `show`, `validatorFor` and the decoding are
+yours: the transport has no `fetch`, DOM or wire encoding. `show` renders
+`<Surface>` (or `/dom`'s `mount`) with the tree, `validatorFor(manifest)` and
+the `onIntent` the transport gives it. `validatorFor` returns one validator per
+manifest object, compiled once, so the transport and the surface hold the same
+object. Pass `limits` as well when the surface has its own.
 
 - A frame is untrusted. One that is not a frame, a tree without its manifest, or
   a frame for a placement you did not list is ignored and passed to `report`.
@@ -570,9 +575,12 @@ transport has no `fetch`, DOM or wire encoding. `show` renders `<Surface>` (or
   reordered frames never move the view back. A tree with a new `surfaceId`
   replaces the view.
 - A patch applies only when its base is the drawn revision and its `hash` the
-  drawn package's. Otherwise, or when it does not apply, the transport calls
-  `request` once and ignores that placement's patches until a tree arrives or
-  the request settles.
+  drawn package's. It is accepted with `validatePatched` and the validator you
+  return, so only what it touched is checked against the drawn tree, and the
+  surface does not validate the result again. Otherwise, or when it does not
+  apply or gives an invalid tree, the transport reports it, calls `request` once
+  and ignores that placement's patches until a tree arrives or the request
+  settles. The last valid view stays drawn.
 - `draw` may return `false` when the surface rejected the tree; the transport
   then keeps counting from the last tree it drew. The surface still validates
   every arrival (law 2), and the last valid view stays drawn.

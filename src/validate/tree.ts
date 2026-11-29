@@ -551,6 +551,32 @@ function walkItems(
   }
 }
 
+/**
+ * @internal A rebuilt node's children member counted from its child count alone: the key framing, the brackets and
+ * the separators, as `walkItems` counts them. With `rules`, the parent's forbidden-children and count rules run
+ * over `children` as well. The children are the caller's to walk (`validatePatched`, spec §10).
+ */
+export function frameChildren(
+  ctx: TreeContext,
+  children: readonly unknown[],
+  nodeId: string,
+  nodeKind: string,
+  rules: boolean,
+): void {
+  const separators = children.length ? (children.length - 1) * SEPARATOR_BYTES : 0;
+  add(ctx, memberBytes("children", false) + CONTAINER_BYTES + separators, nodeId);
+  if (!rules || ctx.stopped) return;
+  const { structure, structureSink } = ctx;
+  if (structure.forbidsChildren(nodeKind) && children.length)
+    fail(ctx, "no children for this kind", nodeId, INVALID_CHILDREN);
+  if (!(structure.children.get(nodeKind) instanceof Map)) return;
+  const counts = newTally();
+  for (const child of children)
+    if (isRecord(child) && typeof child.kind === "string") tallyKind(counts, child.kind, Object.hasOwn(child, "when"));
+  structureSink.nodeId = nodeId;
+  structure.counts(nodeKind, counts.all, structureSink, counts.gated);
+}
+
 /** The mode a member's value is walked in: the tree's `root` is a node, a node's `children` its children. */
 function memberMode(mode: Mode, key: string): Mode {
   if (mode === "tree" && key === "root") return "node";

@@ -381,6 +381,27 @@ describe("validatePatched rejections (law 2)", () => {
       },
     });
     rejects(mixed, [{ op: "set", id: "root/s", kind: "menu", props: { label: "m" } }]);
+    // A count rule crossed under a rebuilt parent: a menu holds at most 100 items, and its kept items are not
+    // walked, so the rule is run again over the new children.
+    const items = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ id: `root/m/i${i}`, kind: "menuItem", props: { label: `${i}` } }));
+    const full = known({
+      ...rows(0),
+      root: {
+        id: "root",
+        kind: "stack",
+        props: {},
+        children: [{ id: "root/m", kind: "menu", props: { label: "m" }, children: items(100) }],
+      },
+    });
+    const extra = { id: "root/m/extra", kind: "menuItem", props: { label: "x" } };
+    rejects(full, [{ op: "insert", parent: "root/m", index: 100, node: extra }]);
+    // The same insert after a remove keeps the count, and is accepted from the touched nodes alone.
+    const swapped = patchOf(full, [
+      { op: "remove", id: "root/m/i0" },
+      { op: "insert", parent: "root/m", index: 99, node: extra },
+    ]);
+    expect(same(full, swapped)).toMatchObject({ result: { ok: true }, walks: 0 });
     // The same change is accepted incrementally when every kept child fits the new kind.
     const fitting = patchOf(mixed, [
       { op: "remove", id: "root/s/t" },

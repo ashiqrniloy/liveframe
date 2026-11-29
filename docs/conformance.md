@@ -40,7 +40,7 @@ its order: shape, manifest and scenarios, the SDK-only import rule, then the
 hash. A port that verifies packages must reproduce `hash-mismatch` at `/hash`
 and `forbidden-import` at the offending line (`/code/<line>`).
 
-The `tree-patch` cases run `applyPatch(base, doc)` followed, on success, by whole-tree validation with `catalog`, `capabilities` and `manifest`. Application failures point into the patch; final validation failures point into the resulting tree.
+The `tree-patch` cases run `applyPatch(base, doc)` followed, on success, by whole-tree validation with `catalog`, `capabilities` and `manifest`. Application failures point into the patch; final validation failures point into the resulting tree. A port may omit the incremental path (`validatePatched`, which checks only what a patch touched against a base the same validator accepted, and validates anything else whole). A port that has it must give exactly these results, errors included, on a known base and on an unknown one.
 
 Each case has `{ inputs, options, expect }`. `inputs.doc` names the
 document under test; any other input names a supporting document by role

@@ -154,6 +154,13 @@ The author's code is about 2% of a render. The rest is library work done twice o
 3. **Skip re-renders when inputs are unchanged** (spec §8). The host caches on widget version plus a hash of the inputs.
 4. **Patches or compression only when a measurement calls for them** (spec §9). 75 KB of repetitive JSON gzips small, and the spec already defers patches until measured.
 
+Accepting a patch on the client is gated at 4,900 nodes: a one-row `set` patch, accepted with `validatePatched` against the tree the validator accepted last and then by the surface core (its reuse pass and context build), costs under 1 ms of CPU, against 7 ms with `applyPatch` and a whole walk (`bench/patched.bench.ts`). Only the touched nodes and their parent's children are visited, the children by identity alone; the first patch of a base builds its id index once.
+
+| Step, one-row `set` at 4,900 nodes (Bun 1.4.5, host load 22–24, CPU time) | Cost |
+|---|---|
+| `applyPatch` then `validateTree` then `createSurfaceCore().accept` | 7.1 ms |
+| `validatePatched` then `createSurfaceCore().accept` (gate: under 1 ms) | 0.66–0.73 ms |
+
 Request-time host pipeline measured in Plan 034 on the 204.6 KB `agent-home` code package (171.7 KB scenarios, 679 emitted nodes, `inProcessRunner()`, `verifiedPackages()` with deeply frozen install documents; Linux, Bun 1.4.4 under concurrent host load ~13–17, `bun --conditions liveframe:source bench/host.bench.ts`, CPU time):
 
 | Step | Cost (`memoryStore` / `fileStore`) |

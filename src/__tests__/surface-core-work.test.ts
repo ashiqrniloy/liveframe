@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { compileValidator, type UiNode, type UiTree, validateCatalog } from "@arnilo/liveframe";
+import { compileValidator, type UiNode, type UiTree, validateCatalog, validatePatched } from "@arnilo/liveframe";
 import { createSurfaceCore } from "@arnilo/liveframe/surface";
 import catalogJson from "./fixtures/proof/catalog.json" with { type: "json" };
 import capabilities from "./fixtures/widgets/capabilities.json" with { type: "json" };
@@ -133,6 +133,7 @@ describe("surface core work", () => {
     // Recorded before intent raising and context construction left the core's closure. The frame slots of
     // `local`, `self` and `shown` are fixed once per module, so compiling a node's bindings builds one scope fewer.
     // Plan 046 Task 2: the walk freezes and writes its acceptance record, and the core looks it up once.
+    // Plan 046 Task 4: until a node fails, the reuse pass does not consult the failed set.
     const none = { freezes: 0, mapGet: 0, setHas: 0, sets: 0, weakMapGet: 0, weakMapSet: 0, weakSetHas: 0 };
     expect(counts).toEqual({
       firstArrival: {
@@ -151,11 +152,115 @@ describe("surface core work", () => {
         sets: 204,
         weakMapGet: 611,
         weakMapSet: 305,
-        weakSetHas: 103,
+        weakSetHas: 0,
       },
       sameInput: none,
       setLocal: { ...none, freezes: 3, mapGet: 3, weakMapGet: 155, weakMapSet: 51 },
       confirmedAction: { ...none, freezes: 4, mapGet: 1 },
     });
+  });
+
+  /** `rows` text rows under the root, each node wrapped so a read of any of its fields records its id in `read`. */
+  function watchedRows(count: number, read: Set<string>): UiTree {
+    const watched = (node: UiNode): UiNode =>
+      new Proxy(node, {
+        get(target, key, receiver) {
+          read.add(target.id);
+          return Reflect.get(target, key, receiver);
+        },
+      });
+    const children = Array.from({ length: count }, (_, i) =>
+      watched({ id: `root/r${i}`, kind: "text", props: { text: `row ${i}` } }),
+    );
+    return {
+      format: "liveframe/1",
+      catalogId: catalog.catalogId,
+      surfaceId: "s",
+      revision: 1,
+      root: watched({ id: "root", kind: "stack", props: {}, children }),
+    };
+  }
+
+  const setRow = (base: UiTree, id: string, text: string) => ({
+    format: "liveframe/tree-patch/1",
+    catalogId: base.catalogId,
+    surfaceId: base.surfaceId,
+    base: base.revision,
+    revision: base.revision + 1,
+    ops: [{ op: "set", id, kind: "text", props: { text } }],
+  });
+
+  test("accepting_a_patched_tree_visits_only_the_touched_path", () => {
+    const read = new Set<string>();
+    const base = watchedRows(4899, read);
+    const core = createSurfaceCore({ catalog, validator, onIntent: () => {} });
+    expect(core.accept(base).ok).toBe(true);
+    expect(read.size).toBe(4900);
+    // The first patch on a base builds its id index once; the patches after it carry that index.
+    const first = validatePatched(base, setRow(base, "root/r1", "first"), validator);
+    if (!first.ok || !core.accept(first.value).ok) throw new Error("first patch");
+    read.clear();
+    const next = validatePatched(first.value, setRow(first.value, "root/r2000", "changed"), validator);
+    if (!next.ok) throw new Error(JSON.stringify(next.errors));
+    // The patch reads the row it replaces, by identity for every other row.
+    expect([...read].sort()).toEqual(["root/r2000"]);
+    read.clear();
+    let accepted: ReturnType<typeof core.accept> | undefined;
+    const counts = work(() => {
+      accepted = core.accept(next.value);
+    });
+    // The reuse pass and the context build compare the root's other 4,898 rows by identity: no field of theirs
+    // is read, and no table is consulted for them. The row's old version is compared with its new one.
+    expect([...read].sort()).toEqual(["root/r2000"]);
+    expect(counts).toEqual({ freezes: 3, mapGet: 4, setHas: 0, sets: 2, weakMapGet: 15, weakMapSet: 6, weakSetHas: 0 });
+    if (!accepted?.ok) throw new Error("accepted");
+    const items = accepted.value.root?.items ?? [];
+    expect(items).toHaveLength(4899);
+    expect(items[2000]?.props).toEqual({ text: "changed" });
+    expect(accepted.value.tree).toBe(next.value);
+  });
+
+  test("a_failed_node_still_blocks_reuse_of_its_ancestors", () => {
+    const group = (id: string, rows: number): UiNode => ({
+      id: `root/${id}`,
+      kind: "stack",
+      props: {},
+      children: Array.from({ length: rows }, (_, i) => ({
+        id: `root/${id}/r${i}`,
+        kind: "text",
+        props: { text: `${id} ${i}` },
+      })),
+    });
+    const first: UiTree = {
+      format: "liveframe/1",
+      catalogId: catalog.catalogId,
+      surfaceId: "s",
+      revision: 1,
+      root: { id: "root", kind: "stack", props: {}, children: [group("a", 3), group("b", 3)] },
+    };
+    const core = createSurfaceCore({ catalog, validator, onIntent: () => {} });
+    expect(core.accept(first).ok).toBe(true);
+    const [a, b] = first.root.children as UiNode[];
+    const failedRow = a?.children?.[1] as UiNode;
+    const before = core.snapshot().root?.items[0]?.items[1];
+    core.fail(failedRow);
+    // An equal tree in new objects: the failed row and its ancestors are not reused, so the row is retried, and
+    // the group with no failure is still the accepted tree's own object.
+    const second = JSON.parse(JSON.stringify({ ...first, revision: 2 })) as UiTree;
+    const shared = core.accept(second);
+    if (!shared.ok) throw new Error("accepted");
+    const tree = shared.value.tree as UiTree;
+    expect(tree.root).not.toBe(first.root);
+    expect(tree.root.children?.[0]).not.toBe(a);
+    expect(tree.root.children?.[0]?.children?.[1]).not.toBe(failedRow);
+    expect(tree.root.children?.[1]).toBe(b);
+    expect(shared.value.root?.items[0]?.items[1]).not.toBe(before);
+    // A patch on the result after a failure still accepts and draws the patched row.
+    const patched = validatePatched(tree, setRow(tree, "root/b/r0", "again"), validator);
+    if (!patched.ok) throw new Error(JSON.stringify(patched.errors));
+    const after = core.accept(patched.value);
+    if (!after.ok) throw new Error("accepted");
+    expect(after.value.root?.items[1]?.items[0]?.props).toEqual({ text: "again" });
+    expect(after.value.root?.items[0]).toBe(shared.value.root?.items[0]);
   });
 });

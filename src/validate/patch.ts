@@ -96,10 +96,9 @@ export function applyIndexed(
     let replacement = node;
     for (let parent = parentOf(child, old); parent; parent = parentOf(child, old)) {
       const before = current(parent);
-      replacement = {
-        ...before,
-        children: (before.children ?? []).map((value) => (value === old ? replacement : value)),
-      };
+      const children = (before.children ?? []).slice();
+      for (let at = children.indexOf(old); at >= 0; at = children.indexOf(old, at + 1)) children[at] = replacement;
+      replacement = { ...before, children };
       old = before;
       replacements.set(parent, replacement);
       child = parent;
