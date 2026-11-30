@@ -102,7 +102,9 @@ Nothing after this point needs a deployment.
 
 **Tier 1, local.** The user opens a menu. The host's `menu` primitive handles it in the browser. Nothing leaves the browser, and the widget does not re-run.
 
-A widget can also declare **local state** in its manifest (`local`, `initialLocal`) and let nodes read it. A `setLocal` event writes one key in the browser, and the nodes' `when` (show or hide) and `bind` (replace a prop) expressions are evaluated again there, so a live filter over 50 rows makes no round trip and never reaches `onIntent`. The expressions are data from a closed operator list whose only inputs are `local` and the node's own props; the renderer checks every bound value against the prop schema before an implementation reads it (spec §8).
+A widget can also declare **local state** in its manifest (`local`, `initialLocal`) and let nodes read it. A `setLocal` event writes one key in the browser, or adds, removes or toggles one member of a local array (a set of expanded rows, say), and the nodes' `when` (show or hide) and `bind` (replace a prop) expressions are evaluated again there, so a live filter over 50 rows makes no round trip and never reaches `onIntent`. The expressions are data from a closed operator list whose only inputs are `local` and the node's own props; the renderer checks every bound value against the prop schema before an implementation reads it (spec §8).
+
+A widget may also offer **navigation**: `{ type: "navigate", to: "/tasks/42" }` on an event goes to the app's own router through `onNavigate`, never to the host, and only to targets the app's `capabilities.navigation` rule allows (spec §8).
 
 **Tier 2, `setState`.** The user clicks the "Mine" tab.
 1. **LF:** the renderer sees the event's intent `{ type: "setState", key: "filter", value: "mine" }` and calls `onIntent`.

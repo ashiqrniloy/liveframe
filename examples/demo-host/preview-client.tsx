@@ -40,6 +40,8 @@ async function request(path: string, intent?: { intent: Intent; origin: IntentOr
 function App({ initial }: { initial: Snapshot }) {
   const [snapshot, setSnapshot] = useState(initial);
   const [error, setError] = useState("");
+  // A preview never navigates: it shows the target the widget asked the app's router for.
+  const [navigated, setNavigated] = useState("");
   const scenario = useRef(new URLSearchParams(location.search).get("scenario") ?? initial.scenarios[0]);
   const [rendered, setRendered] = useState(scenario.current);
   // One request at a time, so a late answer for a scenario the user left cannot overwrite the current one.
@@ -79,7 +81,9 @@ function App({ initial }: { initial: Snapshot }) {
           send(`/preview/render?scenario=${encodeURIComponent(cell.scenario)}`);
         }}
         onIntent={(intent, origin) => send("/preview/intent", { intent, origin })}
+        onNavigate={(to) => setNavigated(to)}
       />
+      <p role="status">{navigated && `Navigation requested: ${navigated}`}</p>
       <p role="alert">{error}</p>
     </>
   );

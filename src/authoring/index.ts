@@ -265,12 +265,20 @@ function renderArguments(input: unknown): Result<RenderInput> {
 }
 
 /** `generated_types` `elementsSchema`: the host's `local` schema adds `when`, `bind` and the local intents (spec §7.2). */
-function elementsSchemaModule(catalog: Catalog, local: unknown): Result<{ note: string; types: string }> {
+function elementsSchemaModule(
+  catalog: Catalog,
+  capabilities: Capabilities,
+  local: unknown,
+): Result<{ note: string; types: string }> {
   const checked = local === undefined ? undefined : validateLocal(local);
   if (checked && !checked.ok) return checked;
+  const { navigation } = capabilities;
   return success({
     note: "Save this as elements.schema.json to validate agent-authored elements.",
-    types: generateElementsSchema(catalog, checked ? { local: checked.value } : {}),
+    types: generateElementsSchema(catalog, {
+      ...(checked ? { local: checked.value } : {}),
+      ...(navigation ? { navigation } : {}),
+    }),
   });
 }
 
@@ -472,7 +480,11 @@ async function setState(state: AuthoringState, input: SetStateInput): Promise<Re
     node.events && Object.hasOwn(node.events, input.origin.event) ? node.events[input.origin.event] : undefined;
   if (!offered) return failure("undeclared-event", "/origin/event", "Event was not offered by this node");
   if (offered.type !== "setState")
-    return failure("invalid-prop", "/origin/event", "Expected an offered setState event; actions are refused");
+    return failure(
+      "invalid-prop",
+      "/origin/event",
+      "Expected an offered setState event; actions and navigation are refused",
+    );
   // The preview holds no browser local state, so `value` stands for the local key a `fromLocal` event reads.
   const local =
     offered.fromLocal !== undefined && input.value !== undefined ? { [offered.fromLocal]: input.value } : undefined;
@@ -622,7 +634,7 @@ export function createAuthoring(options: AuthoringOptions) {
           note: 'Save this as ui.definitions.gen.ts and import from "./ui.definitions.gen".',
           types: generateDefinitions(catalog),
         });
-      if (module === "elementsSchema") return elementsSchemaModule(catalog, local);
+      if (module === "elementsSchema") return elementsSchemaModule(catalog, capabilities, local);
       if (module === "digest") return digestModule(catalog, capabilities, local);
       if (module !== "types")
         return {

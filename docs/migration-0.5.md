@@ -438,3 +438,9 @@ These are not registered breaks, but code that relied on the old behaviour notic
   own id; the new `listPackages` and `listVersions` hold package files to the same rule. `fileStore` always writes
   matching names, so only a file copied or renamed by hand is affected: delete it and put the record again
   ([package guide](packages.md)).
+- **`TreeIntent` gains `navigate`.** A tree's event may now hold `{ type: "navigate", to }`, which the renderer
+  hands to the app's `onNavigate` and never to `onIntent` ([navigate with the app's router](renderer.md#navigate-with-the-apps-router)). Code
+  that narrows a `TreeIntent` by ruling out `setLocal` alone, such as
+  `intent.type === "setLocal" ? … : intent.key`, no longer compiles: rule out `"navigate"` too. `EventMeta.type`
+  and `Events<D>` gain `"navigate"` in the same way, and every event prop of a generated `ui.gen.ts`, the starter's
+  `./ui` included, accepts `navigate(to)`. `Intent`, the type `onIntent` and the host receive, is unchanged.

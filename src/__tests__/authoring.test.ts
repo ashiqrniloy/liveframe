@@ -315,6 +315,19 @@ test("generated_types_default_unchanged", async () => {
   }
 });
 
+test("elements_schema_offers_navigate_under_the_servers_rule", async () => {
+  // The digest names `navigate` under the server's rule, so the elements schema an agent validates against must too.
+  const navigation = { schemes: [], relative: true } as const;
+  const a = createAuthoring({ ...options(), capabilities: { ...packageOptions.capabilities, navigation } });
+  try {
+    const { types } = value(await a.generatedTypes({ module: "elementsSchema" }));
+    expect(types).toBe(generateElementsSchema(packageOptions.catalog, { navigation }));
+    expect(JSON.stringify(JSON.parse(types).$defs.intent)).toContain('"navigate"');
+  } finally {
+    await a.close();
+  }
+});
+
 test("authoring_operations_match_mcp_tools", async () => {
   const a = createAuthoring(options());
   expect(value(await a.listPrimitives())).toEqual(packageOptions.catalog.definitions);

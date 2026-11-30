@@ -617,7 +617,7 @@ class Walk {
   // ---- intents ----
 
   intent(value: unknown, pointer: string, carries: Carries, scope: Scope): void {
-    if (!isRecord(value)) this.reject(pointer, "one setState or action intent");
+    if (!isRecord(value)) this.reject(pointer, "one setState, setLocal, navigate or action intent");
     else if (value.type === "setState") {
       if (Object.hasOwn(value, "fromLocal")) this.stateFromLocal(value, pointer);
       else this.write(value, pointer, carries, scope);
@@ -627,7 +627,7 @@ class Walk {
     else if (value.type === "action") {
       this.action(value, pointer, carries, scope);
       this.localWrites(value, pointer, carries, scope);
-    } else this.reject(at(pointer, "type"), "intent type setState or action");
+    } else this.reject(at(pointer, "type"), "intent type setState, setLocal, navigate or action");
   }
 
   localWrites(value: Raw, pointer: string, carries: Carries, scope: Scope): void {

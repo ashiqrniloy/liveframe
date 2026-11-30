@@ -381,3 +381,23 @@ Navigation is not a fourth host tier. §14 keeps routes, history and layout shel
 - §11: `onNavigate` and `no-navigate`.
 - §13: the selection and navigate renderer cases, and parent-rule parity.
 - §14 is unchanged: routes and shells stay the app's.
+
+## 11. As shipped (2026-11-30)
+
+Tasks 2–8 built the rules above, with these departures. Each task's Notes in [plan 047](../047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) gives the reason; the [impact analysis](047-impact-analysis.md) recorded the list (F9).
+
+| Rule | Designed | Shipped |
+|---|---|---|
+| A.1 | Local array items are non-nullable scalars. | The array itself is not nullable either (`invalid-document` at `/nullable`), since a membership write needs an array to act on. A missing `uniqueItems` is reported at the property pointer, not `/uniqueItems`, so the 0.4 corpus case `manifest/local-not-scalar.json` keeps its error. |
+| A.2 | Capacity weighs a string by its `maxLength`. | An `enum` string weighs its longest value. |
+| M | The digest's writing section names the three operations. | It names them only when `local` declares an array, so no committed digest changed. |
+| S.1 | A selection target has the helper's structure exactly, with description annotations. | `description` and `deprecated` are allowed, `required` may be in either order, and `mode.maxLength` may be 7 or more. |
+| S.5 | Both adapters' renderer suites gain the case. | Only `rendererBrowserSuite()` and `domRendererBrowserSuite()` do (`bulk_action_sends_the_selection`): `rendererSuite()` renders server markup and raises no events. |
+| N | `capabilities.navigation` reuses the `UrlRule` grammar. | Also: an empty `schemes` without `relative: true` is `invalid-document` at `/navigation/schemes`. |
+| N (authoring) | SDK `navigate(to)`, templates and element JSON. | Also: the generated prelude's `_Navigate` is accepted by every event prop (so each starter `./ui` component widened), and `generateElementsSchema({ navigation })` and the template schema offer `navigate` under a rule. Plan 047 Task 9a passed the rule through `liveframe gen --elements-schema --capabilities` and the MCP `elementsSchema` module. |
+| N.5 | The preview intent log records a navigation. | `<Preview onNavigate>` forwards each cell's navigation to the host, which logs it; the preview performs none. |
+| N (compatibility) | The stored-document rule: a 0.4.x validator rejects `navigate` fail-closed. | Also a TypeScript source break: `TreeIntent`, `EventMeta.type` and `Events<D>` gained `navigate`, so code that rules out only `setLocal` must rule out `navigate` too (`docs/migration-0.5.md`, "Other changes to check"). |
+| U.1 | Nullable items are refused. | A nullable array is refused too, since `null` and `[]` would share the empty text. A duplicate key is reported at `/urlState/<j>`, the later index. |
+| U | The codec's validation on the way in. | Also: `encodeUrlState` throws `LiveframeFailure` at `/state/<key>` for a bound value its schema refuses. An optional bound key absent from `state` but present in `initialState` decodes to the `initialState` value: round trip holds when each bound key is present, or absent from both (spec §7.1). The codec vectors live in `url-state.test.ts`, not the corpus. |
+| P.3 | One `CompiledStructure` method beside `forbidsChildren`. | The check lives inside `CompiledStructure.node`, which every walk already calls with the parent's kind, so no walk changed. No `catalogSuite` case: the corpus holds the rule. |
+| §10 of this note | §14 is unchanged. | Task 6 added a sentence to §14: routing stays the app's. |

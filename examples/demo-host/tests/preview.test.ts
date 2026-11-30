@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { chromium } from "playwright";
 import { startHost } from "../server.ts";
 import { readDraft } from "../widgets/draft.ts";
 import { cleanup, type Host, hello, tempDir } from "./host.ts";
@@ -125,3 +126,19 @@ test("preview_logs_an_action_and_never_dispatches_it", async () => {
   };
   expect(unknown.result.ok).toBe(false);
 });
+
+test("preview_shows_a_navigation_and_never_performs_it", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(new URL("/preview", host.url).href);
+    await page.getByRole("button", { name: "Tasks" }).first().click();
+    await page.getByText("Navigation requested: ?placement=tasks").waitFor({ timeout: 15000 });
+    // Selecting the cell writes its query; the navigation itself changes nothing.
+    const after = new URL(page.url());
+    expect(after.pathname).toBe("/preview");
+    expect(after.searchParams.has("placement")).toBe(false);
+  } finally {
+    await browser.close();
+  }
+}, 60000);

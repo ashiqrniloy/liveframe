@@ -55,7 +55,12 @@ type _Navigate = { readonly type: "navigate"; readonly to: string };
 type _ExplicitIntent =
   | _Navigate
   | { readonly type: "setState"; readonly key: string; readonly value: _Json }
-  | { readonly type: "setLocal"; readonly key: string; readonly value: _Json }
+  | {
+      readonly type: "setLocal";
+      readonly key: string;
+      readonly value: _Json;
+      readonly op?: "set" | "add" | "remove" | "toggle";
+    }
   | {
       readonly type: "action";
       readonly name: string;

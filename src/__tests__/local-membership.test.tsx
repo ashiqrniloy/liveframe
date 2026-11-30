@@ -18,6 +18,7 @@ import { createSurfaceCore, type SurfaceEvent } from "@arnilo/liveframe/surface"
 import { generateDigest } from "../sdk/gen.ts";
 import { renderTemplate, type Template, validateTemplate } from "../template/index.ts";
 import catalogJson from "./fixtures/proof/catalog.json" with { type: "json" };
+import type { Button } from "./fixtures/widgets/ui.gen.ts";
 
 const checked = validateCatalog(catalogJson);
 if (!checked.ok) throw new Error("catalog");
@@ -274,5 +275,17 @@ describe("membership write validation", () => {
     expect(generateDigest(catalog, { capabilities, local: localSchema })).toContain(
       '"op": "add" | "remove" | "toggle"',
     );
+  });
+});
+
+describe("generated explicit intents", () => {
+  test("generated_explicit_intent_takes_a_membership_write", () => {
+    // A literal intent on a generated event prop may name the membership operation, as `local.toggle` does.
+    type Press = NonNullable<Parameters<typeof Button>[0]["onPress"]>;
+    const toggle: Press = { type: "setLocal", key: "expanded", value: "a", op: "toggle" };
+    expect(toggle).toMatchObject({ op: "toggle" });
+    // @ts-expect-error an operation outside set, add, remove and toggle is refused
+    const unknown: Press = { type: "setLocal", key: "expanded", value: "a", op: "flip" };
+    expect(unknown).toBeDefined();
   });
 });

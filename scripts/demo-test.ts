@@ -53,5 +53,15 @@ try {
   await Bun.write(manifestPath, manifest);
   await rm(join(demo, "bun.lock"), { force: true });
 }
+// Each widget's `ui.gen.ts` is what the packed `liveframe gen` writes for the demo's catalog. A published
+// version may generate older text, so only the checkout's archive is held to it.
+if (!registry) {
+  const widgets = join(demo, "widgets");
+  for (const name of (await readdir(widgets)).sort()) {
+    const out = join(widgets, name, "ui.gen.ts");
+    if (await Bun.file(out).exists())
+      run(["bun", "node_modules/.bin/liveframe", "gen", "catalog.json", "--out", out, "--check"], demo);
+  }
+}
 run(["bun", "run", "typecheck"], demo);
 run(["bun", "run", "test", ...process.argv.slice(2).filter((arg) => arg !== "--registry")], demo);

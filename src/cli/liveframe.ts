@@ -226,7 +226,7 @@ async function checkPackagesCommand(args: string[]): Promise<number> {
 }
 
 const genUsage =
-  "Usage: liveframe gen <catalog.json> --out <file> [--check] [--implementations | --elements-schema [--local <file>] | --template-schema [--manifest <file>] [--capabilities <file>] [--structured-subset] | --digest [--capabilities <file>] [--local <file>] [--budget <chars>]]";
+  "Usage: liveframe gen <catalog.json> --out <file> [--check] [--implementations | --elements-schema [--local <file>] [--capabilities <file>] | --template-schema [--manifest <file>] [--capabilities <file>] [--structured-subset] | --digest [--capabilities <file>] [--local <file>] [--budget <chars>]]";
 
 const genBooleans = [
   "--check",
@@ -258,7 +258,7 @@ function genFlags(flags: string[]) {
   const manifest = values.get("--manifest");
   const capabilities = values.get("--capabilities");
   if (!template && (subset || manifest)) throw new Error(genUsage);
-  if (!template && !digest && capabilities) throw new Error(genUsage);
+  if (!template && !digest && !elements && capabilities) throw new Error(genUsage);
   const local = values.get("--local");
   if (!elements && !digest && local) throw new Error(genUsage);
   const budgetText = values.get("--budget");
@@ -331,22 +331,34 @@ async function digest(
   }
 }
 
+/** `--elements-schema`: element JSON for the catalog, with the optional `local` schema and the capabilities' navigation rule. */
+async function elementsSchema(
+  catalog: Catalog,
+  flags: { capabilities: string | undefined; local: string | undefined },
+): Promise<GenOutput> {
+  // The `local` file holds the object schema the caller passes to `ephemeralManifest` (spec §8).
+  const local = flags.local ? validateLocal(await Bun.file(flags.local).json()) : undefined;
+  if (local && !local.ok) return local;
+  const capabilities = flags.capabilities ? validateCapabilities(await Bun.file(flags.capabilities).json()) : undefined;
+  if (capabilities && !capabilities.ok) return capabilities;
+  const navigation = capabilities?.value.navigation;
+  return {
+    ok: true,
+    text: generateElementsSchema(catalog, {
+      ...(local ? { local: local.value } : {}),
+      ...(navigation ? { navigation } : {}),
+    }),
+  };
+}
+
 type GenOutput = { ok: true; text: string } | { ok: false; errors: readonly unknown[]; exit?: number };
 
 /** The text the selected `gen` mode writes, or the errors of the documents it read. */
 async function genOutput(catalog: Catalog, gen: ReturnType<typeof genFlags>): Promise<GenOutput> {
   if (gen.template) return templateSchema(catalog, gen);
   if (gen.digest) return digest(catalog, gen);
-  if (gen.elements && gen.local) {
-    // The `local` file holds the object schema the caller passes to `ephemeralManifest` (spec §8).
-    const local = validateLocal(await Bun.file(gen.local).json());
-    return local.ok ? { ok: true, text: generateElementsSchema(catalog, { local: local.value }) } : local;
-  }
-  const text = gen.elements
-    ? generateElementsSchema(catalog)
-    : gen.implementations
-      ? generateDefinitions(catalog)
-      : generate(catalog);
+  if (gen.elements) return elementsSchema(catalog, gen);
+  const text = gen.implementations ? generateDefinitions(catalog) : generate(catalog);
   return { ok: true, text };
 }
 

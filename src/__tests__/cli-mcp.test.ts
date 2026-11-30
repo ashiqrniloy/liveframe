@@ -14,6 +14,7 @@ import { type Capabilities, validateCapabilities } from "../formats/capabilities
 import { type Catalog, validateCatalog } from "../formats/catalog.ts";
 import type { LiveframeError } from "../index.ts";
 import { pack } from "../pack/pack.ts";
+import { generateElementsSchema } from "../sdk/gen.ts";
 import { inProcessRunner } from "../preview/index.ts";
 import { createPreview } from "../preview/session.ts";
 import { libraryDraft, sharedLibrary } from "./fixtures/libraries.ts";
@@ -480,6 +481,26 @@ test("elements_schema_with_local_matches_cli_bytes", async () => {
       expect(bad.exitCode).toBe(2);
       expect(bad.stderr.toString()).toContain("/local/properties/q/maxLength");
     });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30000);
+
+test("elements_schema_cli_takes_the_capabilities_navigation_rule", async () => {
+  const dir = await temp();
+  try {
+    const capabilitiesFile = join(dir, "capabilities.json");
+    const out = join(dir, "elements.schema.json");
+    const navigation = { schemes: [], relative: true };
+    await Bun.write(capabilitiesFile, JSON.stringify({ ...capabilities, navigation }));
+    const gen = (...flags: string[]) =>
+      Bun.spawnSync(["bun", "src/cli/liveframe.ts", "gen", `${fixtures}/proof/catalog.json`, "--out", out, ...flags]);
+    expect(gen("--elements-schema", "--capabilities", capabilitiesFile).exitCode).toBe(0);
+    const installed = validateCatalog(catalog);
+    if (!installed.ok) throw new Error("fixture catalog");
+    expect(await Bun.file(out).text()).toBe(generateElementsSchema(installed.value, { navigation }));
+    // Capabilities are still refused where no generator reads them.
+    expect(gen("--implementations", "--capabilities", capabilitiesFile).exitCode).toBe(2);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -78,9 +78,16 @@ type _Responsive<T> =
       readonly "bp.md"?: T;
     };
 type _Child = _Element | null | undefined | boolean | readonly _Child[];
+type _Navigate = { readonly type: "navigate"; readonly to: string };
 type _ExplicitIntent =
+  | _Navigate
   | { readonly type: "setState"; readonly key: string; readonly value: _Json }
-  | { readonly type: "setLocal"; readonly key: string; readonly value: _Json }
+  | {
+      readonly type: "setLocal";
+      readonly key: string;
+      readonly value: _Json;
+      readonly op?: "set" | "add" | "remove" | "toggle";
+    }
   | {
       readonly type: "action";
       readonly name: string;
@@ -88,7 +95,6 @@ type _ExplicitIntent =
       readonly bind?: never;
       readonly bindAll?: never;
     };
-
 import type { NodeRef as _NodeRef } from "@arnilo/liveframe";
 
 /**
@@ -141,6 +147,7 @@ export const Box = primitive<{
     readonly semantics?: _Expr;
     readonly label?: _Expr;
   };
+  readonly focus?: boolean;
   readonly children?: _Child;
 }>("box");
 
@@ -196,6 +203,7 @@ export const Stack = primitive<{
     readonly semantics?: _Expr;
     readonly label?: _Expr;
   };
+  readonly focus?: boolean;
   readonly children?: _Child;
 }>("stack");
 
@@ -251,6 +259,7 @@ export const Inline = primitive<{
     readonly semantics?: _Expr;
     readonly label?: _Expr;
   };
+  readonly focus?: boolean;
   readonly children?: _Child;
 }>("inline");
 
@@ -291,6 +300,7 @@ export const Text = primitive<{
   readonly bind?: {
     readonly text?: _Expr;
   };
+  readonly focus?: boolean;
 }>("text");
 
 /**
@@ -328,6 +338,7 @@ export const Hint = primitive<{
   readonly bind?: {
     readonly text?: _Expr;
   };
+  readonly focus?: boolean;
 }>("hint");
 
 /**
@@ -369,6 +380,7 @@ export const Heading = primitive<{
     readonly text?: _Expr;
     readonly level?: _Expr;
   };
+  readonly focus?: boolean;
 }>("heading");
 
 /**
@@ -393,6 +405,7 @@ export const Button = primitive<{
     readonly current?: _Expr;
     readonly pressed?: _Expr;
   };
+  readonly focus?: boolean;
 }>("button");
 
 /**
@@ -432,8 +445,8 @@ export const TextField = primitive<{
   readonly position?: _Responsive<"static" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
-  readonly onChange?: _Intent | _LocalIntent;
-  readonly onCommit?: _Intent | _LocalIntent;
+  readonly onChange?: _Intent | _LocalIntent | _Navigate;
+  readonly onCommit?: _Intent | _LocalIntent | _Navigate;
   readonly when?: _Expr;
   readonly bind?: {
     readonly label?: _Expr;
@@ -444,6 +457,7 @@ export const TextField = primitive<{
     readonly readOnly?: _Expr;
     readonly maxLength?: _Expr;
   };
+  readonly focus?: boolean;
 }>("textField");
 
 /**
@@ -483,5 +497,6 @@ export const Dialog = primitive<{
     readonly label?: _Expr;
     readonly open?: _Expr;
   };
+  readonly focus?: boolean;
   readonly children?: _Child;
 }>("dialog");
