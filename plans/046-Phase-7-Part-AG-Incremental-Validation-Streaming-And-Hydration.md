@@ -672,7 +672,61 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - **For Task 10.** List under the security sweep: the Suspense browser case is where law 2's server half (an invalid tree streams only the fallback) and the portal rule meet adopters. The `node:stream` premise in this task's code-quality line was wrong; the impact analysis should say the host-API list in spec §13 does not let `/conformance/react` import Node built-ins.
     - **Check.** `bun run check`: build, gen, typecheck, lint, format, and 2,506 tests pass, 6 skip, 1 fail: `spec_paragraphs_stay_short`, on the §11 bullet this task had lengthened. The additions were split into their own bullets; `docs-spec-structure.test.ts` and the other docs and guide tests (59) then passed. The full run was not repeated after that docs-only change. An earlier run failed `gen:check` because a `biome check --write` over `src/__tests__` had reformatted generated and unrelated files; those were restored from `HEAD`.
 
-- [ ] Task 10: Analyze architectural impact and dispose of every finding
+- [x] Task 10a: Close the impact-analysis findings F1–F8 and F10
+  - Acceptance Criteria:
+    - Functional: each `execute` finding of `plans/evidence/046-impact-analysis.md` is done. F1: the README's streaming example uses `validatePatched`, and its root, `/sdk` and `/react` rows name this plan's exports. F2: the stream guide says where `validator`, `llm`, `send` and `now` come from, `end()`'s comment gives its revision, and the stale `shown` is gone. F3: `docs/security.md` says a tree changed after acceptance is not walked again. F4: the skill's host-API line says which host API each subpath gets. F5 to F7 and F10: plans 049, 050 and 054 are amended. F8: the design note has an "As shipped" section.
+    - Performance: n/a — docs and plan text.
+    - Code Quality: the README example stays executed by `readme-guide.test.tsx`, and the guide loop by `sdk-guide.test.ts`.
+    - Security: F3 states the one condition under which an accepted tree is not re-checked.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution`, `karpathy-guidelines`.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - The findings table; `src/__tests__/portability.test.ts:20-52`; `src/host/render.ts:190-205`; `src/validate/patch.ts:19-60`.
+    - Options Considered:
+      - none beyond the approved dispositions.
+    - Chosen Approach:
+      - One docs-and-plans task. No code change in `src/` beyond the README fixture's `export`.
+    - API Notes and Examples:
+      - none.
+    - Files to Create/Edit:
+      - `README.md`, `src/__tests__/fixtures/readme-quickstart.tsx` (exports `validator`), `src/__tests__/readme-guide.test.tsx`, `docs/sdk.md`, `docs/security.md`, `.agents/skills/liveframe-execution/SKILL.md`, plans 049, 050 and 054, `plans/evidence/046-incremental-acceptance-design.md`, `plans/backlog.md`.
+  - Test Cases to Write:
+    - none new; `readme_quickstart_runs` now executes `validatePatched`.
+  - Notes (executed 2026-11-30):
+    - Done as listed. The README quickstart's `validator` is exported, so the patch snippet can pass it; `readme_quickstart_runs` checks the README holds the fixture and the snippet word for word and runs both. The backlog entry "Make the streaming guide's loop self-contained and exact" is closed (A1 and A2 here, A3 in Tasks 5 and 6), F9 is an update on "Re-run the full benchmark suite on a quiet host", and the Further Action on the take-per-push margin is its own P4 entry.
+
+- [x] Task 10b: Hydrate beside a pending boundary in WebKit, and say when a streamed client starts (F11)
+  - Acceptance Criteria:
+    - Functional: `surface_hydrates_while_a_sibling_boundary_is_pending` and `arrival_during_pending_hydration_is_accepted_once` pass in Chromium, Firefox and WebKit. A third case pins what React's async module bootstrap does: it hydrates beside the pending boundary in Chromium and Firefox, and in WebKit only once the response ends. `docs/renderer.md` and spec §11 say when a streamed client starts and how to make it start early in WebKit.
+    - Performance: n/a.
+    - Code Quality: test-only. The fixture builds the streaming client as an IIFE and inlines it with `bootstrapScriptContent`; `?bootstrap=module` keeps the external form.
+    - Security: none. Law 2 is unchanged; the cases assert no recoverable error.
+  - Approach:
+    - Skills to Use:
+      - `investigate-first` — the failure was ambiguous between the library, the fixture and the engine.
+    - Library Documentation to Check Before Implementation:
+      - none beyond Task 9's React lookup; the engine behaviour was probed directly.
+    - Documentation Reviewed:
+      - `src/__tests__/react-browser.test.tsx` (the `/stream` route and the two cases); `src/__tests__/fixtures/react-streaming-client.tsx`.
+    - Options Considered:
+      - Skip the two cases in WebKit — rejected: the guide would then promise early hydration the repository never shows in Safari's engine.
+      - `bootstrapScripts` with the ESM bundle — rejected: a classic script makes the bundle's top-level `var name` the global `window.name` (always a string), so the client throws in every engine.
+    - Chosen Approach:
+      - An inline IIFE bootstrap, waits polled on a timer, and a pinned module-bootstrap case.
+    - Files to Create/Edit:
+      - `src/__tests__/react-browser.test.tsx`; `docs/renderer.md`; `docs/spec.md` §11; `CHANGELOG.md`.
+  - Test Cases to Write:
+    - `an_async_module_bootstrap_hydrates_beside_a_pending_boundary_except_in_webkit`.
+  - Notes (executed 2026-11-30):
+    - **Cause, from a React-free probe** (an open `text/html` response, Playwright's WebKit on Linux): WebKit fetches an external async script, classic or module, and does not run it while the document is loading, even 8 s and 64 KB later. An inline script runs as it arrives. WebKit also commits nothing until about 8 KB of body have arrived, and it runs no animation frame while loading. Playwright's default `waitForFunction` polling, `waitForSelector` and `click` actionability checks all wait on animation frames, so they hang there.
+    - **Changes.** The fixture builds the streaming client as an IIFE and inlines it with `bootstrapScriptContent`, and `?bootstrap=module` serves React's async module form. A `poll` helper waits on a 50 ms timer, and the clicks inside the still-loading window use `dispatchEvent("click")`. `docs/renderer.md` "Stream the server render" and a spec §11 bullet say an external async bootstrap runs in WebKit only once the document has loaded, and that an inline one runs as it arrives. The CHANGELOG's LF-39 Added line says so too.
+    - **Tests.** The three cases pass in Chromium, Firefox and WebKit. With the old fixture, the two Task 9 cases failed in WebKit every time, at load 11 and at load 27.
+    - Real Safari was not run. The statement is worded as checked with Playwright's WebKit build.
+
+- [x] Task 10: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/046-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists the patched-accept, stream end-to-end, whole-tree arrival and hydration rows before and after.
@@ -697,22 +751,34 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/046-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-11-30):
+    - `plans/evidence/046-impact-analysis.md` records the twelve areas, the laws per addition, every place a walk is skipped with the record read that allows it, the code-quality sweep, and before and after rows for the patched accept, the stream end to end, whole-tree and patched arrival, hydration and the validator. It found eleven findings. The owner approved every recommended disposition: F1 to F8 and F10 executed in Task 10a, F11 in Task 10b, and F9 folded into the quiet-host backlog entry.
+    - Plan 050 learns that R9's compiled walk already writes the record, so the first `checkOffered` after `renderPlacement` no longer walks the tree. Its Task 2 is amended.
+    - Verification: `bun run check` passed whole (2,508 pass, 6 skip, 0 fail), and so did `demo:test`, `guide:test` and Firefox's whole suite. WebKit's two failures were fixed in Task 10b. `release:gate` still fails at the MCP step (plan 045 F11, backlog P1, plan 049). Details are in the evidence's Verification section.
 
 ## Verification (whole plan)
 
 - `bun run check`
 - `bun run bench` (includes `bench/patched.bench.ts` and `bench/stream-e2e.bench.ts`)
 - `bun --conditions liveframe:source bench/streaming.bench.ts --production` and `--patches --production`
-- `bun test --conditions liveframe:source ./src/__tests__/validate-patched.test.ts ./src/__tests__/patch-differential.test.ts ./src/__tests__/tree-rule-parity.test.ts ./src/__tests__/sdk-stream.test.ts ./src/__tests__/react-ssr.test.tsx ./src/__tests__/conformance-renderer-browser.test.tsx`
+- `bun test --conditions liveframe:source ./src/__tests__/patched.test.ts ./src/__tests__/patch-differential.test.ts ./src/__tests__/tree-rule-parity.test.ts ./src/__tests__/sdk-stream.test.ts ./src/__tests__/react-ssr.test.tsx ./src/__tests__/conformance-renderer-browser.test.tsx`
 - `LIVEFRAME_BROWSER=webkit bun run test` and `LIVEFRAME_BROWSER=firefox bun run test`
 - `bun run demo:test` and `bun run guide:test`
 - `bun run release:gate`
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **The every-change stream row is recorded, not gated** (Task 7, owner's choice 2026-11-29). At 4,003 nodes it takes 0.6 to 1.0 s against the 500 ms first proposed, and its cost grows with the square of the document, because each update copies the carried id index and the id set and makes about eight identity passes over the growing list. Plan 050 Task 9 owns it.
+- **The patch-byte bound is 2.5 times, not the request's 1.5** (Task 1 decision). With single-node inserts the bound is unreachable on framing alone (about 2.05 times at any frame size). Plan 050 adds the multi-node insert and the 1.5 times gate.
+- **The record holds the id set, not a node index** (Task 2). Building index entries in the walk cost 4 to 5%. The node index stays `patch.ts`'s per-tree cache, carried by `validatePatched`. The first patch of a base still builds it, at about 1 ms for 4,900 nodes.
+- **The record's deepest level is an upper bound after an incremental accept** (Task 3, design V.4). A patch that makes the tree shallower leaves the recorded depth higher, which can only make a later core walk a tree it could have skipped.
+- **H.5's guard has no test** (Task 8). React batches every update of the hydration commit with the portal's mount, so no render reaches it. It is kept as one `useState`.
+- **Quiet-host proof is open.** Task 2's validator A/B was inconclusive, Task 3's was not run, and this sweep's ran at load up to 45 (impact analysis, Validator). Every wall-clock figure in this plan is indicative. The quiet-host backlog entry carries it to plan 049.
+- **Full test runs were not repeated after docs-only fixes** in Tasks 5, 6 and 9 (an acceptance-map quote, two spec paragraph splits). The affected suites were re-run. This task's `bun run check` covers the tree they left.
 
 ## Further Actions
 
 - ~~**Count a stream snapshot against `limits.bytes` before it is drawn**~~ Done after Task 5 (2026-11-29): taken trees count their open shells' bytes and expression nodes, the closing bracket and the revision's digits (Task 5 notes).
-- **Widen the take-per-push margin of `bench/stream-elements.bench.ts`** (priority low). The row is 2.90 times `renderElements` against a 3 times budget at load 10 to 16. Most of it is the 0.4 cost of building a tree per change, which plan 046's per-frame loop avoids. If the gate starts to flake, re-measure on a quiet host before changing code.
+- **Widen the take-per-push margin of `bench/stream-elements.bench.ts`** (priority low). The row is 2.90 times `renderElements` against a 3 times budget at load 10 to 16. Most of it is the 0.4 cost of building a tree per change, which plan 046's per-frame loop avoids. If the gate starts to flake, re-measure on a quiet host before changing code. Backlog: [Widen the take-per-push margin of `bench/stream-elements.bench.ts`](backlog.md#widen-the-take-per-push-margin-of-benchstream-elementsbenchts) (P4).
+- **Run the quiet-host benches this plan left open** (impact analysis F9). Backlog: an update on [Re-run the full benchmark suite on a quiet host](backlog.md#re-run-the-full-benchmark-suite-on-a-quiet-host), scheduled in plan 049.
+- **Handed to plan 050** (no backlog entry, since the plan holds them): the multi-node insert and the 1.5 times byte gate, the every-change stream row, the runner-side writers of the record (LF-31), and F10's coalesced-client row (Tasks 2, 8 and 9, amended by Task 10a).
