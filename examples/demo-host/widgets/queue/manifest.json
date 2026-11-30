@@ -74,5 +74,8 @@
   "actions": [
     "tasks.claim",
     "selection.select"
+  ],
+  "urlState": [
+    "cursor"
   ]
 }

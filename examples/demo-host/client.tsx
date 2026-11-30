@@ -28,6 +28,21 @@ const say = (message: string) => {
 /** This demo's router: a widget's `navigate` is a relative URL the server's rule allowed; open it as a page. */
 const navigateTo = (to: string) => location.assign(new URL(to, location.href));
 
+/**
+ * Keep the page URL in step with a placement's URL-bound state: the server sends the bound keys' query pairs after a
+ * state write, and the router (here, `history`) writes them. Back and forward reload the placements from the URL.
+ */
+function followQuery(id: string, pairs: readonly [string, string][]) {
+  const query = new URLSearchParams(location.search);
+  for (const name of [...query.keys()]) if (name.startsWith(`${id}.`)) query.delete(name);
+  for (const [name, text] of pairs) query.append(name, text);
+  const search = query.size ? `?${query}` : "";
+  if (search !== location.search) history.pushState(null, "", `${location.pathname}${search}`);
+}
+addEventListener("popstate", () => {
+  for (const id of ids) void load(id);
+});
+
 const drawn = new Set<string>();
 /**
  * The transport keeps revision order and asks for a whole tree after a gap. It accepts a patch by checking what it
@@ -81,6 +96,7 @@ async function receiveAll(response: Response) {
       if (frame.error) say(frame.error);
       else {
         if (frame.actions && log) log.textContent = JSON.stringify(frame.actions, null, 2);
+        if (frame.query) followQuery(frame.placementId, frame.query);
         say("");
         transport.receive(frame);
       }
@@ -90,7 +106,8 @@ async function receiveAll(response: Response) {
 
 /** The surface's frame, then a frame for each placement whose `pending` source has since been read. */
 async function load(id: string) {
-  const response = await fetch(`/surfaces/${encodeURIComponent(id)}`);
+  // The page's query goes along, so a linked view renders on the first load.
+  const response = await fetch(`/surfaces/${encodeURIComponent(id)}?url=${encodeURIComponent(location.search)}`);
   if (response.ok) await receiveAll(response);
   else say((await response.json()).error ?? "Surface unavailable");
 }

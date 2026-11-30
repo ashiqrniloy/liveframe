@@ -66,6 +66,16 @@
     "navigate": {
       "const": true
     },
+    "urlState": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "maxLength": 128,
+        "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
     "format": {
       "maxLength": 32,
       "enum": [

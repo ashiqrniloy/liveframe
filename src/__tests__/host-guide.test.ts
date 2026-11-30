@@ -189,8 +189,9 @@ test("host_guide_examples_send_nothing_for_a_skipped_render", async () => {
   );
 
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
-  expect(blocks).toHaveLength(10);
-  const [renderBlock, resolveBlock, , , , , , intentBlock, coordinateBlock, pageBlock] = blocks as [
+  expect(blocks).toHaveLength(11);
+  const [renderBlock, resolveBlock, , , , , , , intentBlock, coordinateBlock, pageBlock] = blocks as [
+    string,
     string,
     string,
     string,
@@ -583,7 +584,7 @@ test("guide_pending_example_answers_pending_then_rerenders_the_readers", async (
 
 test("guide_revive_example_continues_the_patch_chain_in_a_new_process", async () => {
   const guide = await Bun.file(new URL("../../docs/host.md", import.meta.url)).text();
-  const block = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "")[5] ?? "";
+  const block = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "")[6] ?? "";
   expect(block).toContain("reviveServed(JSON.parse(stored), host)");
   const store = memoryStore();
   const scenario = { name: "default", params: {}, state: { label: "first" }, context: { locale: "en" }, data: {} };
@@ -629,7 +630,7 @@ test("guide_revive_example_continues_the_patch_chain_in_a_new_process", async ()
 
 test("guide_session_example_answers_a_tree_then_a_patch", async () => {
   const guide = await Bun.file(new URL("../../docs/host.md", import.meta.url)).text();
-  const block = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "")[6] ?? "";
+  const block = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "")[7] ?? "";
   expect(block).toContain("createSession(host, servedStore)");
   const store = memoryStore();
   const scenario = { name: "default", params: {}, state: { label: "first" }, context: { locale: "en" }, data: {} };
@@ -704,4 +705,87 @@ test("guide_session_example_answers_a_tree_then_a_patch", async () => {
   const last = sent.at(-1) as { patch?: TreePatch };
   expect(last.patch?.base).toBe(first.revision);
   expect(value(applyPatch(first.tree, last.patch))).toMatchObject({ revision: first.revision + 1 });
+});
+
+test("host_guide_url_state_example_authorises_before_it_stores", async () => {
+  const guide = await Bun.file(new URL("../../docs/host.md", import.meta.url)).text();
+  const block = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "")[4] ?? "";
+  // The block sits in a list item: drop its indent so it reads as top-level code.
+  const code = block.replace(/^ {2}/gm, "");
+  expect(block).toContain("decodeUrlState(pkg.manifest, [...url.searchParams], stored");
+  const { decodeUrlState, encodeUrlState } = await import("@arnilo/liveframe");
+  const state = {
+    type: "object",
+    properties: { tab: { type: "string", maxLength: 8, enum: ["all", "open"] } },
+    required: ["tab"],
+    additionalProperties: false,
+  };
+  const pkg = { manifest: { state, initialState: { tab: "all" }, urlState: ["tab"] } };
+  const run = async (query: string, allowed: boolean) => {
+    const writes: unknown[] = [];
+    const store = {
+      getState: async () => ({ tab: "all" }),
+      putState: async (_id: string, _scope: string, value: unknown) => void writes.push(value),
+    };
+    // The manifest's shape check needs a whole manifest; the guide's `pkg` stands in for a verified package.
+    const manifest = {
+      format: "liveframe-manifest/1",
+      id: "w",
+      version: "1",
+      catalogId: "x@1",
+      params: { ...state, properties: {}, required: [] },
+      context: { ...state, properties: {}, required: [] },
+      sources: {},
+      actions: [],
+      ...pkg.manifest,
+    };
+    const fn = compileBlock(
+      `const example = async () => {
+${code}
+return rendered;
+};`,
+      [
+        "decodeUrlState",
+        "encodeUrlState",
+        "store",
+        "pkg",
+        "url",
+        "placementId",
+        "scope",
+        "viewer",
+        "mayWriteState",
+        "forbidden",
+        "renderPlacement",
+        "host",
+        "catalogId",
+        "context",
+        "previous",
+      ],
+      "return example();",
+    );
+    const result = await fn(
+      decodeUrlState,
+      encodeUrlState,
+      store,
+      { manifest },
+      new URL(`https://app.test/${query}`),
+      "p",
+      "",
+      {},
+      () => allowed,
+      () => "forbidden",
+      async () => "rendered",
+      {},
+      "x@1",
+      {},
+      undefined,
+    );
+    return { result, writes };
+  };
+  expect(await run("?p.tab=open", true)).toEqual({ result: "rendered", writes: [{ tab: "open" }] });
+  // Refused by the app's policy, or by the schema: nothing is stored and nothing renders.
+  expect(await run("?p.tab=open", false)).toEqual({ result: "forbidden", writes: [] });
+  const bad = await run("?p.tab=nope", true);
+  expect(bad.writes).toEqual([]);
+  expect((bad.result as Response).status).toBe(400);
 });

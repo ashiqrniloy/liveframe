@@ -1,0 +1,17 @@
+{
+  "inputs": {
+    "doc": "docs/url-state-not-flat.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/capabilities.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/urlState/0"
+      }
+    ]
+  }
+}

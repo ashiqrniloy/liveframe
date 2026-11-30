@@ -164,6 +164,37 @@ performs it in the browser; the host never sees it.
 - **Nothing to do on the host.** `checkOffered` refuses a posted `navigate` (`invalid-prop` at `/type`), so
   `handleIntent` never authorises or dispatches one. Routes, history and pages stay yours.
 
+## Bind state to the URL
+
+A link can open a widget's view, such as a tab, a filter or a page, when its manifest lists those state
+keys in `urlState`. The library gives you a codec; your router owns the URL.
+
+- **Read the URL before the render.** Decode the page query against the stored state, authorise it as you
+  would a `setState` (it is the viewer's input and a state write), store it, then render:
+
+  ```ts
+  import { decodeUrlState, encodeUrlState } from "@arnilo/liveframe";
+
+  const stored = (await store.getState(placementId, scope)) ?? pkg.manifest.initialState;
+  const next = decodeUrlState(pkg.manifest, [...url.searchParams], stored, { prefix: `${placementId}.` });
+  if (!next.ok) return Response.json({ errors: next.errors }, { status: 400 });
+  if (!mayWriteState(viewer, placementId, scope)) return forbidden(); // your `authorize` policy for setState
+  await store.putState(placementId, scope, next.value);
+  const rendered = await renderPlacement({ ...host, placementId, catalogId, scope, viewer, context, previous });
+  ```
+
+  A value the state schema refuses, a scalar key given twice or unparseable text is `invalid-prop` at
+  `/state/<key>`, and nothing is stored. Pairs that name no bound key are ignored. A bound key missing from
+  the URL takes its `initialState` value, so back to a clean URL resets the view.
+- **Write the URL after a `setState`.** `encodeUrlState(pkg.manifest, served.state, { prefix })` gives the
+  bound keys as ordered pairs, omitting any still at its initial value. Send them with the frame and let the
+  client's router push them (`history.pushState`, or your framework's router). Percent-encoding is your
+  query serialiser's (`URLSearchParams` does it).
+- **One prefix per placement on a page.** A prefix is 0 to 32 characters of `[A-Za-z0-9._~-]`.
+
+The demo host does all three: `/surfaces/:id?url=<page query>` decodes, a `setState` frame carries `query`,
+and the client pushes it and reloads on back and forward.
+
 ## Admit packages
 
 `admit` is your approval check, run on every pipeline load. It receives the verified identity of the

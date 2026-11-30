@@ -23,6 +23,12 @@ export {
 export { type SelectionItems, selectionSchema } from "./formats/events.ts";
 export { ariaRoles, recipeProperties, semantics, states, styleProps } from "./formats/fixed.ts";
 export { bindSources, type Manifest, validateManifest } from "./formats/manifest.ts";
+export {
+  decodeUrlState,
+  encodeUrlState,
+  type UrlStateOptions,
+  type UrlStatePair,
+} from "./formats/url-state.ts";
 export { type Theme, validateTheme } from "./formats/theme.ts";
 export type {
   Intent,

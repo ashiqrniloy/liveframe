@@ -91,9 +91,9 @@
     "subpath": "./schemas/*",
     "name": "manifest.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). Optional `navigate: true` (LF-48).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). Optional `navigate: true` (LF-48). Optional `urlState`, 1–32 unique state property names (LF-48).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2, 047 T6"
+    "task": "043 T7, 047 T2, 047 T6, 047 T7"
   },
   {
     "subpath": "./schemas/*",
@@ -865,9 +865,41 @@
     "subpath": ".",
     "name": "Manifest",
     "change": "widened",
-    "reason": "Optional `navigate: true`: the widget's trees may hold `navigate` intents, checked against `capabilities.navigation` (LF-48).",
+    "reason": "Optional `navigate: true`: the widget's trees may hold `navigate` intents, checked against `capabilities.navigation` (LF-48). Optional `urlState`: the state keys `encodeUrlState` and `decodeUrlState` bind to the URL (LF-48).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 047 T7"
+  },
+  {
+    "subpath": ".",
+    "name": "encodeUrlState",
+    "change": "added",
+    "reason": "`encodeUrlState(manifest, state, options?)`: the manifest's `urlState` keys as ordered, unescaped query pairs; a key equal to its `initialState` value is omitted (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T7"
+  },
+  {
+    "subpath": ".",
+    "name": "decodeUrlState",
+    "change": "added",
+    "reason": "`decodeUrlState(manifest, pairs, current, options?)`: the next state from query pairs, a bound key with no pair taking its `initialState` value, the whole state checked against `manifest.state` (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T7"
+  },
+  {
+    "subpath": ".",
+    "name": "UrlStateOptions",
+    "change": "added",
+    "reason": "`{ prefix?: string }`, 0–32 characters of `[A-Za-z0-9._~-]`, namespacing one placement's pairs (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T7"
+  },
+  {
+    "subpath": ".",
+    "name": "UrlStatePair",
+    "change": "added",
+    "reason": "`readonly [name: string, text: string]`, one unescaped query pair (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T7"
   },
   {
     "subpath": ".",

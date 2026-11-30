@@ -1,5 +1,5 @@
 import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
-import { arr, bool, checkValue, type Infer, type LanguageSchema, obj, str } from "../schema.ts";
+import { arr, bool, checkValue, type Infer, isScalarSchema, type LanguageSchema, obj, str } from "../schema.ts";
 import { checkExpression } from "../template/expr.ts";
 import { rootScope } from "../template/scope.ts";
 import { compileSchema } from "../validate/schema.ts";
@@ -32,6 +32,8 @@ const dependency = obj({
   hash: str({ maxLength: 71, pattern: "^sha256-[0-9a-f]{64}$" }),
 });
 export const MAX_DIRECT_DEPENDENCIES = 16;
+/** At most this many state keys may be bound to the URL (spec §7.1). */
+const MAX_URL_STATE_KEYS = 32;
 const fields = obj(
   {
     format: str({ maxLength: 32, enum: ["liveframe-manifest/1"] }),
@@ -54,6 +56,7 @@ const fields = obj(
     exports: arr(str({ maxLength: 64, pattern: "^[A-Za-z_$][A-Za-z0-9_$]*$" }), { maxItems: 64 }),
     dependencies: arr(dependency, { maxItems: MAX_DIRECT_DEPENDENCIES }),
     navigate: bool(),
+    urlState: arr(str({ maxLength: 128 }), { maxItems: MAX_URL_STATE_KEYS }),
   },
 );
 const sourceFields = obj({ source: capabilityName, params: bool() });
@@ -106,6 +109,7 @@ export const manifestSchema = {
     actions: { ...fields.properties.actions, uniqueItems: true },
     exports: { ...fields.properties.exports, uniqueItems: true },
     navigate: { const: true },
+    urlState: { ...fields.properties.urlState, minItems: 1, uniqueItems: true },
     sources: namedMap({
       ...sourceFields,
       properties: {
@@ -288,6 +292,34 @@ function checkLibraryFields(manifest: Manifest, c: Checks): void {
       c.reject(`/dependencies/${i}/id`, "Expected dependencies in ascending id order, one per id", "invalid-document");
 }
 
+/** Whether a string form admits the empty text, which the URL codec reserves for `null` and `[]`. */
+function admitsEmpty(schema: LanguageSchema): boolean {
+  return schema.type === "string" && checkValue({ ...schema, nullable: false }, "").ok;
+}
+
+/**
+ * `urlState` names top-level state properties whose value has a flat text form (spec §7.1): a scalar, optionally
+ * nullable, or a non-nullable array of non-nullable scalars. The empty text means `null` or `[]`, so a form that
+ * could also mean `""` there is refused.
+ */
+function checkUrlState(manifest: Manifest, c: Checks): void {
+  for (const [i, key] of (manifest.urlState ?? []).entries()) {
+    if (c.errors.length >= 20) break;
+    const pointer = `/urlState/${i}`;
+    if (!Object.hasOwn(manifest.state.properties, key)) {
+      c.reject(pointer, "Expected a state property", "unknown-name");
+      continue;
+    }
+    const schema = manifest.state.properties[key] as LanguageSchema;
+    const array = schema.type === "array";
+    const scalar = array ? schema.items : schema;
+    if (!isScalarSchema(scalar) || (array && (schema.nullable === true || scalar.nullable === true)))
+      c.reject(pointer, "Expected a scalar or an array of non-nullable scalars", "invalid-document");
+    else if ((array || scalar.nullable === true) && admitsEmpty(scalar))
+      c.reject(pointer, "Expected a string form that refuses the empty text (minLength: 1)", "invalid-document");
+  }
+}
+
 /** What the manifest asks of the capabilities: its actions, and the navigation rule when it navigates (spec §8). */
 function checkCapabilityUse(manifest: Manifest, capabilities: Capabilities, c: Checks): void {
   for (const [i, name] of manifest.actions.entries()) {
@@ -397,6 +429,7 @@ export function validateManifest(
     checkLocalSchema(doc as Manifest, c);
     if (c.errors.length) return { ok: false, errors: c.errors };
     const value = doc as Manifest;
+    checkUrlState(value, c);
     if (value.catalogId !== catalog.catalogId) c.reject("/catalogId", "Catalog does not match", "catalog-mismatch");
     const stateErrors: LiveframeError[] = [];
     compileSchema(value.state)(value.initialState, "/initialState", { errors: stateErrors, maxErrors: 20 });
@@ -427,6 +460,7 @@ export function validateManifestShape(doc: unknown): Result<Manifest> {
     c.schemaRelationships(value[key], `/${key}`);
   }
   checkLocalSchema(value, c);
+  if (!c.errors.length) checkUrlState(value, c);
   checkLibraryFields(value, c);
   return c.errors.length ? { ok: false, errors: c.errors } : { ok: true, value };
 }

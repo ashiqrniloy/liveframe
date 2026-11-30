@@ -29,6 +29,10 @@ Open <http://127.0.0.1:3300/?placement=hello>. Press the buttons, then stop and 
 the widget and its state are still there. Records live in `.data/` through `fileStore`.
 `Tasks` is a `navigate`: the widget's manifest opts in with `navigate: true`, `capabilities.json` allows
 relative targets only (`navigation`), and the client's `onNavigate` opens it. It never reaches the server.
+The `queue` widget binds its page to the URL (`urlState: ["cursor"]`): once `list` is placed (below), open
+`/?placement=list&list.cursor=5` to land on its second page, press `Next` and the URL follows; back returns.
+The server decodes the page query with `decodeUrlState` before it renders, and a `setState` frame carries
+`encodeUrlState`'s pairs for the client's router.
 
 A **template widget** installs the same way, with no code and no sandbox. `widgets/tasks/` is a
 `template.json` that reads the host's `demo.tasks` source and pages through it with `state`:

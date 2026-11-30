@@ -144,14 +144,14 @@ test("demo_selection_coordinates_placements", async () => {
   expect(texts((await api.surface("panel")).tree.root)).toContain("Claimed by ada");
 });
 
-async function open(placements: string[]) {
+async function open(placements: string[], query = "") {
   browser ??= await chromium.launch();
   const page = await browser.newPage();
   const requests: string[] = [];
   page.on("request", (request) => {
     if (request.method() === "POST") requests.push(request.url());
   });
-  await page.goto(new URL(`/?${placements.map((id) => `placement=${id}`).join("&")}`, host.url).href);
+  await page.goto(new URL(`/?${placements.map((id) => `placement=${id}`).join("&")}${query}`, host.url).href);
   await page.waitForSelector("html[data-ready='true']", { timeout: 15000 });
   return { page, requests };
 }
@@ -182,6 +182,38 @@ test("demo_page_follows_a_selection", async () => {
     await page.getByText("Triage new issues").nth(1).waitFor({ timeout: 15000 });
     expect(await page.getByText("Triage new issues").count()).toBe(2);
     expect(requests.filter((url) => url.endsWith("/placements/left/intents"))).toHaveLength(1);
+  } finally {
+    await page.close();
+  }
+}, 60000);
+
+test("demo_url_state_refuses_a_hostile_link", async () => {
+  await api.place("guarded", { pageSize: 3 }, queue);
+  for (const query of ["?guarded.cursor=abc", "?guarded.cursor=5000", "?guarded.cursor=1&guarded.cursor=2"]) {
+    const response = await fetch(new URL(`/surfaces/guarded?url=${encodeURIComponent(query)}`, host.url));
+    expect([query, response.status]).toEqual([query, 400]);
+  }
+  // Nothing became state: the stored cursor still draws the first page.
+  expect(texts((await api.surface("guarded")).tree.root)).toContain("Review the release notes");
+});
+
+test("demo_url_state_links_and_follows_a_page", async () => {
+  await api.place("linked", { pageSize: 3 }, queue);
+  // A link to the second page renders it on the first load.
+  const { page } = await open(["linked"], "&linked.cursor=3");
+  try {
+    await page.getByText("Update the roadmap").waitFor({ timeout: 15000 });
+    expect(await page.getByText("Review the release notes").count()).toBe(0);
+    // A state write moves the URL with it, through the app's router.
+    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByText("Check the nightly build").waitFor({ timeout: 15000 });
+    expect(new URL(page.url()).searchParams.get("linked.cursor")).toBe("6");
+    // Back is the previous URL, so the previous page.
+    await page.goBack();
+    await page.getByText("Update the roadmap").waitFor({ timeout: 15000 });
+    // A clean URL is the widget's initial state.
+    await page.goto(new URL("/?placement=linked", host.url).href);
+    await page.getByText("Review the release notes").waitFor({ timeout: 15000 });
   } finally {
     await page.close();
   }

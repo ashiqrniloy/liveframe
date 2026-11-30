@@ -336,6 +336,8 @@ test("root_export_surface", () => {
       "validateDesignSystem",
       "validateManifest",
       "bindSources",
+      "encodeUrlState",
+      "decodeUrlState",
       "validateTheme",
       "validateVocabulary",
     ].sort(),

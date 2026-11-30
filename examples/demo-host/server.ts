@@ -1,4 +1,13 @@
-import { checkValue, type Intent, type IntentOrigin, type Json, LiveframeFailure } from "@arnilo/liveframe";
+import {
+  checkValue,
+  decodeUrlState,
+  encodeUrlState,
+  type Intent,
+  type IntentOrigin,
+  type Json,
+  type LiveframeError,
+  LiveframeFailure,
+} from "@arnilo/liveframe";
 import {
   createSession,
   type DispatchResult,
@@ -49,7 +58,9 @@ const viewer: Viewer = { name: "ada", may: new Set(["demo.notify", "tasks.claim"
  * may use it, and lets a viewer write their own state. `handleIntent` has already checked the tree offered the
  * intent, asks this for an action and a `setState` alike, and treats anything but `true` (including a throw) as a refusal.
  */
-const authorize = (intent: Intent, who: Viewer) => intent.type !== "action" || who.may.has(intent.name);
+const mayWriteState = (_who: Viewer) => true;
+const authorize = (intent: Intent, who: Viewer) =>
+  intent.type === "action" ? who.may.has(intent.name) : mayWriteState(who);
 
 const tasks: readonly { id: string; title: string }[] = [
   { id: "t1", title: "Review the release notes" },
@@ -252,6 +263,31 @@ export async function startHost({
     return drawn;
   }
 
+  /** A placement's URL-bound state keys (spec §7.1) are named `<placement id>.<key>` in the page's query. */
+  const urlPrefix = (id: string) => ({ prefix: `${id}.` });
+  /**
+   * Take the page URL's bound state into the stored state before a render. The query is the viewer's input: decoding
+   * checks it against the widget's state schema, and the policy that allows a `setState` must allow this write too.
+   */
+  async function applyUrlState(id: string, query: URLSearchParams): Promise<readonly LiveframeError[] | undefined> {
+    const placement = await store.getPlacement(id);
+    const pkg = placement && (await store.getPackage(placement.widget.id, placement.widget.version));
+    if (!pkg?.manifest.urlState) return undefined;
+    const current = (await store.getState(id, scope)) ?? pkg.manifest.initialState;
+    const next = decodeUrlState(pkg.manifest, query, current, urlPrefix(id));
+    if (!next.ok) return next.errors;
+    if (!mayWriteState(viewer)) return [{ kind: "invalid-prop", pointer: "/state", message: "Not allowed" }];
+    await store.putState(id, scope, next.value);
+    return undefined;
+  }
+  /** The query pairs for a placement's served state, so the page URL can follow a `setState`. */
+  async function urlStateOf(id: string) {
+    const served = (await servedStore.get(keyOf(id)))?.served;
+    const pkg = served && (await store.getPackage(served.package.id, served.package.version));
+    if (!served || !pkg?.manifest.urlState) return undefined;
+    return encodeUrlState(pkg.manifest, served.state, urlPrefix(id));
+  }
+
   /** The session's frame with this demo's action log, one JSON line on the wire; `accepted` is updated as frames go. */
   function frame(next: SurfaceFrame, accepted: Map<string, number>) {
     accepted.set(next.placementId, next.revision);
@@ -363,6 +399,11 @@ export async function startHost({
     const accepted = revisionsFrom(body.accepted);
     const held = accepted.get(id);
     return streamed(async (emit) => {
+      // After a state write, the page URL follows the bound keys: the frame carries them, the client's router writes them.
+      const send = async (next: SurfaceFrame) => {
+        const query = intent.type === "setState" ? await urlStateOf(id) : undefined;
+        emit({ ...frame(next, accepted), ...(query ? { query } : {}) });
+      };
       // Check, then authorise, then act: the library fixes that order (law 4). Every frame it renders is stored, then
       // pushed as it is made, so `pending` is seen before the operation finishes.
       const answered = await surfaces.intent({
@@ -374,14 +415,14 @@ export async function startHost({
         ...(held === undefined ? {} : { accepted: held }),
         authorize,
         dispatch,
-        publish: (next) => emit(frame(next, accepted)),
+        publish: send,
       });
       if (!answered.ok) {
         if (answered.errors.some((entry) => entry.kind === "not-found" && entry.pointer === "/key"))
           return error("Load the surface before sending an intent", 404);
         return Response.json({ errors: answered.errors }, { status: failure(answered.errors) });
       }
-      if (answered.value.frame) emit(frame(answered.value.frame, accepted));
+      if (answered.value.frame) await send(answered.value.frame);
       // The action may have changed what other placements read: re-render exactly those.
       if (intent.type === "action") {
         const changed = affects[intent.name] ?? [];
@@ -488,9 +529,17 @@ export async function startHost({
       // each placement that reads it once its value lands.
       "/surfaces/:id": (request: Request<"/surfaces/:id">) => {
         const id = request.params.id;
-        const base = Number(new URL(request.url).searchParams.get("base"));
+        const search = new URL(request.url).searchParams;
+        const base = Number(search.get("base"));
         const accepted = new Map(Number.isInteger(base) && base > 0 ? [[id, base] as const] : []);
+        // `url` is the page's own query, sent by a client that routes: its bound keys set the state. Without it the
+        // stored state is used as it is.
+        const page = search.get("url");
         return streamed(async (emit) => {
+          if (page !== null) {
+            const refused = await applyUrlState(id, new URLSearchParams(page));
+            if (refused) return Response.json({ errors: refused, error: "Bad URL state" }, { status: 400 });
+          }
           const drawn = await surface(id, accepted);
           if (!drawn.ok) return Response.json({ errors: drawn.errors, error: "Surface unavailable" }, { status: 404 });
           emitDrawn(emit, id, accepted)(drawn);

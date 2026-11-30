@@ -803,6 +803,46 @@ A manifest may declare `navigate: true`: its trees may then hold `navigate` inte
 checked against the capabilities' `navigation` rule. Installing it under capabilities
 with no rule is `unknown-name` at `/navigate`, so a host sees which widgets navigate.
 
+A manifest may declare `urlState`: 1 to 32 unique names of top-level `state`
+properties the page URL may carry, so a link opens the view it names. A name that
+is not a state property is `unknown-name` at `/urlState/<i>`. A duplicate is
+`invalid-document`, and so is a property whose schema has no flat text form: an
+object, a union, a nullable array, or an array of arrays or of nullable items. A
+nullable string, or an array of strings, must refuse `""` (`minLength: 1`, or an
+`enum` without it), because the empty text means `null` or `[]`.
+
+`encodeUrlState(manifest, state, { prefix? })` and
+`decodeUrlState(manifest, pairs, current, { prefix? })` from `@arnilo/liveframe`
+are its codec. They exchange unescaped `[name, text]` pairs, never touch `URL`,
+`URLSearchParams` or history, and leave percent-encoding to your query serialiser:
+
+| Value | Text |
+| --- | --- |
+| string or `enum` | itself |
+| number or integer | `String(n)`; decoded only under the JSON number grammar, and finite |
+| boolean | `true` or `false` |
+| `null` | the empty text |
+| array | one pair per member, in order; `[]` is one pair with the empty text |
+
+A pair's name is `prefix + key`; `prefix` is 0 to 32 characters of
+`[A-Za-z0-9._~-]` (anything else throws `TypeError`), so two placements on one page
+use two prefixes. Encoding omits a key that is absent or equal to its `initialState`
+value. Decoding ignores pairs that name no bound key, so a URL can write nothing the
+manifest did not bind; a bound key with no pair takes its `initialState` value (or
+is removed when `initialState` lacks it), so the URL fully describes the bound keys
+and a clean URL resets them; every other key comes from `current`. The whole next
+state is then checked against `state`. A scalar key given twice, unparseable text or
+a refused value is `invalid-prop` at `/state/<key>`, and the result is
+`{ ok: false }`: nothing becomes state. Both functions check the manifest's shape
+once per manifest object and throw `LiveframeFailure` on a malformed one;
+`encodeUrlState` also throws on a bound value its schema refuses.
+
+```ts
+const next = decodeUrlState(pkg.manifest, [...url.searchParams], stored, { prefix: "q." });
+if (!next.ok) return badRequest(next.errors);
+const pairs = encodeUrlState(pkg.manifest, served.state, { prefix: "q." });
+```
+
 A manifest may also declare library fields. `exports` (at most 64 unique names, each
 a plain identifier other than `default` and not starting `__lf_`) makes the package a
 library other packages import by name; `dependencies` (at most 16, strictly ascending by
