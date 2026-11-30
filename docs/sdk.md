@@ -463,8 +463,10 @@ An event prop carries one frozen intent, never a callback:
   can also replace a whole object state key with `state.set("draft")`.
 - An event that carries an array (a multi-select's `carries: { array: … }`)
   fills one array argument with `bind`, or a whole array state key with
-  `state.set("picked")`, when the target's items take the carried scalar. It
-  cannot use `bindAll` or fill `local`.
+  `state.set("picked")`, or a whole local array with `local.set("picked")`,
+  when the target's items take the carried scalar. It cannot use `bindAll`.
+  An object event may carry a bounded array member (a form's `tags`), which
+  `bindAll` spreads into an array argument whose items fit.
 
 - `action("tasks.claim", { id }, { resultKey: "claim:" + id })` names the key
   the host reports this intent's status under. Without it the key is the action

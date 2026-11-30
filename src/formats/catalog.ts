@@ -119,9 +119,18 @@ const definitionSchema = {
                             properties: {
                               type: "object",
                               maxProperties: 32,
+                              // A scalar, or a bounded array of scalars (spec §5).
                               additionalProperties: {
                                 type: "object",
-                                properties: { type: { enum: ["string", "number", "integer", "boolean"] } },
+                                properties: {
+                                  type: { enum: ["string", "number", "integer", "boolean", "array"] },
+                                  items: {
+                                    type: "object",
+                                    properties: { type: { enum: ["string", "number", "integer", "boolean"] } },
+                                    required: ["type"],
+                                  },
+                                  maxItems: { type: "integer", minimum: 1, maximum: 256 },
+                                },
                                 required: ["type"],
                               },
                             },

@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "../common/array-object-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

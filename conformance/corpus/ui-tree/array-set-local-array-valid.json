@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "doc": "docs/array-set-local-array-valid.json",
+    "catalog": "../common/array-object-catalog.json",
+    "capabilities": "../common/array-capabilities.json",
+    "manifest": "../common/array-local-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

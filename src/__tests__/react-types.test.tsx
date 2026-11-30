@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Component } from "react";
-import { bool, type Definition, defineComponent, type Json, obj, str } from "../index.ts";
+import { arr, bool, type Definition, defineComponent, type Json, obj, str } from "../index.ts";
 import { type Implementation, type ImplementationProps, implement, type PortalProps } from "../react/index.ts";
 import { Carries } from "./fixtures/widgets/carries.definitions.gen.ts";
 import { Button } from "./fixtures/widgets/ui.definitions.gen.ts";
@@ -233,6 +233,38 @@ test("generated_definitions_infer_numeric_and_object_carries", () => {
     return null;
   });
   expect(binding).toBeDefined();
+});
+
+test("object_carry_array_member_emit_type", () => {
+  const form = defineComponent({
+    ...field,
+    events: {
+      onSubmit: {
+        carries: {
+          object: obj({ title: str({ maxLength: 120 }), tags: arr(str({ maxLength: 32 }), { maxItems: 16 }) }),
+        },
+        description: "Submit.",
+      },
+    },
+  });
+  const inline: Implementation = implement(form, ({ emit }) => {
+    const tags: readonly string[] = ["a"];
+    emit("onSubmit", { title: "t", tags });
+    // @ts-expect-error an array member checks its item type
+    emit("onSubmit", { title: "t", tags: [1] });
+    // @ts-expect-error an array member takes an array, not one item
+    emit("onSubmit", { title: "t", tags: "a" });
+    return null;
+  });
+  const generated: Implementation = implement(Carries, ({ emit }) => {
+    emit("onSubmit", { reason: "draft", confirm: true, tags: ["a"] });
+    // @ts-expect-error a generated array member checks its item type
+    emit("onSubmit", { reason: "draft", confirm: true, tags: [1] });
+    // @ts-expect-error a generated array member takes an array
+    emit("onSubmit", { reason: "draft", confirm: true, tags: "a" });
+    return null;
+  });
+  expect([inline, generated]).toHaveLength(2);
 });
 
 test("generated_definitions_infer_array_carries", () => {

@@ -24,7 +24,10 @@ test("object_carries_must_be_closed_and_bounded", () => {
     { ...form.fields, additionalProperties: true },
     { ...form.fields, nullable: true },
     obj({ nested: obj({}) }),
-    obj({ list: arr(bool(), { maxItems: 2 }) }),
+    // An array member is a bounded array of scalars (plan 047 C); nested or over-long arrays stay refused.
+    obj({ list: arr(arr(bool(), { maxItems: 2 }), { maxItems: 2 }) }),
+    obj({ list: arr(obj({ a: bool() }), { maxItems: 2 }) }),
+    obj({ list: arr(bool(), { maxItems: 257 }) }),
     obj(Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`p${i}`, bool()]))),
     { ...form.fields, properties: { reason: { type: "string" } } },
   ]) {

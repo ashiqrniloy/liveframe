@@ -440,8 +440,12 @@ JSON values. Each event carries one intent:
   An array event fills an array argument through `bind`, or an array state key
   through implicit `setState`, when the target's items take the carried scalar
   (`integer` items fit `number` items; nullable items need nullable targets).
-  `bindAll`, implicit `setLocal` and a value-less `local` write on an array
-  event are `invalid-prop`.
+  It also fills a local array through implicit `setLocal`, or a value-less
+  `local` write with `op` `set`, when the local key's items take it; the local
+  bounds are checked on the value at `emit`. `bindAll` on an array event, and an
+  array event into a scalar local key or a membership write, are `invalid-prop`.
+  An object event's property may itself be a bounded array of scalars, which
+  `bindAll` spreads into an array argument whose items fit.
   Implicit object `setState` uses the same structural fit rule and replaces a whole key.
 - `fromLocal` on `action` (1 to 16 `{ [arg]: localKey }` entries) or `setState` (a single `localKey` string, without `value`): each `localKey` names a property of the manifest's `local` schema (`unknown-name` otherwise) whose scalar type fits the target (`integer` fits `number`; nullable sources require nullable targets; `invalid-prop` otherwise), and on `action` each `arg` must be a declared capability argument not already supplied by literal `args`, `bind` or `bindAll`. On `emit`, `complete()` fills each target from the surface's current local state and strips `fromLocal`; `checkOffered` rejects a posted `fromLocal` field (`invalid-prop` at `/fromLocal`) and re-checks the filled values against the capability or state schema.
 - `local` on `setState` or `action` (1 to 4 `{ key, value?, until?, op? }` `LocalWrite` entries): each `key` names a property of the manifest's `local` schema (`unknown-name` otherwise), `value` satisfies that property (or omits `value` to take the event's scalar value), and optional `until: "revision"` reverts the key on the next accepted revision of the same `surfaceId`. The renderer applies `local` writes and strips `local` before calling `onIntent`; `checkOffered` rejects a posted `local` field (`invalid-prop` at `/local`).

@@ -67,9 +67,9 @@
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43).",
     "hostAction": "None.",
-    "task": "043 T7, 044 T9, 047 T2"
+    "task": "043 T7, 044 T9, 047 T2, 047 T4"
   },
   {
     "subpath": ".",

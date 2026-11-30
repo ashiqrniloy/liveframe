@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/object-carry-array-nested.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/1/events/onSubmit/carries/object/properties/ids/items/type"
+      }
+    ]
+  }
+}

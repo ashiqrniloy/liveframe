@@ -16,7 +16,7 @@ import { type ElementReject, mergeSections, rejectFragmentFields } from "../sdk/
 import { actionsSchema } from "../validate/actions.ts";
 import { type BindingCheck, compileBindings, EMBED } from "../validate/bindings.ts";
 import { dataSchema, type KindFacts, kindFacts, propTarget } from "../validate/compile.ts";
-import { type Carries, carriesFits, describeCarries, eventFits, localFits, objectFits } from "../validate/intent.ts";
+import { type Carries, describeCarries, eventFits, localFits, objectFits } from "../validate/intent.ts";
 import { type CompiledStructure, compileStructure } from "../validate/structure.ts";
 import { compileStyles } from "../validate/style.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
@@ -683,7 +683,7 @@ class Walk {
       return;
     }
     const type = written.type ?? "object";
-    if (!carriesFits(carries, type)) this.reject(where, `an explicit ${type} value, or an event carrying ${type}`);
+    if (!eventFits(carries, written)) this.reject(where, `an explicit ${type} value, or an event carrying ${type}`);
   }
 
   /** A `setLocal`: a key of the manifest's local schema, then its `op` and `value`. */

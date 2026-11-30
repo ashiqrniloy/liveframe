@@ -273,8 +273,30 @@
                                             "string",
                                             "number",
                                             "integer",
-                                            "boolean"
+                                            "boolean",
+                                            "array"
                                           ]
+                                        },
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "enum": [
+                                                "string",
+                                                "number",
+                                                "integer",
+                                                "boolean"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type"
+                                          ]
+                                        },
+                                        "maxItems": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 256
                                         }
                                       },
                                       "required": [

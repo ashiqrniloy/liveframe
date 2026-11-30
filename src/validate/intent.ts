@@ -75,7 +75,7 @@ export function localFits(local: LanguageSchema, target: LanguageSchema): boolea
   );
 }
 
-/** Bounds are checked on the completed value; this compares the event's scalar shape only. */
+/** Bounds are checked on the completed value; this compares the event's property types only. */
 export function objectFits(
   event: Extract<Carries, { readonly object: unknown }>["object"],
   target: LanguageSchema,
@@ -89,11 +89,11 @@ export function objectFits(
     ) &&
     Object.entries(event.properties).every(([key, property]) => {
       const argument = target.properties[key];
+      // A scalar property fits a scalar argument; an array property an array argument whose items take its items.
       return (
         Object.hasOwn(target.properties, key) &&
         argument !== undefined &&
-        property.type !== undefined &&
-        carriesFits(property.type as Carries, argument.type ?? "object") &&
+        localFits(property, argument) &&
         (property.nullable !== true || argument.nullable === true)
       );
     })
@@ -182,7 +182,7 @@ export function compileIntents(capabilities: Capabilities, manifest: Manifest): 
         check: compileSchema(schema),
         member:
           schema.type === "array"
-            ? { type: schema.items.type ?? "object", check: compileSchema(schema.items) }
+            ? { schema: schema.items, type: schema.items.type ?? "object", check: compileSchema(schema.items) }
             : undefined,
       },
     ]),
@@ -231,7 +231,8 @@ export function compileIntents(capabilities: Capabilities, manifest: Manifest): 
 
   /**
    * A local write's `op` and `value` (spec §8): `set`, or no `op`, replaces the key; `add`, `remove` and `toggle`
-   * take one member of a local array. Without `value`, the event's scalar fills it; an array carry fits only `set`.
+   * take one member of a local array. Without `value`, the event's carry fills it: a scalar carry fits a scalar key or
+   * a member, and an array carry fits `set` on a local array whose items take it (spec §8).
    */
   function checkLocalWriteValue(
     entry: Record<string, unknown>,
@@ -252,7 +253,7 @@ export function compileIntents(capabilities: Capabilities, manifest: Manifest): 
       return false;
     }
     return (
-      carriesFits(carries, target.type) ||
+      eventFits(carries, target.schema) ||
       reject(sink, `${prefix}/value`, `an explicit ${target.type} value, or an event carrying ${target.type}`)
     );
   }

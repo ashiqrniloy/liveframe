@@ -7,7 +7,7 @@ import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts
 import { nodeAxisValues } from "../formats/axes.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
 import { carriesValue } from "../formats/events.ts";
-import { sameJson } from "../formats/json.ts";
+import { frozenJsonCopy, sameJson } from "../formats/json.ts";
 import type { Intent, IntentOrigin, Json, LocalWrite, UiNode, UiTree } from "../formats/tree.ts";
 import { isThenable } from "../internal.ts";
 import {
@@ -892,9 +892,10 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       const write = writes[i] as LocalWrite;
       const filled = Object.hasOwn(write, "value") ? write.value : eventValue;
       if (filled === undefined) rejected(core, node, event, "invalid-local");
+      // An array the event carries is copied, so the primitive cannot change local state after the write.
       const value =
         write.op === undefined || write.op === "set"
-          ? (filled as Json)
+          ? frozenJsonCopy(filled as Json)
           : membership(latest(resolved, write.key) ?? core.local[write.key], write.op, filled as Json);
       const check = checks.get(write.key);
       if (!check || value === undefined || !check(value, "", { errors: [], maxErrors: 1 }))

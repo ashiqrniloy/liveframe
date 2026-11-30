@@ -49,6 +49,14 @@ export const Carries = {
             confirm: {
               type: "boolean",
             },
+            tags: {
+              type: "array",
+              items: {
+                type: "string",
+                maxLength: 32,
+              },
+              maxItems: 16,
+            },
           },
           required: ["reason", "confirm"],
           additionalProperties: false,
