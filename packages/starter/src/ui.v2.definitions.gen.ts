@@ -1232,6 +1232,7 @@ export const RadioGroup = {
 
 export const Radio = {
   kind: "radio",
+  parents: ["radioGroup"],
   props: {
     type: "object",
     properties: {
@@ -1723,6 +1724,7 @@ export const Table = {
 
 export const TableRow = {
   kind: "tableRow",
+  parents: ["table"],
   props: {
     type: "object",
     properties: {},
@@ -1768,6 +1770,7 @@ export const TableRow = {
 
 export const TableCell = {
   kind: "tableCell",
+  parents: ["tableRow"],
   props: {
     type: "object",
     properties: {

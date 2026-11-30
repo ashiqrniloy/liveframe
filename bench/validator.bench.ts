@@ -313,6 +313,55 @@ if (hitMedian > 0.25) {
     failed = true;
   }
 }
+// Plan 047 Task 8: a 500-row table whose rows and cells declare their parents (`starter.ui@2`) against the
+// same tree under `starter.ui@1`, which declares none: one set lookup per parented node.
+{
+  const tableOn = async (path: string) => {
+    const catalog = await Bun.file(new URL(path, import.meta.url)).json();
+    return compileValidator({
+      catalog,
+      capabilities: capabilitiesDocument,
+      manifest: { ...manifestDocument, catalogId: catalog.catalogId },
+    });
+  };
+  const [plain, parented] = await Promise.all([
+    tableOn("../packages/starter/src/catalog.json"),
+    tableOn("../packages/starter/src/catalog.v2.json"),
+  ]);
+  const tableTree = (catalogId: string) => ({
+    format: "liveframe/1" as const,
+    catalogId,
+    surfaceId: "bench",
+    revision: 1,
+    root: {
+      id: "root",
+      kind: "table",
+      props: { label: "Rows" },
+      children: Array.from({ length: 500 }, (_, r) => ({
+        id: `root/r${r}`,
+        kind: "tableRow",
+        props: {},
+        children: Array.from({ length: 4 }, (_, c) => ({
+          id: `root/r${r}/c${c}`,
+          kind: "tableCell",
+          props: {},
+          children: [{ id: `root/r${r}/c${c}/t`, kind: "text", props: { text: `Cell ${r}.${c}` } }],
+        })),
+      })),
+    },
+  });
+  const v1Tree = tableTree("starter.ui@1");
+  const v2Tree = tableTree("starter.ui@2");
+  assert(plain.validateTree(v1Tree).ok && parented.validateTree(v2Tree).ok, "the table trees validate");
+  const nodes = 1 + 500 * (1 + 4 * 2);
+  const withoutUs = (measure(() => plain.validateTree(v1Tree).ok) * 1_000) / nodes;
+  const withUs = (measure(() => parented.validateTree(v2Tree).ok) * 1_000) / nodes;
+  metric("parents.withoutUsPerNode", withoutUs);
+  metric("parents.withUsPerNode", withUs);
+  console.log(
+    `parents: ${nodes}-node table; starter.ui@1 ${withoutUs.toFixed(3)} µs/node, starter.ui@2 (rows and cells parented) ${withUs.toFixed(3)} µs/node`,
+  );
+}
 // Plan 033 T9: CPU-time budgets moved from schema/catalog/vocabulary/manifest unit tests.
 {
   const medianCpu = (fn: () => void, rounds = 9, batch = 10) => {

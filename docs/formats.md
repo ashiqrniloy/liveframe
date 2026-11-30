@@ -280,6 +280,22 @@ See [SDK node references](sdk.md#node-references) for authoring markers and anch
 `{ kind, min, max }` rules with unique declared kinds and nonnegative integer
 counts, where `min <= max`.
 
+Optional `parents` lists the kinds a node of this kind may be a direct child
+of: 1 to 256 unique declared kinds, absent meaning any parent. An undeclared
+kind is `unknown-name`; a duplicate, a parent whose `children` is `"none"`, or
+a parent whose child rules do not name the kind is `invalid-document`, each at
+`/definitions/<i>/parents/<j>`. A node under any other kind, or a root node of
+the kind, is `invalid-children` at the node's own pointer with `expected` `a
+child of <kinds>`. The tree parent is checked, whether or not the node carries a
+`when`, by the arrival walk, `render()`, element JSON and its stream, templates,
+`applyPatch` plus validation and `validatePatched` alike. Use it where the
+parent's own child rules cannot say it, such as a `tableCell` that must not sit
+in a `stack` with `children: "any"`:
+
+```json
+{ "kind": "tableCell", "parents": ["tableRow"], "children": "any" }
+```
+
 An event map has at most 256 entries. Names match `^on[A-Z][A-Za-z]*$` and have
 at most 64 characters. Each event requires `carries` (`none`, `string`,
 `boolean`, `number`, `integer`, `{ object: ObjectSchema }`,
@@ -336,6 +352,8 @@ arbitrary regex inclusion is not inferred. A `url` rule is compared by its
 parts: adding the rule, removing a scheme or dropping `relative` is major;
 removing the rule, adding a scheme or enabling `relative` is minor. Adding
 `hosts` or removing a host is major; removing `hosts` or adding a host is minor.
+Adding `parents` to a kind or removing a parent is major; removing `parents` or
+adding a parent is minor.
 Changing only the catalog id produces `none`.
 
 `@arnilo/liveframe/schemas/catalog.json` embeds the vocabulary and schema

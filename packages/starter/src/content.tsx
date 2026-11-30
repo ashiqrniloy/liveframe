@@ -1,4 +1,4 @@
-import { type Implementation, implement } from "@arnilo/liveframe/react";
+import { type Implementation, type ImplementationProps, implement } from "@arnilo/liveframe/react";
 import { createElement, type ReactNode } from "react";
 import * as Aria from "react-aria-components";
 import { type Inline, parseRichText } from "./rich-text.ts";
@@ -66,6 +66,29 @@ export function describeChart(labels: readonly string[], series: readonly Series
       .join(", ");
   return series.map((s) => `${s.name}: ${points(s)}`).join("; ");
 }
+
+/** One table row; `starter.ui@2` binds the same view to its narrowed definition. */
+export const TableRowView = ({ slot, style, children }: ImplementationProps<typeof TableRow>) => (
+  <tr className={slot("root")} style={style}>
+    {children}
+  </tr>
+);
+export const tableRow = implement(TableRow, TableRowView);
+
+/** One table cell; `starter.ui@2` binds the same view to its narrowed definition. */
+export function TableCellView({ props, slot, style, children }: ImplementationProps<typeof TableCell>) {
+  const span = props.span === undefined || props.span === 1 ? {} : { colSpan: props.span };
+  return props.header === undefined ? (
+    <td className={slot("root")} style={style} {...span}>
+      {children}
+    </td>
+  ) : (
+    <th className={slot("root")} style={style} scope={props.header === "column" ? "col" : "row"} {...span}>
+      {children}
+    </th>
+  );
+}
+export const tableCell = implement(TableCell, TableCellView);
 
 /** `richText`, `chart` and the table kinds: content the browser must lay out itself. */
 export const content: Implementation[] = [
@@ -174,21 +197,6 @@ export const content: Implementation[] = [
       <tbody>{children}</tbody>
     </table>
   )),
-  implement(TableRow, ({ slot, style, children }) => (
-    <tr className={slot("root")} style={style}>
-      {children}
-    </tr>
-  )),
-  implement(TableCell, ({ props, slot, style, children }) => {
-    const span = props.span === undefined || props.span === 1 ? {} : { colSpan: props.span };
-    return props.header === undefined ? (
-      <td className={slot("root")} style={style} {...span}>
-        {children}
-      </td>
-    ) : (
-      <th className={slot("root")} style={style} scope={props.header === "column" ? "col" : "row"} {...span}>
-        {children}
-      </th>
-    );
-  }),
+  tableRow,
+  tableCell,
 ];

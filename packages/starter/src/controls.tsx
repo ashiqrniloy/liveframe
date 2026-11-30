@@ -1,4 +1,4 @@
-import { type Implementation, implement } from "@arnilo/liveframe/react";
+import { type Implementation, type ImplementationProps, implement } from "@arnilo/liveframe/react";
 import { parseDate } from "@internationalized/date";
 import { useContext, useEffect, useRef } from "react";
 import * as Aria from "react-aria-components";
@@ -29,6 +29,21 @@ export function calendarDate(value: string | null | undefined) {
   }
 }
 
+/** One radio; `starter.ui@2` binds the same view to its narrowed definition. */
+export function RadioView({ props, slot, style }: ImplementationProps<typeof Radio>) {
+  // `Radio`, not `RadioButton`: the `^1.22.0` peer floor is the API this binds to.
+  // `starter.ui@1` has no parent rules, so a radio can be placed outside a group: the node's error boundary contains it.
+  // `starter.ui@2` declares `parents`, so the validator refuses such a tree first.
+  if (!useContext(Aria.RadioGroupStateContext)) throw new Error("A radio is drawn only inside a radioGroup.");
+  return (
+    <Aria.Radio value={props.value} isDisabled={props.disabled ?? false} className={slot("root")} style={style}>
+      <span aria-hidden="true" className={slot("indicator")} />
+      <span className={slot("label")}>{props.label}</span>
+    </Aria.Radio>
+  );
+}
+export const radio = implement(Radio, RadioView);
+
 /** The four form controls of the starter catalog beyond the 0.3 set, built on React Aria Components. */
 export const controls: Implementation[] = [
   implement(RadioGroup, function RadioGroupImplementation({ props, slot, style, emit, children }) {
@@ -51,17 +66,7 @@ export const controls: Implementation[] = [
       </Aria.RadioGroup>
     );
   }),
-  implement(Radio, function RadioImplementation({ props, slot, style }) {
-    // `Radio`, not `RadioButton`: the `^1.22.0` peer floor is the API this binds to.
-    // The catalog has no parent rules, so a radio can be placed outside a group: the node's error boundary contains it.
-    if (!useContext(Aria.RadioGroupStateContext)) throw new Error("A radio is drawn only inside a radioGroup.");
-    return (
-      <Aria.Radio value={props.value} isDisabled={props.disabled ?? false} className={slot("root")} style={style}>
-        <span aria-hidden="true" className={slot("indicator")} />
-        <span className={slot("label")}>{props.label}</span>
-      </Aria.Radio>
-    );
-  }),
+  radio,
   implement(Slider, function SliderImplementation({ props, slot, style, emit }) {
     const bounds = range(props.minimum, props.maximum, props.value);
     const [value, setValue] = useValue(bounds.value ?? bounds.minimum);

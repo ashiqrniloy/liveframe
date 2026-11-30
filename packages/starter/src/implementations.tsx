@@ -2,8 +2,8 @@ import { valueVar } from "@arnilo/liveframe/css";
 import { type Implementation, type ImplementationProps, implement } from "@arnilo/liveframe/react";
 import { type CSSProperties, createElement, type FormEvent, type ReactNode, useEffect, useRef } from "react";
 import * as Aria from "react-aria-components";
-import { content } from "./content.tsx";
-import { controls } from "./controls.tsx";
+import { content, TableCellView, TableRowView, tableCell, tableRow } from "./content.tsx";
+import { controls, RadioView, radio } from "./controls.tsx";
 import {
   Box,
   Button,
@@ -31,7 +31,12 @@ import {
   TextField,
   Tooltip,
 } from "./ui.definitions.gen.ts";
-import { Image as ImageV2 } from "./ui.v2.definitions.gen.ts";
+import {
+  Image as ImageV2,
+  Radio as RadioV2,
+  TableCell as TableCellV2,
+  TableRow as TableRowV2,
+} from "./ui.v2.definitions.gen.ts";
 import { useValue } from "./use-value.ts";
 
 const tags = {
@@ -547,7 +552,12 @@ export const implementations: Implementation[] = [
 ];
 
 /** `starter.ui@1`'s implementations whose definitions `starter.ui@2` narrows, each with its `@2` binding. */
-const narrowed = new Map<Implementation, Implementation>([[image, implement(ImageV2, ImageView)]]);
+const narrowed = new Map<Implementation, Implementation>([
+  [image, implement(ImageV2, ImageView)],
+  [radio, implement(RadioV2, RadioView)],
+  [tableRow, implement(TableRowV2, TableRowView)],
+  [tableCell, implement(TableCellV2, TableCellView)],
+]);
 
 /** The same components bound to `starter.ui@2`: only the kinds whose definitions it narrows are rebound. */
 export const implementationsV2: Implementation[] = implementations.map((entry) => narrowed.get(entry) ?? entry);

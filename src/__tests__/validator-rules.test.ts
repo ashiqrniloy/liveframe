@@ -47,7 +47,7 @@ const rules = {
   kind: "every `kind` exists in the catalog",
   props: "props match their schemas, and strings and arrays are bounded",
   structure:
-    "children match the definition, and style props are declared and in range; a dimension that names a design value (`space.*`, `radius.*`, `size.*`, a breakpoint) fails when the app did not declare that name",
+    "children match the definition, and each node sits under a kind its definition's `parents` lists (the root under none), and style props are declared and in range; a dimension that names a design value (`space.*`, `radius.*`, `size.*`, a breakpoint) fails when the app did not declare that name",
   variant: "variants exist",
   expressions:
     "`when` and `bind` expressions, `setLocal` intents and intent `local` writes and `fromLocal` reads are well formed, bounded and fit the manifest's `local` schema and the kind's props, and read only the `local`, `self` and `shown` roots (§8)",
@@ -234,6 +234,24 @@ const rows: readonly Row[] = [
     nodeId: "root/child",
     pointer: "/root/children/0/kind",
     expected: ["menuItem"],
+  },
+  {
+    rule: "structure",
+    name: "parent kind restricted",
+    source: "docs/spec.md:149,1494",
+    input: tree(node("stack", {}, { children: [node("menuItem", { label: "Stray" }, { id: "root/child" })] })),
+    kind: "invalid-children",
+    nodeId: "root/child",
+    pointer: "/root/children/0",
+    expected: ["a child of menu"],
+    validator: compileValidator({
+      catalog: {
+        ...catalog,
+        definitions: catalog.definitions.map((d) => (d.kind === "menuItem" ? { ...d, parents: ["menu"] } : d)),
+      },
+      capabilities,
+      manifest,
+    }),
   },
   {
     rule: "structure",

@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/parents-duplicate.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/2/parents/1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "format": "liveframe-catalog/1",
+  "catalogId": "corpus.ui@1",
+  "description": "Corpus primitives.",
+  "vocabulary": {
+    "colourRoles": [
+      "ink",
+      "focus"
+    ],
+    "typographyRoles": [
+      "body"
+    ],
+    "surfaceTypography": "body",
+    "surfaceRoles": [],
+    "fillableRoles": [],
+    "tones": {},
+    "space": [
+      "space.1"
+    ],
+    "radius": [],
+    "size": [],
+    "breakpoints": []
+  },
+  "definitions": [
+    {
+      "kind": "button",
+      "description": "Runs an intent.",
+      "variants": [
+        "default",
+        "primary"
+      ],
+      "defaultVariant": "default",
+      "slots": [
+        "root",
+        "label"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onPress": {
+          "carries": "none",
+          "description": "Pressed."
+        }
+      },
+      "styleProps": [],
+      "a11y": {
+        "role": "button"
+      }
+    },
+    {
+      "kind": "list",
+      "description": "Corpus kind.",
+      "variants": [
+        "default"
+      ],
+      "defaultVariant": "default",
+      "slots": [
+        "root"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": [
+        {
+          "kind": "item",
+          "min": 0,
+          "max": 10
+        }
+      ],
+      "events": {},
+      "styleProps": [],
+      "a11y": {
+        "role": "group"
+      }
+    },
+    {
+      "kind": "item",
+      "parents": [
+        "list"
+      ],
+      "description": "Corpus kind.",
+      "variants": [
+        "default"
+      ],
+      "defaultVariant": "default",
+      "slots": [
+        "root"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {},
+      "styleProps": [],
+      "a11y": {
+        "role": "group"
+      }
+    }
+  ]
+}

@@ -175,6 +175,18 @@
     ]
   },
   {
+    "name": "parent kind restricted",
+    "errors": [
+      {
+        "kind": "invalid-children",
+        "nodeId": "root/child",
+        "pointer": "/root/children/0",
+        "expected": "a child of menu",
+        "message": "Expected a child of menu"
+      }
+    ]
+  },
+  {
     "name": "minimum children",
     "errors": [
       {

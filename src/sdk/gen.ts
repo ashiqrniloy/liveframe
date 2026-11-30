@@ -1345,11 +1345,14 @@ function sampleProps(
 /** A small document from the catalog's first container and first text-bearing leaf, so it is valid for this catalog. */
 function digestExample(catalog: Catalog, local: ObjectSchema | undefined): string[] {
   const sample = (d: Catalog["definitions"][number], text: string) => sampleProps(d.props, text, d.refProps ?? []);
-  const container = catalog.definitions.find((d) => d.children === "any" && !d.deprecated && sample(d, "List"));
+  const container = catalog.definitions.find(
+    (d) => d.children === "any" && !d.deprecated && !d.parents && sample(d, "List"),
+  );
   const leaf = catalog.definitions.find(
     (d) =>
       d.children === "none" &&
       !d.deprecated &&
+      (!d.parents || (container !== undefined && d.parents.includes(container.kind))) &&
       sample(d, "First") &&
       d.props.required.some((name) => typeof sample(d, "First")?.[name] === "string"),
   );
@@ -1486,6 +1489,7 @@ function digestKind(d: Catalog["definitions"][number]): string[] {
     ...(axes.length ? [`- axes: ${axes.join(", ")}`] : []),
     ...(events.length ? [`- events: ${events.join(", ")}`] : []),
     `- children: ${children}`,
+    ...(d.parents ? [`- parents: only directly inside ${d.parents.join(", ")}; never the root`] : []),
     ...(d.styleProps.length ? [`- style: ${d.styleProps.join(", ")}`] : []),
     "",
   ];

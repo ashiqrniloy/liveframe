@@ -37,7 +37,13 @@ const definitionFields = obj(
     children: bool(),
     events: bool(),
   },
-  { deprecated: description, refProps: arr(str({ maxLength: 64 }), { maxItems: 8 }), axes: bool() },
+  {
+    deprecated: description,
+    refProps: arr(str({ maxLength: 64 }), { maxItems: 8 }),
+    axes: bool(),
+    /** The kinds a node of this kind may be a direct child of; absent means any parent (spec §5). */
+    parents: arr(token, { minItems: 1, maxItems: 256, uniqueItems: true }),
+  },
 );
 const axis = obj({ default: str({ maxLength: 64 }) });
 const catalogFields = obj({
@@ -319,6 +325,21 @@ function checkDefinitionReferences(value: Catalog, c: Checks): void {
         c.reject(`${pointer}/refProps/${j}`, "Reference must name a string prop", "unknown-name");
     if (Array.isArray(d.children)) checkChildren(d.children, pointer, kinds, c);
   }
+  for (const [i, d] of value.definitions.entries()) if (d.parents) checkParents(d, i, value, kinds, c);
+}
+
+/** Each parent is a declared kind whose child rules admit this kind (spec §5). */
+function checkParents(d: Definition, i: number, value: Catalog, kinds: Set<string>, c: Checks): void {
+  for (const [j, name] of (d.parents ?? []).entries()) {
+    const pointer = `/definitions/${i}/parents/${j}`;
+    if (!kinds.has(name)) {
+      c.reject(pointer, `Undeclared kind: ${name}`, "unknown-name");
+      continue;
+    }
+    const rule = value.definitions.find((parent) => parent.kind === name)?.children;
+    if (rule === "none" || (Array.isArray(rule) && !rule.some((child) => child.kind === d.kind && child.max > 0)))
+      c.reject(pointer, `${name} does not admit ${d.kind} as a child`);
+  }
 }
 
 /** An event's carried schema, and its rate: one at most, on an event with a value to keep (spec §5). */
@@ -535,6 +556,15 @@ function compareDefinition(before: Definition, after: Definition, change: Change
   if (before.a11y.role !== after.a11y.role || before.a11y.name !== after.a11y.name)
     change(true, `${path} a11y changed`);
   compareChildren(before.children, after.children, path, change);
+  compareParents(before, after, path, change);
+}
+
+/** Adding `parents` or removing an entry admits fewer trees: major. Removing it or adding an entry: minor. */
+function compareParents(before: Definition, after: Definition, path: string, change: Change): void {
+  if (!before.parents && !after.parents) return;
+  if (!before.parents) change(true, `${path} parents added`);
+  else if (!after.parents) change(false, `${path} parents removed`);
+  else compareNames(before.parents, after.parents, `${path} parent`, change);
 }
 
 /** An installed design system may set an extension, so removing one or changing its type is major. */

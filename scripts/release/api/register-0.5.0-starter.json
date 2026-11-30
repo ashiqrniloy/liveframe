@@ -3,17 +3,17 @@
     "subpath": ".",
     "name": "catalogV2",
     "change": "added",
-    "reason": "The `starter.ui@2` catalog: `image.src` is relative-only; `starter.ui@1` is unchanged (LF-20).",
+    "reason": "The `starter.ui@2` catalog: `image.src` is relative-only; `starter.ui@1` is unchanged (LF-20). `radio`, `tableRow` and `tableCell` declare `parents` (`radioGroup`, `table`, `tableRow`), so a stray one is `invalid-children` (backlog \"Let definitions declare their parent kinds\").",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 047 T8"
   },
   {
     "subpath": ".",
     "name": "implementationsV2",
     "change": "added",
-    "reason": "The starter's components bound to `starter.ui@2`'s definitions (LF-20).",
+    "reason": "The starter's components bound to `starter.ui@2`'s definitions (LF-20). `radio`, `tableRow` and `tableCell` are rebound to their `@2` definitions, which declare `parents`.",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 047 T8"
   },
   {
     "subpath": "./v2/definitions",
@@ -163,9 +163,9 @@
     "subpath": "./v2/definitions",
     "name": "Radio",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). It also declares `parents: [\"radioGroup\"]` (plan 047 T8).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 047 T8"
   },
   {
     "subpath": "./v2/definitions",
@@ -251,17 +251,17 @@
     "subpath": "./v2/definitions",
     "name": "TableCell",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). It also declares `parents: [\"tableRow\"]` (plan 047 T8).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 047 T8"
   },
   {
     "subpath": "./v2/definitions",
     "name": "TableRow",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). It also declares `parents: [\"table\"]` (plan 047 T8).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 047 T8"
   },
   {
     "subpath": "./v2/definitions",

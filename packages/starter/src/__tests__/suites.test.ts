@@ -137,15 +137,53 @@ test("starter_image_src_follows_the_decision", () => {
   });
 });
 
+test("starter_v2_refuses_a_stray_radio_and_table_cell_v1_still_takes", () => {
+  // `stray_radio_is_contained` (controls-browser) keeps holding for `starter.ui@1`; `@2` refuses the tree first.
+  const strays = [
+    { id: "root/stray", kind: "radio", props: { label: "Stray", value: "stray" } },
+    { id: "root/cell", kind: "tableCell", props: {}, children: [] },
+  ];
+  const verdicts = [catalog, catalogV2].map((target) => {
+    const validator = compileValidator({
+      catalog: target,
+      capabilities,
+      manifest: { ...manifest, catalogId: target.catalogId },
+    });
+    return strays.map((stray) =>
+      validator.validateTree({
+        format: "liveframe/1",
+        catalogId: target.catalogId,
+        surfaceId: "s",
+        revision: 1,
+        root: { id: "root", kind: "stack", props: {}, children: [stray] },
+      }),
+    );
+  });
+  expect(verdicts[0]?.map((result) => result.ok)).toEqual([true, true]);
+  expect(verdicts[1]).toMatchObject([
+    {
+      ok: false,
+      errors: [{ kind: "invalid-children", pointer: "/root/children/0", expected: "a child of radioGroup" }],
+    },
+    { ok: false, errors: [{ kind: "invalid-children", pointer: "/root/children/0", expected: "a child of tableRow" }] },
+  ]);
+});
+
 test("starter_v2_differs_from_v1_only_by_its_listed_narrowings", () => {
-  // Plans 047 and 048 add their narrowings here: parent kinds and the declared icon set.
-  const narrowings = { image: { src: { type: "string", maxLength: 2048, url: { schemes: [], relative: true } } } };
+  // Plan 048 adds its narrowing here: the declared icon set.
+  const narrowings: Record<string, { props?: Record<string, unknown>; parents?: string[] }> = {
+    image: { props: { src: { type: "string", maxLength: 2048, url: { schemes: [], relative: true } } } },
+    radio: { parents: ["radioGroup"] },
+    tableRow: { parents: ["table"] },
+    tableCell: { parents: ["tableRow"] },
+  };
   const expected = structuredClone(catalog) as { -readonly [K in keyof Catalog]: Catalog[K] };
   expected.catalogId = catalogV2.catalogId;
-  for (const [kind, props] of Object.entries(narrowings)) {
+  for (const [kind, { props, parents }] of Object.entries(narrowings)) {
     const definition = expected.definitions.find((entry) => entry.kind === kind);
     if (!definition) throw new Error(`No ${kind} in starter.ui@1`);
-    Object.assign((definition.props as { properties: Record<string, unknown> }).properties, props);
+    if (props) Object.assign((definition.props as { properties: Record<string, unknown> }).properties, props);
+    if (parents) Object.assign(definition, { parents });
   }
   expect(catalogV2).toEqual(expected as Catalog);
   expect(catalog.catalogId).toBe("starter.ui@1");

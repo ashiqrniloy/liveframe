@@ -1129,7 +1129,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Catalog format (spec §5)
 - Priority: P2
-- Status: scheduled in [plan 047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md).
+- Status: closed 2026-11-30 by [plan 047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) Task 8: a definition's optional `parents` (spec §5), enforced by every tree walk at the node's own pointer; `starter.ui@2` declares it on `radio`, `tableRow` and `tableCell`, and `starter.ui@1` is unchanged.
 - Source: plans/039-Phase-7-Part-Z-Agent-Generated-UI.md Task 7, plans/evidence/039-impact-analysis.md
 - What: a definition lists its child kinds but not its allowed parents, so a `radio` placed under a `stack` (children `any`) or a `tableCell` outside a `tableRow` is a valid tree. A stray `radio` is caught only at draw time by per-node error containment (`stray_radio_is_contained`). Add a parent rule to definitions.
 - Why: the starter's `radio`, `tableRow` and `tableCell` only make sense inside one parent, and the failure for a stray one is a fallback node, not a typed error at its own pointer. (F8)

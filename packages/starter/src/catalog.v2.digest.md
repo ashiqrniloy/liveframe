@@ -234,6 +234,7 @@ One option of a `radioGroup`; drawn only inside one.
 
 - props: disabled?: boolean; label: string≤80; value: string≤128
 - children: none
+- parents: only directly inside radioGroup; never the root
 - style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom
 
 ### slider
@@ -291,6 +292,7 @@ A static data table of `tableRow` children; put header cells in the first row or
 One row of a `table`.
 
 - children: tableCell 1..32
+- parents: only directly inside table; never the root
 - style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom
 
 ### tableCell
@@ -299,6 +301,7 @@ One cell of a `tableRow`; `header` makes it a column or row header.
 
 - props: header?: column|row (Makes the cell a header for its column or row.); span?: integer 1..32 (Columns the cell spans; default 1.)
 - children: any
+- parents: only directly inside tableRow; never the root
 - style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom, textAlign
 
 ### menu

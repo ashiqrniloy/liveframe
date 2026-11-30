@@ -1505,6 +1505,9 @@
     },
     {
       "kind": "radio",
+      "parents": [
+        "radioGroup"
+      ],
       "props": {
         "type": "object",
         "properties": {
@@ -2078,6 +2081,9 @@
     },
     {
       "kind": "tableRow",
+      "parents": [
+        "table"
+      ],
       "props": {
         "type": "object",
         "properties": {},
@@ -2132,6 +2138,9 @@
     },
     {
       "kind": "tableCell",
+      "parents": [
+        "tableRow"
+      ],
       "props": {
         "type": "object",
         "properties": {

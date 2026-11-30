@@ -28,8 +28,9 @@ export type StructureSink = { readonly reject: (expected: string, pointer?: stri
 export type CompiledStructure = {
   readonly children: ReadonlyMap<string, ChildRules>;
   /**
-   * Rejects a node's placement under its parent, the `terms` rule, and the children
-   * its kind requires but does not have. `depth` 1 is the root, which has no parent.
+   * Rejects a node's placement under its parent (the parent's child rules and the node's own
+   * `parents`), the `terms` rule, and the children its kind requires but does not have.
+   * `depth` 1 is the root, which has no parent, so a kind with `parents` may not be the root.
    */
   node(parentKind: string, childKind: string, depth: number, hasChildren: boolean, sink: StructureSink): void;
   /**
@@ -79,7 +80,13 @@ export function tallyKind(tally: KindTally, kind: string, gated: boolean): void 
   tally.gated.set(kind, (tally.gated.get(kind) ?? 0) + 1);
 }
 
+/** A kind's declared parents and the failure text naming them. */
+type Parents = { readonly kinds: ReadonlySet<string>; readonly expected: string };
+
 export function compileStructure(catalog: Catalog): CompiledStructure {
+  const parents = new Map<string, Parents>();
+  for (const { kind, parents: kinds } of catalog.definitions)
+    if (kinds) parents.set(kind, { kinds: new Set(kinds), expected: `a child of ${kinds.join(", ")}` });
   const children = new Map<string, ChildRules>(
     catalog.definitions.map((definition) => [
       definition.kind,
@@ -104,6 +111,8 @@ export function compileStructure(catalog: Catalog): CompiledStructure {
     node(parentKind, childKind, depth, hasChildren, sink) {
       checkTerms(parentKind, childKind, sink);
       checkPlacement(children, placementExpected, parentKind, childKind, depth, sink);
+      const allowed = parents.size ? parents.get(childKind) : undefined;
+      if (allowed && (depth <= 1 || !allowed.kinds.has(parentKind))) sink.reject(allowed.expected);
       if (!hasChildren) {
         const required = missingExpected.get(childKind);
         if (required) for (const expected of required) sink.reject(expected, "/children");

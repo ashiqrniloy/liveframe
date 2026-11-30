@@ -32,6 +32,16 @@ const navigating = compileValidator({
   manifest: { ...localManifest, navigate: true },
 });
 
+/** The proof catalog with `menuItem` allowed only directly inside a `menu` (spec §5 `parents`). */
+const parented = compileValidator({
+  catalog: {
+    ...proofCatalog,
+    definitions: proofCatalog.definitions.map((d) => (d.kind === "menuItem" ? { ...d, parents: ["menu"] } : d)),
+  },
+  capabilities,
+  manifest: localManifest,
+});
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -379,6 +389,25 @@ describe("tree rule parity", () => {
       expect(agree(navigating, navigateTo("https://evil.test/"))).toMatchObject({ ok: false, kind: "invalid-prop" });
       // Without the manifest's opt-in, every navigation is refused.
       expect(agree(proof, navigateTo("/tasks/1"))).toMatchObject({ ok: false, kind: "invalid-prop" });
+    });
+
+    test("parent_rule_agrees_across_walk_build_and_elements", () => {
+      // The base tree's menu item sits in its menu: valid.
+      expect(agree(parented, framed(base()))).toEqual({ ok: true });
+      const strayAt = (gated: boolean) => {
+        const { root, node } = at([]);
+        const item = { id: "root/stray", kind: "menuItem", props: { label: "Stray" } };
+        (node.children as unknown[]).push(gated ? { ...item, when: { $path: "local.expanded" } } : item);
+        return framed(root);
+      };
+      for (const gated of [false, true])
+        expect(agree(parented, strayAt(gated))).toEqual({ ok: false, kind: "invalid-children", at: "/children/4" });
+      // A root of a parented kind.
+      expect(agree(parented, framed({ id: "root", kind: "menuItem", props: { label: "Root" } }))).toEqual({
+        ok: false,
+        kind: "invalid-children",
+        at: "",
+      });
     });
 
     function referenced(hint: Record<string, unknown>, target: string): UiTree {
