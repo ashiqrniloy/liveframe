@@ -1,0 +1,17 @@
+{
+  "inputs": {
+    "doc": "docs/local-array-max-items-over.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/capabilities.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "limit-exceeded",
+        "pointer": "/local/properties/expanded/maxItems"
+      }
+    ]
+  }
+}

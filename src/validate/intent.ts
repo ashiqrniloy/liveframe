@@ -60,9 +60,13 @@ export function describeCarries(carries: Carries): string {
   return "object" in carries ? "an object" : `an array of ${carries.array.items.type}`;
 }
 
-/** True when a scalar `local` property fits `target` under the spec §8 scalar fit rule. */
+/**
+ * True when a `local` property fits `target` under the spec §8 fit rule: a scalar fits a scalar, and a
+ * local array fits an array target whose items take its items. Bounds and uniqueness are checked on the value.
+ */
 export function localFits(local: LanguageSchema, target: LanguageSchema): boolean {
   if ("discriminator" in local || "discriminator" in target) return false;
+  if (local.type === "array") return target.type === "array" && localFits(local.items, target.items);
   return (
     local.type !== undefined &&
     SCALAR_TYPES.has(local.type) &&
@@ -167,7 +171,7 @@ export function compileIntents(capabilities: Capabilities, manifest: Manifest): 
       return [name, { schema, check: compileSchema(schema), bindings }];
     }),
   );
-  // `local` is scalar-only (spec §8), so each property's `type` is the scalar the event must carry.
+  // A local property is a scalar or an array of scalars (spec §8); its `type` is what the event must carry.
   const locals = new Map(
     Object.entries((manifest.local ?? NO_LOCAL).properties).map(([name, schema]) => [
       name,

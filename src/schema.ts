@@ -24,6 +24,8 @@ type ArraySchema = Annotations & {
   readonly items: LanguageSchema;
   readonly maxItems: number;
   readonly minItems?: number;
+  /** Members are distinct; only on an array of scalars (spec §5). */
+  readonly uniqueItems?: true;
 };
 type ObjectSchema = Annotations & {
   readonly type: "object";
@@ -80,7 +82,7 @@ export function bool<const O extends Annotations = Record<never, never>>(options
 
 export function arr<
   const S extends LanguageSchema,
-  const O extends Annotations & { readonly maxItems: number; readonly minItems?: number },
+  const O extends Annotations & { readonly maxItems: number; readonly minItems?: number; readonly uniqueItems?: true },
 >(items: S, options: O) {
   return { ...options, type: "array", items } as const;
 }
@@ -196,6 +198,24 @@ export function checkLanguageSchema(
   return true;
 }
 
+/** A string, number, integer or boolean form: the item forms `uniqueItems` may sit on. */
+export function isScalarSchema(schema: LanguageSchema): boolean {
+  return !("discriminator" in schema) && schema.type !== "array" && schema.type !== "object";
+}
+
+/**
+ * The index of the first item equal to an earlier one, or -1: one `Set` pass. Items of a unique array are
+ * scalars, so `Set` identity is value equality; `0` and `-0` are one value, as in JSON Schema.
+ */
+export function firstDuplicate(items: readonly unknown[]): number {
+  const seen = new Set<unknown>();
+  for (let i = 0; i < items.length; i++) {
+    if (seen.has(items[i])) return i;
+    seen.add(items[i]);
+  }
+  return -1;
+}
+
 /** Keyword relationships after the generated structural meta-schema has passed. */
 export function checkSchemaRelationships(
   schema: LanguageSchema,
@@ -238,6 +258,10 @@ function checkSchemaKeywords(
   }
   if (schema.type === "string" && schema.url && schema.pattern !== undefined) {
     onError?.(at(pointer, "url"), "no pattern beside url");
+    return false;
+  }
+  if (schema.type === "array" && schema.uniqueItems && !isScalarSchema(schema.items)) {
+    onError?.(at(pointer, "uniqueItems"), "uniqueItems only on an array of scalars");
     return false;
   }
 
@@ -302,6 +326,10 @@ export function checkValue<const S extends LanguageSchema>(
     if (!Array.isArray(input)) return reject(pointer, "an array");
     if (input.length > s.maxItems) reject(pointer, `at most ${s.maxItems} items`);
     if (input.length < (s.minItems ?? 0)) reject(pointer, `an array of ${s.minItems}–${s.maxItems} items`);
+    if (s.uniqueItems) {
+      const first = firstDuplicate(input);
+      if (first !== -1) reject(at(pointer, first), "an item not equal to an earlier item");
+    }
     for (let i = 0; i < input.length && !full(); i++) visit(s.items, input[i], at(pointer, i));
   }
   function checkObject(s: ObjectSchema, input: unknown, pointer: string, discriminator?: string) {

@@ -15,7 +15,7 @@ closed schema language based on JSON Schema 2020-12 with an RFC 8927 discriminat
 | `num({ minimum?, maximum? })` | finite number | Inclusive numeric bounds |
 | `int({ minimum?, maximum? })` | finite integer | Inclusive numeric bounds |
 | `bool()` | boolean | No coercion |
-| `arr(items, { maxItems, minItems? })` | readonly array | Required maximum and optional minimum item count |
+| `arr(items, { maxItems, minItems?, uniqueItems? })` | readonly array | Required maximum and optional minimum item count; `uniqueItems: true` (scalar items only) refuses an item equal to an earlier one |
 | `obj(required, optional?, annotations?)` | readonly object | Only declared properties; required names come from the first argument |
 | `union(discriminator, mapping, annotations?)` | readonly tagged union | 1–64 tags, each at most 64 code points; closed object entries omit the tag property |
 
@@ -754,8 +754,15 @@ A manifest may also declare `local` and `initialLocal`: the surface's local
 state, written by `setLocal` events and read by `when` and `bind`. `local` is a
 closed object of at most 32 properties named like template names (`q`,
 `expanded`), each a `boolean`, `integer`, `number` or `string` (also nullable;
-strings of at most 256 characters or an `enum`), with no `pattern`, `url`, array or
-object, and every property required. `initialLocal` must satisfy it (`/initialLocal/<key>`
+strings of at most 256 characters or an `enum`), with no `pattern`, `url` or
+object, and every property required. A property may also be a local array of
+distinct scalars, `arr(str({ maxLength: 64 }), { maxItems: 256, uniqueItems: true })`:
+not nullable, with non-nullable items of the scalar forms above, `maxItems` from 1
+to 256 and `uniqueItems: true`. `local` holds at most 65,536 characters in all:
+each property weighs (`maxItems`, or 1) × (its string length, or 16), and a larger
+sum is `limit-exceeded` at `/local`. `when` and `bind` read a local array with
+`$contains`, `$len` and `$at`, and `fromLocal` sends it to an array argument or
+state key whose items fit. `initialLocal` must satisfy it (`/initialLocal/<key>`
 otherwise). Both are absent in a manifest without local state, and a manifest
 that declares `local` without `initialLocal` fails unless `local` has no properties.
 

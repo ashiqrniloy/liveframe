@@ -160,6 +160,8 @@ test("check_value_agrees_with_ajv", () => {
     obj({ id: str({ maxLength: 2 }) }, { active: bool() }),
     arr(obj({ n: num({ maximum: 1 }) }), { maxItems: 3 }),
     obj({ rows: arr(bool(), { maxItems: 2 }) }),
+    arr(int(), { maxItems: 3, uniqueItems: true }),
+    arr(str({ maxLength: 4 }), { maxItems: 3, uniqueItems: true }),
   ];
   const values: unknown[] = [
     null,
@@ -181,6 +183,10 @@ test("check_value_agrees_with_ajv", () => {
     [1],
     [1, 2, 3],
     [true, false],
+    [1, 1],
+    [1, 2, 1],
+    ["a", "b"],
+    ["a", "a"],
     ["bad"],
     {},
     { id: "ok" },
@@ -202,6 +208,27 @@ test("check_value_agrees_with_ajv", () => {
     const value = values[random(values.length)];
     expect(checkValue(schema, value).ok).toBe(validate(value));
   }
+});
+
+test("unique_items_rejects_a_duplicate_scalar", () => {
+  const unique = arr(str({ maxLength: 8 }), { maxItems: 4, uniqueItems: true });
+  expect(isLanguageSchema(unique)).toBe(true);
+  expect(checkValue(unique, ["a", "b"]).ok).toBe(true);
+  expect(checkValue(unique, ["a", "b", "a"])).toMatchObject({ ok: false, errors: [{ pointer: "/2" }] });
+  const errors: LiveframeError[] = [];
+  expect(compileSchema(unique)(["a", "b"], "", { errors, maxErrors: 4 })).toBe(true);
+  expect(compileSchema(unique)(["a", "b", "a"], "/rows", { errors, maxErrors: 4 })).toBe(false);
+  expect(errors).toMatchObject([{ kind: "invalid-prop", pointer: "/rows/2" }]);
+  // Numbers compare by value; 0 and -0 are one value, as in JSON Schema.
+  expect(checkValue(arr(num(), { maxItems: 2, uniqueItems: true }), [0, -0]).ok).toBe(false);
+  // Without the keyword, duplicates stay valid.
+  expect(checkValue(arr(str({ maxLength: 8 }), { maxItems: 4 }), ["a", "a"]).ok).toBe(true);
+  // Only an array of scalars may declare it, and only as `true`.
+  expect(isLanguageSchema({ type: "array", items: obj({}), maxItems: 2, uniqueItems: true })).toBe(false);
+  expect(isLanguageSchema({ type: "array", items: arr(int(), { maxItems: 1 }), maxItems: 2, uniqueItems: true })).toBe(
+    false,
+  );
+  expect(isLanguageSchema({ type: "array", items: int(), maxItems: 2, uniqueItems: false })).toBe(false);
 });
 
 test("check_value_walks_1000_mixed_properties_linearly", () => {

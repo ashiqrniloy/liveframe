@@ -274,6 +274,9 @@
             "minItems": {
               "type": "integer",
               "minimum": 0
+            },
+            "uniqueItems": {
+              "const": true
             }
           },
           "required": [

@@ -1,6 +1,6 @@
 import type { LiveframeError } from "../errors.ts";
 import { pointerSegment } from "../internal.ts";
-import { codePointsWithin, type LanguageSchema } from "../schema.ts";
+import { codePointsWithin, firstDuplicate, type LanguageSchema } from "../schema.ts";
 import { checkUrl, deploymentExpected, narrowUrl, urlExpected } from "../url.ts";
 
 export type SchemaSink = {
@@ -166,8 +166,9 @@ function compileForm(schema: LanguageSchema, urlHosts: readonly string[] | undef
     case "boolean":
       return (value, at, sink) => typeof value === "boolean" || reject(at, sink, "a boolean");
     case "array": {
-      const { maxItems, minItems = 0 } = schema;
+      const { maxItems, minItems = 0, uniqueItems } = schema;
       const item = compileSchema(schema.items, urlHosts);
+      const uniqueExpected = "an item not equal to an earlier item";
       const expected =
         schema.minItems === undefined
           ? `an array of at most ${maxItems} items`
@@ -182,6 +183,10 @@ function compileForm(schema: LanguageSchema, urlHosts: readonly string[] | undef
             valid = false;
             prefixErrors(sink, start, at, i);
           }
+        }
+        if (uniqueItems && valid) {
+          const duplicate = firstDuplicate(value);
+          if (duplicate !== -1) valid = reject(`${at}/${duplicate}`, sink, uniqueExpected);
         }
         return valid;
       };

@@ -1,0 +1,17 @@
+{
+  "inputs": {
+    "doc": "docs/local-array-nullable-items.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/capabilities.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/local/properties/expanded/items/nullable"
+      }
+    ]
+  }
+}

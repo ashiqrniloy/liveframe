@@ -218,6 +218,8 @@ test("nested_schema_changes_are_classified", () => {
     [str({ maxLength: 5 }), str({ maxLength: 5, pattern: "^a" }), "major"],
     [str({ maxLength: 5, pattern: "^a" }), str({ maxLength: 5 }), "minor"],
     [arr(bool(), { maxItems: 4 }), arr(bool(), { maxItems: 3 }), "major"],
+    [arr(int(), { maxItems: 4 }), arr(int(), { maxItems: 4, uniqueItems: true }), "major"],
+    [arr(int(), { maxItems: 4, uniqueItems: true }), arr(int(), { maxItems: 4 }), "minor"],
     [arr(num(), { maxItems: 4 }), arr(int(), { maxItems: 4 }), "major"],
     [obj({}, { flag: bool() }), obj({ flag: bool() }), "major"],
     [obj({ flag: bool() }), obj({}, { flag: bool() }), "minor"],

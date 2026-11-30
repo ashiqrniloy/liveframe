@@ -122,6 +122,9 @@ type Source = Capabilities["sources"][string];
 
 const MAX_LOCAL_PROPERTIES = 32;
 const MAX_LOCAL_STRING = 256;
+const MAX_LOCAL_ITEMS = 256;
+/** Σ (`maxItems`, or 1) × (string length, else 16) over `local`'s properties (spec §7.1). */
+const MAX_LOCAL_CAPACITY = 65_536;
 /** Local keys are path segments (`local.q`), so they follow the template name rule. */
 const LOCAL_NAME = /^[a-z][A-Za-z0-9]{0,31}$/;
 const LOCAL_TYPES: readonly (string | undefined)[] = ["boolean", "integer", "number", "string"];
@@ -129,7 +132,60 @@ const LOCAL_TYPES: readonly (string | undefined)[] = ["boolean", "integer", "num
 /** The schema `local` takes when a manifest declares none: a closed object with no properties. */
 export const NO_LOCAL: ObjectSchema = { type: "object", properties: {}, required: [], additionalProperties: false };
 
-/** `local` holds bounded scalars and every property is required, so `local.<key>` is always present (spec §8). */
+/** One scalar local form: a property, or a local array's items. Reports and returns false on a failure. */
+function checkLocalScalar(schema: LanguageSchema, pointer: string, c: Checks, what: string): boolean {
+  if ("discriminator" in schema || !LOCAL_TYPES.includes(schema.type)) {
+    c.reject(pointer, `Expected a boolean, integer, number or string ${what}`, "invalid-document");
+    return false;
+  }
+  if (schema.type === "string" && schema.url !== undefined) {
+    c.reject(`${pointer}/url`, `Expected no url rule on a local ${what}`, "invalid-document");
+    return false;
+  }
+  if (schema.type === "string" && !schema.enum && schema.maxLength > MAX_LOCAL_STRING) {
+    c.reject(
+      `${pointer}/maxLength`,
+      `Expected maxLength of at most ${MAX_LOCAL_STRING}`,
+      "limit-exceeded",
+      `at most ${MAX_LOCAL_STRING} characters`,
+    );
+    return false;
+  }
+  return true;
+}
+
+/** A local array holds 1–256 distinct, non-nullable scalars (spec §7.1). */
+function checkLocalArray(schema: Extract<LanguageSchema, { type: "array" }>, pointer: string, c: Checks): void {
+  if (schema.nullable === true)
+    c.reject(`${pointer}/nullable`, "Expected a non-nullable local array", "invalid-document");
+  if (schema.maxItems < 1) c.reject(`${pointer}/maxItems`, "Expected maxItems of at least 1", "invalid-document");
+  else if (schema.maxItems > MAX_LOCAL_ITEMS)
+    c.reject(
+      `${pointer}/maxItems`,
+      `Expected maxItems of at most ${MAX_LOCAL_ITEMS}`,
+      "limit-exceeded",
+      `at most ${MAX_LOCAL_ITEMS} items`,
+    );
+  const items = schema.items;
+  if (!checkLocalScalar(items, `${pointer}/items`, c, "item")) return;
+  if (items.nullable === true)
+    c.reject(`${pointer}/items/nullable`, "Expected non-nullable local array items", "invalid-document");
+  // Reported at the property, where a 0.4 validator refused every local array.
+  if (schema.uniqueItems !== true)
+    c.reject(pointer, "Expected a local array with uniqueItems: true", "invalid-document");
+}
+
+/** The characters one local property can hold: its count times its widest scalar (16 for a non-string). */
+function localWeight(schema: LanguageSchema): number {
+  if (schema.type === "array") return schema.maxItems * localWeight(schema.items);
+  if (schema.type !== "string") return 16;
+  return schema.enum ? Math.max(...schema.enum.map((value) => value.length)) : schema.maxLength;
+}
+
+/**
+ * `local` holds bounded scalars and bounded arrays of distinct scalars, and every property is required, so
+ * `local.<key>` is always present (spec §8).
+ */
 function checkLocal(local: ObjectSchema, c: Checks): void {
   const names = Object.keys(local.properties);
   if (names.length > MAX_LOCAL_PROPERTIES)
@@ -145,20 +201,20 @@ function checkLocal(local: ObjectSchema, c: Checks): void {
     const pointer = at("/local/properties", name);
     if (!LOCAL_NAME.test(name))
       c.reject(pointer, "Expected a local name of 1–32 letters and digits starting with a lowercase letter");
-    if ("discriminator" in schema || !LOCAL_TYPES.includes(schema.type))
-      c.reject(pointer, "Expected a boolean, integer, number or string property", "invalid-document");
-    else if (schema.type === "string" && schema.url !== undefined)
-      c.reject(`${pointer}/url`, "Expected no url rule on a local property", "invalid-document");
-    else if (schema.type === "string" && !schema.enum && schema.maxLength > MAX_LOCAL_STRING)
-      c.reject(
-        `${pointer}/maxLength`,
-        `Expected maxLength of at most ${MAX_LOCAL_STRING}`,
-        "limit-exceeded",
-        `at most ${MAX_LOCAL_STRING} characters`,
-      );
+    if (schema.type === "array") checkLocalArray(schema, pointer, c);
+    else checkLocalScalar(schema, pointer, c, "property");
     if (!local.required.includes(name))
       c.reject("/local/required", `Expected local property ${name} to be required`, "invalid-document");
   }
+  if (c.errors.length) return;
+  const capacity = names.reduce((sum, name) => sum + localWeight(local.properties[name] as LanguageSchema), 0);
+  if (capacity > MAX_LOCAL_CAPACITY)
+    c.reject(
+      "/local",
+      `Expected a local capacity of at most ${MAX_LOCAL_CAPACITY} characters, got ${capacity}`,
+      "limit-exceeded",
+      `a capacity of at most ${MAX_LOCAL_CAPACITY} characters (Σ maxItems × item length)`,
+    );
 }
 
 /** The `local` schema is a language schema first, then the narrower scalar form. */

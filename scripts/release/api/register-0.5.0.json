@@ -59,17 +59,17 @@
     "subpath": "./schemas/*",
     "name": "schema-language.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
     "hostAction": "None.",
-    "task": "043 T7"
+    "task": "043 T7, 047 T2"
   },
   {
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
     "hostAction": "None.",
-    "task": "043 T7, 044 T9"
+    "task": "043 T7, 044 T9, 047 T2"
   },
   {
     "subpath": ".",
@@ -83,25 +83,25 @@
     "subpath": "./schemas/*",
     "name": "capabilities.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
     "hostAction": "None.",
-    "task": "043 T7"
+    "task": "043 T7, 047 T2"
   },
   {
     "subpath": "./schemas/*",
     "name": "manifest.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
     "hostAction": "None.",
-    "task": "043 T7"
+    "task": "043 T7, 047 T2"
   },
   {
     "subpath": "./schemas/*",
     "name": "template.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
     "hostAction": "None.",
-    "task": "043 T7"
+    "task": "043 T7, 047 T2"
   },
   {
     "subpath": ".",
@@ -740,5 +740,21 @@
     "reason": "`ImplementationProps & { readonly portal: HTMLElement | undefined }`: the props of an implementation declared with `{ portal: true }` (LF-39).",
     "hostAction": "None.",
     "task": "046 T8"
+  },
+  {
+    "subpath": ".",
+    "name": "arr",
+    "change": "widened",
+    "reason": "Accepts optional `uniqueItems: true` in its options; the schema then refuses an item equal to an earlier one. Only an array of scalars may declare it (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "LanguageSchema",
+    "change": "widened",
+    "reason": "The `array` form gains optional `uniqueItems: true`, allowed only when `items` is a string, number, integer or boolean form; `checkValue`, the compiled validator and `checkOffered` check it in one linear pass (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T2"
   }
 ]

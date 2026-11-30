@@ -464,7 +464,7 @@ An event prop carries one frozen intent, never a callback:
 - An event that carries an array (a multi-select's `carries: { array: … }`)
   fills one array argument with `bind`, or a whole array state key with
   `state.set("picked")`, when the target's items take the carried scalar. It
-  cannot use `bindAll` or fill `local`, which holds scalars only.
+  cannot use `bindAll` or fill `local`.
 
 - `action("tasks.claim", { id }, { resultKey: "claim:" + id })` names the key
   the host reports this intent's status under. Without it the key is the action

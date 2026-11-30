@@ -73,7 +73,10 @@ export function languageForms(pattern: boolean) {
         form("number", { minimum: { type: "number" }, maximum: { type: "number" } }, []),
         form("integer", { minimum: { type: "number" }, maximum: { type: "number" } }, []),
         form("boolean", {}, []),
-        form("array", { items: schemaRef, maxItems: bound, minItems: bound }, ["items", "maxItems"]),
+        form("array", { items: schemaRef, maxItems: bound, minItems: bound, uniqueItems: literal(true) }, [
+          "items",
+          "maxItems",
+        ]),
         objectSchema,
         {
           type: "object",

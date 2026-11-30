@@ -380,6 +380,7 @@ function compareArraySchema(
   if (before.maxItems !== after.maxItems) change(after.maxItems < before.maxItems, `${path} maxItems changed`);
   if ((before.minItems ?? 0) !== (after.minItems ?? 0))
     change((after.minItems ?? 0) > (before.minItems ?? 0), `${path} minItems changed`);
+  if (before.uniqueItems !== after.uniqueItems) change(after.uniqueItems === true, `${path} uniqueItems changed`);
   compareSchemas(before.items, after.items, `${path} items`, change);
 }
 

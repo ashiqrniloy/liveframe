@@ -445,6 +445,7 @@ function formSchema(schema: Exclude<LanguageSchema, { readonly discriminator: st
         maxItems: schema.maxItems,
       };
       if (schema.minItems !== undefined) out.minItems = schema.minItems;
+      if (schema.uniqueItems) out.uniqueItems = true;
       return out;
     }
     case "object":
@@ -1185,7 +1186,7 @@ function digestForm(schema: LanguageSchema): string {
     case "array": {
       const item = digestType(schema.items);
       const bound = schema.minItems ? `${schema.minItems}..${schema.maxItems}` : `≤${schema.maxItems}`;
-      return `${/[|\s]/.test(item) && !item.startsWith("{") ? `(${item})` : item}[${bound}]`;
+      return `${/[|\s]/.test(item) && !item.startsWith("{") ? `(${item})` : item}[${bound}${schema.uniqueItems ? " unique" : ""}]`;
     }
     case "object":
       return digestMembers(schema);
