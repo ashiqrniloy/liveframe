@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "../common/selection-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

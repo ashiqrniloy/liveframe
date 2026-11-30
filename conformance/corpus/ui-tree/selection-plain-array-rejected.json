@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "doc": "docs/selection-plain-array-rejected.json",
+    "catalog": "../common/selection-catalog.json",
+    "capabilities": "../common/selection-capabilities.json",
+    "manifest": "../common/selection-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/events/onSelectionChange/bind"
+      }
+    ]
+  }
+}

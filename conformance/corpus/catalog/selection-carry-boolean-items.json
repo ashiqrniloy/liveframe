@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/selection-carry-boolean-items.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/1/events/onSelectionChange/carries/selection/items/type"
+      }
+    ]
+  }
+}

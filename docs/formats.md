@@ -282,8 +282,9 @@ counts, where `min <= max`.
 
 An event map has at most 256 entries. Names match `^on[A-Z][A-Za-z]*$` and have
 at most 64 characters. Each event requires `carries` (`none`, `string`,
-`boolean`, `number`, `integer`, `{ object: ObjectSchema }` or
-`{ array: { items, maxItems } }`) and a description. An event may declare one
+`boolean`, `number`, `integer`, `{ object: ObjectSchema }`,
+`{ array: { items, maxItems } }` or `{ selection: { items, maxItems } }`) and a
+description. An event may declare one
 rate for its host intent, `debounceMs` or `throttleMs`, an integer from 16 to
 5,000; both together, a value out of bounds, or a rate on a `carries: "none"`
 event is rejected at the field. The renderer applies it (spec §11); trees never
@@ -293,13 +294,22 @@ Numeric events carry finite values only; `integer` also requires an integer.
 For `bind` and implicit `setState`, `number` fills only a `number` schema, while
 `integer` fills an `integer` or `number` schema. Bounds are checked on the filled
 value by the host (and by Preview).
-Object events have at most 32 scalar properties, with bounded strings, no nested
-objects or arrays, and no top-level `nullable: true`. Individual scalar fields
-may be nullable. Their schemas are closed like every object schema.
+Object events have at most 32 properties, each a scalar or a bounded array of
+scalars (`maxItems` 1 to 256), with bounded strings, no nested objects, and no
+top-level `nullable: true`. Individual scalar fields may be nullable. Their
+schemas are closed like every object schema.
 Array events hold one scalar `items` schema (`string` with `maxLength`,
 `boolean`, `number` or `integer`, each optionally nullable) and an integer
 `maxItems` from 1 to 256; nested arrays, objects, unbounded strings and other
 fields are rejected at the event's `carries`.
+Selection events carry "these keys" or "every key except these",
+`{ mode: "include" | "exclude", keys }`, so "select all" is
+`{ mode: "exclude", keys: [] }` however large the collection. `items` is a
+non-nullable `string` with `maxLength` at most 256 or a non-nullable `integer`,
+and `maxItems` is 1 to 256. `selectionSchema(items, maxItems)` (root export)
+builds the closed schema the value is checked against; a capability argument,
+state key or `local` key built the same way (selection form, recognised by
+structure) is the only target a selection fills.
 Malformed structure returns `invalid-document`; unresolved references return
 `unknown-name`. Errors are bounded to 20 and point into the catalog, including
 its vocabulary. Success preserves the input object.
@@ -446,6 +456,12 @@ JSON values. Each event carries one intent:
   array event into a scalar local key or a membership write, are `invalid-prop`.
   An object event's property may itself be a bounded array of scalars, which
   `bindAll` spreads into an array argument whose items fit.
+  A selection event fills an argument (`bind`), a state key (implicit
+  `setState`) or a local key (implicit `setLocal`, or a value-less `set` write)
+  in selection form whose `keys` items take its items, and `fromLocal` sends a
+  held local selection to such an argument or state key. A plain array or any
+  other target is `invalid-prop`, as are `bindAll` on a selection event and a
+  membership `op` on a local selection.
   Implicit object `setState` uses the same structural fit rule and replaces a whole key.
 - `fromLocal` on `action` (1 to 16 `{ [arg]: localKey }` entries) or `setState` (a single `localKey` string, without `value`): each `localKey` names a property of the manifest's `local` schema (`unknown-name` otherwise) whose scalar type fits the target (`integer` fits `number`; nullable sources require nullable targets; `invalid-prop` otherwise), and on `action` each `arg` must be a declared capability argument not already supplied by literal `args`, `bind` or `bindAll`. On `emit`, `complete()` fills each target from the surface's current local state and strips `fromLocal`; `checkOffered` rejects a posted `fromLocal` field (`invalid-prop` at `/fromLocal`) and re-checks the filled values against the capability or state schema.
 - `local` on `setState` or `action` (1 to 4 `{ key, value?, until?, op? }` `LocalWrite` entries): each `key` names a property of the manifest's `local` schema (`unknown-name` otherwise), `value` satisfies that property (or omits `value` to take the event's scalar value), and optional `until: "revision"` reverts the key on the next accepted revision of the same `surfaceId`. The renderer applies `local` writes and strips `local` before calling `onIntent`; `checkOffered` rejects a posted `local` field (`invalid-prop` at `/local`).

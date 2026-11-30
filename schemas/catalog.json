@@ -356,6 +356,58 @@
                             }
                           }
                         }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "selection"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "selection": {
+                            "type": "object",
+                            "required": [
+                              "items",
+                              "maxItems"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "items": {
+                                "allOf": [
+                                  {
+                                    "$ref": "#/$defs/schema"
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "enum": [
+                                          "string",
+                                          "integer"
+                                        ]
+                                      },
+                                      "maxLength": {
+                                        "type": "integer",
+                                        "maximum": 256
+                                      },
+                                      "nullable": {
+                                        "const": false
+                                      }
+                                    },
+                                    "required": [
+                                      "type"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "maxItems": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 256
+                              }
+                            }
+                          }
+                        }
                       }
                     ]
                   },

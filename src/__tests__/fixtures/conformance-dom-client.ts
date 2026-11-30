@@ -1,7 +1,7 @@
 // Browser half of `conformance-dom-browser.test.ts`: the app-owned page for `/conformance/dom`.
 import { domConformancePage } from "../../conformance/dom/index.ts";
 import { domImplementations, domPageOptions, forwarded } from "./conformance-dom.ts";
-import { conformanceCatalog, removeAction } from "./conformance-intents.ts";
+import { archiveAction, conformanceCatalog, removeAction } from "./conformance-intents.ts";
 
 const compoundAction = "tasks.claim";
 const fromLocalAction = "tasks.escalate";
@@ -34,6 +34,14 @@ if (mode === "ignore-keep-last") {
   const mount = page.mount;
   page.mount = (input, styles) => mount(input, styles);
 }
+// `partial-selection`: a renderer that sends the bulk action with the selection's keys dropped.
+if (mode === "partial-selection")
+  page.emissions = () =>
+    emissions().map((e) =>
+      e.intent.type === "action" && e.intent.name === archiveAction
+        ? { ...e, intent: { ...e.intent, args: { rows: { mode: "exclude", keys: [] } } } }
+        : e,
+    );
 // Intent-boundary subjects: one that sends a confirm-required action no one confirmed, one that drops the
 // confirmed mark, and one whose host answers at once so the second emit goes out at the old revision.
 if (mode === "ungated")

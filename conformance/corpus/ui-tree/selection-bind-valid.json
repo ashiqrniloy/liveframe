@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "doc": "docs/selection-bind-valid.json",
+    "catalog": "../common/selection-catalog.json",
+    "capabilities": "../common/selection-capabilities.json",
+    "manifest": "../common/selection-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

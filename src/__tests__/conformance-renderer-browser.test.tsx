@@ -56,6 +56,7 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "approved_emit_carries_confirmed_and_an_intent_id",
     "held_emit_is_sent_at_the_newer_revision",
     "debounced_event_sends_once",
+    "bulk_action_sends_the_selection",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -68,6 +69,7 @@ const intentRules = [
   "approved_emit_carries_confirmed_and_an_intent_id",
   "held_emit_is_sent_at_the_newer_revision",
   "debounced_event_sends_once",
+  "bulk_action_sends_the_selection",
 ] as const;
 test("both_adapters_pass_the_intent_cases: react", async () => {
   const cases = suite().filter((c) => (intentRules as readonly string[]).includes(c.name));
@@ -90,7 +92,7 @@ test("renderer_suite_catches_an_ignored_debounce", async () => {
   await catches("no-rate", intentRules[3]);
 }, 120000);
 test("intent_cases_name_missing_fixtures", async () => {
-  const { confirmation: _c, queue: _q, debounced: _d, ...rest } = fixtures;
+  const { confirmation: _c, queue: _q, debounced: _d, selection: _s, ...rest } = fixtures;
   for (const c of rendererBrowserSuite({
     ...pageOptions,
     examples,
@@ -169,6 +171,7 @@ for (const [mode, name] of [
   ["context", "switching_keeps_nodes_and_focus_and_rerenders_nothing"],
   ["post-local", "local_writes_apply_with_one_complete_host_intent"],
   ["unfilled", "from_local_intent_arrives_complete"],
+  ["partial-selection", "bulk_action_sends_the_selection"],
   ["no-dom-id", "focus_mark_moves_focus_once"],
 ] as const)
   test(`renderer_browser_cases_catch_${mode}`, async () => {

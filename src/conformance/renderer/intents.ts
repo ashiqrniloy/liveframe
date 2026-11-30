@@ -4,6 +4,7 @@ import type { Page } from "playwright";
 import {
   checkOffered,
   compileValidator,
+  type Definition,
   type Intent,
   type IntentOrigin,
   type TreeIntent,
@@ -28,6 +29,11 @@ export type IntentFixtures = {
    * follows. Needed when the catalog declares `debounceMs`.
    */
   debounced?: Interaction;
+  /**
+   * `act` makes a primitive raise a selection and then raises the bulk action that sends it; `intents` is that
+   * action, with the selection complete. Needed when the catalog declares a selection carry.
+   */
+  selection?: Interaction;
 };
 
 /** What the intent cases borrow from the browser cases. */
@@ -56,16 +62,21 @@ export function intentCases(
   const validator = () => compileValidator(options);
   const confirmedActions = () =>
     [...actionFacts(validator())].filter(([, facts]) => facts.confirm).map(([name]) => name);
-  function debouncedEvents(): string[] {
+  type Event = Definition["events"][string];
+  /** `kind event` for each catalog event `test` holds for. */
+  function eventsWhere(test: (event: Event) => boolean): string[] {
     const catalog = validateCatalog(options.catalog);
     return catalog.ok
       ? catalog.value.definitions.flatMap((definition) =>
           Object.entries(definition.events ?? {})
-            .filter(([, event]) => event.debounceMs !== undefined)
+            .filter(([, event]) => test(event))
             .map(([event]) => `${definition.kind} ${event}`),
         )
       : [];
   }
+  /** Whether a node of `tree` binds one of `events`. */
+  const binds = (tree: UiTree, events: readonly string[]) =>
+    nodesOf(tree).some((node) => Object.keys(node.events ?? {}).some((e) => events.includes(`${node.kind} ${e}`)));
   const configure = (page: Page, settings: PageSettings) =>
     page.evaluate((settings) => window.liveframeConformance.configure(settings), settings);
   /** The confirmation fixture, checked to offer a confirm-required action; undefined when none is declared. */
@@ -149,19 +160,14 @@ export function intentCases(
       }
     },
     async debounced_event_sends_once(page: Page, styles: Styles, rule: string) {
-      const debounced = debouncedEvents();
+      const debounced = eventsWhere((event) => event.debounceMs !== undefined);
       if (!debounced.length) return;
       const fixture = options.fixtures.debounced;
       check(fixture, rule, "§13", [`Missing debounced fixture for ${debounced.join(", ")}`]);
       const f = fixture as Interaction;
-      check(
-        nodesOf(f.tree).some((node) =>
-          Object.keys(node.events ?? {}).some((e) => debounced.includes(`${node.kind} ${e}`)),
-        ),
-        rule,
-        "§13",
-        ["The debounced fixture's tree must bind an event that declares `debounceMs`"],
-      );
+      check(binds(f.tree, debounced), rule, "§13", [
+        "The debounced fixture's tree must bind an event that declares `debounceMs`",
+      ]);
       await interact(page, styles, rule, {
         ...f,
         async act(page) {
@@ -170,6 +176,18 @@ export function intentCases(
           await page.waitForFunction((n) => window.liveframeConformance.emissions().length >= n, f.intents.length);
         },
       });
+    },
+    async bulk_action_sends_the_selection(page: Page, styles: Styles, rule: string) {
+      const selections = eventsWhere((event) => typeof event.carries === "object" && "selection" in event.carries);
+      if (!selections.length) return;
+      const fixture = options.fixtures.selection;
+      check(fixture, rule, "§13", [`Missing selection fixture for ${selections.join(", ")}`]);
+      const f = fixture as Interaction;
+      check(binds(f.tree, selections), rule, "§13", [
+        "The selection fixture's tree must bind an event that carries a selection",
+      ]);
+      // The action arrives once, its selection whole: the mode and every key the primitive raised (spec §8).
+      await interact(page, styles, rule, f);
     },
   };
 }

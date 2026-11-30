@@ -1,6 +1,6 @@
 import { at, type Capabilities, isRecord } from "../formats/capabilities.ts";
 import type { Definition } from "../formats/catalog.ts";
-import { carriesSchema } from "../formats/events.ts";
+import { carriesSchema, type SelectionItems, selectionItems } from "../formats/events.ts";
 import { type Manifest, NO_LOCAL } from "../formats/manifest.ts";
 import { LOCAL_OPS, treeSchema } from "../formats/tree.ts";
 import { codePointsWithin, type LanguageSchema } from "../schema.ts";
@@ -48,24 +48,40 @@ export function arrayFits(
   return target.type === "array" && "items" in target && localFits(carry.items, target.items);
 }
 
-/** Whether a scalar or array carry fills `target` through `bind`, implicit `setState` or implicit `setLocal`. */
+/**
+ * A selection carry fits only a target in selection form whose `keys` items take its items (spec §8); `maxItems`
+ * and uniqueness are checked on the value.
+ */
+export function selectionFits(items: SelectionItems, target: LanguageSchema): boolean {
+  const keys = selectionItems(target);
+  return keys !== undefined && localFits(items, keys);
+}
+
+/** Whether a scalar, array or selection carry fills `target` through `bind`, implicit `setState` or `setLocal`. */
 export function eventFits(carries: Carries, target: LanguageSchema): boolean {
   if (typeof carries === "string") return carriesFits(carries, target.type ?? "object");
+  if ("selection" in carries) return selectionFits(carries.selection.items, target);
   return "array" in carries && arrayFits(carries.array, target);
 }
 
 /** The event's carry as authors read it in a message. */
 export function describeCarries(carries: Carries): string {
   if (typeof carries === "string") return carries;
+  if ("selection" in carries) return `a selection of ${carries.selection.items.type}`;
   return "object" in carries ? "an object" : `an array of ${carries.array.items.type}`;
 }
 
 /**
- * True when a `local` property fits `target` under the spec §8 fit rule: a scalar fits a scalar, and a
- * local array fits an array target whose items take its items. Bounds and uniqueness are checked on the value.
+ * True when a `local` property fits `target` under the spec §8 fit rule: a scalar fits a scalar, a local array
+ * fits an array target whose items take its items, and a selection fits a selection whose keys take its keys.
+ * Bounds and uniqueness are checked on the value.
  */
 export function localFits(local: LanguageSchema, target: LanguageSchema): boolean {
   if ("discriminator" in local || "discriminator" in target) return false;
+  if (local.type === "object") {
+    const keys = selectionItems(local);
+    return keys !== undefined && selectionFits(keys, target);
+  }
   if (local.type === "array") return target.type === "array" && localFits(local.items, target.items);
   return (
     local.type !== undefined &&

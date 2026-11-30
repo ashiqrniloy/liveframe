@@ -2,18 +2,14 @@
 // page options of `conformance-dom-client.ts`. Each `mode` is one broken subject a shared case must catch.
 import { type DomImplementation, type DomNode, implement, place } from "../../dom/index.ts";
 import {
-  bool,
   type Definition,
   type IntentOrigin,
   type Json,
-  obj,
   type Result,
-  str,
   validateDesignSystem,
   validateTheme,
 } from "../../index.ts";
-import { catalog, conformanceCapabilities, conformanceCatalog, removeAction } from "./conformance-intents.ts";
-import { manifest as formManifest } from "./object-events.ts";
+import { allButT2, catalog, conformanceCapabilities, conformanceCatalog, manifest } from "./conformance-intents.ts";
 import certifiedSystem from "./proof/certified.design-system.json" with { type: "json" };
 import certifiedTheme from "./proof/certified.theme.json" with { type: "json" };
 import rackSystem from "./proof/rack.design-system.json" with { type: "json" };
@@ -97,7 +93,8 @@ function button(node: Node, element: Element | undefined, mode: string): Element
           intent: { type: "setLocal", label: node.props.label },
           origin: { surfaceId: "local", revision: 1, nodeId: node.domId, event: "onPress" },
         });
-      node.emit(mode === "undeclared" ? "missing" : "onPress", mode === "wrong-value" ? "bad" : undefined);
+      if (node.events.onSelectionChange) node.emit("onSelectionChange", allButT2);
+      else node.emit(mode === "undeclared" ? "missing" : "onPress", mode === "wrong-value" ? "bad" : undefined);
     });
   }
   root.textContent = String(node.props.label);
@@ -219,13 +216,6 @@ export function domImplementations(mode = ""): DomImplementation[] {
   );
 }
 
-// Local state for the local, compound and fromLocal fixtures, as `conformance-browser.tsx` declares it.
-const manifest = {
-  ...formManifest,
-  actions: [...formManifest.actions, removeAction],
-  local: obj({ open: bool(), title: str({ maxLength: 80 }) }),
-  initialLocal: { open: false, title: "" },
-};
 export const domPageOptions = {
   catalog,
   capabilities: conformanceCapabilities,

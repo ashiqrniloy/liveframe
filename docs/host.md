@@ -369,6 +369,11 @@ if (handled.ok) {
 - **Pending needs a `publish`.** With `publish`, the widget first gets a `pending` frame; without it nobody
   could see one, so none is rendered. A request/response host uses the returned `served`; a push host uses
   `publish`. Use one or the other to avoid sending a frame twice.
+- **Resolve a selection as the viewer.** An argument built with `selectionSchema` arrives as
+  `{ mode, keys }`, re-checked against the capability: `include` names the rows, `exclude` means every row of
+  *your* collection except those. The library never expands it and gives it no authority, so `dispatch`
+  resolves it against what the viewer may see and act on, and an `exclude` never reaches rows the viewer
+  cannot.
 - **An offered action that fails the check** (changed arguments, a forged `resultKey`, or a `bind` / `fromLocal` value outside the capability's `args` schema) is recorded
   `refused` under the key *your tree* offered, and the surface re-renders. If that key already has a recorded
   status, the call returns the supplied frame and actions without rendering.

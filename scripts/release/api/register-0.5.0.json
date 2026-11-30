@@ -67,17 +67,17 @@
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43).",
     "hostAction": "None.",
-    "task": "043 T7, 044 T9, 047 T2, 047 T4"
+    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5"
   },
   {
     "subpath": ".",
     "name": "Definition",
     "change": "widened",
-    "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42).",
+    "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42). An event's `carries` gains the `{ selection: { items, maxItems } }` form, whose value is `{ mode: \"include\" | \"exclude\", keys }` (LF-43).",
     "hostAction": "None.",
-    "task": "044 T9"
+    "task": "044 T9, 047 T5"
   },
   {
     "subpath": "./schemas/*",
@@ -395,18 +395,18 @@
     "subpath": "./conformance/react",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10",
+    "task": "044 T10, 047 T5",
     "migration": "The renderer suites need a queue fixture"
   },
   {
     "subpath": "./conformance/dom",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10",
+    "task": "044 T10, 047 T5",
     "migration": "The renderer suites need a queue fixture"
   },
   {
@@ -756,6 +756,22 @@
     "reason": "The `array` form gains optional `uniqueItems: true`, allowed only when `items` is a string, number, integer or boolean form; `checkValue`, the compiled validator and `checkOffered` check it in one linear pass (LF-43).",
     "hostAction": "None.",
     "task": "047 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "selectionSchema",
+    "change": "added",
+    "reason": "`selectionSchema(items, maxItems)` builds the closed selection schema `{ mode: \"include\" | \"exclude\", keys }` (`keys` unique, at most `maxItems`). A capability argument, state key or `local` key in that form is the only target a selection carry fills (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T5"
+  },
+  {
+    "subpath": ".",
+    "name": "SelectionItems",
+    "change": "added",
+    "reason": "The key schema a selection takes: a non-nullable `string` (`maxLength` at most 256) or `integer` form (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T5"
   },
   {
     "subpath": "./schemas/*",

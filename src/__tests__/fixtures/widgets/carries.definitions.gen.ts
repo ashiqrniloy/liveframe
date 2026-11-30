@@ -76,6 +76,17 @@ export const Carries = {
       },
       description: "Selected ids.",
     },
+    onSelectionChange: {
+      carries: {
+        selection: {
+          items: {
+            type: "integer",
+          },
+          maxItems: 100,
+        },
+      },
+      description: "Selected rows.",
+    },
   },
   variants: ["default"],
   defaultVariant: "default",

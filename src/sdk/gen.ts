@@ -1220,6 +1220,8 @@ function digestProps(schema: ObjectSchema, refProps: readonly string[] = []): st
 function digestCarries(carries: Catalog["definitions"][number]["events"][string]["carries"]): string {
   if (typeof carries === "string") return carries === "none" ? "" : carries;
   if ("object" in carries) return digestMembers(carries.object);
+  if ("selection" in carries)
+    return `selection of ${digestType(carries.selection.items)}[≤${carries.selection.maxItems} unique]`;
   return `${digestType(carries.array.items)}[≤${carries.array.maxItems}]`;
 }
 

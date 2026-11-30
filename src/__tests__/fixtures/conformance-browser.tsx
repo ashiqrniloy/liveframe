@@ -2,19 +2,24 @@ import type { Page } from "playwright";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 import {
-  bool,
   type Definition,
   type IntentOrigin,
-  obj,
   type Result,
-  str,
   type UiTree,
   validateDesignSystem,
   validateTheme,
 } from "../../index.ts";
 import { type ImplementationProps, implement } from "../../react/index.ts";
-import { catalog, conformanceCapabilities, conformanceCatalog, removeAction } from "./conformance-intents.ts";
-import { manifest as formManifest, formTree } from "./object-events.ts";
+import {
+  allButT2,
+  archiveAction,
+  catalog,
+  conformanceCapabilities,
+  conformanceCatalog,
+  manifest,
+  removeAction,
+} from "./conformance-intents.ts";
+import { formTree } from "./object-events.ts";
 import { ObjectForm } from "./object-form.tsx";
 import certifiedSystem from "./proof/certified.design-system.json" with { type: "json" };
 import certifiedTheme from "./proof/certified.theme.json" with { type: "json" };
@@ -134,7 +139,9 @@ export function implementations(mode = "") {
                   intent: { type: "setLocal", label: input.props.label },
                   origin: { surfaceId: "local", revision: 1, nodeId: input.domId, event: "onPress" },
                 });
-              input.emit(mode === "undeclared" ? "missing" : "onPress", mode === "wrong-value" ? "bad" : undefined);
+              if (input.events.onSelectionChange) input.emit("onSelectionChange", allButT2);
+              else
+                input.emit(mode === "undeclared" ? "missing" : "onPress", mode === "wrong-value" ? "bad" : undefined);
             }}
           >
             {String(input.props.label)}
@@ -169,13 +176,6 @@ function value<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
   return result.value;
 }
-// Local state for the local, compound and fromLocal fixtures.
-const manifest = {
-  ...formManifest,
-  actions: [...formManifest.actions, removeAction],
-  local: obj({ open: bool(), title: str({ maxLength: 80 }) }),
-  initialLocal: { open: false, title: "" },
-};
 export const pageOptions = {
   catalog,
   capabilities: conformanceCapabilities,
@@ -349,6 +349,29 @@ const fromLocalTree: UiTree = {
     ],
   },
 };
+const selectionTree: UiTree = {
+  ...current,
+  surfaceId: "selection",
+  root: {
+    id: "root",
+    kind: "stack",
+    props: {},
+    children: [
+      {
+        id: "root/pick",
+        kind: "button",
+        props: { label: "Pick" },
+        events: { onSelectionChange: { type: "setLocal", key: "picked" } },
+      },
+      {
+        id: "root/archive",
+        kind: "button",
+        props: { label: "Archive" },
+        events: { onPress: { type: "action", name: archiveAction, args: {}, fromLocal: { rows: "picked" } } },
+      },
+    ],
+  },
+};
 const confirmTree: UiTree = {
   ...current,
   surfaceId: "confirm",
@@ -420,6 +443,14 @@ export const fixtures = {
       await press("Escalate")(p);
     },
     intents: [{ type: "action", name: fromLocalAction, args: { id: "t1", reason: "Urgent" } }],
+  },
+  selection: {
+    tree: selectionTree,
+    async act(p: Page) {
+      await press("Pick")(p);
+      await press("Archive")(p);
+    },
+    intents: [{ type: "action", name: archiveAction, args: { rows: allButT2 } }],
   },
   focus: {
     tree: current,

@@ -1,6 +1,6 @@
 import { conformancePage } from "../../conformance/react/index.ts";
 import { compoundAction, forwarded, fromLocalAction, implementations, pageOptions } from "./conformance-browser.tsx";
-import { conformanceCatalog, removeAction } from "./conformance-intents.ts";
+import { archiveAction, conformanceCatalog, removeAction } from "./conformance-intents.ts";
 
 const mode = new URL(location.href).searchParams.get("mutant") ?? "";
 // `no-rate`: a renderer that ignores `debounceMs`, as one built from the catalog without it would.
@@ -24,6 +24,14 @@ if (mode === "unfilled")
     emissions().map((e) =>
       e.intent.type === "action" && e.intent.name === fromLocalAction
         ? { ...e, intent: { ...e.intent, args: { id: "t1" }, fromLocal: { reason: "title" } } }
+        : e,
+    );
+// `partial-selection`: a renderer that sends the bulk action with the selection's keys dropped.
+if (mode === "partial-selection")
+  page.emissions = () =>
+    emissions().map((e) =>
+      e.intent.type === "action" && e.intent.name === archiveAction
+        ? { ...e, intent: { ...e.intent, args: { rows: { mode: "exclude", keys: [] } } } }
         : e,
     );
 // Intent-boundary subjects: one that sends a confirm-required action no one confirmed, one that drops the

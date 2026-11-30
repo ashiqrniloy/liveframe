@@ -251,6 +251,17 @@
             }
           },
           "description": "Selected ids."
+        },
+        "onSelectionChange": {
+          "carries": {
+            "selection": {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 100
+            }
+          },
+          "description": "Selected rows."
         }
       },
       "variants": [

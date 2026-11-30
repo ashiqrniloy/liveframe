@@ -28,7 +28,11 @@ export type Emit<D extends Definition> = string extends keyof D["events"]
                       readonly array: { readonly items: infer I extends LanguageSchema };
                     }
                   ? [event: E, value: readonly Infer<I>[]]
-                  : [event: E];
+                  : D["events"][E]["carries"] extends {
+                        readonly selection: { readonly items: infer I extends LanguageSchema };
+                      }
+                    ? [event: E, value: { readonly mode: "include" | "exclude"; readonly keys: readonly Infer<I>[] }]
+                    : [event: E];
       }[keyof D["events"] & string]
     ) => Promise<void> | undefined;
 

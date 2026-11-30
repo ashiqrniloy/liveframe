@@ -267,6 +267,38 @@ test("object_carry_array_member_emit_type", () => {
   expect([inline, generated]).toHaveLength(2);
 });
 
+test("selection_carry_emit_type", () => {
+  const table = defineComponent({
+    ...field,
+    events: {
+      onSelectionChange: {
+        carries: { selection: { items: str({ maxLength: 64 }), maxItems: 256 } },
+        description: "Selected rows.",
+      },
+    },
+  });
+  const inline: Implementation = implement(table, ({ emit }) => {
+    emit("onSelectionChange", { mode: "exclude", keys: [] });
+    emit("onSelectionChange", { mode: "include", keys: ["a"] });
+    // @ts-expect-error a selection is { mode, keys }, not a bare array
+    emit("onSelectionChange", ["a"]);
+    // @ts-expect-error mode is include or exclude
+    emit("onSelectionChange", { mode: "all", keys: [] });
+    // @ts-expect-error keys take the declared item type
+    emit("onSelectionChange", { mode: "include", keys: [1] });
+    return null;
+  });
+  const generated: Implementation = implement(Carries, ({ emit }) => {
+    emit("onSelectionChange", { mode: "include", keys: [3, 7] });
+    // @ts-expect-error a generated selection checks its key type
+    emit("onSelectionChange", { mode: "include", keys: ["3"] });
+    // @ts-expect-error a generated selection requires its value
+    emit("onSelectionChange");
+    return null;
+  });
+  expect([inline, generated]).toHaveLength(2);
+});
+
 test("generated_definitions_infer_array_carries", () => {
   const binding: Implementation = implement(Carries, ({ emit }) => {
     emit("onSelect", ["a", "b"]);

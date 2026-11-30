@@ -467,6 +467,14 @@ An event prop carries one frozen intent, never a callback:
   when the target's items take the carried scalar. It cannot use `bindAll`.
   An object event may carry a bounded array member (a form's `tags`), which
   `bindAll` spreads into an array argument whose items fit.
+- An event that carries a selection (a table's
+  `carries: { selection: … }`) raises `{ mode: "include" | "exclude", keys }`,
+  so "select all" is one small value. Hold it with `local.set("picked")` on a
+  local key declared with `selectionSchema(items, maxItems)`, and send it with
+  a bulk action: `action("tasks.archive", {}, { fromLocal: { rows: "picked" } })`,
+  whose `rows` argument uses the same helper. A row reads whether it is
+  selected with `{ $ne: [{ $contains: [{ $path: "local.picked.keys" }, id] },
+  { $eq: [{ $path: "local.picked.mode" }, "exclude"] }] }`.
 
 - `action("tasks.claim", { id }, { resultKey: "claim:" + id })` names the key
   the host reports this intent's status under. Without it the key is the action

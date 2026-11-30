@@ -16,6 +16,7 @@ import {
 } from "./capabilities.ts";
 import type { Catalog } from "./catalog.ts";
 import { checkFormat } from "./check.ts";
+import { selectionItems } from "./events.ts";
 import { validateJson } from "./json.ts";
 import { jsonSchema, languageForms, objectSchema } from "./language.ts";
 
@@ -175,15 +176,25 @@ function checkLocalArray(schema: Extract<LanguageSchema, { type: "array" }>, poi
     c.reject(pointer, "Expected a local array with uniqueItems: true", "invalid-document");
 }
 
-/** The characters one local property can hold: its count times its widest scalar (16 for a non-string). */
+/** A local selection holds 1–256 keys of a local scalar form (spec §7.1); `op` other than `set` is refused on it. */
+function checkLocalSelection(schema: Extract<LanguageSchema, { type: "object" }>, pointer: string, c: Checks): void {
+  const keys = schema.properties.keys as Extract<LanguageSchema, { type: "array" }>;
+  checkLocalArray(keys, `${pointer}/properties/keys`, c);
+}
+
+/**
+ * The characters one local property can hold: its count times its widest scalar (16 for a non-string); a
+ * selection counts its keys.
+ */
 function localWeight(schema: LanguageSchema): number {
+  if (schema.type === "object") return localWeight(schema.properties.keys as LanguageSchema);
   if (schema.type === "array") return schema.maxItems * localWeight(schema.items);
   if (schema.type !== "string") return 16;
   return schema.enum ? Math.max(...schema.enum.map((value) => value.length)) : schema.maxLength;
 }
 
 /**
- * `local` holds bounded scalars and bounded arrays of distinct scalars, and every property is required, so
+ * `local` holds bounded scalars, bounded arrays of distinct scalars and selections, and every property is required, so
  * `local.<key>` is always present (spec §8).
  */
 function checkLocal(local: ObjectSchema, c: Checks): void {
@@ -202,6 +213,7 @@ function checkLocal(local: ObjectSchema, c: Checks): void {
     if (!LOCAL_NAME.test(name))
       c.reject(pointer, "Expected a local name of 1–32 letters and digits starting with a lowercase letter");
     if (schema.type === "array") checkLocalArray(schema, pointer, c);
+    else if (schema.type === "object" && selectionItems(schema)) checkLocalSelection(schema, pointer, c);
     else checkLocalScalar(schema, pointer, c, "property");
     if (!local.required.includes(name))
       c.reject("/local/required", `Expected local property ${name} to be required`, "invalid-document");

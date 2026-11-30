@@ -4,7 +4,7 @@ import type { UrlRule } from "../url.ts";
 import { maxAxisValues, maxCatalogCombinations, maxCombinations } from "./axes.ts";
 import { at, documentChecks, isRecord } from "./capabilities.ts";
 import { checkFormat } from "./check.ts";
-import { carriesSchema } from "./events.ts";
+import { carriesSchema, type SelectionItems } from "./events.ts";
 import { semantics, styleProps } from "./fixed.ts";
 import { validateJson } from "./json.ts";
 import { objectSchema, schemaLanguage } from "./language.ts";
@@ -70,6 +70,10 @@ export type Definition = Omit<Infer<typeof definitionFields>, "props" | "childre
                 readonly items: Extract<LanguageSchema, { readonly type: "string" | "number" | "integer" | "boolean" }>;
                 readonly maxItems: number;
               };
+            }
+          | {
+              /** "These keys", or "every key except these": `{ mode, keys }` (spec §5). */
+              readonly selection: { readonly items: SelectionItems; readonly maxItems: number };
             };
       }
     >
@@ -156,6 +160,36 @@ const definitionSchema = {
                             {
                               type: "object",
                               properties: { type: { enum: ["string", "number", "integer", "boolean"] } },
+                              required: ["type"],
+                            },
+                          ],
+                        },
+                        maxItems: { type: "integer", minimum: 1, maximum: 256 },
+                      },
+                    },
+                  },
+                },
+                {
+                  type: "object",
+                  required: ["selection"],
+                  additionalProperties: false,
+                  properties: {
+                    selection: {
+                      type: "object",
+                      required: ["items", "maxItems"],
+                      additionalProperties: false,
+                      properties: {
+                        // A non-nullable string of at most 256 characters, or an integer (spec §5).
+                        items: {
+                          allOf: [
+                            { $ref: "#/$defs/schema" },
+                            {
+                              type: "object",
+                              properties: {
+                                type: { enum: ["string", "integer"] },
+                                maxLength: { type: "integer", maximum: 256 },
+                                nullable: { const: false },
+                              },
                               required: ["type"],
                             },
                           ],
@@ -294,6 +328,8 @@ function checkEvents(definition: Definition, i: number, c: Checks): void {
     if (typeof event.carries === "object") {
       const path = `${pointer}/carries`;
       if ("object" in event.carries) c.schemaRelationships(event.carries.object, `${path}/object`);
+      else if ("selection" in event.carries)
+        c.schemaRelationships(event.carries.selection.items, `${path}/selection/items`);
       else c.schemaRelationships(event.carries.array.items, `${path}/array/items`);
     }
     const rated = event.throttleMs === undefined ? "debounceMs" : "throttleMs";
@@ -490,7 +526,9 @@ function compareDefinition(before: Definition, after: Definition, change: Change
     const changed = () => change(true, `${path} event ${key} carries changed`);
     const was = carriesSchema(event.carries);
     const now = carriesSchema(next.carries);
-    if (was && now && was.type === now.type) compareSchemas(was, now, `${path} event ${key}`, changed);
+    const form = (carries: typeof event.carries) => (typeof carries === "object" ? Object.keys(carries)[0] : carries);
+    if (was && now && form(event.carries) === form(next.carries))
+      compareSchemas(was, now, `${path} event ${key}`, changed);
     else if (event.carries !== next.carries) changed();
   }
   if (before.defaultVariant !== after.defaultVariant) change(true, `${path} defaultVariant changed`);

@@ -20,6 +20,7 @@ export {
   type ResolvedRecipe,
   validateDesignSystem,
 } from "./formats/design-system.ts";
+export { type SelectionItems, selectionSchema } from "./formats/events.ts";
 export { ariaRoles, recipeProperties, semantics, states, styleProps } from "./formats/fixed.ts";
 export { bindSources, type Manifest, validateManifest } from "./formats/manifest.ts";
 export { type Theme, validateTheme } from "./formats/theme.ts";
