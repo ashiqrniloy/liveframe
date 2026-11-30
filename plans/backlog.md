@@ -550,6 +550,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Update (2026-11-24, plan 042 Task 7): [loaded-host record](evidence/042-bench-attempt-loaded.md). Two default attempts timed out waiting for quiet (28.3% and 25.9%), and the owner stopped the third: "You will not get a quiet host". The suite then ran on the loaded host (`--max-cpu 100`, 34–99% CPU, load 15–33). All 16 stages ran, 11 exited 0 and 5 exited 1. The new gates held: LF-18's hostile worst render was 5.192 ms of 50, and LF-34's 64 pairs all hit. The failures were the known absolute wall-clock gates (validator, render, css starter switch, QuickJS 374.7 ms of 110). Two ratio gates (composed-6-layers, pack-libraries) failed, then passed on a single rerun. The owner [closed Task 7 on this partial evidence](../decision-logs/2026-11-24-0103-close-plan-042-task-7-on-partial-benchmark-evidence.md). **This entry stays open**, and LF-41 in plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) decides the rule.
 
 - Update (2026-11-29, plan 045 Task 11): at load 13–16 the small-fixture skipped `renderPlacement` row (`skippedMs`, no budget) read 0.186–0.190 ms before plan 045 and 0.246–0.275 ms after, in two samples each, likely the concurrent reads of Task 6; the 0.2 ms pipeline gate held (0.130 → 0.131 ms in the second sample). Compare it on the quiet host, paired with `bench/ab.ts` ([impact analysis](evidence/045-impact-analysis.md) F9).
+- Update (2026-12-01, plan 047 Task 9): [impact analysis](evidence/047-impact-analysis.md) F13. Plan 047's Tasks 2–8 each deferred a validator A/B to Task 9; Task 9 ran `bun bench/ab.ts 09cd978 bench/validator.bench.ts` on a loaded host (see the record), so it does not settle the 2% budget for documents that use none of plan 047's additions. The quiet-host run should also take, paired against `09cd978`: `bench/validator.bench.ts` (with its new `parents` row) and `bench/selection.bench.ts` (with its new `localToggle.256.medianMs` row). Plan 049 Task 10 names them.
 
 ## Name the realm mismatch in a compiled validator's `validateTree`
 
@@ -1273,3 +1274,12 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md Task 5 (Further Actions)
 - What: the take-per-push row reads 2.77 to 2.90 times `renderElements` against its 3 times budget at load 9 to 16. Most of that is the 0.4 cost of building a tree per change, which the per-frame loop avoids. If the gate starts to flake, re-measure it on a quiet host (see "Re-run the full benchmark suite on a quiet host") before changing code.
 - Why: a gate with a thin margin fails on a busy host for unchanged code, so a failure would not point at a regression.
+
+## Make generated modules Biome-clean or exclude them from formatting
+
+- Section: SDK code generation (spec §7.2)
+- Priority: P4
+- Source: plans/047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md Task 8, plans/evidence/047-impact-analysis.md F14
+- What: `biome check --write` over a directory that holds a `*.gen.ts` (for example `packages/starter/src`) inserts a blank line before the `_NodeRef` import, and `bun run gen:check` then reports the file as drift. Either make `liveframe gen` emit text Biome leaves unchanged (and test that `biome format` is a no-op on every committed generated file), or exclude `**/*.gen.ts` from Biome's formatter in `biome.json`.
+- Why: a contributor who formats a directory breaks `bun run check` with no edit of their own, and the fix (restore the generated file) is not obvious.
+

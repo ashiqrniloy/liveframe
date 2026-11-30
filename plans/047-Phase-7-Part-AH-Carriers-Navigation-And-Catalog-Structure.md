@@ -544,7 +544,25 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `bun run check`: build, `gen:check`, typecheck, lint and format pass. The full test run had 2 failures out of 2,603: the §10 matrix (fixed above) and `capture_returns_png_snapshot_and_errors_per_cell` (`proof/tests/mcp-capture.test.ts`), a load-only browser timeout that passes 10/10 run alone, as in Tasks 2–7.
     - Finding: running `biome check --write` over `packages/starter/src` reformats `ui.gen.ts` and `ui.v2.gen.ts` (a blank line before the `_NodeRef` import), which `gen:check` then reports as drift; restored. Format generated files only through `liveframe gen`.
 
-- [ ] Task 9: Analyze architectural impact and dispose of every finding
+- [x] Task 9a: Close the impact-analysis findings F1–F12
+  - Acceptance Criteria:
+    - Functional: each `execute` finding of [`plans/evidence/047-impact-analysis.md`](evidence/047-impact-analysis.md) is done as its row says. F3: the MCP `elementsSchema` module passes the server's `capabilities.navigation`, and `liveframe gen --elements-schema` takes `--capabilities`, so the elements schema offers `navigate` wherever the digest does. F4: the generated `_ExplicitIntent` takes `op` on `setLocal`. F5: the demo preview shows a requested navigation and performs none. F7: the demo `ui.gen.ts` files are current and `scripts/demo-test.ts` checks them against the packed `liveframe gen`. F1, F2, F6, F8–F12: the texts named in the table.
+    - Performance: n/a — no hot path changed (one `navigation` lookup per generated elements schema).
+    - Code Quality: one `elementsSchema` helper in the CLI beside `digest` and `templateSchema`; no new flag beyond `--capabilities`, which `--elements-schema` now shares with them.
+    - Security: F3 narrows nothing and widens nothing: the schema is generated from the rule the validator already enforces.
+  - Approach:
+    - Chosen Approach: the owner approved the recommended dispositions on 2026-12-01 ("As recommended"). Code first (F3–F7) with a test each, then the docs and plans.
+    - Files to Create/Edit: `src/authoring/index.ts`, `src/cli/liveframe.ts`, `src/sdk/gen.ts`, `src/template/document.ts`; every `*.gen.ts` that carries `_ExplicitIntent` (starter, fixtures, demo widgets) and `src/__tests__/fixtures/mcp-texts.json`; `examples/demo-host/preview-client.tsx`, `examples/demo-host/tests/preview.test.ts`, `scripts/demo-test.ts`; `docs/spec.md`, `docs/migration-0.5.md`, `docs/adopters-0.5.md`, `docs/model.md`, `CHANGELOG.md`; `.claude/skills/liveframe-execution/references/formats.md` and `renderer.md`; `plans/evidence/047-carriers-navigation-design.md`; plans 044, 045, 049, 051, 052 and 053.
+  - Test Cases to Write:
+    - `elements_schema_offers_navigate_under_the_servers_rule` (`authoring.test.ts`): fails if the module drops the rule.
+    - `elements_schema_cli_takes_the_capabilities_navigation_rule` (`cli-mcp.test.ts`): fails if `--elements-schema --capabilities` is a usage error or its output differs from `generateElementsSchema(catalog, { navigation })`.
+    - `generated_explicit_intent_takes_a_membership_write` (`local-membership.test.tsx`, type-level): fails to compile if a literal `op` is refused, or if an unknown `op` is accepted.
+    - `preview_shows_a_navigation_and_never_performs_it` (demo host, browser): fails if the preview drops the navigation or follows it.
+  - Notes (executed 2026-12-01):
+    - Done as the criteria say. The tree validator's intent texts already name only the allowed intents (`intentNames`), so `validator-baseline.json` is unchanged; only the template walk's fixed texts changed.
+    - `bun run check`: build, `gen:check`, typecheck, lint and format pass; tests 2,598 pass and 2 fail, both this task's doc wording (an adopter link into the unshipped `decision-logs/`, and "from 0.5.0" in the spec), reworded and then passing in the doc tests. `bun run demo:test` (105) and `bun run guide:test` pass.
+
+- [x] Task 9: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/047-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. It checks every Acceptance bullet of LF-43 and LF-48 against a named test, lists the LF-43 handle-backed case as handed to plan 051, and confirms the backlog entry is closed. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists the validator, emit-path and arrival-path bench rows before and after.
@@ -569,6 +587,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/047-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-01):
+    - [Impact analysis](evidence/047-impact-analysis.md): all twelve areas, the LF-43 and LF-48 acceptance table (every bullet met by a named test, except the handle-backed select-all, which is plan 051 Task 8's), the laws per addition, the code-quality sweep and the before and after benches. The backlog entry "Let definitions declare their parent kinds" is closed.
+    - Fourteen findings. The owner approved the recommended dispositions on 2026-12-01: F1–F12 executed in Task 9a; F13 (the 2% budget, unproved on a loaded host) folded into "Re-run the full benchmark suite on a quiet host" and named in plan 049 Task 10; F14 (Biome reformats generated modules) backlogged P4.
+    - Benches against `09cd978` at load 7–20: the validator A/B was inconclusive over 14 rounds (`agent-home` passed at 0.911; no gated row failed); the selection and streaming A/Bs showed every row inside its control interval.
+    - Plans 049, 051, 052 and 053 are untracked drafts in this checkout; their Task 9a amendments are in the working tree, not in a commit.
 
 ## Verification (whole plan)
 
@@ -581,8 +604,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **The 2% performance budget is not proved.** Tasks 2–8 deferred their validator A/B to Task 9, and Task 9 ran it on a loaded host, so the record is evidence of no large regression, not of the 2% budget. It is folded into the backlog entry "Re-run the full benchmark suite on a quiet host", and plan 049 Task 10 names the rows (F13).
+- **`rendererSuite()` has no selection or navigation case.** It renders server markup and raises no events; both cases run in the two browser suites (Task 5, Task 6).
+- **The browser cases check nothing for an app without the feature.** `bulk_action_sends_the_selection` and `navigate_is_delivered_to_the_app` return early when the catalog declares no selection carry or the manifest does not navigate, so the starter and the demo host pass them vacuously; the conformance fixture catalog and its mutant subjects hold them.
+- **The handle-backed select-all is not proved here.** It needs LF-37's handles and is plan 051 Task 8's.
+- **"Larger events" (LF-43's title) are declined**, in favour of a selection whose value never grows with the collection (decision, option 7; F12).
+- **A `urlState` key absent from `state` but present in `initialState` decodes to its `initialState` value**, so round trip holds only when each bound key is present, or absent from both (spec §7.1).
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **Re-run the validator and selection benches on a quiet host** (P1, folded into [Re-run the full benchmark suite on a quiet host](backlog.md#re-run-the-full-benchmark-suite-on-a-quiet-host); plan 049 Task 10): paired against `09cd978`, with the new `parents` and `localToggle.256.medianMs` rows. Why: the 2% budget for documents that use none of the additions is unproved (F13).
+- **Make generated modules Biome-clean or exclude them from formatting** (P4, [backlog](backlog.md#make-generated-modules-biome-clean-or-exclude-them-from-formatting)). Why: `biome check --write` over a source directory breaks `gen:check` (F14).
