@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { applyPatch, diffTrees } from "../index.ts";
-import { Hello, tree } from "./fixtures/readme-quickstart.tsx";
+import { diffTrees, validatePatched } from "../index.ts";
+import { Hello, tree, validator } from "./fixtures/readme-quickstart.tsx";
 
-const patchSnippet = `import { applyPatch, diffTrees } from "@arnilo/liveframe";
+const patchSnippet = `import { diffTrees, validatePatched } from "@arnilo/liveframe";
 
 const next = {
   ...tree,
@@ -12,7 +12,7 @@ const next = {
 };
 const patch = diffTrees(tree, next);
 if (patch.ok) {
-  const updated = applyPatch(tree, patch.value);
+  const updated = validatePatched(tree, patch.value, validator);
   if (updated.ok) Hello({ tree: updated.value, onIntent: () => {} });
 }`;
 
@@ -33,7 +33,7 @@ test("readme_quickstart_runs", async () => {
   const patch = diffTrees(tree, next);
   expect(patch.ok).toBe(true);
   if (!patch.ok) return;
-  const updated = applyPatch(tree, patch.value);
+  const updated = validatePatched(tree, patch.value, validator);
   expect(updated.ok).toBe(true);
   if (!updated.ok) return;
   const patchedHtml = renderToString(<Hello tree={updated.value} onIntent={() => {}} />);

@@ -119,7 +119,7 @@ const Text = implement(text, ({ props, slot, style }) => (
   </p>
 ));
 const { Surface } = createRenderer({ catalog, implementations: [Text] });
-const validator = compileValidator({ catalog, capabilities, manifest });
+export const validator = compileValidator({ catalog, capabilities, manifest });
 const identity = { id: "acme", version: "1.0.0" };
 
 /** Draw a validated tree that the app's backend rendered. */
@@ -153,10 +153,10 @@ export const tree: UiTree = {
 
 Widgets are authored separately with the [SDK](docs/sdk.md), which exports `render()` and the JSX runtime and emits the tree `Hello` receives. The [preview guide](docs/preview.md) shows the backend runners that execute widget code, and the [package guide](docs/packages.md) shows how a rendered widget becomes an immutable package a host stores and places.
 
-For streaming updates, `diffTrees(prev, next)` emits an optional `liveframe/tree-patch/1` patch on the backend, and the browser host applies it with `applyPatch(base, patch)` and passes the patched tree to `<Surface>` (which validates the whole tree on arrival):
+For streaming updates, `diffTrees(prev, next)` emits an optional `liveframe/tree-patch/1` patch on the backend. The browser host accepts it with `validatePatched(base, patch, validator)`, which returns what `applyPatch` followed by a whole validation returns. When the base is a tree the same validator accepted, it checks only what the patch touched, and `<Surface>` does not walk the result again:
 
 ```ts
-import { applyPatch, diffTrees } from "@arnilo/liveframe";
+import { diffTrees, validatePatched } from "@arnilo/liveframe";
 
 const next = {
   ...tree,
@@ -165,7 +165,7 @@ const next = {
 };
 const patch = diffTrees(tree, next);
 if (patch.ok) {
-  const updated = applyPatch(tree, patch.value);
+  const updated = validatePatched(tree, patch.value, validator);
   if (updated.ok) Hello({ tree: updated.value, onIntent: () => {} });
 }
 ```
@@ -174,10 +174,10 @@ if (patch.ok) {
 
 | Import | Holds |
 |---|---|
-| `@arnilo/liveframe` | Definition, catalog, theme, design-system, UI-tree and tree-patch formats; `validateTreePatch`, `diffTrees` and `applyPatch`; the validator; the recipe resolver; `LiveframeFailure` and `LiveframeError` |
-| `@arnilo/liveframe/sdk` | The JSX runtime (`/sdk/jsx-runtime`, `/sdk/jsx-dev-runtime`), intent helpers and `render()` |
+| `@arnilo/liveframe` | Definition, catalog, theme, design-system, UI-tree and tree-patch formats; `validateTreePatch`, `diffTrees`, `applyPatch` and `validatePatched`; the validator; the recipe resolver; `LiveframeFailure` and `LiveframeError` |
+| `@arnilo/liveframe/sdk` | The JSX runtime (`/sdk/jsx-runtime`, `/sdk/jsx-dev-runtime`), intent helpers, `render()`, `renderElements()` and `streamElements()` |
 | `@arnilo/liveframe/sdk/gen` | The host-side emitters behind `liveframe gen`: `generate()`, `generateDefinitions()`, `generateElementsSchema()`, `generateTemplateSchema()` and `generateDigest()` (the agent digest, `liveframe gen --digest`) |
-| `@arnilo/liveframe/react` | The renderer: `createRenderer()`, `<Surface>` and `implement()` |
+| `@arnilo/liveframe/react` | The renderer: `createRenderer()`, `<Surface>` and `implement()`, whose `{ portal: true }` declaration gives an overlay implementation the scoped portal (`PortalProps`) |
 | `@arnilo/liveframe/surface` | The framework-independent surface core under `/react`: `createSurfaceCore()`, node contexts and local state, and `createTransport()`, which applies a host session's `SurfaceFrame`s in the browser |
 | `@arnilo/liveframe/css` | The scoped CSS projection and the class, style, scope and variable helpers; the host inserts sheets |
 | `@arnilo/liveframe/pack` | Package and scenario formats, structural validators, `pack()`, `verifyPackage()`, `checkPackages()`, `canonicalJson()` and `packageHash()` |

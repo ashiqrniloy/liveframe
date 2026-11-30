@@ -53,7 +53,7 @@ const Text = implement(text, ({ props, slot, style }) => (
   </p>
 ));
 const { Surface } = createRenderer({ catalog, implementations: [Text] });
-const validator = compileValidator({ catalog, capabilities, manifest });
+export const validator = compileValidator({ catalog, capabilities, manifest });
 const identity = { id: "acme", version: "1.0.0" };
 
 /** Draw a validated tree that the app's backend rendered. */

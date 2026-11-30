@@ -215,3 +215,18 @@ Applied by the tasks that build each change, not by this one.
 - **Task 5:** `push` returns `Result<{ changed }>` (S.1). The criterion "Task 2's record knows it" is removed (S.5).
 - **Task 7:** the per-frame row is one take per 1,024 characters, gated under 2.5×. The 1.5× bound moves to plan 050 (B.7 to B.9).
 - **Plan 050:** gains the multi-node insert and Task 7's tightened 1.5× gate (B.8).
+
+## As shipped
+
+Added by Task 10a (2026-11-30). Where Tasks 2 to 9 shipped something other than the rules above, the task notes in the plan are the record; this list points to them.
+
+- **A.1, the record's contents (Task 2).** The record holds the walk's own id `Set`, not a `{ node, parentId }` index: building index entries in the walk cost 4 to 5% on three walk rows (`bench/ab.ts`, 1.04 to 1.05). The node index stays `src/validate/patch.ts`'s per-tree cache (`indexTree`). `validatePatched` carries it to an accepted result with `keepIndex`, so a chain of patches still builds it once. `acceptedBy` takes the facts entry, not the validator, so `accepted.ts` imports nothing.
+- **A.5, limits (Task 2).** `acceptedWithin` in `src/validate/tree.ts` compares the totals with the merged limits and treats a limit that is not a positive safe integer as unknown, so the walk reports it.
+- **V.3, what is walked (Task 3).** A one-row `set` walks two nodes, the old row (to count its bytes and expression nodes out) and the new one. The test counts walks with a `Proxy` on `props`, because the compiled node check is a closure no spy reaches.
+- **V, sibling passes (Task 4).** A rebuilt node's children are compared with its base pair's by position and identity, and only the ones out of place are looked up. The children framing comes from the two counts (`frameChildren`), and the child rules re-run only when a child left its place or the count changed. `validatePatched` alone measured 1.08 ms before this; with it, apply, accept and context build together take 0.6 to 0.7 ms.
+- **Transport (Task 4).** `createTransport` takes `validator` and optional `limits`, the surface's own, because the record is per validator object. A patch whose tree is invalid is now `patch-failed` and asks for the whole tree, where it used to be drawn as the fallback.
+- **S.2, taken trees within the bounds (Task 5, fixed after it).** A take counts its open shells' bytes and expression nodes, the closing bracket and the revision's digits, and returns `undefined` rather than a tree past `limits.bytes` or the expression bound. This bug predates the plan (plan 028) and was fixed at the owner's request.
+- **S.6, the stream's patch (Task 6).** In a stream a `set` appears only after a dropped key is reused. `move` is never emitted.
+- **B.7, the gates (Task 7).** Only the per-frame row is gated (500 ms, 2.5 times). The every-change row is recorded at about 1.0 s, and plan 050 Task 9 owns its cost. Both rows grow faster than linearly, because each update copies the carried id index and the id set.
+- **H.5 (Task 8).** The `useState(hydrating)` guard is kept, but no test can reach it, since React batches every update of the hydration commit with the portal ref's `setPortal`. `conformancePage()` and `rendererSuite()` rebuild bindings and now keep the declaration. An adopter wrapper that rebuilds bindings must do the same.
+- **Streaming suite (Task 9).** The suite streams with `renderToReadableStream`, not `renderToPipeableStream`, because `/conformance/react` may import only React and relative modules (`portability.test.ts`). The pipeable form is proved in the repository tests. Keep an arriving tree's state inside the surface's own Suspense boundary: state held above a pending sibling boundary makes React client-render that sibling.

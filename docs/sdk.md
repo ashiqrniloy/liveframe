@@ -289,8 +289,10 @@ numbered one above the last taken tree (`revision + 1`, `revision + 2`, and so o
 the `liveframe/tree-patch/1` patch from the last taken tree (none for the first), or
 returns `undefined` when nothing changed. A stream changes about once per closed node,
 far more often than a screen can show, so the loop below takes and sends at most one
-update per frame, plus the final tree after `end()`. `now` is your clock
-(`() => performance.now()` on a server); the loop starts no timer:
+update per frame, plus the final tree after `end()`. `validator` is the compiled
+validator of the stream's manifest (`ephemeralManifest`, above), `llm` is the agent's
+text as an async iterable of chunks, `send` is your transport to the client, and `now`
+is your clock (`() => performance.now()` on a server); the loop starts no timer:
 
 ```ts
 import { streamElements } from "@arnilo/liveframe/sdk";
@@ -310,7 +312,7 @@ for await (const chunk of llm) {
   if (!pushed.ok) break; // malformed JSON or a limit: `pushed.errors` says where
   if (pushed.value.changed && now() - sentAt >= FRAME_MS) flush();
 }
-const final = stream.end(); // the same result `renderElements` gives the whole text
+const final = stream.end(); // what `renderElements` gives the text, one revision past the last take
 if (final.ok) flush(); // one more take gives the final tree, when it differs
 ```
 
@@ -328,8 +330,8 @@ A tree holds each node whose object has closed and passed every check
 are in; their `children` are arriving). A half-written node, and the siblings after
 it, are left out until it closes, and a shell that the catalog's child rules would
 reject yet (a `list` that needs an item, before the first item closes) waits for its
-first valid child. Every taken tree is a validated tree, so `<Surface tree={shown}>` can
-draw each one. Successive taken trees are also valid inputs to `diffTrees`, which
+first valid child. Every taken tree is a validated tree, so `<Surface>` can draw each
+one. Successive taken trees are also valid inputs to `diffTrees`, which
 stays the way to patch between trees from any other producer.
 
 Things to know:
