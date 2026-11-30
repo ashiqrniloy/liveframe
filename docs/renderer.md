@@ -837,6 +837,15 @@ is the one intents carry. Keep the tree's state inside the surface's boundary.
 State held above a sibling that is still pending re-renders that sibling, and
 React drops its server markup and renders it on the client instead.
 
+The surface can answer early only if the client's code runs before the response
+ends. `bootstrapModules` and `bootstrapScripts` load the client as an external async
+script. WebKit, Safari's engine, runs such a script only once the document has
+finished loading (checked with the WebKit build Playwright runs), so there every
+boundary hydrates at the end of the response. An inline script runs as it arrives
+in every engine: pass the client's entry as `bootstrapScriptContent`, built as a
+classic script (an IIFE bundle), when a surface must answer beside a pending
+boundary in Safari too.
+
 A streaming server changes how an implementation that throws is reported. Outside
 any boundary it fails the shell (`onShellError`); inside one, React calls `onError`,
 streams that boundary's fallback, and renders the boundary on the client, where

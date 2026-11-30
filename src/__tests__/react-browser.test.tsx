@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import type { Browser } from "playwright";
+import type { Browser, Page } from "playwright";
 import { renderToReadableStream, renderToString } from "react-dom/server";
 import { primitiveCss } from "../../proof/renderer/primitives/base.ts";
 import { baseCss, designSystemCss, themeCss } from "../css/index.ts";
 import type { Catalog, DesignSystem, Result, Theme } from "../index.ts";
-import { launchBrowser, measureSwitching } from "./fixtures/browser.ts";
+import { browserName, launchBrowser, measureSwitching } from "./fixtures/browser.ts";
 import { lateText, StreamDocument } from "./fixtures/react-streaming.tsx";
 import { hydrationTree, renderer, surfaceProps, tree as surfaceTree } from "./fixtures/react-surface.tsx";
 
@@ -135,6 +135,8 @@ beforeAll(async () => {
       const build = await Bun.build({
         entrypoints: [new URL(`./fixtures/${name}`, import.meta.url).pathname],
         target: "browser",
+        // The streaming client is also inlined as a classic script, where top-level names would be globals.
+        format: name === "react-streaming-client.tsx" ? "iife" : "esm",
       });
       if (!build.success) throw new AggregateError(build.logs);
       const output = build.outputs[0];
@@ -143,6 +145,7 @@ beforeAll(async () => {
     }),
   );
   const [bundle, streamBundle] = bundles;
+  if (bundle === undefined || streamBundle === undefined) throw new Error("Missing bundle");
   server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -151,13 +154,17 @@ beforeAll(async () => {
       if (pathname === "/stream-client.js")
         return new Response(streamBundle, { headers: { "Content-Type": "text/javascript" } });
       // A progressive response: the shell and the surface's boundary now, the sibling boundary on `releaseLate()`.
+      // The client is inlined, which runs as soon as it arrives; `?bootstrap=module` loads it as React's async
+      // module script instead, which WebKit runs only once the response ends.
       if (pathname === "/stream") {
+        const bootstrap =
+          new URL(request.url).searchParams.get("bootstrap") === "module"
+            ? { bootstrapModules: ["/stream-client.js"] }
+            : { bootstrapScriptContent: streamBundle };
         const ready = new Promise<string>((resolve) => {
           releaseLate = () => resolve(lateText);
         });
-        const stream = await renderToReadableStream(<StreamDocument ready={ready} />, {
-          bootstrapModules: ["/stream-client.js"],
-        });
+        const stream = await renderToReadableStream(<StreamDocument ready={ready} />, bootstrap);
         return new Response(stream, { headers: { "Content-Type": "text/html" } });
       }
       const mode = new URL(request.url).searchParams.get("ssr");
@@ -1062,20 +1069,27 @@ test("hydration_reports_no_recoverable_error", async () => {
   }
 });
 
+// While the streamed document is still loading, WebKit runs no animation frame, and Playwright's default
+// waits and actionability checks run on animation frames. So these waits poll on a timer, and the clicks
+// are dispatched without an actionability wait.
+function poll<T>(page: Page, condition: () => T) {
+  return page.waitForFunction(condition, undefined, { polling: 50 });
+}
+
 test("surface_hydrates_while_a_sibling_boundary_is_pending", async () => {
   const page = await browser.newPage();
   try {
     // The response is still open, so wait only for it to start.
     await page.goto(`${server.url}stream`, { waitUntil: "commit" });
-    await page.waitForFunction(() => window.streamTest?.hydrated());
+    await poll(page, () => window.streamTest?.hydrated());
     expect(await page.locator("#late-pending").isVisible()).toBe(true);
     expect(await page.locator("#late").count()).toBe(0);
     // The surface's boundary hydrated first: it answers, its server nodes are kept, and the portal is mounted.
-    await page.getByRole("button", { name: "Commit 0" }).click();
+    await page.getByRole("button", { name: "Commit 0" }).dispatchEvent("click");
     expect(await page.evaluate(() => window.streamTest.emissions())).toMatchObject([
       { intent: { type: "setState", key: "reason", value: "committed" }, origin: { revision: 1 } },
     ]);
-    await page.waitForSelector("[data-lf-portal] [role=dialog]");
+    await poll(page, () => document.querySelector("[data-lf-portal] [role=dialog]"));
     expect(await page.evaluate(() => window.streamTest.retained())).toBe(true);
     releaseLate();
     await page.waitForSelector("#late");
@@ -1091,7 +1105,7 @@ test("arrival_during_pending_hydration_is_accepted_once", async () => {
   const page = await browser.newPage();
   try {
     await page.goto(`${server.url}stream`, { waitUntil: "commit" });
-    await page.waitForFunction(() => window.streamTest?.hydrated());
+    await poll(page, () => window.streamTest?.hydrated());
     const next = hydrationTree("valid");
     const arrival: unknown = {
       ...next,
@@ -1105,15 +1119,37 @@ test("arrival_during_pending_hydration_is_accepted_once", async () => {
       },
     };
     await page.evaluate((tree) => window.streamTest.arrive(tree), arrival);
-    await page.waitForSelector("text=Revision two");
+    await poll(page, () => document.body.textContent?.includes("Revision two"));
     // The sibling is still pending; the new tree was validated once and is the one intents carry.
     expect(await page.locator("#late-pending").isVisible()).toBe(true);
     expect((await page.evaluate(() => window.streamTest.checked())).filter((revision) => revision === 2)).toEqual([2]);
-    await page.getByRole("button", { name: "Commit 0" }).click();
+    await page.getByRole("button", { name: "Commit 0" }).dispatchEvent("click");
     expect(await page.evaluate(() => window.streamTest.emissions().map(({ origin }) => origin.revision))).toEqual([2]);
     releaseLate();
     await page.waitForSelector("#late");
     expect(await page.locator("#app").textContent()).toContain("Revision two");
+    expect(await page.evaluate(() => window.streamTest.errors())).toEqual([]);
+  } finally {
+    releaseLate();
+    await page.close();
+  }
+});
+
+test("an_async_module_bootstrap_hydrates_beside_a_pending_boundary_except_in_webkit", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(`${server.url}stream?bootstrap=module`, { waitUntil: "commit" });
+    if (browserName === "webkit") {
+      // WebKit fetches an external async script but runs it only once the document finishes loading.
+      await poll(page, () => performance.getEntriesByName(new URL("/stream-client.js", location.href).href).length > 0);
+      await Bun.sleep(500);
+      expect(await page.evaluate(() => window.streamTest === undefined)).toBe(true);
+      releaseLate();
+    }
+    await poll(page, () => window.streamTest?.hydrated());
+    if (browserName !== "webkit") expect(await page.locator("#late-pending").isVisible()).toBe(true);
+    releaseLate();
+    await page.waitForSelector("#late");
     expect(await page.evaluate(() => window.streamTest.errors())).toEqual([]);
   } finally {
     releaseLate();
