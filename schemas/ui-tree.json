@@ -257,6 +257,28 @@
             "key"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "maxLength": 8,
+              "enum": [
+                "navigate"
+              ],
+              "type": "string"
+            },
+            "to": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "to"
+          ],
+          "additionalProperties": false
         }
       ]
     },

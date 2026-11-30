@@ -42,6 +42,8 @@ export type ConformancePageApi = {
   release(): void;
   intents(): Intent[];
   emissions(): { intent: Intent; origin: IntentOrigin }[];
+  /** What the surface handed to `onNavigate`, in order. */
+  navigations(): { to: string; origin: IntentOrigin }[];
   /** What the surface reported to `onEvent`, such as `focus-missed`. */
   events(): SurfaceEvent[];
   /** How many times an implementation drew since the page loaded. */

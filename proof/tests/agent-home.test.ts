@@ -144,7 +144,9 @@ test("widget_uses_only_catalog_primitives_and_declared_intents", async () => {
     expect(definitions.some((definition) => definition.kind === node.kind)).toBe(true);
     for (const intent of Object.values(node.events ?? {})) {
       if (intent.type === "action") expect(agentHomeOptions.actions).toContain(intent.name);
-      else expect(Object.hasOwn(agentHomeOptions.state.properties, intent.key)).toBe(true);
+      else if (intent.type === "setState")
+        expect(Object.hasOwn(agentHomeOptions.state.properties, intent.key)).toBe(true);
+      else throw new Error(`Unexpected ${intent.type} intent on ${node.id}`);
     }
   }
   const unknown: Intent = { type: "action", name: "shell.exec", args: {} };

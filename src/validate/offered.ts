@@ -42,8 +42,9 @@ export function checkOffered(
   const offered = node.events && Object.hasOwn(node.events, origin.event) ? node.events[origin.event] : undefined;
   if (!offered) return failure("undeclared-event", "/origin/event", "Event was not offered by this node");
   if (!isRecord(intent)) return failure("invalid-prop", "", "Expected a completed intent");
-  // A local write is the renderer's own (spec §8): no host dispatches it, so none is ever accepted.
-  if (offered.type === "setLocal" || (intent as { readonly type?: unknown }).type === "setLocal")
+  // A local write or a navigation is the renderer's own (spec §8): no host dispatches it, so none is ever accepted.
+  const posted = (intent as { readonly type?: unknown }).type;
+  if (offered.type === "setLocal" || offered.type === "navigate" || posted === "setLocal" || posted === "navigate")
     return {
       ok: false,
       errors: [

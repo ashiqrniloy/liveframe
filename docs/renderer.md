@@ -443,6 +443,23 @@ offer such an action with `confirm`. `irreversible: true` alone does not gate
 emission: primitives can use `events.onPress?.irreversible` to label their control,
 as the proof button does with an “(irreversible)” suffix.
 
+### Navigate with the app's router
+
+A widget whose manifest has `navigate: true` may offer `{ type: "navigate", to }`,
+and the validator has already checked `to` against your capabilities' `navigation`
+rule. The surface hands it to `onNavigate(to, origin)`; call your router there.
+It never reaches `onIntent` or `confirm`, is never held behind an in-flight emit or
+delayed by an event's rate, and is never sent to the host:
+
+```tsx
+<Surface tree={tree} validator={validator} onIntent={post} onNavigate={(to) => router.navigate(to)} … />
+```
+
+`/dom`'s `mount` takes the same `onNavigate` option. Without it, a navigation is
+dropped and `onEvent` receives `emit-rejected` with reason `no-navigate`; a throw or
+a rejected promise from `onNavigate` is reported as `intent-failed`. An
+implementation reads `events.onPress?.type === "navigate"` to draw a link.
+
 Confirmation in the renderer is UI convenience. The host still re-checks the
 offered intent, argument schema, confirmation policy and authorisation on dispatch.
 
@@ -629,12 +646,12 @@ Each event is frozen and has a `type`:
 | --- | --- | --- |
 | `arrival-rejected` | A tree failed validation (a tree for another catalog is `catalog-mismatch` at `/catalogId`) | `surfaceId?` (the surface on screen, if any), `errors` |
 | `stale-revision` | A lower revision of the same surface arrived and was ignored | `surfaceId`, `revision`, `current` |
-| `emit-rejected` | An implementation called `emit` with a value its event does not carry, a `setLocal` / intent `local` write failed the local schema, or nobody can confirm a confirm-required action | `nodeId`, `event`, `reason` (`invalid-value`, `invalid-local`, or `no-confirm` when a confirm-required action is emitted on a surface without `confirm`) |
+| `emit-rejected` | An implementation called `emit` with a value its event does not carry, a `setLocal` / intent `local` write failed the local schema, nobody can confirm a confirm-required action, or nobody can navigate | `nodeId`, `event`, `reason` (`invalid-value`, `invalid-local`, `no-confirm` when a confirm-required action is emitted on a surface without `confirm`, or `no-navigate` when a `navigate` is emitted on a surface without `onNavigate`) |
 | `implementation-failed` | An implementation threw | `nodeId`, `kind` |
 | `binding-failed` | A `when` or `bind` failed to evaluate, or a bound value failed its prop schema | `nodeId`, `prop?`, `errors` |
 | `confirm-dropped` | A confirmation-requiring emit was dropped (another is pending, or approval came after unmount) | `nodeId` |
 | `emit-dropped` | An emit held while another was in flight, or delayed by its event's rate, was not sent: the tree no longer offers an equal intent there (`not-offered`), another surface replaced it (`surface-replaced`), the hold was full (`queue-full`), or the surface unmounted (`unmounted`) | `nodeId`, `event`, `reason` |
-| `intent-failed` | The host's `onIntent` threw or its promise rejected, with or without a confirmation. `emit` still never throws for it and its promise still resolves | `nodeId`, `event` |
+| `intent-failed` | The host's `onIntent` or the app's `onNavigate` threw or its promise rejected, with or without a confirmation. `emit` still never throws for it and its promise still resolves | `nodeId`, `event` |
 | `focus-missed` | A changed `focus` mark found no element with the node's `domId` in the surface (`no-element`), or the element did not take focus (`not-focusable`) | `nodeId`, `reason` |
 
 Events carry ids, kinds, event names, revisions and `LiveframeError`s, never prop, state or local values, which

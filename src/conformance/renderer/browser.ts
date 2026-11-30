@@ -199,7 +199,7 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
     async local_writes_apply_with_one_complete_host_intent(page: Page, styles: Styles, rule: string) {
       const f = need(options.fixtures.compound, rule, "compound");
       check(
-        intentsOf(f.tree).some((intent) => intent.type !== "setLocal" && intent.local !== undefined),
+        intentsOf(f.tree).some((intent) => "local" in intent && intent.local !== undefined),
         rule,
         "§13",
         ["The compound fixture's tree must carry a host intent with `local` writes"],
@@ -212,7 +212,7 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
     async from_local_intent_arrives_complete(page: Page, styles: Styles, rule: string) {
       const f = need(options.fixtures.fromLocal, rule, "fromLocal");
       check(
-        intentsOf(f.tree).some((intent) => intent.type !== "setLocal" && intent.fromLocal !== undefined),
+        intentsOf(f.tree).some((intent) => "fromLocal" in intent && intent.fromLocal !== undefined),
         rule,
         "§13",
         ["The fromLocal fixture's tree must carry an intent that reads `fromLocal`"],

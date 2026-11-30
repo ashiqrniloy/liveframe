@@ -466,7 +466,8 @@ JSON values. Each event carries one intent:
 - `fromLocal` on `action` (1 to 16 `{ [arg]: localKey }` entries) or `setState` (a single `localKey` string, without `value`): each `localKey` names a property of the manifest's `local` schema (`unknown-name` otherwise) whose scalar type fits the target (`integer` fits `number`; nullable sources require nullable targets; `invalid-prop` otherwise), and on `action` each `arg` must be a declared capability argument not already supplied by literal `args`, `bind` or `bindAll`. On `emit`, `complete()` fills each target from the surface's current local state and strips `fromLocal`; `checkOffered` rejects a posted `fromLocal` field (`invalid-prop` at `/fromLocal`) and re-checks the filled values against the capability or state schema.
 - `local` on `setState` or `action` (1 to 4 `{ key, value?, until?, op? }` `LocalWrite` entries): each `key` names a property of the manifest's `local` schema (`unknown-name` otherwise), `value` satisfies that property (or omits `value` to take the event's scalar value), and optional `until: "revision"` reverts the key on the next accepted revision of the same `surfaceId`. The renderer applies `local` writes and strips `local` before calling `onIntent`; `checkOffered` rejects a posted `local` field (`invalid-prop` at `/local`).
 - `op` on `setLocal` or a `LocalWrite`: `"set"` (the default) writes the whole key; `"add"`, `"remove"` and `"toggle"` change one member of a local array, and `value`, or the event's scalar without one, must satisfy the array's `items`. An `op` outside the four, or other than `set` on a key that is not a local array, is `invalid-prop` at `/op`; a member that does not fit, or no `value` and no fitting carried scalar, is `invalid-prop` at `/value`. `add` appends a missing member, `remove` drops a present one, and an add past `maxItems` is refused at `emit` with nothing written.
-- `{ type: "setLocal", key, value?, op? }`: writes the surface's local state (below). `key` names a property of the manifest's `local` schema (`unknown-name` otherwise) and `value` follows `setState`'s fill rules against that property. The renderer applies it; it never reaches `onIntent`, and `checkOffered` rejects it with `invalid-prop` at `/type`. In TypeScript `Intent` is `setState | action` (what a host can dispatch); `LocalIntent` is `setLocal`, and an event may carry `TreeIntent = Intent | LocalIntent`.
+- `{ type: "setLocal", key, value?, op? }`: writes the surface's local state (below). `key` names a property of the manifest's `local` schema (`unknown-name` otherwise) and `value` follows `setState`'s fill rules against that property. The renderer applies it; it never reaches `onIntent`, and `checkOffered` rejects it with `invalid-prop` at `/type`. In TypeScript `Intent` is `setState | action` (what a host can dispatch); `LocalIntent` is `setLocal`, `NavigateIntent` is `navigate`, and an event may carry `TreeIntent = Intent | LocalIntent | NavigateIntent`.
+- `{ type: "navigate", to }`: a target the app's router opens (spec §8). `to` is a string of 1 to 2,048 characters and must pass the capabilities' `navigation` rule, narrowed by `compileValidator({ urlHosts })` (`invalid-prop` at `/to`, with the rule as the expected text). Only a widget whose manifest has `navigate: true` may offer one (`invalid-prop` at `/type` otherwise), and no other field is allowed. The renderer hands it to `onNavigate`; it never reaches `onIntent`, and `checkOffered` rejects it with `invalid-prop` at `/type`.
 
 A node may also carry `when` and `bind`, expressions the renderer evaluates in the browser from the template expression language narrowed to the operators `$path $lit $omit $has $eq $ne $lt $lte $gt $gte $and $or $not $cond $coalesce $len $concat $text $contains $slice $add $sub $mul $div $round $get $at` with three roots, `local`, `self` (the node's own `props`) and `shown` (the number of the node's siblings that carry a `when`, are drawn without a fault and do not read `shown`; 0 at the root). `when` must be boolean and hides the node when false; `bind` maps bindable prop names to expressions whose value replaces the static prop. The compiled validator rejects, at the expression's pointer, an operator outside the list (`invalid-prop`), a path whose root is not `local`, `self` or `shown`, that reads a property of `shown`, or that names an undeclared `local` key or prop (`unknown-name`), a `when` that is not boolean, a `bind` target that is not a bindable prop (`variant`, style props, events and `refProps` props are not) or whose inferred type does not fit it, and any expression over 16 levels or 64 nodes, a node with more than 16 `bind` entries, or a tree over 10,000 expression nodes (`limit-exceeded`). A prop named by a `refProps` prop must not carry a `when` or sit under one, and child-count rules hold with every `when` child present (maximum) and absent (minimum). Bound values are checked again against the prop schema when the renderer evaluates them.
 
@@ -698,6 +699,8 @@ const capabilities = {
 validateCapabilities(capabilities);
 ```
 
+An optional `navigation` is a `url` rule (`{ schemes, relative?, hosts? }`, as on a string schema) naming where a widget's `navigate` may go; absent, no widget navigates. `{ schemes: [], relative: true }` allows relative references only, and is the recommended start. An empty `schemes` needs `relative: true` (`invalid-document` at `/navigation/schemes`).
+
 Each map holds at most 512 entries. Names start with a lowercase letter and contain letters or digits, optionally separated into dot segments (`tasks.queue`); names are at most 128 characters. Descriptions are at most 500 code points. Actions accept independent optional booleans `confirm` and `irreversible`, defaulting to false, and an optional `result` schema: the shape of the `value` of an `ok` entry in the widget's `actions` input (spec §8). `irreversible` marks the control; it does not force the renderer's optional confirmation hook. See [renderer confirmation](renderer.md#handle-intents-at-the-host-boundary). Capabilities carry no authority: the host authorises every read and action as the viewer and re-checks action arguments and confirmation policy on dispatch.
 
 `capabilitiesFor(capabilities, manifest)` from `@arnilo/liveframe` takes installed,
@@ -707,7 +710,9 @@ It preserves input map order and complete entries, including `meta`, without
 mutating either input. Repeated source references produce one entry; an empty
 manifest produces empty maps. Unknown names return `unknown-name` at
 `/actions/<index>` or `/sources/<alias>/source`, with at most 20 errors and no
-partial document. Work is linear in the input and manifest names.
+partial document. `navigation` is kept only when the manifest has `navigate: true`;
+a manifest that opts in under capabilities with none is `unknown-name` at `/navigate`.
+Work is linear in the input and manifest names.
 
 ```ts
 const shipped = capabilitiesFor(capabilities, manifest);
@@ -793,6 +798,10 @@ the stored state. It runs when a stored state no longer fits the schema, after a
 widget version change. An unknown key is `unknown-name` at `/migrateState/<key>`, and
 an expression that reads any other name or is malformed is rejected at its pointer
 under `/migrateState/<key>`. See [migrating state](packages.md#migrating-state-across-versions).
+
+A manifest may declare `navigate: true`: its trees may then hold `navigate` intents,
+checked against the capabilities' `navigation` rule. Installing it under capabilities
+with no rule is `unknown-name` at `/navigate`, so a host sees which widgets navigate.
 
 A manifest may also declare library fields. `exports` (at most 64 unique names, each
 a plain identifier other than `default` and not starting `__lf_`) makes the package a

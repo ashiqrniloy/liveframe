@@ -3,7 +3,7 @@ import type { Capabilities, ObjectSchema } from "../formats/capabilities.ts";
 import type { Catalog } from "../formats/catalog.ts";
 import type { styleProps } from "../formats/fixed.ts";
 import type { Manifest } from "../formats/manifest.ts";
-import { LOCAL_OPS } from "../formats/tree.ts";
+import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
 import type { LanguageSchema } from "../schema.ts";
 import { type UrlRule, urlExpected, urlPattern } from "../url.ts";
 import { MAX_BINDINGS, MAX_TREE_EXPRESSION_NODES, TREE_EXPRESSION, TREE_OPERATORS } from "../validate/bindings.ts";
@@ -160,7 +160,9 @@ function prelude(v: Catalog["vocabulary"]): string[] {
     ...v.breakpoints.map((key) => member(key, true, "T", "      ")),
     "    };",
     "type _Child = _Element | null | undefined | boolean | readonly _Child[];",
+    'type _Navigate = { readonly type: "navigate"; readonly to: string };',
     "type _ExplicitIntent =",
+    "  | _Navigate",
     '  | { readonly type: "setState"; readonly key: string; readonly value: _Json }',
     '  | { readonly type: "setLocal"; readonly key: string; readonly value: _Json }',
     "  | {",
@@ -205,7 +207,7 @@ function component(d: Catalog["definitions"][number], names: Set<string>): strin
     member("variant", true, union(d.variants)),
     ...d.styleProps.map((key) => member(key, true, `_Responsive<${styleTypes[key]}>`)),
     ...Object.entries(d.events).map(([key, event]) =>
-      member(key, true, event.carries === "none" ? "_ExplicitIntent" : "_Intent | _LocalIntent"),
+      member(key, true, event.carries === "none" ? "_ExplicitIntent" : "_Intent | _LocalIntent | _Navigate"),
     ),
     member("when", true, "_Expr"),
     ...bindMember(d),
@@ -340,7 +342,10 @@ export function generateDefinitions(catalog: Catalog): string {
 /** The tree format's JSON-Schema fragments, rebuilt here so this host-free subpath never names a host API. */
 const localOp = { type: "string", enum: [...LOCAL_OPS] };
 
-function intentSchemas(localKeys?: readonly string[]): {
+function intentSchemas(
+  localKeys?: readonly string[],
+  navigation?: UrlRule,
+): {
   json: Record<string, unknown>;
   intent: Record<string, unknown>;
 } {
@@ -370,6 +375,16 @@ function intentSchemas(localKeys?: readonly string[]): {
     additionalProperties: false,
     required: ["type", "key"],
     properties: { type: { const: "setLocal" }, key: localName, value: json, op: localOp },
+  };
+  // With the app's navigation rule, a `navigate` whose target the rule allows (spec §8).
+  const navigate = navigation && {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "to"],
+    properties: {
+      type: { const: "navigate" },
+      to: { type: "string", minLength: 1, maxLength: MAX_NAVIGATE_TO, pattern: urlPattern(navigation) },
+    },
   };
   return {
     json: {
@@ -407,6 +422,7 @@ function intentSchemas(localKeys?: readonly string[]): {
           not: { properties: { bind: {}, bindAll: {} }, required: ["bind", "bindAll"] },
         },
         ...(localKeys ? [setLocal] : []),
+        ...(navigate ? [navigate] : []),
       ],
     },
   };
@@ -487,6 +503,11 @@ export type ElementsSchemaOptions = {
    * unchanged.
    */
   readonly local?: ObjectSchema;
+  /**
+   * The app's navigation rule (`capabilities.navigation`) when the caller passes `navigate: true` to
+   * `ephemeralManifest` (spec §8). With it, intents may be `navigate` to a target the rule allows.
+   */
+  readonly navigation?: UrlRule;
 };
 
 /** A tree `$path` reads a declared local key, `shown`, or one of the node's own props (spec §8). */
@@ -547,7 +568,7 @@ function expressionMembers(definition: Catalog["definitions"][number]): Record<s
  * describes `when`, `bind`, the tree expression grammar and the local intents (spec §7.2).
  */
 export function generateElementsSchema(catalog: Catalog, options: ElementsSchemaOptions = {}): string {
-  const { local } = options;
+  const { local, navigation } = options;
   const fragment = {
     type: "object",
     description: "A keyed group with no node of its own.",
@@ -607,7 +628,7 @@ export function generateElementsSchema(catalog: Catalog, options: ElementsSchema
       })),
     ],
   };
-  const intents = intentSchemas(local && Object.keys(local.properties));
+  const intents = intentSchemas(local && Object.keys(local.properties), navigation);
   const document = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     $id: "urn:liveframe:elements:1",
@@ -845,6 +866,14 @@ function templateIntent(manifest: Manifest | undefined, capabilities: Capabiliti
         value: expr,
         op: localOp,
       },
+    });
+  // A widget navigates only when its manifest opts in; without a manifest, when the capabilities declare a rule.
+  if (manifest ? manifest.navigate === true : capabilities?.navigation !== undefined || !capabilities)
+    branches.push({
+      type: "object",
+      additionalProperties: false,
+      required: ["type", "to"],
+      properties: { type: { const: "navigate" }, to: expr },
     });
   const bind = { bind: { type: "string", maxLength: 128 }, bindAll: { const: true } };
   const action = (name: string | undefined) => {
@@ -1354,7 +1383,7 @@ function digestExample(catalog: Catalog, local: ObjectSchema | undefined): strin
   ];
 }
 
-function digestWriting(catalog: Catalog, local: ObjectSchema | undefined): string[] {
+function digestWriting(catalog: Catalog, local: ObjectSchema | undefined, navigation: UrlRule | undefined): string[] {
   return [
     "## Writing element JSON",
     "",
@@ -1383,6 +1412,11 @@ function digestWriting(catalog: Catalog, local: ObjectSchema | undefined): strin
                 '- `"op": "add" | "remove" | "toggle"` on `setLocal` or a `local` write changes one member of a local array: `value` (or the value the event carries) is the member. `add` at the array\'s limit changes nothing.',
               ]
             : []),
+        ]
+      : []),
+    ...(navigation
+      ? [
+          `- \`{"type": "navigate", "to": <target>}\`: the app's router opens \`to\` in the browser, with no request; \`to\` is ${urlExpected(navigation)}, at most ${MAX_NAVIGATE_TO} characters.`,
         ]
       : []),
     "",
@@ -1489,7 +1523,7 @@ export function generateDigest(catalog: Catalog, options: DigestOptions = {}): s
     "Element JSON describes one surface as a tree of this catalog's kinds. The host validates every document before",
     "drawing it, so anything this file does not describe is rejected.",
     "",
-    ...digestWriting(catalog, local),
+    ...digestWriting(catalog, local, capabilities?.navigation),
     ...(local ? digestExpressions(local) : []),
     ...digestStyle(catalog),
     "## Kinds",

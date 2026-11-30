@@ -42,6 +42,11 @@ export const templateSchema = {
           properties: { ...treeSchema.$defs.intent.oneOf[1].properties, resultKey: json },
         },
         treeSchema.$defs.intent.oneOf[2],
+        // A navigation's `to` is an expression; the expanded tree checks it against the app's rule (spec §8).
+        {
+          ...treeSchema.$defs.intent.oneOf[3],
+          properties: { ...treeSchema.$defs.intent.oneOf[3].properties, to: json },
+        },
       ],
     },
     component: {

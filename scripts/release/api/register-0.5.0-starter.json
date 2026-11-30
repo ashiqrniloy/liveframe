@@ -574,5 +574,109 @@
     "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
     "hostAction": "None.",
     "task": "043 T9"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Button",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Checkbox",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "DateField",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Dialog",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Disclosure",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "MenuItem",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "RadioGroup",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Scroll",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Select",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Slider",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Switch",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Tabs",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./ui",
+    "name": "TextField",
+    "change": "widened",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
   }
 ]

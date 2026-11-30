@@ -270,12 +270,15 @@ export function ephemeralManifest({
   state = {},
   local,
   initialLocal,
+  navigate,
 }: {
   readonly catalogId: string;
   readonly actions: readonly string[];
   readonly state?: Json;
   readonly local?: ObjectSchema;
   readonly initialLocal?: Json;
+  /** The document may navigate (spec §8): `compileValidator` then needs `capabilities.navigation`. */
+  readonly navigate?: true;
 }): Manifest {
   const initialState = state === undefined ? {} : state;
   if (!isRecord(initialState)) throw new TypeError("Expected a state object");
@@ -294,6 +297,7 @@ export function ephemeralManifest({
     sources: {},
     actions: [...actions],
     ...(local === undefined ? {} : { local, initialLocal }),
+    ...(navigate === true ? { navigate } : {}),
   };
 }
 

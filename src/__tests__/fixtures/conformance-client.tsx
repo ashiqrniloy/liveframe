@@ -26,6 +26,15 @@ if (mode === "unfilled")
         ? { ...e, intent: { ...e.intent, args: { id: "t1" }, fromLocal: { reason: "title" } } }
         : e,
     );
+// `forward-navigate`: a renderer that sends a navigation to the host instead of the app's router.
+if (mode === "forward-navigate") {
+  const navigations = page.navigations;
+  page.navigations = () => [];
+  page.emissions = () => [
+    ...emissions(),
+    ...navigations().map(({ to, origin }) => ({ intent: { type: "navigate", to } as never, origin })),
+  ];
+}
 // `partial-selection`: a renderer that sends the bulk action with the selection's keys dropped.
 if (mode === "partial-selection")
   page.emissions = () =>

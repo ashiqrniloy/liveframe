@@ -10,6 +10,7 @@ export type HostCaseName =
   | "host_runs_an_offered_action"
   | "host_refuses_a_stale_revision"
   | "host_refuses_an_intent_the_tree_did_not_offer"
+  | "host_refuses_a_posted_navigate"
   | "host_refuses_changed_arguments"
   | "host_refuses_an_unconfirmed_action"
   | "host_dispatches_a_duplicate_intent_id_once"
@@ -124,6 +125,15 @@ export function hostSuite<Session>(options: HostSuiteOptions<Session>): Conforma
         const { tree, offer } = await fixture(rule);
         const forged: Intent = { type: "action", name: "liveframe.conformance.unoffered", args: {} };
         await refuses(rule, forged, originOf(tree, offer), session, "an action the tree did not offer");
+      },
+    },
+    {
+      // A navigation is the app's router's, never a host intent (spec §8): no host dispatches one.
+      name: "host_refuses_a_posted_navigate",
+      async run(rule) {
+        const { tree, offer } = await fixture(rule);
+        const forged = { type: "navigate", to: "/" } as unknown as Intent;
+        await refuses(rule, forged, originOf(tree, offer), session, "a posted navigate");
       },
     },
     {

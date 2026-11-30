@@ -372,6 +372,25 @@ const selectionTree: UiTree = {
     ],
   },
 };
+/** Where the navigation fixture's button goes; the `forward-navigate` subject sends it to the host instead. */
+export const taskTarget = "/tasks/t1";
+const navigationTree: UiTree = {
+  ...current,
+  surfaceId: "navigation",
+  root: {
+    id: "root",
+    kind: "stack",
+    props: {},
+    children: [
+      {
+        id: "root/open",
+        kind: "button",
+        props: { label: "Open" },
+        events: { onPress: { type: "navigate", to: taskTarget } },
+      },
+    ],
+  },
+};
 const confirmTree: UiTree = {
   ...current,
   surfaceId: "confirm",
@@ -452,6 +471,7 @@ export const fixtures = {
     },
     intents: [{ type: "action", name: archiveAction, args: { rows: allButT2 } }],
   },
+  navigation: { tree: navigationTree, act: press("Open"), targets: [taskTarget] },
   focus: {
     tree: current,
     next: { ...current, revision: 2, focus: "root/other" },

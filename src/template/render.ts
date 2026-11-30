@@ -432,6 +432,15 @@ class Compiler {
 
   /** An intent whose `value` and `args` members are expressions; its other fields are static. */
   intent(intent: Raw, scope: Scope, pointer: string): Fn {
+    if (intent.type === "navigate") {
+      const where = at(pointer, "to");
+      const to = this.expr(intent.to, scope, where);
+      return (frame) => {
+        const v = to(frame);
+        if (v === absent) failure(where, "a navigation target", "A navigate target is absent");
+        return { type: "navigate", to: v };
+      };
+    }
     if (intent.type === "setState" || intent.type === "setLocal") {
       const { type } = intent;
       const key = intent.key as string;

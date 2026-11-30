@@ -30,6 +30,7 @@ export type {
   Json,
   LocalIntent,
   LocalWrite,
+  NavigateIntent,
   NodeRef,
   TreeIntent,
   UiNode,

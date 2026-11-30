@@ -59,6 +59,8 @@ type SurfaceProps = {
    */
   readonly invalid?: "fallback" | "keep-last";
   readonly confirm?: (intent: Intent, meta: Readonly<{ confirm: boolean; irreversible: boolean }>) => Promise<boolean>;
+  /** Performs a `navigate` event with the app's router (spec §8); it never reaches `onIntent`. */
+  readonly onNavigate?: (to: string, origin: IntentOrigin) => unknown;
   /** Frozen observability events from the surface core (rejected arrivals and emits, failed nodes and bindings). */
   readonly onEvent?: (event: SurfaceEvent) => unknown;
   /** Validation bounds forwarded to `validator.validateTree` on each arrival (defaults: 5,000 nodes, 64 depth, 1 MiB). */
@@ -297,6 +299,7 @@ export function createRenderer(
     fallback,
     diagnostics,
     confirm,
+    onNavigate,
     onEvent,
     limits,
     wrapperProps,
@@ -307,10 +310,10 @@ export function createRenderer(
   }: SurfaceProps) {
     const domIdPrefix = `lf-${encodeURIComponent(useId())}`;
     // The core reads the host's callbacks when it uses them, so a new `onIntent` needs no new core.
-    const host = useRef({ onIntent, confirm, onEvent, limits });
+    const host = useRef({ onIntent, confirm, onNavigate, onEvent, limits });
     useLayoutEffect(() => {
-      host.current = { onIntent, confirm, onEvent, limits };
-    }, [onIntent, confirm, onEvent, limits]);
+      host.current = { onIntent, confirm, onNavigate, onEvent, limits };
+    }, [onIntent, confirm, onNavigate, onEvent, limits]);
     const make = (compiled: CompiledValidator) => {
       const found = registries.forValidator(compiled);
       const current = () => host.current.onEvent;
@@ -329,6 +332,9 @@ export function createRenderer(
             },
             get confirm() {
               return host.current.confirm;
+            },
+            get onNavigate() {
+              return host.current.onNavigate;
             },
             get onEvent() {
               return host.current.onEvent;

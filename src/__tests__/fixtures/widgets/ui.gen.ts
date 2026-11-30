@@ -78,7 +78,9 @@ type _Responsive<T> =
       readonly "bp.md"?: T;
     };
 type _Child = _Element | null | undefined | boolean | readonly _Child[];
+type _Navigate = { readonly type: "navigate"; readonly to: string };
 type _ExplicitIntent =
+  | _Navigate
   | { readonly type: "setState"; readonly key: string; readonly value: _Json }
   | { readonly type: "setLocal"; readonly key: string; readonly value: _Json }
   | {
@@ -715,8 +717,8 @@ export const TextField = primitive<{
   readonly position?: _Responsive<"static" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
-  readonly onChange?: _Intent | _LocalIntent;
-  readonly onCommit?: _Intent | _LocalIntent;
+  readonly onChange?: _Intent | _LocalIntent | _Navigate;
+  readonly onCommit?: _Intent | _LocalIntent | _Navigate;
   readonly when?: _Expr;
   readonly bind?: {
     readonly label?: _Expr;
@@ -767,7 +769,7 @@ export const Select = primitive<{
   readonly position?: _Responsive<"static" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
-  readonly onChange?: _Intent | _LocalIntent;
+  readonly onChange?: _Intent | _LocalIntent | _Navigate;
   readonly when?: _Expr;
   readonly bind?: {
     readonly label?: _Expr;
@@ -810,7 +812,7 @@ export const Checkbox = primitive<{
   readonly position?: _Responsive<"static" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
-  readonly onChange?: _Intent | _LocalIntent;
+  readonly onChange?: _Intent | _LocalIntent | _Navigate;
   readonly when?: _Expr;
   readonly bind?: {
     readonly label?: _Expr;
@@ -852,7 +854,7 @@ export const Switch = primitive<{
   readonly position?: _Responsive<"static" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
-  readonly onChange?: _Intent | _LocalIntent;
+  readonly onChange?: _Intent | _LocalIntent | _Navigate;
   readonly when?: _Expr;
   readonly bind?: {
     readonly label?: _Expr;
@@ -1092,7 +1094,7 @@ export const Tabs = primitive<{
   readonly position?: _Responsive<"static" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
-  readonly onChange?: _Intent | _LocalIntent;
+  readonly onChange?: _Intent | _LocalIntent | _Navigate;
   readonly when?: _Expr;
   readonly bind?: {
     readonly label?: _Expr;
@@ -1133,7 +1135,7 @@ export const Disclosure = primitive<{
   readonly position?: _Responsive<"static" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
-  readonly onToggle?: _Intent | _LocalIntent;
+  readonly onToggle?: _Intent | _LocalIntent | _Navigate;
   readonly when?: _Expr;
   readonly bind?: {
     readonly label?: _Expr;

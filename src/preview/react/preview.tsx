@@ -30,6 +30,11 @@ export type PreviewProps = {
   readonly onIntent: (intent: Intent, origin: IntentOrigin) => void;
   /** Forwarded to every cell's `<Surface>`. Without it, a confirm-required action raises nothing (`no-confirm`). */
   readonly confirm?: SurfaceProps["confirm"];
+  /**
+   * Forwarded to every cell's `<Surface>`: log a `navigate` here; the preview performs none. Without it, a navigation
+   * is dropped (`no-navigate`).
+   */
+  readonly onNavigate?: SurfaceProps["onNavigate"];
   /** Forwarded to every cell's `<Surface>`, so an author sees why an emit was rejected or dropped. */
   readonly onEvent?: SurfaceProps["onEvent"];
 };
@@ -58,6 +63,7 @@ export function Preview({
   onSelect,
   onIntent,
   confirm,
+  onNavigate,
   onEvent,
 }: PreviewProps) {
   const themes$ = themes.map(identity) as [string, ...string[]];
@@ -128,7 +134,7 @@ export function Preview({
     return () => element?.removeAttribute("data-lf-ready");
   });
   const { Surface } = renderer;
-  const hooks = { ...(confirm && { confirm }), ...(onEvent && { onEvent }) };
+  const hooks = { ...(confirm && { confirm }), ...(onNavigate && { onNavigate }), ...(onEvent && { onEvent }) };
   return (
     <div
       ref={root}

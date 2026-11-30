@@ -168,6 +168,7 @@ const names: HostCaseName[] = [
   "host_runs_an_offered_action",
   "host_refuses_a_stale_revision",
   "host_refuses_an_intent_the_tree_did_not_offer",
+  "host_refuses_a_posted_navigate",
   "host_refuses_changed_arguments",
   "host_refuses_an_unconfirmed_action",
   "host_dispatches_a_duplicate_intent_id_once",
@@ -186,6 +187,7 @@ test("host_suite_catches_a_host_that_skips_check_offered", async () => {
   for (const name of [
     "host_refuses_a_stale_revision",
     "host_refuses_an_intent_the_tree_did_not_offer",
+    "host_refuses_a_posted_navigate",
     "host_refuses_changed_arguments",
     "host_refuses_an_unconfirmed_action",
   ])

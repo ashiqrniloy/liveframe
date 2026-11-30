@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/navigation-relative-missing.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/navigation/schemes"
+      }
+    ]
+  }
+}

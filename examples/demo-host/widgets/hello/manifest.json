@@ -21,5 +21,6 @@
   "context": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
   "initialState": { "count": 0, "help": false },
   "sources": {},
-  "actions": ["demo.notify"]
+  "actions": ["demo.notify"],
+  "navigate": true
 }

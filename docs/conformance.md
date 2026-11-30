@@ -416,7 +416,8 @@ for (const c of hostSuite({
 - Every case uses `sessions[0]`. `sessions[1]` only posts the first session's intent
   and must not reach that surface, so give it a session that has loaded nothing.
 - The cases are `host_runs_an_offered_action`, `host_refuses_a_stale_revision`,
-  `host_refuses_an_intent_the_tree_did_not_offer`, `host_refuses_changed_arguments`,
+  `host_refuses_an_intent_the_tree_did_not_offer`, `host_refuses_a_posted_navigate`,
+  `host_refuses_changed_arguments`,
   `host_refuses_an_unconfirmed_action`, `host_dispatches_a_duplicate_intent_id_once`,
   `host_refuses_a_second_run_while_the_first_is_pending` and
   `host_refuses_another_sessions_surface`.

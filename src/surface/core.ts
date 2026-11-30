@@ -26,7 +26,7 @@ import { shareNodes } from "./share.ts";
 
 /** What an event's intent does, as an implementation may read it (`confirm` and `irreversible` come from the action). */
 export type EventMeta = Readonly<{
-  type: "action" | "setLocal" | "setState";
+  type: "action" | "navigate" | "setLocal" | "setState";
   confirm: boolean;
   irreversible: boolean;
 }>;
@@ -47,7 +47,10 @@ export type NodeContext = {
   slot(name: string): string;
   /** The root's inline style-prop declarations. */
   readonly style: Readonly<Record<string, string>>;
-  /** Raises an event; a promise settles when the host's does. A `setLocal` event applies here and returns undefined. */
+  /**
+   * Raises an event; a promise settles when the host's does. A `setLocal` event applies here and a `navigate` goes to
+   * `onNavigate`; both return undefined.
+   */
   emit(event: string, value?: Json): Promise<void> | undefined;
   /** Child contexts that render: a node whose `when` is false is absent. */
   readonly items: readonly NodeContext[];
@@ -72,12 +75,13 @@ export type SurfaceEvent = Readonly<
       /**
        * `invalid-value`: the value does not fit the event's `carries`; `invalid-local`: it does not fit the local
        * schema; `no-confirm`: the action is confirm-required and the surface has no `confirm` hook, so nothing was
-       * sent and no local write applied. The set of reasons may grow in a minor release.
+       * sent and no local write applied; `no-navigate`: the event navigates and the surface has no `onNavigate`. The
+       * set of reasons may grow in a minor release.
        */
       type: "emit-rejected";
       nodeId: string;
       event: string;
-      reason: "invalid-value" | "invalid-local" | "no-confirm";
+      reason: "invalid-value" | "invalid-local" | "no-confirm" | "no-navigate";
     }
   | { type: "implementation-failed"; nodeId: string; kind: string }
   | { type: "binding-failed"; nodeId: string; prop?: string; errors: readonly LiveframeError[] }
@@ -94,7 +98,7 @@ export type SurfaceEvent = Readonly<
       reason: "not-offered" | "surface-replaced" | "queue-full" | "unmounted";
     }
   | {
-      /** The host's `onIntent` threw or its promise rejected. The intent and the error are not carried. */
+      /** The host's `onIntent` or the app's `onNavigate` threw or its promise rejected. Neither the intent nor the error is carried. */
       type: "intent-failed";
       nodeId: string;
       event: string;
@@ -138,6 +142,12 @@ export type SurfaceCoreOptions = {
   readonly confirm?:
     | ((intent: Intent, meta: Readonly<{ confirm: boolean; irreversible: boolean }>) => Promise<boolean>)
     | undefined;
+  /**
+   * Performs a `navigate` event with the app's router (spec §8): `to` passed the app's navigation rule when the tree
+   * was validated. Read when used. Never held by the emit queue or delayed by an event's rate. Without it, a
+   * navigation is dropped and reported as `emit-rejected` with reason `no-navigate`.
+   */
+  readonly onNavigate?: ((to: string, origin: IntentOrigin) => unknown) | undefined;
   /** Prefix of every node's `domId`; unique per surface instance on a page. Default `lf`. */
   readonly domIdPrefix?: string;
   /**
@@ -485,6 +495,27 @@ function hand(core: CoreState, intent: Intent, origin: IntentOrigin): Promise<vo
   }
 }
 
+/**
+ * Hands a navigation to the app's router, outside the emit queue and event rates (spec §8). A missing `onNavigate`
+ * is reported as `no-navigate`; a throw or a rejected promise as `intent-failed`. Neither is the primitive's failure.
+ */
+function navigate(core: CoreState, to: string, origin: IntentOrigin): undefined {
+  const { options } = core;
+  const { onNavigate } = options;
+  const { nodeId, event } = origin;
+  if (!onNavigate) {
+    if (options.onEvent) notify(options, { type: "emit-rejected", nodeId, event, reason: "no-navigate" });
+    return undefined;
+  }
+  const failed = options.onEvent ? () => notify(options, { type: "intent-failed", nodeId, event }) : undefined;
+  try {
+    settled(onNavigate(to, origin), failed);
+  } catch {
+    failed?.();
+  }
+  return undefined;
+}
+
 function dropped(
   core: CoreState,
   origin: IntentOrigin,
@@ -542,7 +573,7 @@ function reoffered(
     node && !node.fault && node.node.events && Object.hasOwn(node.node.events, origin.event)
       ? node.node.events[origin.event]
       : undefined;
-  if (!offered || offered.type === "setLocal") return "not-offered";
+  if (!offered || offered.type === "setLocal" || offered.type === "navigate") return "not-offered";
   const intent = complete(offered, held.value, core.local);
   if (!sameJson(intent, held.intent)) return "not-offered";
   return { intent, origin: Object.freeze({ ...origin, revision: tree.revision }) };
@@ -748,6 +779,15 @@ function context(
         core.writeLocal(node, event, [intent], value);
         return;
       }
+      const originOf = () =>
+        Object.freeze({
+          surfaceId: tree.surfaceId,
+          revision: tree.revision,
+          nodeId: node.id,
+          event,
+          intentId: (core.options.intentId ?? weakIntentId)(),
+        });
+      if (intent.type === "navigate") return navigate(core, intent.to, originOf());
       const meta = events[event];
       // Nobody can confirm: send nothing and write nothing (spec §11).
       if (meta?.confirm && !core.options.confirm) {
@@ -765,14 +805,7 @@ function context(
             return intent.fromLocal === undefined ? undefined : complete(intent, value, core.local);
           }
         : undefined;
-      const origin = Object.freeze({
-        surfaceId: tree.surfaceId,
-        revision: tree.revision,
-        nodeId: node.id,
-        event,
-        intentId: (core.options.intentId ?? weakIntentId)(),
-      });
-      return offer(core, rates, complete(intent, value, core.local), origin, meta, value, apply);
+      return offer(core, rates, complete(intent, value, core.local), originOf(), meta, value, apply);
     },
     items,
     fault,

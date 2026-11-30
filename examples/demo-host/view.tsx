@@ -11,10 +11,13 @@ export function DemoSurface({
   tree,
   manifest,
   onIntent,
+  onNavigate,
 }: {
   tree: UiTree;
   manifest: Manifest;
   onIntent: (intent: Intent, origin: IntentOrigin) => void;
+  /** The app's router: a widget's `navigate` arrives here, checked against `capabilities.navigation`, never as an intent. */
+  onNavigate?: (to: string) => void;
 }) {
   return (
     <Surface
@@ -23,6 +26,7 @@ export function DemoSurface({
       theme={theme}
       designSystem={designSystem}
       onIntent={onIntent}
+      {...(onNavigate ? { onNavigate } : {})}
       fallback={fallback}
     />
   );

@@ -51,6 +51,8 @@ const rules = {
   variant: "variants exist",
   expressions:
     "`when` and `bind` expressions, `setLocal` intents and intent `local` writes and `fromLocal` reads are well formed, bounded and fit the manifest's `local` schema and the kind's props, and read only the `local`, `self` and `shown` roots (§8)",
+  navigate:
+    "a `navigate` appears only when the manifest opts in, and its `to` passes `capabilities.navigation`, narrowed by `urlHosts` (§8)",
   intent:
     "event names are declared, `setState` keys exist in the state schema and their values match it, action names are in the manifest, action args match the action's schema in the app's capabilities, a scalar or array `bind` names a compatible argument, implicit array `setState` names a compatible key, and object `bindAll` and implicit object `setState` satisfy the structural fit rule (§8)",
   id: "ids are unique and key-derived",
@@ -659,6 +661,16 @@ const rows: readonly Row[] = [
     nodeId: "root",
     pointer: "",
     expected: ["at most 1 UTF-8 JSON bytes"],
+  },
+  {
+    rule: "navigate",
+    name: "navigate from a widget that does not opt in",
+    source: "docs/spec.md:1493",
+    input: event({ type: "navigate", to: "/tasks/1" }),
+    kind: "invalid-prop",
+    nodeId: "root",
+    pointer: "/root/events/onPress/type",
+    expected: ["no navigate"],
   },
 ];
 

@@ -674,6 +674,18 @@
     ]
   },
   {
+    "name": "navigate from a widget that does not opt in",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/events/onPress/type",
+        "message": "Expected no navigate: the widget does not navigate",
+        "expected": "no navigate: the widget does not navigate",
+        "nodeId": "root"
+      }
+    ]
+  },
+  {
     "name": "proof:agent-home",
     "errors": []
   },

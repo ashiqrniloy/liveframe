@@ -12,7 +12,7 @@ const schemaRef = { $ref: "#/$defs/schema" } as const;
  * The `url` keyword (spec §5). Widget schemas keep it: it is a closed check, not a regular expression. `hosts`
  * entries follow `HOST_ENTRY`. An empty `schemes` is a relative-only rule, so it needs `relative: true`.
  */
-const urlRule = {
+export const urlRule = {
   type: "object",
   properties: {
     schemes: {

@@ -146,6 +146,23 @@ const installs = { "app.ui@1": { catalog, capabilities, urlHosts: ["assets.tenan
   `<Surface>`, so a tree the host accepted is accepted there and nothing else is. Previews and authoring
   take the same option (`createPreview({ urlHosts })`, `createAuthoring({ urlHosts })`).
 - **It is data you supply.** A widget or a catalog author cannot widen it. Absent, nothing changes.
+- **It narrows navigation too.** A `navigate` target must pass `capabilities.navigation` and this list.
+
+## Let widgets navigate
+
+A widget can offer a link or a row that changes your app's route: `{ type: "navigate", to }`. Your router
+performs it in the browser; the host never sees it.
+
+- **Declare where.** Put a `url` rule at `capabilities.navigation`. Start with
+  `{ "schemes": [], "relative": true }`: relative targets only, so no widget can send the viewer, or viewer
+  data in a URL, to another host. Add `schemes` and `hosts` only for hosts you trust. Absent, no widget
+  navigates.
+- **Approve who.** A manifest opts in with `navigate: true`; installing it under capabilities with no rule
+  is `unknown-name` at `/navigate`. Review that flag as you review a widget's actions.
+- **Handle it in the browser.** Pass `onNavigate={(to) => router.navigate(to)}` to `<Surface>` (or `/dom`'s
+  `mount`). `to` was checked against your rule, narrowed by `urlHosts`, before it was drawn.
+- **Nothing to do on the host.** `checkOffered` refuses a posted `navigate` (`invalid-prop` at `/type`), so
+  `handleIntent` never authorises or dispatches one. Routes, history and pages stay yours.
 
 ## Admit packages
 

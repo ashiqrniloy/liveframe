@@ -34,6 +34,15 @@ if (mode === "ignore-keep-last") {
   const mount = page.mount;
   page.mount = (input, styles) => mount(input, styles);
 }
+// `forward-navigate`: a renderer that sends a navigation to the host instead of the app's router.
+if (mode === "forward-navigate") {
+  const navigations = page.navigations;
+  page.navigations = () => [];
+  page.emissions = () => [
+    ...emissions(),
+    ...navigations().map(({ to, origin }) => ({ intent: { type: "navigate", to } as never, origin })),
+  ];
+}
 // `partial-selection`: a renderer that sends the bulk action with the selection's keys dropped.
 if (mode === "partial-selection")
   page.emissions = () =>

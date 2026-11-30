@@ -63,6 +63,9 @@
         "additionalProperties": false
       }
     },
+    "navigate": {
+      "const": true
+    },
     "format": {
       "maxLength": 32,
       "enum": [

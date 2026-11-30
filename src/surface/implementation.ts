@@ -39,7 +39,7 @@ export type Emit<D extends Definition> = string extends keyof D["events"]
 /** What each of the node's events does, as an implementation may read it. */
 export type Events<D extends Definition> = {
   readonly [E in keyof D["events"]]?: Readonly<{
-    type: "action" | "setLocal" | "setState";
+    type: "action" | "navigate" | "setLocal" | "setState";
     confirm: boolean;
     irreversible: boolean;
   }>;

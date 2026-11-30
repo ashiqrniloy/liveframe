@@ -24,6 +24,8 @@ export type MountOptions = {
   readonly transparency?: "auto" | "reduced";
   readonly onIntent: (intent: Intent, origin: IntentOrigin) => unknown;
   readonly confirm?: (intent: Intent, meta: Readonly<{ confirm: boolean; irreversible: boolean }>) => Promise<boolean>;
+  /** Performs a `navigate` event with the app's router (spec §8); it never reaches `onIntent`. */
+  readonly onNavigate?: (to: string, origin: IntentOrigin) => unknown;
   /** Frozen observability events from the surface core (rejected arrivals and emits, failed nodes and bindings). */
   readonly onEvent?: (event: SurfaceEvent) => unknown;
   /** Validation bounds forwarded to `validator.validateTree` on each arrival (defaults: 5,000 nodes, 64 depth, 1 MiB). */
@@ -121,6 +123,9 @@ export function createDomRenderer(
           },
           get confirm() {
             return options.confirm;
+          },
+          get onNavigate() {
+            return options.onNavigate;
           },
           get onEvent() {
             return options.onEvent;

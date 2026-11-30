@@ -25,6 +25,9 @@ const say = (message: string) => {
   if (status) status.textContent = message;
 };
 
+/** This demo's router: a widget's `navigate` is a relative URL the server's rule allowed; open it as a page. */
+const navigateTo = (to: string) => location.assign(new URL(to, location.href));
+
 const drawn = new Set<string>();
 /**
  * The transport keeps revision order and asks for a whole tree after a gap. It accepts a patch by checking what it
@@ -52,7 +55,14 @@ const transport = createTransport({
   draw: ({ placementId, tree, manifest }) => {
     roots
       .get(placementId)
-      ?.render(<DemoSurface tree={tree} manifest={manifest} onIntent={transport.onIntent(placementId)} />);
+      ?.render(
+        <DemoSurface
+          tree={tree}
+          manifest={manifest}
+          onIntent={transport.onIntent(placementId)}
+          onNavigate={navigateTo}
+        />,
+      );
     drawn.add(placementId);
     if (drawn.size === ids.length) document.documentElement.dataset.ready = "true";
   },

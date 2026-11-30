@@ -25,6 +25,12 @@ type Verdict = { readonly ok: true } | { readonly ok: false; readonly kind: stri
 const corpusRoot = fileURLToPath(new URL("../../conformance/corpus/ui-tree/", import.meta.url));
 const proof = compileValidator({ catalog: proofCatalog, capabilities, manifest: localManifest });
 const references = compileValidator({ catalog: referenceCatalog, capabilities, manifest: localManifest });
+/** The proof catalog for a widget that opts in to navigation under a relative-only rule (spec §8). */
+const navigating = compileValidator({
+  catalog: proofCatalog,
+  capabilities: { ...capabilities, navigation: { schemes: [], relative: true } },
+  manifest: { ...localManifest, navigate: true },
+});
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -362,6 +368,17 @@ describe("tree rule parity", () => {
       const { root, node } = at([1]);
       (node.props as Record<string, unknown>).label = 7;
       expect(agree(proof, framed(root))).toMatchObject({ ok: false, kind: "invalid-prop" });
+    });
+    test("navigate", () => {
+      const navigateTo = (to: string) => {
+        const { root, node } = at([1]);
+        node.events = { onPress: { type: "navigate", to } };
+        return framed(root);
+      };
+      expect(agree(navigating, navigateTo("/tasks/1"))).toEqual({ ok: true });
+      expect(agree(navigating, navigateTo("https://evil.test/"))).toMatchObject({ ok: false, kind: "invalid-prop" });
+      // Without the manifest's opt-in, every navigation is refused.
+      expect(agree(proof, navigateTo("/tasks/1"))).toMatchObject({ ok: false, kind: "invalid-prop" });
     });
 
     function referenced(hint: Record<string, unknown>, target: string): UiTree {

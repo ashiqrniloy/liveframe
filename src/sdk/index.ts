@@ -1,7 +1,7 @@
 export { type Expr, ex, local, self, shown } from "./bindings.ts";
 export { type Component, type Element, primitive } from "./element.ts";
 export { type Elements, ephemeralManifest, renderElements } from "./elements.ts";
-export { action, state } from "./intents.ts";
+export { action, navigate, state } from "./intents.ts";
 export { Fragment, jsx, jsxs } from "./jsx-runtime.ts";
 export { ref } from "./ref.ts";
 export { type RenderLimits, type RenderOptions, render } from "./render.ts";
@@ -14,6 +14,7 @@ export type {
   Json,
   LocalIntent,
   LocalWrite,
+  NavigateIntent,
   TreeIntent,
   WidgetInputs,
   WidgetProps,

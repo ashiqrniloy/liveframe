@@ -398,7 +398,7 @@ function compileCatalog(
 
 function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
   const { catalog } = work;
-  const intent = compileIntents(work.capabilities, manifest);
+  const intent = compileIntents(work.capabilities, manifest, work.urlHosts);
   const kinds = new Map<string, SchemaCheck>();
   const facts = new Map<string, KindFacts>();
   for (const [kind, spec] of work.kinds) {

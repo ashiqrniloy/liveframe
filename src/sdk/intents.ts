@@ -1,6 +1,7 @@
-import { LOCAL_OPS } from "../formats/tree.ts";
+import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
 import { isThenable } from "../internal.ts";
-import type { Intent, Json, LocalIntent, LocalWrite } from "./types.ts";
+import { codePointsWithin } from "../schema.ts";
+import type { Intent, Json, LocalIntent, LocalWrite, NavigateIntent } from "./types.ts";
 
 type SetStateIntent = Extract<Intent, { type: "setState" }>;
 type ActionIntent = Extract<Intent, { type: "action" }>;
@@ -316,3 +317,13 @@ export function action(
 
 /** `state.set(key, value?)`; without a value the app fills the event's value (spec §7.2). */
 export const state = Object.freeze({ set: setState });
+
+/**
+ * `navigate(to)`: the app's `onNavigate` performs it, never `onIntent` (spec §8). `to` is static: the tree's
+ * validator checks it against the app's navigation rule, so build it on the server from what the row knows.
+ */
+export function navigate<const T extends string>(to: T): NavigateIntent & { readonly to: T } {
+  if (typeof to !== "string" || !codePointsWithin(to, MAX_NAVIGATE_TO, 1))
+    throw new TypeError(`Expected a navigation target of 1–${MAX_NAVIGATE_TO} characters`);
+  return freeze({ type: "navigate" as const, to });
+}

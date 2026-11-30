@@ -94,6 +94,7 @@ export function domConformancePage(options: DomPageOptions) {
   let styles: Styles;
   let invalid: "fallback" | "keep-last" = "fallback";
   const recorded: { intent: Intent; origin: IntentOrigin }[] = [];
+  const navigated: { to: string; origin: IntentOrigin }[] = [];
   let events: SurfaceEvent[] = [];
   let settings: PageSettings = {};
   let held: (() => void)[] = [];
@@ -135,6 +136,9 @@ export function domConformancePage(options: DomPageOptions) {
       onIntent: (intent, origin) => {
         recorded.push({ intent, origin });
         if (settings.hold) return new Promise<void>((resolve) => held.push(resolve));
+      },
+      onNavigate: (to, origin) => {
+        navigated.push({ to, origin });
       },
       ...(settings.confirm ? { confirm: approve } : {}),
       onEvent: (event) => {
@@ -203,6 +207,7 @@ export function domConformancePage(options: DomPageOptions) {
     },
     intents: () => structuredClone(recorded.map(({ intent }) => intent)),
     emissions: () => structuredClone(recorded),
+    navigations: () => structuredClone(navigated),
     /** What the surface reported to `onEvent`, such as `focus-missed`. */
     events: () => structuredClone(events),
     renders: () => renders,

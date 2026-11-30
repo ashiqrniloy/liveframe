@@ -335,5 +335,9 @@
         "additionalProperties": false
       }
     }
+  },
+  "navigation": {
+    "schemes": [],
+    "relative": true
   }
 }

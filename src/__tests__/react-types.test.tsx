@@ -39,7 +39,7 @@ test("events_type_keyed_by_definition", () => {
     implement(field, ({ events }) => {
       const event:
         | {
-            readonly type: "action" | "setLocal" | "setState";
+            readonly type: "action" | "navigate" | "setLocal" | "setState";
             readonly confirm: boolean;
             readonly irreversible: boolean;
           }

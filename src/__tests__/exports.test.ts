@@ -230,6 +230,7 @@ test("sdk_export_surface", () => {
     "jsx",
     "jsxs",
     "local",
+    "navigate",
     "primitive",
     "ref",
     "render",

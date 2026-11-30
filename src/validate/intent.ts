@@ -2,8 +2,9 @@ import { at, type Capabilities, isRecord } from "../formats/capabilities.ts";
 import type { Definition } from "../formats/catalog.ts";
 import { carriesSchema, type SelectionItems, selectionItems } from "../formats/events.ts";
 import { type Manifest, NO_LOCAL } from "../formats/manifest.ts";
-import { LOCAL_OPS, treeSchema } from "../formats/tree.ts";
+import { LOCAL_OPS, MAX_NAVIGATE_TO, treeSchema } from "../formats/tree.ts";
 import { codePointsWithin, type LanguageSchema } from "../schema.ts";
+import { checkUrl, deploymentExpected, narrowUrl, urlExpected } from "../url.ts";
 import { closed, field, reject } from "./checks.ts";
 import { compileSchema, type SchemaCheck, type SchemaSink } from "./schema.ts";
 
@@ -18,6 +19,10 @@ const actionFields = new Set([
 const localFields = new Set([
   ...treeSchema.$defs.intent.oneOf[2].required,
   ...Object.keys(treeSchema.$defs.intent.oneOf[2].properties),
+]);
+const navigateFields = new Set([
+  ...treeSchema.$defs.intent.oneOf[3].required,
+  ...Object.keys(treeSchema.$defs.intent.oneOf[3].properties),
 ]);
 const localWriteFields = new Set([
   ...treeSchema.$defs.localWrite.required,
@@ -163,7 +168,37 @@ function checkResultKey(value: Record<string, unknown>, sink: SchemaSink): boole
   );
 }
 
-export function compileIntents(capabilities: Capabilities, manifest: Manifest): (carries: Carries) => SchemaCheck {
+/**
+ * The check of a `navigate` intent (spec §8): its closed fields and a `to` that passes the app's rule and, with
+ * `urlHosts`, the deployment's narrowing. Without the manifest's opt-in and the app's rule, every one is refused.
+ */
+function compileNavigate(
+  capabilities: Capabilities,
+  manifest: Manifest,
+  urlHosts: readonly string[] | undefined,
+): SchemaCheck {
+  const rule = manifest.navigate === true ? capabilities.navigation : undefined;
+  if (!rule) return (_value, _path, sink) => reject(sink, "/type", "no navigate: the widget does not navigate");
+  const narrowed = urlHosts && narrowUrl(rule, urlHosts);
+  const ruleExpected = urlExpected(rule);
+  const narrowedExpected = urlHosts && deploymentExpected(urlHosts);
+  const lengthExpected = `a navigation target of 1–${MAX_NAVIGATE_TO} characters`;
+  return (value, _path, sink) => {
+    const valid = closed(value as Record<string, unknown>, navigateFields, sink);
+    const { to } = value as { readonly to?: unknown };
+    if (typeof to !== "string" || !codePointsWithin(to, MAX_NAVIGATE_TO, 1)) return reject(sink, "/to", lengthExpected);
+    if (!checkUrl(to, rule)) return reject(sink, "/to", ruleExpected);
+    if (narrowed && narrowedExpected && !checkUrl(to, narrowed)) return reject(sink, "/to", narrowedExpected);
+    return valid;
+  };
+}
+
+export function compileIntents(
+  capabilities: Capabilities,
+  manifest: Manifest,
+  urlHosts?: readonly string[],
+): (carries: Carries) => SchemaCheck {
+  const checkNavigate = compileNavigate(capabilities, manifest, urlHosts);
   const states = new Map(
     Object.entries(manifest.state.properties).map(([name, schema]) => [
       name,
@@ -204,7 +239,13 @@ export function compileIntents(capabilities: Capabilities, manifest: Manifest): 
     ]),
   );
   // `setLocal` is offered to authors only when the manifest declares local state to write.
-  const intentNames = locals.size ? "setState, setLocal or action" : "setState or action";
+  // and `navigate` only when the manifest opts in under the app's rule.
+  const names = [
+    "setState",
+    ...(locals.size ? ["setLocal"] : []),
+    ...(manifest.navigate === true && capabilities.navigation ? ["navigate"] : []),
+  ];
+  const intentNames = `${names.join(", ")} or action`;
   const localExpected = `a declared local key: ${[...locals.keys()].join(", ") || "none"}`;
   const stateExpected = `a declared state key: ${[...states.keys()].join(", ") || "none"}`;
   const actionExpected = `an action in the manifest: ${[...actions.keys()].join(", ") || "none"}`;
@@ -416,6 +457,7 @@ export function compileIntents(capabilities: Capabilities, manifest: Manifest): 
       return checkLocalWrites(value, carries, sink) && checked;
     }
     if (value.type === "setLocal") return checkSetLocal(value, carries, sink);
+    if (value.type === "navigate") return checkNavigate(value, path, sink);
     if (value.type === "action") {
       const keyed = checkResultKey(value, sink);
       const checked = checkAction(value, carries, sink);

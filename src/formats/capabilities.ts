@@ -10,10 +10,11 @@ import {
   record,
   str,
 } from "../schema.ts";
+import type { UrlRule } from "../url.ts";
 import { stringBytes } from "../validate/bytes.ts";
 import { checkFormat } from "./check.ts";
 import { validateJson } from "./json.ts";
-import { jsonSchema, objectSchema, schemaLanguage } from "./language.ts";
+import { jsonSchema, objectSchema, schemaLanguage, urlRule } from "./language.ts";
 import type { Manifest } from "./manifest.ts";
 import type { Json } from "./tree.ts";
 
@@ -26,11 +27,14 @@ const actionFields = obj(
 );
 const sourceFields = obj({ description, params: bool(), result: bool() }, { meta: bool() });
 const json = { $ref: "#/$defs/json" };
-const fields = obj({
-  format: str({ maxLength: 32, enum: ["liveframe-capabilities/1"] }),
-  actions: bool(),
-  sources: bool(),
-});
+const fields = obj(
+  {
+    format: str({ maxLength: 32, enum: ["liveframe-capabilities/1"] }),
+    actions: bool(),
+    sources: bool(),
+  },
+  { navigation: bool() },
+);
 export type Capabilities = {
   readonly format: "liveframe-capabilities/1";
   readonly actions: Readonly<
@@ -54,6 +58,12 @@ export type Capabilities = {
       }
     >
   >;
+  /**
+   * Where a widget may navigate (spec §8): the app's router performs every `navigate` whose `to` passes this rule,
+   * narrowed by `compileValidator({ urlHosts })`. Absent means no widget navigates. `{ schemes: [], relative: true }`
+   * allows relative references only.
+   */
+  readonly navigation?: UrlRule;
 };
 export function namedMap<S>(values: S, max = 512) {
   return { ...record(capabilityName.pattern, values, max), propertyNames: capabilityName };
@@ -80,6 +90,7 @@ export const capabilitiesSchema = {
         meta: json,
       },
     }),
+    navigation: urlRule,
   },
   $defs: { ...schemaLanguage.$defs, objectSchema, json: jsonSchema },
 };
@@ -191,6 +202,13 @@ export function validateCapabilities(doc: unknown): Result<Capabilities> {
   const value = doc as Capabilities;
   for (const [key, entries] of Object.entries({ actions: value.actions, sources: value.sources }))
     for (const [name, entry] of Object.entries(entries)) entrySchemas(c, at(`/${key}`, name), entry);
+  if (value.navigation?.schemes.length === 0 && value.navigation.relative !== true)
+    c.reject(
+      "/navigation/schemes",
+      "Expected at least one scheme, or relative: true",
+      "invalid-document",
+      "at least one scheme, or relative: true",
+    );
   return c.errors.length ? { ok: false, errors: c.errors } : { ok: true, value: doc as Capabilities };
 }
 
@@ -204,6 +222,8 @@ export function capabilitiesFor(capabilities: Capabilities, manifest: Manifest):
   for (const [alias, entry] of Object.entries(manifest.sources))
     if (!Object.hasOwn(capabilities.sources, entry.source))
       c.reject(`${at("/sources", alias)}/source`, "Undeclared source", "unknown-name");
+  if (manifest.navigate === true && !capabilities.navigation)
+    c.reject("/navigate", "Undeclared navigation rule", "unknown-name");
   if (c.errors.length) return { ok: false, errors: c.errors };
   return {
     ok: true,
@@ -211,6 +231,7 @@ export function capabilitiesFor(capabilities: Capabilities, manifest: Manifest):
       format: capabilities.format,
       actions: Object.fromEntries(Object.entries(capabilities.actions).filter(([name]) => actions.has(name))),
       sources: Object.fromEntries(Object.entries(capabilities.sources).filter(([name]) => sources.has(name))),
+      ...(manifest.navigate === true && capabilities.navigation ? { navigation: capabilities.navigation } : {}),
     },
   };
 }

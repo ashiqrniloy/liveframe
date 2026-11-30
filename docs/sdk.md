@@ -475,6 +475,13 @@ An event prop carries one frozen intent, never a callback:
   whose `rows` argument uses the same helper. A row reads whether it is
   selected with `{ $ne: [{ $contains: [{ $path: "local.picked.keys" }, id] },
   { $eq: [{ $path: "local.picked.mode" }, "exclude"] }] }`.
+- ``navigate(`/tasks/${task.id}`)`` asks the app's router to open a target, with
+  no request: the app's `onNavigate` performs it and the host never sees it. The
+  widget's manifest needs `navigate: true`, and the target must pass the app's
+  `capabilities.navigation` rule (`invalid-prop` at `/to` otherwise). Build `to`
+  on the server from what the row knows; it is static in the tree. Element JSON
+  writes `{ "type": "navigate", "to": "/tasks/42" }`, with
+  `ephemeralManifest({ …, navigate: true })`.
 
 - `action("tasks.claim", { id }, { resultKey: "claim:" + id })` names the key
   the host reports this intent's status under. Without it the key is the action
@@ -625,9 +632,9 @@ because the prop's schema rejects the value first.
 ## Public exports and executable examples
 
 `@arnilo/liveframe/sdk` exports `jsx`, `jsxs`, `Fragment`, `primitive`, `state`,
-`action`, `ex`, `local`, `self`, `shown`, `ref`, `render`, `renderElements`, `streamElements` and `ephemeralManifest`. Its type exports are
+`action`, `navigate`, `ex`, `local`, `self`, `shown`, `ref`, `render`, `renderElements`, `streamElements` and `ephemeralManifest`. Its type exports are
 `ActionStatus`, `ActionStatuses`, `Component`, `DeepReadonly`, `Element`, `ElementStream`, `Elements`, `Expr`,
-`Intent`, `Json`, `LocalIntent`, `LocalWrite`, `RenderLimits`, `RenderOptions`, `StreamElementsOptions`, `TreeIntent`,
+`Intent`, `Json`, `LocalIntent`, `LocalWrite`, `NavigateIntent`, `RenderLimits`, `RenderOptions`, `StreamElementsOptions`, `TreeIntent`,
 `WidgetInputs` and `WidgetProps`. `/sdk/gen` exports `generate`,
 `generateDefinitions`, `generateElementsSchema` and `generateTemplateSchema`. `/sdk/jsx-runtime` exports
 `jsx`, `jsxs`, `Fragment` and the `JSX` type namespace; `/sdk/jsx-dev-runtime`

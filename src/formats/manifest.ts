@@ -53,13 +53,25 @@ const fields = obj(
     migrateState: bool(),
     exports: arr(str({ maxLength: 64, pattern: "^[A-Za-z_$][A-Za-z0-9_$]*$" }), { maxItems: 64 }),
     dependencies: arr(dependency, { maxItems: MAX_DIRECT_DEPENDENCIES }),
+    navigate: bool(),
   },
 );
 const sourceFields = obj({ source: capabilityName, params: bool() });
 export type Manifest = Omit<
   Infer<typeof fields>,
-  "params" | "state" | "context" | "initialState" | "sources" | "meta" | "local" | "initialLocal" | "migrateState"
+  | "params"
+  | "state"
+  | "context"
+  | "initialState"
+  | "sources"
+  | "meta"
+  | "local"
+  | "initialLocal"
+  | "migrateState"
+  | "navigate"
 > & {
+  /** The widget may navigate (spec §8): its tree may hold `navigate` intents, checked against `capabilities.navigation`. */
+  readonly navigate?: true;
   readonly meta?: Json;
   /** Scalar state the renderer keeps per mounted surface and `setLocal` writes (spec §8); absent means none. */
   readonly local?: ObjectSchema;
@@ -93,6 +105,7 @@ export const manifestSchema = {
     meta: json,
     actions: { ...fields.properties.actions, uniqueItems: true },
     exports: { ...fields.properties.exports, uniqueItems: true },
+    navigate: { const: true },
     sources: namedMap({
       ...sourceFields,
       properties: {
@@ -275,11 +288,15 @@ function checkLibraryFields(manifest: Manifest, c: Checks): void {
       c.reject(`/dependencies/${i}/id`, "Expected dependencies in ascending id order, one per id", "invalid-document");
 }
 
-function checkActionList(actions: readonly string[], capabilities: Capabilities, c: Checks): void {
-  for (const [i, name] of actions.entries()) {
+/** What the manifest asks of the capabilities: its actions, and the navigation rule when it navigates (spec §8). */
+function checkCapabilityUse(manifest: Manifest, capabilities: Capabilities, c: Checks): void {
+  for (const [i, name] of manifest.actions.entries()) {
     if (c.errors.length >= 20) break;
     if (!Object.hasOwn(capabilities.actions, name)) c.reject(`/actions/${i}`, "Undeclared action", "unknown-name");
   }
+  // Installing a widget that navigates shows it: the opt-in needs the app's rule.
+  if (manifest.navigate === true && !capabilities.navigation)
+    c.reject("/navigate", "Undeclared navigation rule", "unknown-name");
 }
 
 /** Walks a dotted binding path from a top-level manifest schema to the bound schema. */
@@ -387,7 +404,7 @@ export function validateManifest(
     checkInitialLocal(value, c);
     checkMigrateState(value, c);
     checkLibraryFields(value, c);
-    checkActionList(value.actions, capabilities, c);
+    checkCapabilityUse(value, capabilities, c);
     for (const [name, entry] of Object.entries(value.sources)) {
       if (c.errors.length >= 20) break;
       checkSource(entry, at("/sources", name), value, capabilities, c);

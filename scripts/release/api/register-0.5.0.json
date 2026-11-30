@@ -83,25 +83,25 @@
     "subpath": "./schemas/*",
     "name": "capabilities.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). Optional `navigation`, a `url` rule (LF-48).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2"
+    "task": "043 T7, 047 T2, 047 T6"
   },
   {
     "subpath": "./schemas/*",
     "name": "manifest.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). Optional `navigate: true` (LF-48).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2"
+    "task": "043 T7, 047 T2, 047 T6"
   },
   {
     "subpath": "./schemas/*",
     "name": "template.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). `setLocal` and its `localWrite` accept optional `op`: `set`, `add`, `remove` or `toggle` (LF-43).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). `setLocal` and its `localWrite` accept optional `op`: `set`, `add`, `remove` or `toggle` (LF-43). The intent union gains `{ type: \"navigate\", to }`, `to` an expression (LF-48).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2, 047 T3"
+    "task": "043 T7, 047 T2, 047 T3, 047 T6"
   },
   {
     "subpath": ".",
@@ -213,9 +213,9 @@
     "subpath": "./surface",
     "name": "SurfaceEvent",
     "change": "widened",
-    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22). Adds `{ type: \"emit-dropped\"; nodeId; event; reason }` for an emit held while another was in flight and not sent: `not-offered`, `surface-replaced`, `queue-full` or `unmounted` (LF-42).",
+    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22). Adds `{ type: \"emit-dropped\"; nodeId; event; reason }` for an emit held while another was in flight and not sent: `not-offered`, `surface-replaced`, `queue-full` or `unmounted` (LF-42). `emit-rejected` gains reason `no-navigate` (a navigation with no `onNavigate`); `intent-failed` also reports a failing `onNavigate` (LF-48).",
     "hostAction": "None.",
-    "task": "044 T2, 044 T3, 044 T8"
+    "task": "044 T2, 044 T3, 044 T8, 047 T6"
   },
   {
     "subpath": ".",
@@ -237,9 +237,9 @@
     "subpath": "./surface",
     "name": "SurfaceCoreOptions",
     "change": "changed",
-    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23). Adds optional `emitQueue`, an integer from 0 to 16 (default 16; else a `RangeError`): how many host emits are held while one is in flight; 0 sends every emit at once (LF-42). Behavior: a host emit made while another is in flight is held and sent from the newer tree, or dropped with `emit-dropped` (LF-42). Adds optional `timers` (`setTimeout`, `clearTimeout`), the timers behind an event's `debounceMs` or `throttleMs`; `/react` and `/dom` pass the platform's, and a core without them sends a rated event at once (LF-42).",
+    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23). Adds optional `emitQueue`, an integer from 0 to 16 (default 16; else a `RangeError`): how many host emits are held while one is in flight; 0 sends every emit at once (LF-42). Behavior: a host emit made while another is in flight is held and sent from the newer tree, or dropped with `emit-dropped` (LF-42). Adds optional `timers` (`setTimeout`, `clearTimeout`), the timers behind an event's `debounceMs` or `throttleMs`; `/react` and `/dom` pass the platform's, and a core without them sends a rated event at once (LF-42). Optional `onNavigate(to, origin)`: a `navigate` event goes there, never to `onIntent`, outside the emit queue and event rates (LF-48).",
     "hostAction": "Resolve `onIntent`'s promise after the answering frame has been passed to the surface.",
-    "task": "044 T3, 044 T8, 044 T9",
+    "task": "044 T3, 044 T8, 044 T9, 047 T6",
     "migration": "Emits are sent one at a time"
   },
   {
@@ -395,18 +395,18 @@
     "subpath": "./conformance/react",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10, 047 T5",
+    "task": "044 T10, 047 T5, 047 T6",
     "migration": "The renderer suites need a queue fixture"
   },
   {
     "subpath": "./conformance/dom",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10, 047 T5",
+    "task": "044 T10, 047 T5, 047 T6",
     "migration": "The renderer suites need a queue fixture"
   },
   {
@@ -445,17 +445,17 @@
     "subpath": "./conformance",
     "name": "HostCaseName",
     "change": "added",
-    "reason": "The names of `hostSuite()`'s cases, for `skip`; a minor release may add one (LF-64).",
+    "reason": "The names of `hostSuite()`'s cases, for `skip`; a minor release may add one (LF-64). Gains `host_refuses_a_posted_navigate` (LF-48).",
     "hostAction": "None.",
-    "task": "044 T11"
+    "task": "044 T11, 047 T6"
   },
   {
     "subpath": "./preview/react",
     "name": "PreviewProps",
     "change": "widened",
-    "reason": "Adds optional `confirm` and `onEvent`, forwarded to each cell's `<Surface>`, so a preview can raise a draft's confirm-required action and show why an emit was rejected or dropped (LF-22).",
+    "reason": "Adds optional `confirm` and `onEvent`, forwarded to each cell's `<Surface>`, so a preview can raise a draft's confirm-required action and show why an emit was rejected or dropped (LF-22). Optional `onNavigate`, forwarded to every cell's `<Surface>` (LF-48).",
     "hostAction": "None.",
-    "task": "044 T11a"
+    "task": "044 T11a, 047 T6"
   },
   {
     "subpath": "./preview/react",
@@ -777,17 +777,17 @@
     "subpath": "./schemas/*",
     "name": "ui-tree.json",
     "change": "widened",
-    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
+    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (`to` 1 to 2,048 characters) (LF-48).",
     "hostAction": "None.",
-    "task": "047 T3"
+    "task": "047 T3, 047 T6"
   },
   {
     "subpath": "./schemas/*",
     "name": "tree-patch.json",
     "change": "widened",
-    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
+    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (LF-48).",
     "hostAction": "None.",
-    "task": "047 T3"
+    "task": "047 T3, 047 T6"
   },
   {
     "subpath": ".",
@@ -852,5 +852,93 @@
     "reason": "Adds optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
     "hostAction": "None.",
     "task": "047 T3"
+  },
+  {
+    "subpath": ".",
+    "name": "Capabilities",
+    "change": "widened",
+    "reason": "Optional `navigation: UrlRule`: where a widget's `navigate` may go; absent, no widget navigates (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "Manifest",
+    "change": "widened",
+    "reason": "Optional `navigate: true`: the widget's trees may hold `navigate` intents, checked against `capabilities.navigation` (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "TreeIntent",
+    "change": "widened",
+    "reason": "Gains `NavigateIntent`: `{ type: \"navigate\", to }`, which the renderer hands to `onNavigate` and never to `onIntent` (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "NavigateIntent",
+    "change": "added",
+    "reason": "`{ type: \"navigate\"; to: string }`, a target the app's router opens; not an `Intent`, so `checkOffered` refuses it (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./dom",
+    "name": "MountOptions",
+    "change": "widened",
+    "reason": "Optional `onNavigate(to, origin)` performs a widget's `navigate` with the app's router (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "TreeIntent",
+    "change": "widened",
+    "reason": "Gains `NavigateIntent` (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "NavigateIntent",
+    "change": "added",
+    "reason": "`{ type: \"navigate\"; to: string }`, what `navigate(to)` returns (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "navigate",
+    "change": "added",
+    "reason": "`navigate(to)` returns `{ type: \"navigate\", to }` and throws `TypeError` for a non-string, empty or over-long (2,048) target (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "ephemeralManifest",
+    "change": "widened",
+    "reason": "Optional `navigate: true`, so element JSON may navigate under the capabilities' rule (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./sdk/gen",
+    "name": "ElementsSchemaOptions",
+    "change": "widened",
+    "reason": "Optional `navigation: UrlRule` adds a `navigate` intent whose `to` the rule allows (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
+  },
+  {
+    "subpath": "./surface",
+    "name": "EventMeta",
+    "change": "widened",
+    "reason": "`type` may be `\"navigate\"` (LF-48).",
+    "hostAction": "None.",
+    "task": "047 T6"
   }
 ]

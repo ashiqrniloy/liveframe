@@ -27,6 +27,8 @@ curl -X PUT http://127.0.0.1:3300/placements/hello -H 'content-type: application
 
 Open <http://127.0.0.1:3300/?placement=hello>. Press the buttons, then stop and restart the server:
 the widget and its state are still there. Records live in `.data/` through `fileStore`.
+`Tasks` is a `navigate`: the widget's manifest opts in with `navigate: true`, `capabilities.json` allows
+relative targets only (`navigation`), and the client's `onNavigate` opens it. It never reaches the server.
 
 A **template widget** installs the same way, with no code and no sandbox. `widgets/tasks/` is a
 `template.json` that reads the host's `demo.tasks` source and pages through it with `state`:

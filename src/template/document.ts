@@ -9,7 +9,7 @@ import type { Catalog, Definition } from "../formats/catalog.ts";
 import { checkFormat } from "../formats/check.ts";
 import { validateJson } from "../formats/json.ts";
 import { type Manifest, NO_LOCAL } from "../formats/manifest.ts";
-import { type Json, LOCAL_OPS, type LocalOp } from "../formats/tree.ts";
+import { type Json, LOCAL_OPS, type LocalOp, MAX_NAVIGATE_TO } from "../formats/tree.ts";
 import { utf8Length } from "../internal.ts";
 import type { LanguageSchema } from "../schema.ts";
 import { type ElementReject, mergeSections, rejectFragmentFields } from "../sdk/element-node.ts";
@@ -623,6 +623,7 @@ class Walk {
       else this.write(value, pointer, carries, scope);
       this.localWrites(value, pointer, carries, scope);
     } else if (value.type === "setLocal") this.setLocal(value, pointer, carries, scope);
+    else if (value.type === "navigate") this.navigate(value, pointer, scope);
     else if (value.type === "action") {
       this.action(value, pointer, carries, scope);
       this.localWrites(value, pointer, carries, scope);
@@ -684,6 +685,20 @@ class Walk {
     }
     const type = written.type ?? "object";
     if (!eventFits(carries, written)) this.reject(where, `an explicit ${type} value, or an event carrying ${type}`);
+  }
+
+  /**
+   * A `navigate` (spec §8): only in a widget whose manifest opts in. `to` is an expression yielding a string; the
+   * expanded tree's validator then checks it against the app's navigation rule.
+   */
+  navigate(value: Raw, pointer: string, scope: Scope): void {
+    if (this.manifest.navigate !== true) {
+      this.reject(at(pointer, "type"), "no navigate: the manifest does not opt in");
+      return;
+    }
+    const where = at(pointer, "to");
+    const target = { type: "string", maxLength: MAX_NAVIGATE_TO, minLength: 1 } as const;
+    this.bindTo(this.expression(value.to, scope, where), target, true, where);
   }
 
   /** A `setLocal`: a key of the manifest's local schema, then its `op` and `value`. */

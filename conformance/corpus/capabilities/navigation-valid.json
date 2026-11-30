@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/navigation-valid.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

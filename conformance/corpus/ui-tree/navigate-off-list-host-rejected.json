@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "doc": "docs/navigate-off-list-host-rejected.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/navigation-capabilities.json",
+    "manifest": "../common/navigation-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/events/onPress/to"
+      }
+    ]
+  }
+}

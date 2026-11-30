@@ -34,6 +34,11 @@ export type IntentFixtures = {
    * action, with the selection complete. Needed when the catalog declares a selection carry.
    */
   selection?: Interaction;
+  /**
+   * `act` raises `navigate` events on the mounted `tree`; `targets` is each `to` the app's `onNavigate` receives, in
+   * order. Needed when the manifest opts in to navigation (`navigate: true`).
+   */
+  navigation?: { tree: UiTree; act(page: Page): Promise<unknown>; targets: readonly string[] };
 };
 
 /** What the intent cases borrow from the browser cases. */
@@ -188,6 +193,27 @@ export function intentCases(
       ]);
       // The action arrives once, its selection whole: the mode and every key the primitive raised (spec §8).
       await interact(page, styles, rule, f);
+    },
+    async navigate_is_delivered_to_the_app(page: Page, styles: Styles, rule: string) {
+      if ((options.manifest as { readonly navigate?: unknown } | undefined)?.navigate !== true) return;
+      const fixture = options.fixtures.navigation;
+      check(fixture, rule, "§13", ["Missing navigation fixture: the manifest opts in to `navigate`"]);
+      const f = fixture as NonNullable<IntentFixtures["navigation"]>;
+      const navigates = nodesOf(f.tree).some((node) =>
+        Object.values(node.events ?? {}).some((intent) => intent.type === "navigate"),
+      );
+      check(navigates, rule, "§13", ["The navigation fixture's tree must carry a `navigate` event"]);
+      // Law 4: a navigation is the app's router's, never a host intent, so nothing reaches `onIntent` (spec §8).
+      await interact(page, styles, rule, { tree: f.tree, act: f.act, intents: [] });
+      const navigated = await page.evaluate(() => window.liveframeConformance.navigations());
+      const targets = navigated.map(({ to }) => to);
+      check(JSON.stringify(targets) === JSON.stringify(f.targets), rule, "§8", [
+        `Expected onNavigate to receive ${JSON.stringify(f.targets)}; received ${JSON.stringify(targets)}`,
+      ]);
+      for (const { origin } of navigated)
+        check(origin.surfaceId === f.tree.surfaceId && origin.revision === f.tree.revision, rule, "§8", [
+          `A navigation's origin must name the accepted surface and revision; received ${JSON.stringify(origin)}`,
+        ]);
     },
   };
 }

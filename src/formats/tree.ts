@@ -16,6 +16,12 @@ const stateFields = obj(
   { value: bool(), local: bool(), fromLocal: name },
 );
 const localFields = obj({ type: str({ maxLength: 8, enum: ["setLocal"] }), key: name }, { value: bool(), op });
+/** The longest navigation target, in characters (spec §8). */
+export const MAX_NAVIGATE_TO = 2048;
+const navigateFields = obj({
+  type: str({ maxLength: 8, enum: ["navigate"] }),
+  to: str({ maxLength: MAX_NAVIGATE_TO, minLength: 1 }),
+});
 const actionFields = obj(
   { type: str({ maxLength: 6, enum: ["action"] }), name: capabilityName, args: bool() },
   { bind: name, bindAll: bool(), resultKey: name, local: bool(), fromLocal: bool() },
@@ -49,8 +55,13 @@ export type LocalIntent = Omit<Infer<typeof localFields>, "value" | "op"> & {
   /** Absent is `set`. */
   readonly op?: LocalOp;
 };
-/** What an event in the tree may carry: a host intent, or a local write the renderer applies itself. */
-export type TreeIntent = Intent | LocalIntent;
+/**
+ * A navigation the renderer hands to the app's `onNavigate` (spec §8). Like `LocalIntent`, it never reaches
+ * `onIntent` and `checkOffered` rejects it. `to` was checked against the app's navigation rule on validation.
+ */
+export type NavigateIntent = Infer<typeof navigateFields>;
+/** What an event in the tree may carry: a host intent, or a local write or navigation the renderer delivers itself. */
+export type TreeIntent = Intent | LocalIntent | NavigateIntent;
 
 /**
  * What the host last reported about an action (spec §8, tier 3). `value` accompanies `ok` and fits the
@@ -169,6 +180,7 @@ export const treeSchema = {
           not: { properties: { bind: {}, bindAll: {} }, required: ["bind", "bindAll"] },
         },
         { ...localFields, properties: { ...localFields.properties, value: json } },
+        navigateFields,
       ],
     },
     node: {

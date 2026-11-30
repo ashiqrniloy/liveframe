@@ -77,6 +77,7 @@ test("dom_suite_runs_the_shared_cases", () => {
     "held_emit_is_sent_at_the_newer_revision",
     "debounced_event_sends_once",
     "bulk_action_sends_the_selection",
+    "navigate_is_delivered_to_the_app",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -96,6 +97,7 @@ test("both_adapters_pass_the_intent_cases: dom", async () => {
     "held_emit_is_sent_at_the_newer_revision",
     "debounced_event_sends_once",
     "bulk_action_sends_the_selection",
+    "navigate_is_delivered_to_the_app",
   ];
   const cases = suite().filter((c) => rules.includes(c.name));
   expect(cases.map((c) => c.name)).toEqual(rules);
@@ -128,6 +130,7 @@ for (const [mode, name] of [
   ["post-local", "local_writes_apply_with_one_complete_host_intent"],
   ["unfilled", "from_local_intent_arrives_complete"],
   ["partial-selection", "bulk_action_sends_the_selection"],
+  ["forward-navigate", "navigate_is_delivered_to_the_app"],
   ["no-dom-id", "focus_mark_moves_focus_once"],
   ["replace", "focus_scroll_and_local_state_survive_revisions"],
   ["context", "switching_keeps_nodes_and_focus_and_rerenders_nothing"],

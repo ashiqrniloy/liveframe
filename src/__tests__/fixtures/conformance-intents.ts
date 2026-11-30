@@ -1,5 +1,5 @@
 // What the renderer conformance fixtures add for the intent cases, shared by the React and DOM pages: a
-// confirm-required action, a debounced event, and a button that raises a selection for a bulk action.
+// confirm-required action, a debounced event, a button that raises a selection for a bulk action, and navigation.
 import { bool, type Capabilities, type Catalog, type Definition, obj, selectionSchema, str } from "../../index.ts";
 import { capabilities, catalog as formCatalog, manifest as formManifest } from "./object-events.ts";
 
@@ -42,11 +42,13 @@ export const conformanceCapabilities: Capabilities = {
     [removeAction]: { description: "Remove a task.", args: obj({ id: str({ maxLength: 80 }) }), confirm: true },
     [archiveAction]: { description: "Archive the selected tasks.", args: obj({ rows: picked }) },
   },
+  navigation: { schemes: [], relative: true },
 };
 
-// Local state for the local, compound, fromLocal and selection fixtures.
+// Local state for the local, compound, fromLocal and selection fixtures; `navigate` for the navigation fixture.
 export const manifest = {
   ...formManifest,
+  navigate: true as const,
   actions: [...formManifest.actions, removeAction, archiveAction],
   local: obj({ open: bool(), title: str({ maxLength: 80 }), picked }),
   initialLocal: { open: false, title: "", picked: { mode: "include", keys: [] } },
