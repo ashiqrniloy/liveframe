@@ -964,7 +964,8 @@ The rest of this guide holds for `/dom` as it does for `/react`:
 - Focus continuity, the focus mark and design-system motion follow the same rules and the same code (see "Keep
   focus in the surface when a row disappears" and "Enter, exit and reorder motion").
 - Local state, `setLocal`, compound `local` writes and `fromLocal` are applied in the core; `onIntent` receives
-  complete intents only.
+  complete intents only. An `add`, `remove` or `toggle` write is resolved to the next whole array before it is
+  checked, so an `add` past `maxItems` is `emit-rejected` (`invalid-local`) and changes nothing.
 
 ### Wrap it in a custom element
 

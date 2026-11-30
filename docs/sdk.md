@@ -489,6 +489,10 @@ An event prop carries one frozen intent, never a callback:
   can also carry `local` (1 to 4 writes, e.g. `local.set("saving", true, { until: "revision" })`),
   which the renderer applies before raising the host intent and strips from what the
   host sees; `{ until: "revision" }` undoes the write on the next accepted revision.
+  On a local array, `local.add("expanded", id)`, `local.remove(...)` and
+  `local.toggle(...)` change one member (the event's value when the member is
+  omitted) and take the same options; an `add` past `maxItems` throws and writes
+  nothing, and `until: "revision"` restores the whole array.
   To send values held in local state when an intent fires, pass `fromLocal`
   (`{ arg: "localKey" }` on `action`, up to 16 entries, or `"localKey"` on
   `state.set(key, undefined, { fromLocal })`); the renderer fills the values on

@@ -2,7 +2,7 @@ import { at, type Capabilities, isRecord } from "../formats/capabilities.ts";
 import type { Definition } from "../formats/catalog.ts";
 import { carriesSchema } from "../formats/events.ts";
 import { type Manifest, NO_LOCAL } from "../formats/manifest.ts";
-import { treeSchema } from "../formats/tree.ts";
+import { LOCAL_OPS, treeSchema } from "../formats/tree.ts";
 import { codePointsWithin, type LanguageSchema } from "../schema.ts";
 import { closed, field, reject } from "./checks.ts";
 import { compileSchema, type SchemaCheck, type SchemaSink } from "./schema.ts";
@@ -172,10 +172,19 @@ export function compileIntents(capabilities: Capabilities, manifest: Manifest): 
     }),
   );
   // A local property is a scalar or an array of scalars (spec §8); its `type` is what the event must carry.
+  // An array's `member` is what `add`, `remove` and `toggle` take.
   const locals = new Map(
     Object.entries((manifest.local ?? NO_LOCAL).properties).map(([name, schema]) => [
       name,
-      { schema, type: schema.type ?? "object", check: compileSchema(schema) },
+      {
+        schema,
+        type: schema.type ?? "object",
+        check: compileSchema(schema),
+        member:
+          schema.type === "array"
+            ? { type: schema.items.type ?? "object", check: compileSchema(schema.items) }
+            : undefined,
+      },
     ]),
   );
   // `setLocal` is offered to authors only when the manifest declares local state to write.
@@ -220,15 +229,39 @@ export function compileIntents(capabilities: Capabilities, manifest: Manifest): 
     return valid;
   }
 
+  /**
+   * A local write's `op` and `value` (spec §8): `set`, or no `op`, replaces the key; `add`, `remove` and `toggle`
+   * take one member of a local array. Without `value`, the event's scalar fills it; an array carry fits only `set`.
+   */
+  function checkLocalWriteValue(
+    entry: Record<string, unknown>,
+    local: NonNullable<ReturnType<typeof locals.get>>,
+    carries: Carries,
+    prefix: string,
+    sink: SchemaSink,
+  ): boolean {
+    const op = Object.hasOwn(entry, "op") ? entry.op : "set";
+    if (!(LOCAL_OPS as readonly unknown[]).includes(op))
+      return reject(sink, `${prefix}/op`, `a local write operation: ${LOCAL_OPS.join(", ")}`);
+    const target = op === "set" ? local : local.member;
+    if (!target) return reject(sink, `${prefix}/op`, `set: ${String(op)} needs a local array key`);
+    if (Object.hasOwn(entry, "value")) {
+      const start = sink.errors.length;
+      if (target.check(entry.value, "", sink)) return true;
+      rebase(sink, start, `${prefix}/value`);
+      return false;
+    }
+    return (
+      carriesFits(carries, target.type) ||
+      reject(sink, `${prefix}/value`, `an explicit ${target.type} value, or an event carrying ${target.type}`)
+    );
+  }
+
   function checkSetLocal(value: Record<string, unknown>, carries: Carries, sink: SchemaSink): boolean {
-    let valid = closed(value, localFields, sink);
+    const valid = closed(value, localFields, sink);
     const local = typeof value.key === "string" && Object.hasOwn(value, "key") ? locals.get(value.key) : undefined;
     if (!local) return reject(sink, "/key", localExpected, "unknown-name");
-    if (Object.hasOwn(value, "value")) {
-      if (!field(local.check, value.value, sink, "value")) valid = false;
-    } else if (!carriesFits(carries, local.type))
-      valid = reject(sink, "/value", `an explicit ${local.type} value, or an event carrying ${local.type}`);
-    return valid;
+    return checkLocalWriteValue(value, local, carries, "", sink) && valid;
   }
 
   const bindExpected = (action: { bindings: Map<string, { schema: LanguageSchema }> }, carries: Carries) => {
@@ -339,20 +372,10 @@ export function compileIntents(capabilities: Capabilities, manifest: Manifest): 
 
   function checkLocalWriteEntry(entry: unknown, entryPath: string, carries: Carries, sink: SchemaSink): boolean {
     if (!isRecord(entry)) return reject(sink, entryPath, "a local write object");
-    let valid = checkLocalWriteFields(entry, entryPath, sink);
+    const valid = checkLocalWriteFields(entry, entryPath, sink);
     const local = typeof entry.key === "string" && Object.hasOwn(entry, "key") ? locals.get(entry.key) : undefined;
     if (!local) return reject(sink, `${entryPath}/key`, localExpected, "unknown-name");
-    if (!Object.hasOwn(entry, "value")) {
-      return carriesFits(carries, local.type)
-        ? valid
-        : reject(sink, `${entryPath}/value`, `an explicit ${local.type} value, or an event carrying ${local.type}`);
-    }
-    const start = sink.errors.length;
-    if (!local.check(entry.value, "", sink)) {
-      valid = false;
-      rebase(sink, start, `${entryPath}/value`);
-    }
-    return valid;
+    return checkLocalWriteValue(entry, local, carries, entryPath, sink) && valid;
   }
 
   function checkLocalWrites(value: Record<string, unknown>, carries: Carries, sink: SchemaSink): boolean {

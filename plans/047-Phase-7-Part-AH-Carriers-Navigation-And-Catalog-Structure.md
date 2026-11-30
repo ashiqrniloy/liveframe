@@ -168,7 +168,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `bun run check` passes except browser cases that time out only under full-suite load (a different case each run: `reference_fixture_passes_arrival_and_interaction_browser_cases`, `renderer_that_draws_a_hidden_node_fails_its_rule`, `proof_host_passes_the_overlay_and_text_cases`); each passes when run alone.
     - For Task 3: an event still cannot fill a local array (`checkSetLocal` compares the carry with `"array"`), and an explicit `local.set(key, [...])` is the only write today. For Task 4: `docs/sdk.md` no longer says `local` holds scalars only, but still says an array carry cannot fill `local`.
 
-- [ ] Task 3: Add, remove and toggle one member of a local array (LF-43)
+- [x] Task 3: Add, remove and toggle one member of a local array (LF-43)
   - Acceptance Criteria:
     - Functional:
       - `setLocal` and a `LocalWrite` inside a host intent's `local` take `op?: "set" | "add" | "remove" | "toggle"`; absent is `set`, as today (Task 1 decision, M). With no `value`, the member is the event's carried scalar. An op other than `set` on a selection key is `invalid-prop` at `/op`.
@@ -216,6 +216,16 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `membership_write_until_revision_reverts_the_array`: fails if the revert restores a single member instead of the prior array.
     - `membership_write_never_reaches_on_intent` and `posted_membership_write_is_refused`: fail if law 4's strip or `checkOffered`'s refusal is lost.
     - `sdk_template_and_element_json_agree_on_membership_writes`: fails if one authoring path emits a different wire form.
+  - Notes (executed 2026-11-30):
+    - Wire form: `LOCAL_OPS` and `LocalOp` in `src/formats/tree.ts`; `op` is an optional field of `localFields` and `localWriteFields`, so `ui-tree.json`, `tree-patch.json` and `template.json` widen (regenerated), and `LocalIntent`, `LocalWrite` and `TemplateLocalWrite` gain `op?`.
+    - Validator (`src/validate/intent.ts`): one `checkLocalWriteValue` serves `checkSetLocal` and `checkLocalWriteEntry` (M.1). Each local key carries a compiled `member` check when it is an array; an unknown `op`, or one other than `set` on a non-array key, is `invalid-prop` at `/op`; a member that does not fit, or no `value` and no fitting carried scalar, is `invalid-prop` at `/value`. The template walk (`localValue`, `src/template/document.ts`) applies the same rule; `write` there is now state-only, and template `setLocal` keeps its `invalid-prop` for an unknown key.
+    - Core (`src/surface/core.ts`): `resolveLocalWrites` resolves `add`, `remove` and `toggle` with `membership` into the next whole array, acting on what an earlier write in the same list left (`latest`), then checks it against the local schema; `ResolvedWrite` and `commitLocalWrites` are unchanged (M.2, M.3). An unchanged array is returned as itself, so `commitLocalWrites` notifies no one. `until: "revision"` already captured the whole prior value (M.4).
+    - SDK: `local.add`, `local.remove`, `local.toggle` (`MemberWrite`, `src/sdk/intents.ts`) share `localWrite` with `local.set`; `LocalWriteFor<L>` admits a membership write with one member on an array key. Generated `_ManifestLocalWrite` adds the same branch; the element and template schemas take `op`; the digest names the operations only when `local` declares an array, so no committed digest changed.
+    - The selection-key part of M.1 is not testable yet: a selection key arrives in Task 5, whose `local` form is not an array, so the `/op` rule already refuses it. Task 5 adds the test.
+    - Tests: `src/__tests__/local-membership.test.tsx` (every listed case, plus `writes_in_one_list_compose` and a template `/op` rejection); one generated-type assertion in `local-arrays.test.tsx` gained `op?: "set"`. Corpus: `ui-tree/local-op-valid`, `-on-scalar`, `-unknown`, `-member-mismatch`, `-no-member`, `-compound-on-scalar`, over the new `common/local-array-manifest.json`.
+    - Performance: `bench/selection.bench.ts` gains `localToggle.256.medianMs`, an in-process toggle on a 255-member array with one reader (about 0.017 ms locally). The scalar path adds one `op` test per write. Task 9 repeats the A/B comparison on a quiet host.
+    - Spec §8 (the membership rule, the types, TSX), §9 (types, fail-closed list), §11 (core); `docs/formats.md`, `docs/sdk.md`, `docs/templates.md`, `docs/renderer.md`, the LF-43 row of `docs/adopters-0.5.md`, `CHANGELOG.md`, and ten `widened` entries in `register-0.5.0.json` (`template.json` extended).
+    - For Task 4: an array carry still fills only `set` (`checkLocalWriteValue` uses `carriesFits` for the no-value case); widening it there to `eventFits` for a `set` on an array key is the change Task 4 needs.
 
 - [ ] Task 4: Let array carries fill local arrays and `bindAll` (LF-43)
   - Acceptance Criteria:

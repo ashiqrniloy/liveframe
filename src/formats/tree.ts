@@ -6,12 +6,16 @@ export type Json = null | boolean | number | string | readonly Json[] | { readon
 
 const name = str({ maxLength: 128, pattern: "^.+$" });
 const token = str({ maxLength: 64, pattern: "^[a-z][A-Za-z0-9-]*$" });
-const localWriteFields = obj({ key: name }, { value: bool(), until: str({ maxLength: 8, enum: ["revision"] }) });
+/** How a local write changes its key: `set` replaces it; the others add, remove or flip one member of a local array (spec §8). */
+export const LOCAL_OPS = ["set", "add", "remove", "toggle"] as const;
+export type LocalOp = (typeof LOCAL_OPS)[number];
+const op = str({ maxLength: 8, enum: [...LOCAL_OPS] });
+const localWriteFields = obj({ key: name }, { value: bool(), until: str({ maxLength: 8, enum: ["revision"] }), op });
 const stateFields = obj(
   { type: str({ maxLength: 8, enum: ["setState"] }), key: name },
   { value: bool(), local: bool(), fromLocal: name },
 );
-const localFields = obj({ type: str({ maxLength: 8, enum: ["setLocal"] }), key: name }, { value: bool() });
+const localFields = obj({ type: str({ maxLength: 8, enum: ["setLocal"] }), key: name }, { value: bool(), op });
 const actionFields = obj(
   { type: str({ maxLength: 6, enum: ["action"] }), name: capabilityName, args: bool() },
   { bind: name, bindAll: bool(), resultKey: name, local: bool(), fromLocal: bool() },
@@ -21,6 +25,8 @@ export type LocalWrite = {
   readonly key: string;
   readonly value?: Json;
   readonly until?: "revision";
+  /** Absent is `set`. */
+  readonly op?: LocalOp;
 };
 export type Intent =
   | (Omit<Infer<typeof stateFields>, "value" | "local"> & {
@@ -38,7 +44,11 @@ export type Intent =
  * A renderer-applied write to the surface's local state (spec §8). It never reaches `onIntent`, so it is
  * not an `Intent`: `Intent` is exactly what a host can dispatch, and `checkOffered` rejects this one.
  */
-export type LocalIntent = Omit<Infer<typeof localFields>, "value"> & { readonly value?: Json };
+export type LocalIntent = Omit<Infer<typeof localFields>, "value" | "op"> & {
+  readonly value?: Json;
+  /** Absent is `set`. */
+  readonly op?: LocalOp;
+};
 /** What an event in the tree may carry: a host intent, or a local write the renderer applies itself. */
 export type TreeIntent = Intent | LocalIntent;
 

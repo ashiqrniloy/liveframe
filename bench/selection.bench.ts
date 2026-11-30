@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { budget, metric } from "./metrics.ts";
+import { budget, metric, timed } from "./metrics.ts";
 
 // Reuse the production proof measurement, including both design systems and its browser assertions.
 const child = Bun.spawn({
@@ -56,3 +56,56 @@ budget(
   emptyRowMedianMs <= 4,
   `live_filter_50_rows_no_round_trip with an empty row median ${emptyRowMedianMs.toFixed(3)} ms exceeds 4 ms`,
 );
+
+// A membership write on a 256-member local array (plan 047 Task 3): one array copy and one rebuild of its readers.
+{
+  const { arr, compileValidator, obj, str, validateCatalog } = await import("../src/index.ts");
+  const { createSurfaceCore } = await import("../src/surface/index.ts");
+  const catalogJson = (await import("../src/__tests__/fixtures/proof/catalog.json")).default;
+  const installed = validateCatalog(catalogJson);
+  assert(installed.ok);
+  const expanded = arr(str({ maxLength: 8 }), { maxItems: 256, uniqueItems: true });
+  const members = Array.from({ length: 255 }, (_, i) => `m${i}`);
+  const validator = compileValidator({
+    catalog: catalogJson,
+    capabilities: { format: "liveframe-capabilities/1", actions: {}, sources: {} },
+    manifest: {
+      format: "liveframe-manifest/1",
+      id: "bench",
+      version: "1.0.0",
+      catalogId: installed.value.catalogId,
+      params: obj({}),
+      state: obj({}),
+      context: obj({}),
+      initialState: {},
+      sources: {},
+      actions: [],
+      local: obj({ expanded }),
+      initialLocal: { expanded: members },
+    },
+  });
+  const core = createSurfaceCore({ catalog: installed.value, validator, onIntent: () => undefined });
+  core.accept({
+    format: "liveframe/1",
+    catalogId: installed.value.catalogId,
+    surfaceId: "bench",
+    revision: 1,
+    root: {
+      id: "root",
+      kind: "stack",
+      props: {},
+      children: [
+        {
+          id: "root/t",
+          kind: "button",
+          props: { label: "t" },
+          events: { onPress: { type: "setLocal", key: "expanded", op: "toggle", value: "x" } },
+        },
+        { id: "root/r", kind: "text", props: { text: "r" }, when: { $contains: [{ $path: "local.expanded" }, "x"] } },
+      ],
+    },
+  });
+  const toggle = () => core.snapshot().root?.items[0]?.emit("onPress");
+  const samples = Array.from({ length: 11 }, () => timed(toggle, 200).wallMs).toSorted((a, b) => a - b);
+  metric("localToggle.256.medianMs", samples[5] as number);
+}

@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "doc": "docs/local-op-valid.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/capabilities.json",
+    "manifest": "../common/local-array-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

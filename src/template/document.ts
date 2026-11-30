@@ -9,7 +9,7 @@ import type { Catalog, Definition } from "../formats/catalog.ts";
 import { checkFormat } from "../formats/check.ts";
 import { validateJson } from "../formats/json.ts";
 import { type Manifest, NO_LOCAL } from "../formats/manifest.ts";
-import type { Json } from "../formats/tree.ts";
+import { type Json, LOCAL_OPS, type LocalOp } from "../formats/tree.ts";
 import { utf8Length } from "../internal.ts";
 import type { LanguageSchema } from "../schema.ts";
 import { type ElementReject, mergeSections, rejectFragmentFields } from "../sdk/element-node.ts";
@@ -45,6 +45,8 @@ export type TemplateLocalWrite = {
   readonly key: string;
   readonly value?: Expr;
   readonly until?: "revision";
+  /** Absent is `set`; `add`, `remove` and `toggle` take one member of a local array. */
+  readonly op?: LocalOp;
 };
 
 /** An intent whose `value` and `args` members are expressions; its other fields are static. */
@@ -618,10 +620,9 @@ class Walk {
     if (!isRecord(value)) this.reject(pointer, "one setState or action intent");
     else if (value.type === "setState") {
       if (Object.hasOwn(value, "fromLocal")) this.stateFromLocal(value, pointer);
-      else this.write(value, pointer, carries, scope, this.manifest.state, "state");
+      else this.write(value, pointer, carries, scope);
       this.localWrites(value, pointer, carries, scope);
-    } else if (value.type === "setLocal")
-      this.write(value, pointer, carries, scope, this.manifest.local ?? NO_LOCAL, "local");
+    } else if (value.type === "setLocal") this.setLocal(value, pointer, carries, scope);
     else if (value.type === "action") {
       this.action(value, pointer, carries, scope);
       this.localWrites(value, pointer, carries, scope);
@@ -657,15 +658,41 @@ class Walk {
         );
         continue;
       }
-      if (Object.hasOwn(entry, "value")) {
-        const valuePointer = at(itemPointer, "value");
-        this.bindTo(this.expression(entry.value, scope, valuePointer), target, true, valuePointer);
-      } else {
-        const type = target.type ?? "object";
-        if (!carriesFits(carries, type))
-          this.reject(at(itemPointer, "value"), `an explicit ${type} value, or an event carrying ${type}`);
-      }
+      this.localValue(entry, itemPointer, carries, scope, target);
     }
+  }
+
+  /**
+   * A local write's `op` and `value` (spec §8): `set`, or no `op`, writes the whole key; `add`, `remove` and
+   * `toggle` take one member of a local array, from `value` or the event's scalar.
+   */
+  localValue(entry: Raw, pointer: string, carries: Carries, scope: Scope, target: LanguageSchema): void {
+    const op = Object.hasOwn(entry, "op") ? entry.op : "set";
+    if (!(LOCAL_OPS as readonly unknown[]).includes(op)) {
+      this.reject(at(pointer, "op"), `a local write operation: ${LOCAL_OPS.join(", ")}`);
+      return;
+    }
+    const written = op === "set" ? target : target.type === "array" ? target.items : undefined;
+    if (!written) {
+      this.reject(at(pointer, "op"), `set: ${String(op)} needs a local array key`);
+      return;
+    }
+    const where = at(pointer, "value");
+    if (Object.hasOwn(entry, "value")) {
+      this.bindTo(this.expression(entry.value, scope, where), written, true, where);
+      return;
+    }
+    const type = written.type ?? "object";
+    if (!carriesFits(carries, type)) this.reject(where, `an explicit ${type} value, or an event carrying ${type}`);
+  }
+
+  /** A `setLocal`: a key of the manifest's local schema, then its `op` and `value`. */
+  setLocal(value: Raw, pointer: string, carries: Carries, scope: Scope): void {
+    const { properties } = this.manifest.local ?? NO_LOCAL;
+    const key = value.key;
+    const target = typeof key === "string" && Object.hasOwn(properties, key) ? properties[key] : undefined;
+    if (target) this.localValue(value, pointer, carries, scope, target);
+    else this.reject(at(pointer, "key"), `a declared local key: ${expected(Object.keys(properties))}`);
   }
 
   /** A `setState` that reads its value from one local key when the event is raised. */
@@ -730,13 +757,13 @@ class Walk {
     return supplied;
   }
 
-  /** A `setState` or `setLocal`: a key of the manifest's state or local schema, with an expression or an event's value. */
-  write(value: Raw, pointer: string, carries: Carries, scope: Scope, schema: ObjectSchema, what: string): void {
+  /** A `setState`: a key of the manifest's state schema, with an expression or an event's value. */
+  write(value: Raw, pointer: string, carries: Carries, scope: Scope): void {
     const key = value.key;
-    const { properties } = schema;
+    const { properties } = this.manifest.state;
     const state = typeof key === "string" && Object.hasOwn(properties, key) ? properties[key] : undefined;
     if (!state) {
-      this.reject(at(pointer, "key"), `a declared ${what} key: ${expected(Object.keys(properties))}`);
+      this.reject(at(pointer, "key"), `a declared state key: ${expected(Object.keys(properties))}`);
       return;
     }
     if (Object.hasOwn(value, "value")) {
@@ -745,13 +772,10 @@ class Walk {
       return;
     }
     const type = state.type ?? "object";
-    // `local` holds scalars only, so an array carry fills a `state` key alone.
     const fits =
       typeof carries === "object" && "object" in carries
         ? objectFits(carries.object, state)
-        : what === "state"
-          ? eventFits(carries, state)
-          : carriesFits(carries, type);
+        : eventFits(carries, state);
     if (!fits) this.reject(at(pointer, "value"), `an explicit ${type} value, or an event carrying ${type}`);
   }
 

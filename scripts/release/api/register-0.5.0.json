@@ -99,9 +99,9 @@
     "subpath": "./schemas/*",
     "name": "template.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). `setLocal` and its `localWrite` accept optional `op`: `set`, `add`, `remove` or `toggle` (LF-43).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2"
+    "task": "043 T7, 047 T2, 047 T3"
   },
   {
     "subpath": ".",
@@ -756,5 +756,85 @@
     "reason": "The `array` form gains optional `uniqueItems: true`, allowed only when `items` is a string, number, integer or boolean form; `checkValue`, the compiled validator and `checkOffered` check it in one linear pass (LF-43).",
     "hostAction": "None.",
     "task": "047 T2"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "ui-tree.json",
+    "change": "widened",
+    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T3"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "tree-patch.json",
+    "change": "widened",
+    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T3"
+  },
+  {
+    "subpath": ".",
+    "name": "LocalIntent",
+    "change": "widened",
+    "reason": "Adds optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T3"
+  },
+  {
+    "subpath": ".",
+    "name": "LocalWrite",
+    "change": "widened",
+    "reason": "Adds optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T3"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "LocalIntent",
+    "change": "widened",
+    "reason": "Adds optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T3"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "LocalWrite",
+    "change": "widened",
+    "reason": "Adds optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T3"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "local",
+    "change": "widened",
+    "reason": "Adds `local.add`, `local.remove` and `local.toggle` (`MemberWrite`): each takes a key, an optional member and the `local.set` options, and returns a `setLocal` or `LocalWrite` with that `op` (LF-43). `local.set` returns the same values as before, typed without `op`.",
+    "hostAction": "None.",
+    "task": "047 T3"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "action",
+    "change": "widened",
+    "reason": "Its `local` option's `LocalWriteFor<L>` also admits a membership write on an array key of `L`: `op: \"add\" | \"remove\" | \"toggle\"` with one member as `value` (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T3"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "state",
+    "change": "widened",
+    "reason": "Its `local` option's `LocalWriteFor<L>` also admits a membership write on an array key of `L`: `op: \"add\" | \"remove\" | \"toggle\"` with one member as `value` (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T3"
+  },
+  {
+    "subpath": "./template",
+    "name": "TemplateLocalWrite",
+    "change": "widened",
+    "reason": "Adds optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43).",
+    "hostAction": "None.",
+    "task": "047 T3"
   }
 ]

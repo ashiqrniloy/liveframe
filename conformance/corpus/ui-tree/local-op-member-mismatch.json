@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "doc": "docs/local-op-member-mismatch.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/capabilities.json",
+    "manifest": "../common/local-array-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/children/0/events/onPress/value"
+      }
+    ]
+  }
+}

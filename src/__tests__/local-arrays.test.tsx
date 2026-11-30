@@ -315,7 +315,7 @@ describe("local array types", () => {
     state.set<Local>("picked", undefined, { local: [{ key: "expanded", value: "x" }] });
     // The generated module types the key as a readonly array.
     const source = generate(catalog, { manifest: manifest as never });
-    expect(source).toContain('readonly key: "expanded"; readonly value?: ReadonlyArray<string> }');
+    expect(source).toContain('readonly key: "expanded"; readonly value?: ReadonlyArray<string>; readonly op?: "set" }');
     // The digest names the array's bound and uniqueness, so an agent reads both.
     expect(generateDigest(catalog, { capabilities, local: localSchema })).toContain(
       "local.expanded: string≤64[≤4 unique]",

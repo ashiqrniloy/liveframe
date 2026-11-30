@@ -408,6 +408,16 @@
           ],
           "type": "string"
         },
+        "op": {
+          "maxLength": 8,
+          "enum": [
+            "set",
+            "add",
+            "remove",
+            "toggle"
+          ],
+          "type": "string"
+        },
         "key": {
           "maxLength": 128,
           "pattern": "^.+$",
@@ -542,6 +552,16 @@
           "properties": {
             "value": {
               "$ref": "#/$defs/json"
+            },
+            "op": {
+              "maxLength": 8,
+              "enum": [
+                "set",
+                "add",
+                "remove",
+                "toggle"
+              ],
+              "type": "string"
             },
             "type": {
               "maxLength": 8,

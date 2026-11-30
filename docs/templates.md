@@ -121,9 +121,10 @@ expands:
 
 A `setLocal` event (`{ "type": "setLocal", "key": "q" }`) writes the local state like
 `setState` writes state. A `setState` or `action` intent may also carry `local`
-(1 to 4 `{ key, value?, until? }` writes, where `value` is a template expression
+(1 to 4 `{ key, value?, until?, op? }` writes, where `value` is a template expression
 checked against `manifest.local`, and `until: "revision"` reverts on the next
-accepted revision) and `fromLocal` (a map of 1 to 16 argument names to `local`
+accepted revision). On `setLocal` or a `local` write, `"op": "add" | "remove" | "toggle"`
+changes one member of a local array, and `value` (or the event's value) is the member and `fromLocal` (a map of 1 to 16 argument names to `local`
 keys on `action`, or a single `local` key string on `setState` without `value`,
 filled from local state at `emit` and re-checked by the host). A `$use` node and a fragment take neither `when` nor `bind`.
 

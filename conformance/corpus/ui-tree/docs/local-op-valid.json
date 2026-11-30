@@ -1,0 +1,71 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "stack",
+    "props": {},
+    "children": [
+      {
+        "id": "root/field",
+        "kind": "textField",
+        "props": {
+          "label": "Id"
+        },
+        "events": {
+          "onChange": {
+            "type": "setLocal",
+            "key": "ids",
+            "op": "toggle"
+          }
+        }
+      },
+      {
+        "id": "root/pick",
+        "kind": "button",
+        "props": {
+          "label": "Pick"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "ids",
+            "op": "add",
+            "value": "a"
+          }
+        }
+      },
+      {
+        "id": "root/claim",
+        "kind": "button",
+        "props": {
+          "label": "Claim"
+        },
+        "events": {
+          "onPress": {
+            "type": "action",
+            "name": "tasks.claim",
+            "args": {
+              "id": "t-1"
+            },
+            "local": [
+              {
+                "key": "ids",
+                "op": "remove",
+                "value": "a",
+                "until": "revision"
+              },
+              {
+                "key": "ids",
+                "op": "set",
+                "value": []
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

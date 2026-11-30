@@ -3,6 +3,7 @@ import type { Capabilities, ObjectSchema } from "../formats/capabilities.ts";
 import type { Catalog } from "../formats/catalog.ts";
 import type { styleProps } from "../formats/fixed.ts";
 import type { Manifest } from "../formats/manifest.ts";
+import { LOCAL_OPS } from "../formats/tree.ts";
 import type { LanguageSchema } from "../schema.ts";
 import { type UrlRule, urlExpected, urlPattern } from "../url.ts";
 import { MAX_BINDINGS, MAX_TREE_EXPRESSION_NODES, TREE_EXPRESSION, TREE_OPERATORS } from "../validate/bindings.ts";
@@ -230,10 +231,16 @@ function manifestIntentPrelude(manifest: Manifest): string[] {
     ? entries
         .map(([key, schema]) => {
           const valType = schemaType(schema, "  ");
-          return [
-            `  | (_LocalIntent & { readonly key: ${quote(key)}; readonly value?: ${valType} })`,
-            `  | { readonly key: ${quote(key)}; readonly value?: ${valType}; readonly until?: "revision" }`,
-          ].join("\n");
+          const lines = [
+            `  | (_LocalIntent & { readonly key: ${quote(key)}; readonly value?: ${valType}; readonly op?: "set" })`,
+            `  | { readonly key: ${quote(key)}; readonly value?: ${valType}; readonly until?: "revision"; readonly op?: "set" }`,
+          ];
+          // A local array also takes one member through `add`, `remove` and `toggle` (spec §8).
+          if (schema.type === "array")
+            lines.push(
+              `  | { readonly key: ${quote(key)}; readonly value?: ${schemaType(schema.items, "  ")}; readonly until?: "revision"; readonly op: "add" | "remove" | "toggle" }`,
+            );
+          return lines.join("\n");
         })
         .join("\n")
     : "  never";
@@ -331,6 +338,8 @@ export function generateDefinitions(catalog: Catalog): string {
 }
 
 /** The tree format's JSON-Schema fragments, rebuilt here so this host-free subpath never names a host API. */
+const localOp = { type: "string", enum: [...LOCAL_OPS] };
+
 function intentSchemas(localKeys?: readonly string[]): {
   json: Record<string, unknown>;
   intent: Record<string, unknown>;
@@ -353,14 +362,14 @@ function intentSchemas(localKeys?: readonly string[]): {
       type: "object",
       additionalProperties: false,
       required: ["key"],
-      properties: { key: localName, value: json, until: { type: "string", enum: ["revision"] } },
+      properties: { key: localName, value: json, until: { type: "string", enum: ["revision"] }, op: localOp },
     },
   };
   const setLocal = {
     type: "object",
     additionalProperties: false,
     required: ["type", "key"],
-    properties: { type: { const: "setLocal" }, key: localName, value: json },
+    properties: { type: { const: "setLocal" }, key: localName, value: json, op: localOp },
   };
   return {
     json: {
@@ -803,6 +812,7 @@ function templateIntent(manifest: Manifest | undefined, capabilities: Capabiliti
               key: localName,
               value: expr,
               until: { enum: ["revision"] },
+              op: localOp,
             },
           },
         },
@@ -833,6 +843,7 @@ function templateIntent(manifest: Manifest | undefined, capabilities: Capabiliti
         type: { const: "setLocal" },
         key: localName,
         value: expr,
+        op: localOp,
       },
     });
   const bind = { bind: { type: "string", maxLength: 128 }, bindAll: { const: true } };
@@ -1365,6 +1376,11 @@ function digestWriting(catalog: Catalog, local: ObjectSchema | undefined): strin
       ? [
           '- `{"type": "setLocal", "key": <local key>, "value"?: <json>}`: changes local state in the browser, with no request; without `value`, the value the event carries.',
           '- On `setState` or `action`, `"local": [{"key": <local key>, "value"?: <json>, "until"?: "revision"}]` (1 to 4) also writes local state, and `fromLocal` reads it: a local key on `setState` (instead of `value`), `{<arg>: <local key>}` on `action`.',
+          ...(Object.values(local.properties).some((schema) => schema.type === "array")
+            ? [
+                '- `"op": "add" | "remove" | "toggle"` on `setLocal` or a `local` write changes one member of a local array: `value` (or the value the event carries) is the member. `add` at the array\'s limit changes nothing.',
+              ]
+            : []),
         ]
       : []),
     "",

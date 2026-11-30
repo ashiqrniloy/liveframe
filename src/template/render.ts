@@ -413,17 +413,20 @@ class Compiler {
     const entries = intent.local.map((raw, i) => {
       const entry = raw as Raw;
       const key = entry.key as string;
-      const until = entry.until === "revision" ? ("revision" as const) : undefined;
+      const fixed = {
+        ...(entry.until === "revision" ? { until: "revision" as const } : {}),
+        ...(Object.hasOwn(entry, "op") ? { op: entry.op } : {}),
+      };
       const valuePointer = at(at(writesPointer, i), "value");
       const fn = Object.hasOwn(entry, "value") ? this.expr(entry.value, scope, valuePointer) : undefined;
-      return { key, until, valuePointer, fn };
+      return { key, fixed, valuePointer, fn };
     });
     return (frame) =>
       entries.map((item) => {
-        if (!item.fn) return { key: item.key, ...(item.until ? { until: item.until } : {}) };
+        if (!item.fn) return { key: item.key, ...item.fixed };
         const v = item.fn(frame);
         if (v === absent) failure(item.valuePointer, "a value", "A local write value is absent");
-        return { key: item.key, value: v, ...(item.until ? { until: item.until } : {}) };
+        return { key: item.key, value: v, ...item.fixed };
       });
   }
 
@@ -435,17 +438,18 @@ class Compiler {
       const localFn = type === "setState" ? this.localWrites(intent, scope, pointer) : undefined;
       const fromLocal =
         type === "setState" && typeof intent.fromLocal === "string" ? { fromLocal: intent.fromLocal } : {};
+      const op = type === "setLocal" && Object.hasOwn(intent, "op") ? { op: intent.op } : {};
       if (!Object.hasOwn(intent, "value")) {
         return localFn
           ? (frame) => ({ type, key, ...fromLocal, local: localFn(frame) })
-          : () => ({ type, key, ...fromLocal });
+          : () => ({ type, key, ...fromLocal, ...op });
       }
       const value = this.expr(intent.value, scope, at(pointer, "value"));
       const where = at(pointer, "value");
       return (frame) => {
         const v = value(frame);
         if (v === absent) failure(where, "a value", "A setState value is absent");
-        return localFn ? { type, key, value: v, local: localFn(frame) } : { type, key, value: v };
+        return localFn ? { type, key, value: v, local: localFn(frame) } : { type, key, value: v, ...op };
       };
     }
     const args = isRecord(intent.args) ? intent.args : {};

@@ -863,6 +863,15 @@
                     "enum": [
                       "revision"
                     ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
+                    ]
                   }
                 }
               }
@@ -890,6 +899,15 @@
             },
             "value": {
               "$ref": "#/$defs/expr"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "set",
+                "add",
+                "remove",
+                "toggle"
+              ]
             }
           }
         },
@@ -945,6 +963,15 @@
                   "until": {
                     "enum": [
                       "revision"
+                    ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
                     ]
                   }
                 }
@@ -1016,6 +1043,15 @@
                   "until": {
                     "enum": [
                       "revision"
+                    ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
                     ]
                   }
                 }
@@ -1090,6 +1126,15 @@
                   "until": {
                     "enum": [
                       "revision"
+                    ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
                     ]
                   }
                 }
@@ -1166,6 +1211,15 @@
                     "enum": [
                       "revision"
                     ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
+                    ]
                   }
                 }
               }
@@ -1239,6 +1293,15 @@
                   "until": {
                     "enum": [
                       "revision"
+                    ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
                     ]
                   }
                 }
@@ -1315,6 +1378,15 @@
                     "enum": [
                       "revision"
                     ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
+                    ]
                   }
                 }
               }
@@ -1382,6 +1454,15 @@
                     "enum": [
                       "revision"
                     ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
+                    ]
                   }
                 }
               }
@@ -1443,6 +1524,15 @@
                   "until": {
                     "enum": [
                       "revision"
+                    ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
                     ]
                   }
                 }
@@ -1509,6 +1599,15 @@
                   "until": {
                     "enum": [
                       "revision"
+                    ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
                     ]
                   }
                 }
@@ -1583,6 +1682,15 @@
                   "until": {
                     "enum": [
                       "revision"
+                    ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
                     ]
                   }
                 }

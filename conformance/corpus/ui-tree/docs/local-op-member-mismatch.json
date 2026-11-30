@@ -1,0 +1,30 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "stack",
+    "props": {},
+    "children": [
+      {
+        "id": "root/pick",
+        "kind": "button",
+        "props": {
+          "label": "Pick"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "ids",
+            "op": "add",
+            "value": [
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

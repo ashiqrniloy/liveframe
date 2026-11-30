@@ -1,3 +1,4 @@
+import { LOCAL_OPS } from "../formats/tree.ts";
 import { isThenable } from "../internal.ts";
 import type { Intent, Json, LocalIntent, LocalWrite } from "./types.ts";
 
@@ -10,13 +11,22 @@ export type TypedLocalWrite<K extends string = string, V extends Json = Json> = 
   readonly value?: V;
   readonly until?: "revision";
 };
+type LocalOp = NonNullable<LocalWrite["op"]>;
+type MemberOp = Exclude<LocalOp, "set">;
+/** A `setLocal` without `op`: what `local.set` returns. */
+type SetIntent = Omit<LocalIntent, "op">;
+/** One member of a local array: what `add`, `remove` and `toggle` take. */
+type Member<V> = V extends readonly (infer T)[] ? T : never;
 
 export type LocalWriteFor<L extends LocalMap = LocalMap> = string extends keyof L
   ? LocalIntent | LocalWrite
   : {
       readonly [K in keyof L & string]:
-        | (LocalIntent & { readonly key: K; readonly value?: L[K] })
-        | TypedLocalWrite<K, L[K]>;
+        | (SetIntent & { readonly key: K; readonly value?: L[K]; readonly op?: "set" })
+        | (TypedLocalWrite<K, L[K]> & { readonly op?: "set" })
+        | (L[K] extends readonly Json[]
+            ? (SetIntent | TypedLocalWrite) & { readonly key: K; readonly value?: Member<L[K]>; readonly op: MemberOp }
+            : never);
     }[keyof L & string];
 
 /** Intents carry names and JSON only; the app still authorises every one (spec §8, law 4). */
@@ -72,6 +82,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+const WRITE_FIELDS = new Set(["key", "value", "until", "op"]);
+
 function normalizeLocalWrites(writes: unknown): readonly LocalWrite[] | undefined {
   if (writes === undefined) return undefined;
   if (!Array.isArray(writes) || writes.length === 0 || writes.length > 4)
@@ -79,8 +91,7 @@ function normalizeLocalWrites(writes: unknown): readonly LocalWrite[] | undefine
   return writes.map((entry, index) => {
     if (!isPlainObject(entry)) throw new TypeError(`Expected a local write object at local[${index}]`);
     for (const field of Object.keys(entry)) {
-      if (field === "key" || field === "value" || field === "until") continue;
-      if (field === "type" && entry.type === "setLocal") continue;
+      if (WRITE_FIELDS.has(field) || (field === "type" && entry.type === "setLocal")) continue;
       throw new TypeError(`Unexpected field "${field}" at local[${index}]`);
     }
     const writeKey = name(entry.key, "local key");
@@ -88,10 +99,13 @@ function normalizeLocalWrites(writes: unknown): readonly LocalWrite[] | undefine
     if (hasValue) assertJson(entry.value, `local[${index}].value`);
     if (entry.until !== undefined && entry.until !== "revision")
       throw new TypeError(`Expected until: "revision" at local[${index}]`);
+    if (entry.op !== undefined && !LOCAL_OPS.includes(entry.op as LocalOp))
+      throw new TypeError(`Expected op: ${LOCAL_OPS.join(", ")} at local[${index}]`);
     return {
       key: writeKey,
       ...(hasValue ? { value: entry.value as Json } : {}),
       ...(entry.until === "revision" ? { until: "revision" as const } : {}),
+      ...(entry.op === undefined ? {} : { op: entry.op as LocalOp }),
     };
   });
 }
@@ -148,12 +162,12 @@ export function setLocal<K extends string, V extends Json>(
   key: K,
   value: V,
   options?: { readonly until?: undefined },
-): LocalIntent & { readonly key: K; readonly value: V };
+): SetIntent & { readonly key: K; readonly value: V };
 export function setLocal<K extends string>(
   key: K,
   value?: undefined,
   options?: { readonly until?: undefined },
-): LocalIntent & { readonly key: K; readonly value?: never };
+): SetIntent & { readonly key: K; readonly value?: never };
 export function setLocal<K extends string, V extends Json>(
   key: K,
   value: V,
@@ -174,27 +188,69 @@ export function setLocal(
   value?: Json,
   options?: { readonly until?: "revision" | undefined },
 ): LocalIntent | LocalWrite {
+  return localWrite("set", key, value, options);
+}
+
+function localWrite(
+  op: LocalOp,
+  key: string,
+  value: Json | undefined,
+  options: { readonly until?: "revision" | undefined } | undefined,
+): LocalIntent | LocalWrite {
   const localKey = name(key, "local key");
   if (value !== undefined) assertJson(value, localKey);
   if (options !== undefined) {
     if (!isPlainObject(options)) throw new TypeError('Expected options with until?: "revision"');
     for (const field of Object.keys(options))
-      if (field !== "until") throw new TypeError(`Unexpected option "${field}" in local.set`);
+      if (field !== "until") throw new TypeError(`Unexpected option "${field}" in local.${op}`);
     if (options.until !== undefined && options.until !== "revision") throw new TypeError('Expected until: "revision"');
   }
-  if (options?.until === "revision") {
-    return freeze(
-      value === undefined
-        ? { key: localKey, until: "revision" as const }
-        : { key: localKey, value, until: "revision" as const },
-    );
-  }
+  const write = {
+    key: localKey,
+    ...(value === undefined ? {} : { value }),
+    ...(op === "set" ? {} : { op }),
+  };
   return freeze(
-    value === undefined
-      ? { type: "setLocal" as const, key: localKey }
-      : { type: "setLocal" as const, key: localKey, value },
+    options?.until === "revision" ? { ...write, until: "revision" as const } : { type: "setLocal", ...write },
   );
 }
+
+/** `local.add`, `local.remove` or `local.toggle`: one member of a local array, or the event's scalar without one. */
+export type MemberWrite<O extends MemberOp> = {
+  <K extends string, V extends Json>(
+    key: K,
+    member: V,
+    options?: { readonly until?: undefined },
+  ): SetIntent & { readonly key: K; readonly value: V; readonly op: O };
+  <K extends string>(
+    key: K,
+    member?: undefined,
+    options?: { readonly until?: undefined },
+  ): SetIntent & { readonly key: K; readonly value?: never; readonly op: O };
+  <K extends string, V extends Json>(
+    key: K,
+    member: V,
+    options: { readonly until: "revision" },
+  ): TypedLocalWrite<K, V> & { readonly until: "revision"; readonly op: O };
+  <K extends string>(
+    key: K,
+    member: undefined,
+    options: { readonly until: "revision" },
+  ): TypedLocalWrite<K, never> & { readonly until: "revision"; readonly op: O };
+};
+
+const memberWrite = <O extends MemberOp>(op: O): MemberWrite<O> =>
+  ((key: string, member?: Json, options?: { readonly until?: "revision" }) =>
+    localWrite(op, key, member, options)) as MemberWrite<O>;
+
+/**
+ * `local.add(key, member?, options?)` adds one member to a local array, `local.remove` removes it and
+ * `local.toggle` flips it (spec §8). Without a member the event's scalar is the member. Like `local.set`,
+ * they never reach the host, and `until: "revision"` returns a `LocalWrite` that reverts the whole array.
+ */
+export const addLocal = memberWrite("add");
+export const removeLocal = memberWrite("remove");
+export const toggleLocal = memberWrite("toggle");
 
 /**
  * `bind` fills one scalar argument; `bindAll: true` merges an object event (spec §8). `resultKey` is the

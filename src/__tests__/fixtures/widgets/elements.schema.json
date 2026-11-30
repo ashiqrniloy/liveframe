@@ -77,6 +77,15 @@
                     "enum": [
                       "revision"
                     ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
+                    ]
                   }
                 }
               }
@@ -152,6 +161,15 @@
                     "type": "string",
                     "enum": [
                       "revision"
+                    ]
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove",
+                      "toggle"
                     ]
                   }
                 }

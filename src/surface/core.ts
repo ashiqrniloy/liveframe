@@ -442,6 +442,24 @@ function notify(options: SurfaceCoreOptions, event: SurfaceEvent): void {
   }
 }
 
+/** The value the last of `writes` to `key` resolved to, if any. */
+function latest(writes: readonly { readonly key: string; readonly value: Json }[], key: string): Json | undefined {
+  for (let i = writes.length - 1; i >= 0; i--) if (writes[i]?.key === key) return writes[i]?.value;
+  return undefined;
+}
+
+/**
+ * The local array after one membership write (spec §8): `add` appends a missing member, `remove` drops a present
+ * one, `toggle` does whichever applies. An unchanged array is returned as itself; a non-array is undefined.
+ */
+function membership(current: Json | undefined, op: "add" | "remove" | "toggle", member: Json): Json | undefined {
+  if (!Array.isArray(current)) return undefined;
+  // Members are scalars, so identity is equality.
+  const index = current.indexOf(member);
+  if (index < 0) return op === "remove" ? current : [...current, member];
+  return op === "add" ? current : current.filter((_, i) => i !== index);
+}
+
 /** An implementation bug: report it, then throw as `emit` always has. */
 function rejected(core: CoreState, node: UiNode, event: string, reason: "invalid-value" | "invalid-local"): never {
   if (core.options.onEvent) notify(core.options, { type: "emit-rejected", nodeId: node.id, event, reason });
@@ -857,7 +875,11 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
 
   type ResolvedWrite = { readonly key: string; readonly value: Json; readonly until?: "revision" };
 
-  /** Validates every write against the local schema before mutating `core.local`. */
+  /**
+   * Resolves each write to the key's next whole value and validates it against the local schema before
+   * `core.local` changes (spec §8). `add`, `remove` and `toggle` act on the array an earlier write in the same
+   * list left, else on `core.local`; `add` appends, and an add or remove that changes nothing keeps the array.
+   */
   function resolveLocalWrites(
     node: UiNode,
     event: string,
@@ -869,10 +891,15 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     for (let i = 0; i < writes.length; i++) {
       const write = writes[i] as LocalWrite;
       const filled = Object.hasOwn(write, "value") ? write.value : eventValue;
+      if (filled === undefined) rejected(core, node, event, "invalid-local");
+      const value =
+        write.op === undefined || write.op === "set"
+          ? (filled as Json)
+          : membership(latest(resolved, write.key) ?? core.local[write.key], write.op, filled as Json);
       const check = checks.get(write.key);
-      if (!check || filled === undefined || !check(filled, "", { errors: [], maxErrors: 1 }))
+      if (!check || value === undefined || !check(value, "", { errors: [], maxErrors: 1 }))
         rejected(core, node, event, "invalid-local");
-      resolved.push({ key: write.key, value: filled as Json, ...(write.until ? { until: write.until } : {}) });
+      resolved.push({ key: write.key, value, ...(write.until ? { until: write.until } : {}) });
     }
     return resolved;
   }
