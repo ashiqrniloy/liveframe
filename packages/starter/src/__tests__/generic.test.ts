@@ -54,6 +54,34 @@ test("adding_the_content_kinds_is_a_minor_catalog_change", () => {
   expect(classifyCatalogChange(before, catalog).level).toBe("minor");
 });
 
+test("pinning_a_table_column_uses_style_props_and_is_a_minor_catalog_change", () => {
+  const pinning = ["insetLeft", "insetRight", "layer", "surface"];
+  const { layers: _, ...vocabulary } = catalog.vocabulary;
+  const before: Catalog = {
+    ...catalog,
+    vocabulary,
+    definitions: catalog.definitions.map((definition) =>
+      definition.kind === "tableCell"
+        ? { ...definition, styleProps: definition.styleProps?.filter((prop) => !pinning.includes(prop)) }
+        : definition,
+    ),
+  };
+  expect(catalog.vocabulary.layers).toEqual(["layer.pinned"]);
+  expect(classifyCatalogChange(before, catalog).level).toBe("minor");
+  const cell = catalog.definitions.find((definition) => definition.kind === "tableCell");
+  expect(cell?.props.properties).not.toHaveProperty("pinned");
+  const ok = ui.TableCell({
+    header: "row",
+    position: "sticky",
+    insetLeft: "space.0",
+    layer: "layer.pinned",
+    surface: "surface.raised",
+  });
+  // @ts-expect-error Only declared layers are accepted.
+  const bad = ui.TableCell({ layer: "layer.other" });
+  expect([ok, bad]).toHaveLength(2);
+});
+
 // Type-level: each control's props and carried value have one type. `bun run typecheck` fails if an error goes missing.
 test("wrong_value_types_to_each_control_fail_to_compile", () => {
   const props = [

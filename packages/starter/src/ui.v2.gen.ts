@@ -44,6 +44,7 @@ type _Fill =
 type _Radius = "radius.control" | "radius.plate" | "radius.pill" | "full";
 type _TextStyle = "body" | "caption" | "label" | "label.strong" | "heading.1" | "heading.2" | "heading.3" | "mono";
 type _Tone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info";
+type _Layer = "layer.pinned";
 type _Responsive<T> =
   | T
   | {
@@ -1277,6 +1278,10 @@ export const TableCell = primitive<{
   readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
+  readonly insetLeft?: _Responsive<_Space>;
+  readonly insetRight?: _Responsive<_Space>;
+  readonly layer?: _Responsive<_Layer>;
+  readonly surface?: _Responsive<_Surface>;
   readonly textAlign?: _Responsive<"start" | "center" | "end">;
   readonly when?: _Expr;
   readonly bind?: {

@@ -251,9 +251,9 @@
     "subpath": "./v2/definitions",
     "name": "TableCell",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). It also declares `parents: [\"tableRow\"]` (plan 047 T8).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). It also declares `parents: [\"tableRow\"]` (plan 047 T8) and gains `insetLeft`, `insetRight`, `layer` and `surface` style props for pinned columns (plan 048 T5).",
     "hostAction": "None.",
-    "task": "043 T9, 047 T8"
+    "task": "043 T9, 047 T8, 048 T5"
   },
   {
     "subpath": "./v2/definitions",
@@ -531,9 +531,9 @@
     "subpath": "./v2/ui",
     "name": "TableCell",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). Gains `insetLeft`, `insetRight`, `layer` (`layer.pinned`) and `surface` style props for pinned columns (plan 048 T5).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 048 T5"
   },
   {
     "subpath": "./v2/ui",
@@ -816,12 +816,20 @@
     "task": "048 T2, 048 T3"
   },
   {
+    "subpath": "./definitions",
+    "name": "TableCell",
+    "change": "widened",
+    "reason": "`tableCell` adds `insetLeft`, `insetRight`, `layer` and `surface` to `styleProps` so a column can pin inside `scroll` using `vocabulary.layers` (`layer.pinned`) and an opaque surface role (LF-45).",
+    "hostAction": "None.",
+    "task": "048 T5"
+  },
+  {
     "subpath": "./ui",
     "name": "TableCell",
     "change": "widened",
-    "reason": "`position` also accepts `relative` and `basis` also accepts dimensions (`space.*`, `size.*`, `fill`, `ch`/`%`) (the library widened both style props, LF-45).",
+    "reason": "`position` also accepts `relative`, `basis` also accepts dimensions (`space.*`, `size.*`, `fill`, `ch`/`%`), and `tableCell` adds `insetLeft`, `insetRight`, `layer` (`layer.pinned`) and `surface` for pinned columns (LF-45).",
     "hostAction": "None.",
-    "task": "048 T2, 048 T3"
+    "task": "048 T2, 048 T3, 048 T5"
   },
   {
     "subpath": "./ui",

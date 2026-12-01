@@ -97,6 +97,9 @@
       "bp.sm",
       "bp.md"
     ],
+    "layers": [
+      "layer.pinned"
+    ],
     "surfaceTypography": "body",
     "contrastBase": "surface.base",
     "contrast": [
@@ -2189,6 +2192,10 @@
         "position",
         "insetTop",
         "insetBottom",
+        "insetLeft",
+        "insetRight",
+        "layer",
+        "surface",
         "textAlign"
       ],
       "a11y": {

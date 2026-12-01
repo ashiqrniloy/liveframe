@@ -114,3 +114,165 @@ test(`chart_at_its_bound_draws_every_point (${browserName})`, async () => {
     else expect(await page.locator(".lf_chart_default_plot polyline").count()).toBe(4);
   }
 });
+
+const pinnedStyle = {
+  position: "sticky",
+  insetLeft: "space.0",
+  layer: "layer.pinned",
+  surface: "surface.raised",
+  minWidth: "16ch",
+} as const;
+
+const pinnedTable: UiNode = {
+  id: "root/scroll",
+  kind: "scroll",
+  props: { label: "Accounts", axis: "horizontal" },
+  style: { width: "36ch" },
+  children: [
+    {
+      id: "root/scroll/table",
+      kind: "table",
+      props: { label: "Accounts" },
+      children: [
+        {
+          id: "root/scroll/table/head",
+          kind: "tableRow",
+          props: {},
+          children: [
+            {
+              id: "root/scroll/table/head/c0",
+              kind: "tableCell",
+              props: { header: "column" },
+              style: pinnedStyle,
+              children: [{ id: "root/scroll/table/head/c0/t", kind: "text", props: { text: "Account" } }],
+            },
+            ...Array.from({ length: 7 }, (_, i) => ({
+              id: `root/scroll/table/head/c${i + 1}`,
+              kind: "tableCell",
+              props: { header: "column" },
+              style: { minWidth: "20ch" },
+              children: [
+                { id: `root/scroll/table/head/c${i + 1}/t`, kind: "text", props: { text: `Column ${i + 1}` } },
+              ],
+            })),
+          ],
+        },
+        {
+          id: "root/scroll/table/row",
+          kind: "tableRow",
+          props: {},
+          children: [
+            {
+              id: "root/scroll/table/row/c0",
+              kind: "tableCell",
+              props: { header: "row" },
+              style: pinnedStyle,
+              children: [{ id: "root/scroll/table/row/c0/t", kind: "text", props: { text: "Northwind" } }],
+            },
+            ...Array.from({ length: 7 }, (_, i) => ({
+              id: `root/scroll/table/row/c${i + 1}`,
+              kind: "tableCell",
+              props: {},
+              style: { minWidth: "20ch" },
+              children: [{ id: `root/scroll/table/row/c${i + 1}/t`, kind: "text", props: { text: `Value ${i + 1}` } }],
+            })),
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+test(`starter_table_pins_a_column (${browserName})`, async () => {
+  await show(pinnedTable);
+  for (const dir of ["ltr", "rtl"] as const) {
+    const measured = await page.evaluate((direction) => {
+      document.documentElement.dir = direction;
+      const viewport = document.querySelector(".lf_scroll_default_viewport") as HTMLElement;
+      const rows = document.querySelectorAll("tbody tr");
+      const headPinned = rows[0]?.children[0] as HTMLElement;
+      const bodyPinned = rows[1]?.children[0] as HTMLElement;
+      const unpinned = rows[1]?.children[1] as HTMLElement;
+      viewport.scrollLeft = 0;
+      const viewportRect = viewport.getBoundingClientRect();
+      const headBefore = headPinned.getBoundingClientRect();
+      const bodyBefore = bodyPinned.getBoundingClientRect();
+      const unpinnedBefore = unpinned.getBoundingClientRect();
+      viewport.scrollLeft = direction === "ltr" ? 400 : -400;
+      const scrolled = Math.abs(viewport.scrollLeft);
+      const headAfter = headPinned.getBoundingClientRect();
+      const bodyAfter = bodyPinned.getBoundingClientRect();
+      const unpinnedAfter = unpinned.getBoundingClientRect();
+      document.documentElement.dir = "";
+      return {
+        scrolled,
+        edge: direction === "ltr" ? "left" : "right",
+        viewportEdge: direction === "ltr" ? viewportRect.left : viewportRect.right,
+        headBefore: direction === "ltr" ? headBefore.left : headBefore.right,
+        headAfter: direction === "ltr" ? headAfter.left : headAfter.right,
+        bodyBefore: direction === "ltr" ? bodyBefore.left : bodyBefore.right,
+        bodyAfter: direction === "ltr" ? bodyAfter.left : bodyAfter.right,
+        unpinnedShift:
+          direction === "ltr" ? unpinnedBefore.left - unpinnedAfter.left : unpinnedAfter.right - unpinnedBefore.right,
+      };
+    }, dir);
+    expect(measured.scrolled).toBeGreaterThanOrEqual(399);
+    expect(Math.abs(measured.headAfter - measured.headBefore)).toBeLessThan(1);
+    expect(Math.abs(measured.bodyAfter - measured.bodyBefore)).toBeLessThan(1);
+    expect(Math.abs(measured.bodyAfter - measured.viewportEdge)).toBeLessThan(1);
+    expect(measured.unpinnedShift).toBeGreaterThanOrEqual(399);
+  }
+});
+
+test(`pinned_cell_is_opaque (${browserName})`, async () => {
+  const inspect = () =>
+    page.evaluate(() => {
+      const viewport = document.querySelector(".lf_scroll_default_viewport") as HTMLElement;
+      const row = document.querySelectorAll("tbody tr")[1];
+      const pinned = row?.children[0] as HTMLElement;
+      const scrolled = row?.children[3] as HTMLElement;
+      viewport.scrollLeft = 0;
+      const shift = Math.round(scrolled.getBoundingClientRect().left - pinned.getBoundingClientRect().left);
+      viewport.scrollLeft = shift;
+      const pinnedRect = pinned.getBoundingClientRect();
+      const scrolledRect = scrolled.getBoundingClientRect();
+      const cx = pinnedRect.left + pinnedRect.width / 2;
+      const cy = pinnedRect.top + pinnedRect.height / 2;
+      const hit = document.elementFromPoint(cx, cy);
+      const pinnedComputed = getComputedStyle(pinned);
+      const unpinnedComputed = getComputedStyle(scrolled);
+      const surface = document.querySelector(".lf_surface") as HTMLElement;
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = "var(--lf-c-surface_raised)";
+      surface.append(probe);
+      const expectedBg = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return {
+        overlaps:
+          scrolledRect.left <= cx && cx <= scrolledRect.right && scrolledRect.top <= cy && cy <= scrolledRect.bottom,
+        hitPinned: hit !== null && pinned.contains(hit),
+        hitScrolled: hit !== null && scrolled.contains(hit),
+        zIndex: pinnedComputed.zIndex,
+        pinnedBg: pinnedComputed.backgroundColor,
+        expectedBg,
+        unpinnedBg: unpinnedComputed.backgroundColor,
+        isolation: getComputedStyle(surface).isolation,
+      };
+    });
+
+  await show(pinnedTable, 0);
+  const light = await inspect();
+  expect(light.overlaps).toBe(true);
+  expect(light.hitPinned).toBe(true);
+  expect(light.hitScrolled).toBe(false);
+  expect(light.zIndex).toBe("1");
+  expect(light.pinnedBg).toBe(light.expectedBg);
+  expect(light.pinnedBg).not.toBe("rgba(0, 0, 0, 0)");
+  expect(light.unpinnedBg).toBe("rgba(0, 0, 0, 0)");
+  expect(light.isolation).toBe("isolate");
+
+  await show(pinnedTable, 1);
+  const dark = await inspect();
+  expect(dark.pinnedBg).toBe(dark.expectedBg);
+  expect(dark.pinnedBg).not.toBe(light.pinnedBg);
+});

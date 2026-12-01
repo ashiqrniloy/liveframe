@@ -305,7 +305,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Docs and registers: updated `docs/spec.md` §6.2–§6.5, §11, `docs/styling.md`, `docs/renderer.md`, `docs/formats.md`, `docs/adopters-0.5.md`, and `scripts/release/api/register-0.5.0.json`.
     - No finding changes a later task.
 
-- [ ] Task 5: Pin a column in the starter's table (LF-45 acceptance)
+- [x] Task 5: Pin a column in the starter's table (LF-45 acceptance)
   - Acceptance Criteria:
     - Functional:
       - The starter's `tableCell` definition gains `insetLeft`, `insetRight`, `layer` and `surface` (it already lists `position`); the starter vocabulary declares `layers: ["layer.pinned"]`. The pinned cell is made opaque with the existing `surface` style prop, so scrolled cells do not show through. The one starter design system is unchanged (design T.1–T.4: `tableCell`'s recipe has no background, and adding one would change every cell's bytes and hide row zebra backgrounds).
@@ -335,6 +335,18 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Test Cases to Write:
     - `starter_table_pins_a_column` (browser): fails if the pinned cell's left edge moves when the scroll container scrolls 400 px, in `ltr` and `rtl`.
     - `pinned_cell_is_opaque`: fails if a scrolled cell is visible under the pinned one.
+  - Notes (executed 2026-12-01):
+    - What changed:
+      - `packages/starter/src/catalog.json` (`starter.ui@1`) and `packages/starter/src/catalog.v2.json` (`starter.ui@2`): declared `vocabulary.layers: ["layer.pinned"]` and added `insetLeft`, `insetRight`, `layer` and `surface` to `tableCell`'s `styleProps` (design T.1–T.3). No `pinned` prop, no new kind, and no change to `packages/starter/src/design-system.ts` or `packages/starter/src/content.tsx` (native `<table>`, `<tr>`, `<th>`, `<td>` markup unchanged).
+      - Regenerated `packages/starter/src/ui.gen.ts`, `ui.definitions.gen.ts`, `catalog.digest.md`, `ui.v2.gen.ts`, `ui.v2.definitions.gen.ts` and `catalog.v2.digest.md`; `bun run gen:check` passes.
+      - Starter design-system sheet is byte-identical to Task 4 (210,800 B raw / 10,721 B gzip); `styles().base` gains `:where([data-lf-ds]).lf_surface{isolation:isolate}` per L.3 (1,338 B).
+    - Tests:
+      - `starter_table_pins_a_column` and `pinned_cell_is_opaque` in `packages/starter/src/__tests__/content-browser.test.ts` — both pass across Chromium, Firefox and WebKit (verifying 400 px horizontal scroll in `ltr` and `rtl`, `z-index: 1`, `isolation: isolate`, hit-testing over an overlapping scrolled cell, transparent unpinned cells, and theme-switched `var(--lf-c-surface_raised)` opacity).
+      - `pinning_a_table_column_uses_style_props_and_is_a_minor_catalog_change` in `packages/starter/src/__tests__/generic.test.ts` — verifies minor change classification, absence of a `pinned` prop, and type-level layer narrowing on `TableCell`.
+      - Full verification: `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `api-stability`, `migration-guide`, `sdk-digest`, all starter suites (`suites.test.ts`, `generic.test.ts`, `content-browser.test.ts`) and 2,633 active tests across 205 files pass (`proof/tests/preview-capture.test.ts`'s `capture_writes_png_snapshot_and_index_per_cell` hit a transient navigation failure under full-suite load and passed on standalone re-run).
+    - Performance: `bench/starter-content.bench.ts` holds (`richText` 4,000 chars parse: 0.809 ms; `chart` 4 × 100 bars production server render: 2.473 ms vs 16 ms frame budget).
+    - Docs and registers: added the pinned-column TSX example and design T.4 `alternate` note to `packages/starter/README.md`, extended the LF-45 row in `docs/adopters-0.5.md`, and updated `scripts/release/api/register-0.5.0-starter.json` (`./definitions` `TableCell` widened; `./ui`, `./v2/definitions` and `./v2/ui` `TableCell` entries updated).
+    - No finding changes a later task.
 
 - [ ] Task 6: Add a typed gradient value and a zebra rule (LF-51)
   - Acceptance Criteria:

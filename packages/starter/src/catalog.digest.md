@@ -54,8 +54,10 @@ with breakpoints bp.sm, bp.md.
 - radius: radius.control, radius.plate, radius.pill, full
 - textStyle: body, caption, label, label.strong, heading.1, heading.2, heading.3, mono
 - tone: accent, danger, default, info, muted, success, warning
+- layer: layer.pinned
 
-- padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, gap, insetTop, insetBottom: space
+- padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, gap, insetTop, insetBottom, insetLeft, insetRight: space
+- layer: layer
 - deferOffscreen: length
 - direction: horizontal|vertical
 - align: start|center|end|stretch|baseline
@@ -301,7 +303,7 @@ One cell of a `tableRow`; `header` makes it a column or row header.
 
 - props: header?: column|row (Makes the cell a header for its column or row.); span?: integer 1..32 (Columns the cell spans; default 1.)
 - children: any
-- style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom, textAlign
+- style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom, insetLeft, insetRight, layer, surface, textAlign
 
 ### menu
 

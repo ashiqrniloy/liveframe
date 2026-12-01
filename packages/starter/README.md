@@ -43,7 +43,21 @@ The five content kinds added in 0.4.0 lay out what no composition of `text` can:
 
 - `richText` (`text` ≤ 4,000, `headingLevel?` 2–6, default 3) draws a closed subset: paragraphs split by blank lines, `#`–`###` headings (drawn from `headingLevel`), one level of `-`/`*`/`1.` lists, `**strong**`, `*em*` or `_em_`, `` `code` ``, `[label](target)` and backslash escapes. It renders elements, never HTML from the string, so `<script>` in the text is drawn as characters. A link target must pass the `link.href` rule (`https` or relative, no control characters, checked with the core's `checkUrl`); otherwise the whole `[label](target)` is drawn as text. An opener with no closer on its line is text.
 - `chart` (`label`, `type` `bar`|`line`, `labels` ≤ 100, `series` 1–4 of `{ name, values ≤ 100 }`, `summary?`) draws SVG with a zero baseline and round ticks. It is one image named by `label`, whose description holds `summary` and a list of every drawn value. Each series paints `currentColor` under its `series1`…`series4` slot, so its colour is the design system's, and a theme switch recolours it. The root is 16rem high in the starter's primitive CSS; set the `height` style prop to change it. Shape the data (aggregation, ordering, units) before it reaches the chart; an app with real charting needs brings its own primitive.
-- `table` (`label`, `caption?`) holds 1–500 `tableRow` children, each holding 1–32 `tableCell` children (`header?` `column`|`row`, `span?` 1–32, any children). It draws native `<table>`, `<tr>`, `<th scope>` and `<td>`: a static table with no grid focus or selection.
+- `table` (`label`, `caption?`) holds 1–500 `tableRow` children, each holding 1–32 `tableCell` children (`header?` `column`|`row`, `span?` 1–32, any children). It draws native `<table>`, `<tr>`, `<th scope>` and `<td>`: a static table with no grid focus or selection. To pin a column inside a horizontal `scroll`, set `position`, `insetLeft` (or `insetRight`), `layer` (`layer.pinned`, declared in `vocabulary.layers`) and `surface` on each cell in that column so scrolled cells stay hidden beneath it:
+
+  ```tsx
+  <Scroll label="Accounts" axis="horizontal" width="36ch">
+    <Table label="Accounts">
+      <TableRow>
+        <TableCell header="row" position="sticky" insetLeft="space.0" layer="layer.pinned" surface="surface.raised">
+          <Text text={row.name} />
+        </TableCell>
+      </TableRow>
+    </Table>
+  </Scroll>
+  ```
+
+  A pinned cell's background comes from `surface`, so it does not follow a row's `alternate` look; a design that needs that uses a recipe on its own kind.
 
 `scroll` also windows a long collection: with `itemCount`, `itemStart`, `itemSize` (a `size.*` name; the design system declares `size.row`) and optional `step`, it reserves the space of the rows not drawn and raises `onRange` with the visible rows. The list is widget code; see [Lists longer than the node limit](../../docs/sdk.md#lists-longer-than-the-node-limit).
 

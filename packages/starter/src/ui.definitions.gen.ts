@@ -1816,6 +1816,10 @@ export const TableCell = {
     "position",
     "insetTop",
     "insetBottom",
+    "insetLeft",
+    "insetRight",
+    "layer",
+    "surface",
     "textAlign",
   ],
   a11y: {
