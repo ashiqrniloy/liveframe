@@ -31,6 +31,8 @@ const pair = obj(
   },
 );
 const contrast = arr(pair, { maxItems: 256 });
+/** The stacking ladder, lowest first; `layer` projects a name's 1-based place (spec §6.5). */
+const layers = { ...arr(name, { minItems: 1, maxItems: 8 }), uniqueItems: true } as const;
 
 export const extensionName = str({ maxLength: 64, pattern: "^[a-z][A-Za-z0-9-]*$" });
 const extensionDescription = { description: str({ maxLength: 500 }) };
@@ -74,6 +76,7 @@ export type Vocabulary = { readonly [K in keyof typeof lists]: Infer<(typeof lis
   readonly tones: Readonly<Record<string, string>>;
   readonly surfaceTypography: string;
   readonly contrast?: Infer<typeof contrast>;
+  readonly layers?: Infer<typeof layers>;
   readonly contrastBase?: string;
   readonly extensions?: Readonly<Record<string, Extension>>;
   readonly states?: Readonly<Record<string, AppState>>;
@@ -98,6 +101,7 @@ export const vocabularySchema = {
     surfaceTypography: name,
     contrast,
     contrastBase: name,
+    layers,
     extensions: { ...record(extensionName.pattern, extension, 64), propertyNames: extensionName },
     states: { ...record(appName.pattern, appStateFields, maxAppNames), propertyNames: appName },
     semantics: { ...record(appName.pattern, appSemanticFields, maxAppNames), propertyNames: appName },

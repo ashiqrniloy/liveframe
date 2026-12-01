@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { vocabularySchema } from "../formats/vocabulary.ts";
-import { semantics, type Vocabulary, validateVocabulary } from "../index.ts";
+import { type Catalog, classifyCatalogChange, semantics, type Vocabulary, validateVocabulary } from "../index.ts";
 import proofCatalog from "./fixtures/proof/catalog.json" with { type: "json" };
 import proofVocabulary from "./fixtures/vocabulary.json" with { type: "json" };
 
@@ -224,4 +224,21 @@ test("rejects_invalid_pair_ordering_graph", () => {
   ).toBe(true);
   const contrast = Array.from({ length: 256 }, (_, i) => (i === 255 ? pair : { ...pair, lessThan: i + 1 }));
   expect(validateVocabulary({ ...vocabulary, contrast }).ok).toBe(true);
+});
+
+test("layers_are_one_to_eight_unique_names", () => {
+  expect(validateVocabulary({ ...vocabulary, layers: ["layer.base", "layer.pinned"] }).ok).toBe(true);
+  rejects({ ...vocabulary, layers: [] }, "invalid-document", "/layers");
+  rejects({ ...vocabulary, layers: ["layer.base", "layer.base"] }, "invalid-document", "/layers/1");
+  rejects({ ...vocabulary, layers: Array.from({ length: 9 }, (_, i) => `layer.l${i}`) }, "invalid-document", "/layers");
+  rejects({ ...vocabulary, layers: ["Layer;z"] }, "invalid-document", "/layers/0");
+});
+
+test("layer_ladder_changes_are_classified", () => {
+  const base = proofCatalog as Catalog;
+  const ladder = (...layers: string[]): Catalog => ({ ...base, vocabulary: { ...base.vocabulary, layers } });
+  expect(classifyCatalogChange(base, ladder("layer.a")).level).toBe("minor");
+  expect(classifyCatalogChange(ladder("layer.a", "layer.b"), ladder("layer.a")).level).toBe("major");
+  expect(classifyCatalogChange(ladder("layer.a", "layer.b"), ladder("layer.b", "layer.a")).level).toBe("minor");
+  expect(classifyCatalogChange(ladder("layer.a"), ladder("layer.a")).level).toBe("none");
 });

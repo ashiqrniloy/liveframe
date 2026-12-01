@@ -16,6 +16,7 @@ import catalog from "./fixtures/proof/catalog.json" with { type: "json" };
 const options = {
   catalog: {
     ...catalog,
+    vocabulary: { ...catalog.vocabulary, layers: ["layer.base", "layer.pinned"] },
     definitions: [
       ...catalog.definitions,
       {
@@ -212,7 +213,9 @@ describe("compiled node validator", () => {
       surface: catalog.vocabulary.surfaceRoles[0],
       fill: catalog.vocabulary.fillableRoles[0],
       radius: catalog.vocabulary.radius[0],
-      position: "sticky",
+      position: "relative",
+      layer: "layer.pinned",
+      overflow: "clip",
       deferOffscreen: "size.rail",
       textAlign: "end",
       textStyle: catalog.vocabulary.typographyRoles[0],
@@ -239,6 +242,10 @@ describe("compiled node validator", () => {
       { deferOffscreen: "size.missing" },
       { deferOffscreen: true },
       { deferOffscreen: "fill" },
+      { position: "absolute" },
+      { insetLeft: "4px" },
+      { layer: "layer.top" },
+      { overflow: "hidden" },
     ])
       expect(check({ style }).length).toBeGreaterThan(0);
   });

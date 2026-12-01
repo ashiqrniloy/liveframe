@@ -444,7 +444,10 @@ Style props are layout-only and token-constrained:
 | `width`, `height`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight` | `space.*`, `size.*`, `fill`, `fit`, or bounded `ch` / `%`. Fractions (`fr`) are rejected as `invalid-prop`; they belong only in grid `columns` / `rows` |
 | `grow`, `shrink`, `basis` | Bounded numbers |
 | `columns`, `rows`, `area` (grid) | Bounded track lists, or area names; each track a fraction, `space.*` or `size.*` |
-| `position`, `inset*` | `static` or `sticky`; `space.*` |
+| `position` | `static`, `relative` or `sticky` |
+| `insetTop`, `insetBottom`, `insetLeft`, `insetRight` | `space.*`; `insetLeft`/`insetRight` are logical inline start and end |
+| `layer` | A declared layer name (§6.5); it projects `z-index` as the name's 1-based place in the ladder and stacks within the surface |
+| `overflow` | `visible` or `clip`; it never creates a scroll container (use the `scroll` kind for that) |
 | `deferOffscreen` | `space.*` or `size.*`: the placeholder block size while the element is offscreen |
 | `surface` (box) | A theme surface role, such as `surface.raised` |
 | `fill` (box) | A non-surface role the app declares fillable, such as a status or identity role, for small indicators |
@@ -465,7 +468,7 @@ Style props are layout-only and token-constrained:
 
 It is what keeps a long surface's switch inside the budget (§6.4, `decision-logs/2026-10-31-1438-webkit-switching-cost-remedies.md`).
 
-`paddingLeft`/`paddingRight` and `marginLeft`/`marginRight` mean inline start/end in left-to-right text and project to logical properties, mirroring under `dir="rtl"`. Top and bottom remain physical. Field names stay unchanged.
+`paddingLeft`/`paddingRight`, `marginLeft`/`marginRight` and `insetLeft`/`insetRight` mean inline start/end in left-to-right text and project to logical properties, mirroring under `dir="rtl"`. Top and bottom remain physical. Field names stay unchanged.
 
 The validator enforces them again on the output tree.
 
@@ -598,6 +601,7 @@ type Vocabulary = {
   contrast?: { foreground: string; background: string; minimum: number;
                maximum?: number; lessThan?: number; description?: string }[];
   contrastBase?: string;                  // declared surface role, opaque in the installed theme
+  layers?: string[];                      // 1 to 8 unique names, lowest first, for `layer` (§6.3)
   extensions?: Record<string, { type: "colour"; description?: string }
                           | { type: "value"; kind: ExtensionKind; description?: string }>;
 };                                        // app recipe properties (§6.2); at most 64, names [a-z][A-Za-z0-9-]*
@@ -624,6 +628,8 @@ type AriaRole = "alert" | "article" | "banner" | "complementary" | "contentinfo"
 A name that is a library state or a library `semantics` value is `invalid-document` at `/vocabulary/states/<name>` or `/vocabulary/semantics/<name>`; so is an `attribute` that is not the derived one (`/vocabulary/states/<name>/attribute`) or that a library state already selects on, and a `role` outside the allowlist. A `semantics` enum on a definition's props may hold the library values and the declared names only; any other value is `unknown-name` at that enum item. The allowlist holds the ARIA 1.2 landmark, document-structure and live-region roles that need no required state or accessible-name rule of their own; the library never renders an element, so an implementation decides which element and attributes carry a declared role.
 
 Fixed by the library: the kinds above, the states (§6.2), the recipe properties (§6.2), the style props and their value rules (§6.3), and the `semantics` values (§5), each extended only by the app declarations above. A theme must define every declared role, a design system every declared value name, and a catalog carries its vocabulary.
+
+**Layers.** `layers` is the app's stacking ladder, lowest first. A `layer` style prop takes one of its names and projects `z-index: <1-based place>`, an integer the library computes, so no tree text reaches it. An undeclared name is `invalid-prop` at `/style/layer`; without `layers` no `layer` value is valid. Declaring them adds `isolation: isolate` to every surface root in the base sheet, so the ladder stacks only inside the surface and never over host chrome; a catalog without `layers` keeps its base sheet. Portal content stacks on its own, outside this ladder. Removing a name is a major catalog change; adding or reordering names is minor.
 
 **Contrast declarations.** At most 256 pairs may name declared colour roles, with finite inclusive thresholds in [1, 21] and `maximum >= minimum`. Descriptions are at most 500 code points. `lessThan` is a zero-based integer pair index: dangling, self and cyclic references are invalid. It requires the measured ratio to be strictly less than the referenced pair's ratio. A supplied `contrastBase` must name a declared surface role and its theme colour must be opaque, even when no background needs it. Translucent pair backgrounds require that base; missing/nonopaque bases are `invalid-document`. Vocabularies without contrast declarations retain their existing behaviour.
 

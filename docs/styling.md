@@ -172,6 +172,16 @@ self-contained blocks only. Keep focus rings inset, and render overlays
 through the portal. Its content stays focusable, in tab order and findable;
 reading geometry from a skipped node forces it to render. Engines without
 `content-visibility` ignore it.
+`position` takes `static`, `relative` or `sticky`. `insetLeft` and `insetRight`
+take `space.*` and project to `inset-inline-start` and `inset-inline-end`, so a
+sticky edge pinned with `insetLeft` follows `dir="rtl"`. `layer` takes a name
+from the catalog's `vocabulary.layers` and projects `z-index` as the name's
+1-based place in that ladder. A catalog that declares `layers` adds
+`isolation: isolate` to `.lf_surface` in its base sheet, so the ladder stacks
+inside the surface and never over the host's own chrome; portal content is
+outside it. `overflow` takes `visible` or `clip` only. `clip` clips without
+creating a scroll container, so sticky descendants still stick to the nearest
+real scroller; scrolling belongs to the `scroll` kind.
 When a system mixes `px` and `rem` breakpoint units, ordering currently assumes
 a 16px root font size; use one unit for consistent ordering at other root sizes.
 

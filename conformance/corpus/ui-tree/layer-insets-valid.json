@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "doc": "docs/layer-insets-valid.json",
+    "catalog": "../common/layers-proof-catalog.json",
+    "capabilities": "../common/capabilities.json",
+    "manifest": "../common/manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

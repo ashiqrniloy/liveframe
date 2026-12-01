@@ -82,6 +82,11 @@ const mappings = {
   position: single("position"),
   insetTop: single("top", token),
   insetBottom: single("bottom", token),
+  insetLeft: single("insetInlineStart", token),
+  insetRight: single("insetInlineEnd", token),
+  // The name's 1-based place in the declared ladder; no tree text reaches `z-index` (spec §6.3).
+  layer: single("zIndex", (value, catalog) => String((catalog.vocabulary.layers ?? []).indexOf(String(value)) + 1)),
+  overflow: single("overflow"),
   // Skips offscreen layout and paint until needed; the token is the placeholder block size (spec §6.3).
   deferOffscreen: {
     properties: ["contentVisibility", "containIntrinsicBlockSize"],

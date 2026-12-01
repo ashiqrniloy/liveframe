@@ -26,6 +26,8 @@ export function baseCss(catalog: Catalog): Result<string> {
       ":where([data-lf-ds]) *{box-sizing:border-box;margin:0;border:0 solid}",
       ":where([data-lf-ds]) :where(button,input,select,textarea){font:inherit}",
       `:where([data-lf-ds]).lf_surface{${typography}}`,
+      // A declared layer ladder stacks only inside the surface, never over host chrome (spec §6.5).
+      ...(checked.value.vocabulary.layers ? [":where([data-lf-ds]).lf_surface{isolation:isolate}"] : []),
       ":where([data-lf-ds]).lf_container{container-name:lf;container-type:inline-size}",
       ":where([data-lf-portal]){position:fixed;inset:0;pointer-events:none}",
       ":where([data-lf-portal])>*{pointer-events:auto}",

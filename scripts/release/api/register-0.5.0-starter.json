@@ -587,96 +587,272 @@
     "subpath": "./ui",
     "name": "Checkbox",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "DateField",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "Dialog",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "Disclosure",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "MenuItem",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "RadioGroup",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "Scroll",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "Select",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "Slider",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "Switch",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "Tabs",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
   },
   {
     "subpath": "./ui",
     "name": "TextField",
     "change": "widened",
-    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48).",
+    "reason": "Each event prop also accepts `{ type: \"navigate\", to }` (the generated `_Navigate`), checked against the app's navigation rule (LF-48). `position` also accepts `relative` (the library widened the style prop, LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Box",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Stack",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Inline",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Grid",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Separator",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Text",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Hint",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Heading",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Icon",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Image",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Link",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Radio",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Progress",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "RichText",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Chart",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Table",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "TableRow",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "TableCell",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Menu",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Popover",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Tooltip",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Tab",
+    "change": "widened",
+    "reason": "`position` also accepts `relative` (the library widened the style prop, LF-45).",
+    "hostAction": "None.",
+    "task": "048 T2"
   }
 ]

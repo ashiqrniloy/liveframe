@@ -1231,3 +1231,67 @@ test("tone_by_emphasis_four_pairs", async () => {
     await page.close();
   }
 });
+
+const layered: Catalog = { ...catalog, vocabulary: { ...catalog.vocabulary, layers: ["layer.base", "layer.pinned"] } };
+async function mountLayered(page: Page, body: string) {
+  const sheets = [
+    baseCss(layered),
+    themeCss(theme, layered),
+    designSystemCss(system, { catalog: layered, registry: {} }),
+  ]
+    .map(css)
+    .join("\n");
+  await page.setContent(
+    `<style>${sheets}</style><section class="lf_surface" data-lf-theme="${theme.id}@${theme.version}" data-lf-ds="${system.id}@${system.version}">${body}</section>`,
+  );
+}
+const inline = (input: Record<string, unknown>) =>
+  Object.entries(styleDeclarations(input, layered).style)
+    .map(([property, value]) => `${property.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`)}:${value}`)
+    .join(";");
+
+test("sticky_inline_inset_holds_under_rtl", async () => {
+  const page = await browser.newPage();
+  try {
+    const pinned = inline({ position: "sticky", insetLeft: "space.0", layer: "layer.pinned" });
+    await mountLayered(
+      page,
+      `<div id="scroller" style="overflow:auto;width:200px"><div style="display:flex;width:800px"><div id="pin" style="${pinned};flex:none;width:50px;height:20px"></div><div style="flex:none;width:750px;height:20px"></div></div></div>`,
+    );
+    const edges = () =>
+      page.evaluate(() => {
+        const box = (id: string) => document.getElementById(id)?.getBoundingClientRect() ?? new DOMRect();
+        const [scroller, pin] = [box("scroller"), box("pin")];
+        return { left: pin.left - scroller.left, right: scroller.right - pin.right };
+      });
+    await page.locator("#scroller").evaluate((el) => el.scrollTo({ left: 300 }));
+    expect((await edges()).left).toBe(0);
+    await page.locator("section").evaluate((el) => el.setAttribute("dir", "rtl"));
+    await page.locator("#scroller").evaluate((el) => el.scrollTo({ left: -300 }));
+    const rtl = await edges();
+    expect(rtl.right).toBe(0);
+    expect(
+      await page.locator("#pin").evaluate((el) => [getComputedStyle(el).right, getComputedStyle(el).left]),
+    ).toEqual(["0px", "auto"]);
+  } finally {
+    await page.close();
+  }
+});
+
+test("layer_orders_two_positioned_siblings", async () => {
+  const page = await browser.newPage();
+  try {
+    const box = (layer: string) =>
+      `${inline({ position: "relative", layer })};display:block;width:100px;height:100px;margin-top:-50px`;
+    await mountLayered(
+      page,
+      `<div id="high" style="${box("layer.pinned")}"></div><div id="low" style="${box("layer.base")}"></div>`,
+    );
+    const top = () => page.evaluate(() => document.elementFromPoint(50, 25)?.id);
+    // `low` follows `high` in the DOM, so only the ladder puts `high` on top.
+    expect(await top()).toBe("high");
+    expect(await page.locator("section").evaluate((el) => getComputedStyle(el).isolation)).toBe("isolate");
+  } finally {
+    await page.close();
+  }
+});

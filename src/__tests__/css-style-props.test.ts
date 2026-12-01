@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { styleDeclarations, surfaceAttributes } from "../css/index.ts";
+import { baseCss, styleDeclarations, surfaceAttributes } from "../css/index.ts";
 import { styleProps } from "../formats/fixed.ts";
 import type { Catalog, UiTree } from "../index.ts";
 
-const catalog: Catalog = await Bun.file(new URL("./fixtures/proof/catalog.json", import.meta.url)).json();
+const plain: Catalog = await Bun.file(new URL("./fixtures/proof/catalog.json", import.meta.url)).json();
+const catalog: Catalog = { ...plain, vocabulary: { ...plain.vocabulary, layers: ["layer.base", "layer.pinned"] } };
 const space = catalog.vocabulary.space[0]!;
 const cases = {
   padding: [space, "padding", "var(--lf-v-space_0)"],
@@ -47,6 +48,10 @@ const cases = {
   position: ["sticky", "position", "sticky"],
   insetTop: [space, "top", "var(--lf-v-space_0)"],
   insetBottom: [space, "bottom", "var(--lf-v-space_0)"],
+  insetLeft: [space, "insetInlineStart", "var(--lf-v-space_0)"],
+  insetRight: [space, "insetInlineEnd", "var(--lf-v-space_0)"],
+  layer: ["layer.pinned", "zIndex", "2"],
+  overflow: ["clip", "overflow", "clip"],
   deferOffscreen: ["size.rail", "containIntrinsicBlockSize", "auto var(--lf-v-size_rail)"],
   textAlign: ["start", "textAlign", "start"],
   textStyle: [
@@ -173,4 +178,57 @@ test("value_forms_and_colour_authority", () => {
   ])
     expect(styleDeclarations({ justify: value }, catalog).style.justifyContent).toBe(expected);
   expect(styleDeclarations({ direction: "vertical" }, catalog).style.flexDirection).toBe("column");
+});
+
+const thrown = (input: Record<string, unknown>, on: Catalog = catalog) => {
+  try {
+    styleDeclarations(input, on);
+  } catch (error) {
+    return (error as { errors: readonly { kind: string; pointer: string }[] }).errors;
+  }
+  throw new Error(`Accepted ${JSON.stringify(input)}`);
+};
+
+test("position_relative_and_inline_insets_validate_and_project", () => {
+  expect(
+    styleDeclarations({ position: "relative", insetLeft: "space.2", insetRight: "space.0" }, catalog).style,
+  ).toEqual({ position: "relative", insetInlineStart: "var(--lf-v-space_2)", insetInlineEnd: "var(--lf-v-space_0)" });
+  for (const value of ["absolute", "fixed", "size.rail", "4px"]) {
+    expect(thrown({ position: value })[0]?.pointer).toBe("/style/position");
+    expect(thrown({ insetLeft: value })[0]?.pointer).toBe("/style/insetLeft");
+  }
+});
+
+test("layer_rejects_an_undeclared_name", () => {
+  expect(styleDeclarations({ layer: "layer.base" }, catalog).style).toEqual({ zIndex: "1" });
+  expect(styleDeclarations({ layer: { base: "layer.base", "bp.md": "layer.pinned" } }, catalog).style).toMatchObject({
+    "--lf-r-layer__base__zIndex": "1",
+    "--lf-r-layer__bp_md__zIndex": "2",
+  });
+  for (const value of ["layer.top", "2", 2, "layer.base; color:red", "var(--x)"])
+    expect(thrown({ layer: value })).toMatchObject([{ kind: "invalid-prop", pointer: "/style/layer" }]);
+  // Without a declared ladder no name is valid.
+  expect(thrown({ layer: "layer.base" }, plain)).toMatchObject([{ kind: "invalid-prop", pointer: "/style/layer" }]);
+});
+
+test("overflow_rejects_values_outside_the_enum", () => {
+  expect(styleDeclarations({ overflow: "visible" }, catalog).style).toEqual({ overflow: "visible" });
+  for (const value of ["scroll; color:red", "hidden", "auto", "scroll", "clip}", "url(x)", "/*clip*/", '"clip"'])
+    expect(thrown({ overflow: value })).toMatchObject([{ kind: "invalid-prop", pointer: "/style/overflow" }]);
+});
+
+test("a_catalog_without_layers_projects_the_same_bytes", () => {
+  const style = { position: "sticky", insetTop: "space.0", width: "fill", padding: { base: "space.1" } };
+  expect(styleDeclarations(style, plain)).toEqual(styleDeclarations(style, catalog));
+  const base = baseCss(plain);
+  if (!base.ok) throw new Error("base sheet");
+  expect(base.value).not.toContain("isolation");
+});
+
+test("isolation_applies_only_when_layers_are_declared", () => {
+  const [without, withLayers] = [baseCss(plain), baseCss(catalog)];
+  if (!without.ok || !withLayers.ok) throw new Error("base sheet");
+  const rule = ":where([data-lf-ds]).lf_surface{isolation:isolate}";
+  expect(withLayers.value.split("\n").filter((line) => line !== rule)).toEqual(without.value.split("\n"));
+  expect(withLayers.value).toContain(rule);
 });

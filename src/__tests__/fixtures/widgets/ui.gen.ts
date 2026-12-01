@@ -141,7 +141,7 @@ export const Box = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly deferOffscreen?: _Responsive<_Length>;
@@ -201,7 +201,7 @@ export const Stack = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly gap?: _Responsive<_Space>;
@@ -262,7 +262,7 @@ export const Inline = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly gap?: _Responsive<_Space>;
@@ -323,7 +323,7 @@ export const Grid = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly gap?: _Responsive<_Space>;
@@ -369,7 +369,7 @@ export const Scroll = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly minHeight?: _Responsive<_Dimension>;
@@ -410,7 +410,7 @@ export const Separator = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly when?: _Expr;
@@ -447,7 +447,7 @@ export const Text = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly textStyle?: _Responsive<_TextStyle>;
@@ -487,7 +487,7 @@ export const Hint = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly textAlign?: _Responsive<"start" | "center" | "end">;
@@ -526,7 +526,7 @@ export const Heading = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly textStyle?: _Responsive<_TextStyle>;
@@ -568,7 +568,7 @@ export const Icon = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly tone?: _Responsive<_Tone>;
@@ -609,7 +609,7 @@ export const Image = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly when?: _Expr;
@@ -649,7 +649,7 @@ export const Link = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly when?: _Expr;
@@ -719,7 +719,7 @@ export const TextField = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly onChange?: _Intent | _LocalIntent | _Navigate;
@@ -771,7 +771,7 @@ export const Select = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly onChange?: _Intent | _LocalIntent | _Navigate;
@@ -814,7 +814,7 @@ export const Checkbox = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly onChange?: _Intent | _LocalIntent | _Navigate;
@@ -856,7 +856,7 @@ export const Switch = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly onChange?: _Intent | _LocalIntent | _Navigate;
@@ -897,7 +897,7 @@ export const Menu = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly when?: _Expr;
@@ -938,7 +938,7 @@ export const MenuItem = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly onPress?: _ExplicitIntent;
@@ -978,7 +978,7 @@ export const Popover = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly when?: _Expr;
@@ -1017,7 +1017,7 @@ export const Dialog = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly onClose?: _ExplicitIntent;
@@ -1057,7 +1057,7 @@ export const Tooltip = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly when?: _Expr;
@@ -1096,7 +1096,7 @@ export const Tabs = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly onChange?: _Intent | _LocalIntent | _Navigate;
@@ -1137,7 +1137,7 @@ export const Disclosure = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly onToggle?: _Intent | _LocalIntent | _Navigate;
@@ -1180,7 +1180,7 @@ export const Tab = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly when?: _Expr;

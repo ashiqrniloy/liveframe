@@ -149,11 +149,17 @@ validateVocabulary({
 });
 ```
 
-The first ten fields are required (`contrast`, `contrastBase`, `extensions`, `states` and `semantics` are optional), and unknown fields are rejected. Each list holds
+The first ten fields are required (`contrast`, `contrastBase`, `extensions`, `layers`, `states` and `semantics` are optional), and unknown fields are rejected. Each list holds
 at most 256 unique names. Names contain at most 64 characters and match
 `^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$`. The design-value lists require their family
 prefix: `space.`, `radius.`, `size.` and `bp.`. Lists may be empty, and a name may
 appear in different categories.
+
+`layers` is an optional stacking ladder of 1 to 8 unique names, lowest first,
+such as `["layer.base", "layer.pinned"]`. The `layer` style prop takes one of
+them; an undeclared name, or any name when `layers` is absent, is
+`invalid-prop` at `/style/layer`. Removing a layer is a major catalog change;
+adding or reordering one is minor.
 
 The exact colour-role name `none` is reserved for recipe no-paint; nested names such as `surface.none` remain valid.
 

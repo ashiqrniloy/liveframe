@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/layers-too-many.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/vocabulary/layers"
+      }
+    ]
+  }
+}

@@ -61,7 +61,7 @@ with breakpoints bp.sm, bp.md.
 - justify: start|center|end|between|around|evenly
 - wrap: nowrap|wrap
 - textAlign: start|center|end
-- position: static|sticky
+- position: static|relative|sticky
 - width, height, minWidth, maxWidth, minHeight, maxHeight: dimension
 - grow, shrink, basis: number
 - columns, rows: track[]

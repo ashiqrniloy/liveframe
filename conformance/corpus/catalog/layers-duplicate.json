@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/layers-duplicate.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/vocabulary/layers/1"
+      }
+    ]
+  }
+}

@@ -595,10 +595,18 @@ function compareAppNames(before: Vocabulary, after: Vocabulary, change: Change):
   }
 }
 
+/** Removing a layer breaks trees that name it; adding or reordering one only restacks (spec §6.5). */
+function compareLayers(from: Vocabulary, to: Vocabulary, change: Change): void {
+  const [before, after] = [from.layers ?? [], to.layers ?? []];
+  compareNames(before, after, "vocabulary layers", change);
+  const kept = (a: readonly string[], b: readonly string[]) => a.filter((name) => b.includes(name));
+  if (kept(before, after).join() !== kept(after, before).join()) change(false, "vocabulary layers reordered");
+}
+
 function compareVocabulary(before: Vocabulary, after: Vocabulary, change: Change): void {
   for (const key of Object.keys(before) as (keyof Vocabulary)[]) {
     if (key === "contrast" || key === "contrastBase" || key === "extensions") continue;
-    if (key === "states" || key === "semantics") continue;
+    if (key === "states" || key === "semantics" || key === "layers") continue;
     if (key === "tones") {
       compareNames(Object.keys(before.tones), Object.keys(after.tones), "vocabulary tone", change);
       for (const [tone, role] of Object.entries(before.tones))
@@ -608,6 +616,7 @@ function compareVocabulary(before: Vocabulary, after: Vocabulary, change: Change
       if (before[key] !== after[key]) change(true, `vocabulary ${key} mapping changed`);
     } else compareNames(before[key], after[key], `vocabulary ${key}`, change);
   }
+  compareLayers(before, after, change);
   compareExtensions(before, after, change);
   compareAppNames(before, after, change);
   const gates = (v: Vocabulary) =>

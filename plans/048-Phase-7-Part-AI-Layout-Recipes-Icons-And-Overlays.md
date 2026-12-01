@@ -104,7 +104,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - Question 6 was already settled on 2026-11-24 (`starter.ui@2`).
     - No code changed. The measurement scripts were scratch files and are described in the design note §18.
 
-- [ ] Task 2: Add `relative` position, inline insets, a layer token and overflow control (LF-45; backlog "Composition surface gaps")
+- [x] Task 2: Add `relative` position, inline insets, a layer token and overflow control (LF-45; backlog "Composition surface gaps")
   - Acceptance Criteria:
     - Functional:
       - `position` accepts `relative`. `insetLeft` and `insetRight` take `space.*` and project to `inset-inline-start` and `inset-inline-end`, following the existing rule that `Left`/`Right` mean inline start and end (§6.3).
@@ -146,6 +146,35 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `layer_orders_two_positioned_siblings` (browser): fails if paint order ignores the ladder.
     - `a_catalog_without_layers_projects_the_same_bytes`: rule 5.
     - `isolation_applies_only_when_layers_are_declared`.
+  - Notes (executed 2026-12-01):
+    - What changed:
+      - `styleProps` gains `insetLeft`, `insetRight`, `layer` and `overflow`, and `position` takes `relative`. Each prop has one entry in `scalar` (`src/validate/style.ts`), `mappings` (`src/css/style-props.ts`) and `styleTypes` (`src/sdk/gen.ts`), with no per-prop branch in `styleDeclarations`.
+      - `vocabulary.layers` is optional: 1–8 unique names in the vocabulary name grammar. `layer` uses `choices(vocabulary.layers ?? [])`, so a catalog without `layers` accepts no `layer` value. It projects `zIndex` as `indexOf + 1`.
+      - `baseCss` adds `:where([data-lf-ds]).lf_surface{isolation:isolate}` only when `layers` is declared.
+      - `classifyCatalogChange` calls removing a layer major, and adding or reordering one minor (`compareLayers` in `src/formats/catalog.ts`).
+      - Generators: `_Layer` is emitted only when the catalog declares `layers` or a definition lists `layer`, so existing generated files change only by `position`'s widened union. The digest lists `layer` values when declared.
+    - Design L.6 says the element and template schemas emit an `enum` for `layer`. They emit no value schema for any style prop today (`{}` and `expr`), so nothing was added there. The narrowing lives in the TS types and the digest. `schemas/ui-tree.json` is unchanged for the same reason. Only `schemas/catalog.json` changed.
+    - Corpus:
+      - `catalog/layers{,-duplicate,-too-many}`.
+      - `ui-tree/layer-insets-valid`, `ui-tree/layer-undeclared` and `ui-tree/overflow-injection`, over the new `common/layers-proof-catalog.json`.
+    - Tests:
+      - All seven named tests: the first five and the last two in `css-style-props.test.ts`, and the two browser tests in `css-browser.test.ts`.
+      - `layers_are_one_to_eight_unique_names` and `layer_ladder_changes_are_classified` (`vocabulary.test.ts`).
+      - `style_table_covers_every_fixed_prop_and_bounds` now covers the new props and their rejections.
+    - Rule 5: tree style output and the base sheet of a catalog without `layers` are byte-identical. Every design-system sheet grows by the four props' responsive rules (design L.5):
+      - starter 205,811 → 208,102 B (+2,291 raw, +241 gzip);
+      - certified 152,457 → 154,772 B;
+      - rack 164,425 → 166,680 B.
+
+      That is within §14's ≤ +6 KB for Tasks 2–4, leaving about 3.7 KB for Tasks 3–4. The `css-design-system.test.ts` baseline hashes were updated with that reason.
+    - Performance, measured under a host load average of about 22–27 from other workloads, A/B against `HEAD` in a scratch worktree:
+      - Validator agent-home: 1.645/1.718 µs/node on `HEAD` against 1.650/1.704 with the change. That is unchanged, but both fail the absolute 1.5 µs gate at this load.
+      - `styleDeclarations`: 0.560 vs 0.563 µs/node. Sheet times are within noise.
+      - The browser switch gate in `bench/css.bench.ts`, outside `bun run check`: it passed once on `HEAD`. With the change it failed in 3 of 3 runs, at 18.6–19.4 ms against 16.67 ms. It is load-sensitive (G33), and these runs do not show whether the change caused it.
+      - **Re-run `bench/validator.bench.ts` and `bench/css.bench.ts` on an idle machine before Task 13 closes.**
+    - Starter: `./ui` components widen through `position`. Their entries are in `register-0.5.0-starter.json` (34 symbols). `docs/adopters-0.5.md`'s LF-45 row now has Task 2's part; Tasks 3–5 extend it.
+    - Spec: §6.3 table rows and the logical-sides sentence, and §6.5 `layers` with its paragraph. Also `docs/styling.md`, `docs/formats.md`, and the backlog `position: relative` bullet (closed).
+    - No finding changes a later task.
 
 - [ ] Task 3: Place and span grid children, and let `basis` take a dimension (LF-45; backlog "Composition surface gaps")
   - Acceptance Criteria:

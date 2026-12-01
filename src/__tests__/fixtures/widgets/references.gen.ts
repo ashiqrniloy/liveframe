@@ -141,7 +141,7 @@ export const Stack = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly gap?: _Responsive<_Space>;
@@ -186,7 +186,7 @@ export const Text = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly textStyle?: _Responsive<_TextStyle>;
@@ -232,7 +232,7 @@ export const TextField = primitive<{
   readonly grow?: _Responsive<number>;
   readonly shrink?: _Responsive<number>;
   readonly basis?: _Responsive<number>;
-  readonly position?: _Responsive<"static" | "sticky">;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
   readonly insetTop?: _Responsive<_Space>;
   readonly insetBottom?: _Responsive<_Space>;
   readonly onChange?: _Intent | _LocalIntent | _Navigate;
