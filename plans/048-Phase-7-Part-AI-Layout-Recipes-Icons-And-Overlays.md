@@ -409,7 +409,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Docs and register: updated `docs/spec.md` §6.2 and §6.4 (dropping `:nth-child` from "Outside this projection"), `docs/formats.md`, `docs/styling.md`, `docs/adopters-0.5.md` (LF-51), and `scripts/release/api/register-0.5.0.json` (`states`, `recipeProperties`, `Recipe`, `ResolvedRecipe`, `ContrastFinding`, `design-system.json`).
     - No finding changes a later task.
 
-- [ ] Task 7: Declare named keyframe motions as design-system data (LF-51)
+- [x] Task 7: Declare named keyframe motions as design-system data (LF-51)
   - Acceptance Criteria:
     - Functional:
       - A design system may declare `motions` (proposal: at most 16), each `{ keyframes: 2–8 × { at: 0–100, opacity?, translateX?, translateY?, scale?, rotate? }, duration, easing, iterations: 1–16 | "infinite" }`. The keyframe properties are a closed list of compositor-friendly properties; no colour and no layout property.
@@ -452,6 +452,27 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `recipe_naming_an_undeclared_motion_is_unknown_name`.
     - `unused_motion_emits_no_keyframes`.
     - `animation_with_preset_motion_on_root_rest_is_rejected`.
+  - Notes (executed 2026-12-02):
+    - What changed:
+      - `src/formats/fixed.ts`: added `animation` to `recipeProperties`.
+      - `src/formats/dtcg.ts` and `src/formats/design-system.ts`: added `motionName` (`^[a-z][a-zA-Z0-9]{0,31}$`), `motionKeyframe` (`at` 0–100 plus optional `opacity` 0–1, `translateX`/`translateY` signed dimensions, `scale` 0–4, `rotate` −360..360 deg, `additionalProperties: false`), `motionDefinition` (`keyframes` 2–8, `duration` as `motion-duration` ref/literal, `easing` as `easing` ref/literal, `iterations` integer 1–16 or `"infinite"`), optional top-level `DesignSystem.motions` (up to 16 entries, merged by name across `extends` with child winning and still capped at 16), and `propertyKinds.animation = "animation"` (valid in any slot and state, never a `values` reference). Added `checkMotions` (first keyframe at 0, last at 100, strictly increasing `at`) and `checkMotionReferences` (validates `duration`/`easing` value references and checks recipe `animation` names against merged `motions`, including density overlays, rejecting undeclared names with `unknown-name`). Regenerated `schemas/design-system.json`.
+      - `src/resolve.ts`: keeps `animation` out of `ds.values` lookup and rejects resolved `root` `rest` recipes that combine `animation` with a preset `motion` other than `none` as `invalid-document` at `/recipes/<kind>.<variant>.root.rest/animation` (design K.4).
+      - `src/css/recipe.ts` and `src/css/design-system.ts`: `recipeDeclarations` and `stateDeclarations` accept optional `animations` map so `designSystemCss` projects `animation:lf_k_<digest>_<i> <duration> cubic-bezier(…) <iterations|infinite>` while callers without the map (such as renderer state detection) still observe `animation:<name>`. Added `keyframeRules` beside `motionRules` using pure-JS `sha256(utf8("<id>@<version>")).slice(0, 8)` (host-API-free) and sorted used-motion index across default and covered density tables, emitting one `@keyframes lf_k_<digest>_<i>` rule per used motion and `@media (prefers-reduced-motion:reduce){:where([data-lf-ds=…]) *{animation:none !important}}` only when a motion is used (leaving unused motions and the base sheet untouched; design K.5–K.6).
+      - `src/conformance/design-system.ts`: `designSystemSuite` checks that every used named motion projects to a `@keyframes lf_k_…` rule and that the reduced-motion `animation:none !important` guard is present.
+    - Corpus:
+      - `conformance/corpus/design-system/motions-valid.json`, `motion-disallowed-property.json`, `motion-unknown-name.json`, `motion-keyframes-unordered.json` and `motion-animation-preset-conflict.json` (plus `docs/` files).
+    - Tests:
+      - All seven named tests: `motion_rejects_a_property_outside_the_closed_list`, `motion_name_and_values_never_reach_css_as_text`, `recipe_naming_an_undeclared_motion_is_unknown_name`, `animation_with_preset_motion_on_root_rest_is_rejected` (`design-system.test.ts`); `unused_motion_emits_no_keyframes` (`css-design-system.test.ts`, plus `every_recipe_property_projects` updated for `animation`); `animation_runs_only_in_the_state_that_names_it` and `reduced_motion_disables_named_animations` (`motion-browser.ts`, running in both `react-motion-browser.test.tsx` and `dom-motion-browser.test.ts` across Chromium, Firefox and WebKit — 60/60 pass).
+      - `design_system_suite_covers_named_motions` (`conformance-design-system.test.ts`).
+      - Verification: `schemas --check`, `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `portability`, `corpus`, `api-stability`, `migration-guide`, `docs-spec-structure`, `authoring`, `cli-mcp`, and the full 205-file test suite (2,650 active tests) all pass (`authoring_results_match_mcp_json` hit a one-off load glitch during the parallel full run and passed cleanly on standalone re-run).
+    - Rule 5 & performance:
+      - Design-system sheets without used motions (including starter, certified and rack, and a system declaring unused `motions`) and `baseCss` are 100% byte-identical (baseline hashes unchanged).
+      - `bench/motion.bench.ts --production` (70-row commit removing 20 and reversing 50, budget ≤ 2 ms added commit in Chromium):
+        - Chromium: preset `motion` commit `+0.400 ms` / frame `+4.700 ms`; infinite `keyframe` commit `+0.000 ms` (`1.000 → 1.000 ms`) / frame `+0.300 ms` (`0.000 → 0.300 ms`), total `+0.300 ms`.
+        - WebKit: preset `motion` commit `+1.000 ms` / frame `+7.000 ms`; infinite `keyframe` commit `+1.000 ms` (`3.000 → 4.000 ms`) / frame `+1.000 ms`, total `+2.000 ms`.
+        - Firefox: preset `motion` commit `+1.000 ms` / frame `+7.000 ms`; infinite `keyframe` commit `+0.000 ms` (`2.000 → 2.000 ms`) / frame `+2.000 ms`, total `+2.000 ms`.
+    - Docs and register: updated `docs/spec.md` §6.2 and §6.4 (dropping "keyframes" from "Outside this projection"), `docs/formats.md`, `docs/styling.md`, `docs/adopters-0.5.md` (LF-51), and `scripts/release/api/register-0.5.0.json` (`DesignSystem`, `design-system.json`, `recipeProperties`, `Recipe`, `ResolvedRecipe`).
+    - No finding changes a later task.
 
 - [ ] Task 8: Allow a recipe overlay for a combination of axis values (LF-51)
   - Acceptance Criteria:

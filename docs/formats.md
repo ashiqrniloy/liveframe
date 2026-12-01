@@ -1069,7 +1069,8 @@ A named value is `{ kind, value }`. Its value follows the corresponding
 Shadow `color` accepts a declared theme role or a `{ role, alpha }` modifier; literal colours and `"none"` are rejected. An empty shadow array clears shadows.
 Offsets and spread are dimensions in −16384–16384; blur is nonnegative.
 To vary shadow alpha, use `{ "role": "shadow.ambient", "alpha": 0.14 }`. Names have at most 64 characters and use lowercase dotted segments.
-Maps hold at most 1024 design values and 16384 recipes. All numbers must be finite.
+Maps hold at most 1024 design values, 16384 recipes and 16 named `motions` (keys `^[a-z][a-zA-Z0-9]{0,31}$`). All numbers must be finite.
+Each motion holds 2–8 `keyframes` with strictly increasing `at` from 0 to 100 (first 0, last 100) and optional `opacity` (0–1), `translateX`/`translateY` (signed dimensions), `scale` (0–4) and `rotate` (−360–360 deg), plus `duration` (`motion-duration` reference or literal), `easing` (`easing` reference or literal) and `iterations` (integer 1–16 or `"infinite"`). `extends` merges `motions` by name (child wins, still at most 16).
 The system must supply every declared `space`, `radius`, `size` and breakpoint
 name with its matching kind.
 
@@ -1093,6 +1094,7 @@ slots, and a fixed Liveframe state. Recipes accept only the exported `recipeProp
 | `shadow`, `backdropBlur`, `backdropSaturate`, `transitionDuration`, `transitionTiming` | Respectively `shadow`, `backdrop-blur`, `saturation`, `motion-duration`, `easing` reference or literal |
 | `motion` | `none`, `fade`, `move` or `fade-move`, never a reference. Declared only in a `root` slot's `rest` recipe; a resolved value other than `none` needs a `transitionDuration` (`invalid-document` at `/recipes/<key>/motion` otherwise) |
 | `backgroundGradient` | `{ type: "linear", angle, stops }`, never a reference: `angle` in 0–360, `stops` 2–8 `{ color, at }` entries with `at` in 0–100 in non-decreasing order, and `color` a declared theme role, `"none"` or `{ role, alpha }` |
+| `animation` | Declared motion name (`^[a-z][a-zA-Z0-9]{0,31}$`), valid in any slot and state. An undeclared name is `unknown-name`; combining `animation` with a preset `motion` other than `none` on a resolved `root` `rest` recipe is `invalid-document` |
 
 A recipe may also carry an `extensions` map for properties its catalog declared in
 `vocabulary.extensions` (at most 64 per recipe). A `colour` extension takes a

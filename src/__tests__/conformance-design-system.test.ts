@@ -289,3 +289,77 @@ test("design_system_suite_covers_gradients_and_alternate", async () => {
     expect.stringMatching(/text\.default\.root\.rest \(stop 1\): text\.primary on text\.primary is 1/),
   );
 });
+
+test("design_system_suite_covers_named_motions", async () => {
+  const withMotion = {
+    ...certified,
+    motions: {
+      working: {
+        keyframes: [
+          { at: 0, opacity: 0.4 },
+          { at: 100, opacity: 1 },
+        ],
+        duration: "motion.fast",
+        easing: "expo-out",
+        iterations: "infinite",
+      },
+      unused: {
+        keyframes: [
+          { at: 0, rotate: 0 },
+          { at: 100, rotate: 360 },
+        ],
+        duration: { value: 500, unit: "ms" },
+        easing: [0, 0, 1, 1],
+        iterations: 1,
+      },
+    },
+    recipes: {
+      ...certified.recipes,
+      "button.primary.root.pending": { animation: "working" },
+    },
+  };
+  await Promise.all(designSystemSuite({ ...input, designSystems: [withMotion, rack] }).map((c) => c.run()));
+  // A disallowed keyframe property fails `every_design_system_installs`.
+  const bad = await fails("every_design_system_installs", {
+    designSystems: [
+      {
+        ...certified,
+        motions: {
+          working: {
+            keyframes: [
+              { at: 0, background: "red" },
+              { at: 100, opacity: 1 },
+            ],
+            duration: "motion.fast",
+            easing: "expo-out",
+            iterations: "infinite",
+          },
+        },
+      },
+    ],
+  });
+  expect(bad.details).toContainEqual(
+    expect.objectContaining({
+      kind: "invalid-document",
+      pointer: "/motions/working/keyframes/0/background",
+    }),
+  );
+  // A recipe naming an undeclared motion fails `every_design_system_installs`.
+  const missing = await fails("every_design_system_installs", {
+    designSystems: [
+      {
+        ...certified,
+        recipes: {
+          ...certified.recipes,
+          "button.primary.root.pending": { animation: "missing" },
+        },
+      },
+    ],
+  });
+  expect(missing.details).toContainEqual(
+    expect.objectContaining({
+      kind: "unknown-name",
+      pointer: "/recipes/button.primary.root.pending/animation",
+    }),
+  );
+});

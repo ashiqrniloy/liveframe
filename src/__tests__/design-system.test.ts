@@ -853,3 +853,375 @@ test("gradient_stop_rejects_a_literal_colour_and_css_text", async () => {
     ).ok,
   ).toBe(true);
 });
+
+const validMotion = {
+  keyframes: [
+    { at: 0, opacity: 0.4, translateX: { value: -2, unit: "px" as const } },
+    { at: 50, opacity: 1, scale: 1.1, rotate: 180 },
+    { at: 100, opacity: 0.4, translateY: { value: 2, unit: "px" as const }, rotate: 360 },
+  ],
+  duration: { value: 800, unit: "ms" as const },
+  easing: [0.2, 0, 0, 1] as const,
+  iterations: "infinite" as const,
+};
+
+test("motion_rejects_a_property_outside_the_closed_list", () => {
+  const validate = new Ajv2020({ strict: true, multipleOfPrecision: 8 }).compile(schemaDocument("design-system"));
+  const good = {
+    ...system,
+    values: {
+      ...system.values,
+      "duration.slow": { kind: "motion-duration" as const, value: { value: 800, unit: "ms" as const } },
+      "easing.standard": { kind: "easing" as const, value: [0.2, 0, 0, 1] as const },
+    },
+    motions: {
+      working: {
+        ...validMotion,
+        duration: "duration.slow",
+        easing: "easing.standard",
+      },
+    },
+    recipes: {
+      ...system.recipes,
+      "button.*.root.pending": { animation: "working" },
+    },
+  };
+  expect(validateDesignSystem(good, context).ok).toBe(true);
+  expect(validate(good)).toBe(true);
+  // Disallowed colour, layout and CSS properties inside keyframes fail with invalid-document.
+  for (const [field, value] of [
+    ["background", "red"],
+    ["color", "#fff"],
+    ["width", { value: 10, unit: "px" }],
+    ["padding", { value: 4, unit: "px" }],
+    ["transform", "scale(2)"],
+    ["animation", "working"],
+  ] as const) {
+    const doc = {
+      ...system,
+      motions: {
+        working: {
+          ...validMotion,
+          keyframes: [
+            { at: 0, [field]: value },
+            { at: 100, opacity: 1 },
+          ],
+        },
+      },
+    };
+    rejects(doc, "invalid-document", `/motions/working/keyframes/0/${field}`);
+  }
+  // Extra fields on a motion definition itself are rejected.
+  rejects(
+    { ...system, motions: { working: { ...validMotion, delay: 100 } } },
+    "invalid-document",
+    "/motions/working/delay",
+  );
+  // Keyframe count bounds (2–8), start at 0, end at 100 and strictly increasing `at` (design K.1).
+  rejects(
+    { ...system, motions: { working: { ...validMotion, keyframes: [{ at: 0, opacity: 1 }] } } },
+    "invalid-document",
+    "/motions/working/keyframes",
+  );
+  rejects(
+    {
+      ...system,
+      motions: {
+        working: {
+          ...validMotion,
+          keyframes: Array.from({ length: 9 }, (_, i) => ({ at: i * 10, opacity: 1 })),
+        },
+      },
+    },
+    "invalid-document",
+    "/motions/working/keyframes",
+  );
+  rejects(
+    {
+      ...system,
+      motions: {
+        working: {
+          ...validMotion,
+          keyframes: [
+            { at: 10, opacity: 0.4 },
+            { at: 100, opacity: 1 },
+          ],
+        },
+      },
+    },
+    "invalid-document",
+    "/motions/working/keyframes/0/at",
+  );
+  rejects(
+    {
+      ...system,
+      motions: {
+        working: {
+          ...validMotion,
+          keyframes: [
+            { at: 0, opacity: 0.4 },
+            { at: 90, opacity: 1 },
+          ],
+        },
+      },
+    },
+    "invalid-document",
+    "/motions/working/keyframes/1/at",
+  );
+  rejects(
+    {
+      ...system,
+      motions: {
+        working: {
+          ...validMotion,
+          keyframes: [
+            { at: 0, opacity: 0.4 },
+            { at: 50, opacity: 0.8 },
+            { at: 50, opacity: 0.9 },
+            { at: 100, opacity: 1 },
+          ],
+        },
+      },
+    },
+    "invalid-document",
+    "/motions/working/keyframes/2/at",
+  );
+  rejects(
+    {
+      ...system,
+      motions: {
+        working: {
+          ...validMotion,
+          keyframes: [
+            { at: 0, opacity: 0.4 },
+            { at: 60, opacity: 0.8 },
+            { at: 40, opacity: 0.9 },
+            { at: 100, opacity: 1 },
+          ],
+        },
+      },
+    },
+    "invalid-document",
+    "/motions/working/keyframes/2/at",
+  );
+  // At most 16 motions in a single document and across `extends`.
+  const seventeen = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, validMotion]));
+  rejects({ ...system, motions: seventeen }, "invalid-document", "/motions");
+  const parent = {
+    ...system,
+    id: "parent",
+    motions: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}`, validMotion])),
+  };
+  const child = {
+    ...system,
+    id: "child",
+    extends: "parent",
+    motions: Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`c${i}`, validMotion])),
+  };
+  const over = validateDesignSystem(child, { catalog, registry: { parent: parent as DesignSystem } });
+  expect(over.ok).toBe(false);
+  if (!over.ok)
+    expect(over.errors).toContainEqual(expect.objectContaining({ kind: "invalid-document", pointer: "/motions" }));
+});
+
+test("motion_name_and_values_never_reach_css_as_text", async () => {
+  const { designSystemCss } = await import("../css/index.ts");
+  // Injection strings in motion names and recipe `animation` are rejected and never reach CSS.
+  for (const badName of [
+    "working; color: red",
+    "working}",
+    "url(x)",
+    "var(--x)",
+    '"working"',
+    "/*comment*/",
+    "1working",
+    "bad-name",
+    "bad.name",
+    "a".repeat(33),
+  ]) {
+    const doc = { ...system, motions: { [badName]: validMotion } };
+    expect(validateDesignSystem(doc, context).ok).toBe(false);
+    expect(designSystemCss(doc as DesignSystem, context).ok).toBe(false);
+    const rec = { ...system, recipes: { ...system.recipes, "button.*.root.pending": { animation: badName } } };
+    expect(validateDesignSystem(rec, context).ok).toBe(false);
+    expect(designSystemCss(rec as DesignSystem, context).ok).toBe(false);
+  }
+  // Injection strings and out-of-range values in every motion field fail validation and never reach CSS.
+  for (const badMotion of [
+    { ...validMotion, keyframes: [{ at: "0; color:red" }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, opacity: "1; color:red" }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, opacity: 1.5 }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, opacity: -0.1 }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, translateX: "10px; color:red" }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, translateX: { value: 10, unit: "vh" } }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, translateY: { value: 20000, unit: "px" } }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, scale: "2; color:red" }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, scale: 4.1 }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, scale: -0.1 }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, rotate: "90deg; color:red" }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, rotate: 361 }, { at: 100 }] },
+    { ...validMotion, keyframes: [{ at: 0, rotate: -361 }, { at: 100 }] },
+    { ...validMotion, duration: "200ms; color:red" },
+    { ...validMotion, duration: { value: 60001, unit: "ms" } },
+    { ...validMotion, easing: "linear; color:red" },
+    { ...validMotion, easing: [2, 0, 0, 1] },
+    { ...validMotion, iterations: "infinite; color:red" },
+    { ...validMotion, iterations: "forever" },
+    { ...validMotion, iterations: 0 },
+    { ...validMotion, iterations: 17 },
+    { ...validMotion, iterations: 1.5 },
+  ]) {
+    const doc = {
+      ...system,
+      motions: { working: badMotion },
+      recipes: { ...system.recipes, "button.*.root.pending": { animation: "working" } },
+    };
+    const checked = validateDesignSystem(doc, context);
+    expect(checked.ok).toBe(false);
+    if (!checked.ok) expect(checked.errors[0]?.kind).toBe("invalid-document");
+    expect(designSystemCss(doc as DesignSystem, context).ok).toBe(false);
+  }
+  // Even a valid motion name never appears in the projected CSS: `@keyframes` uses a generated digest name.
+  const doc: DesignSystem = {
+    ...system,
+    motions: { secretWorkingName: validMotion },
+    recipes: { ...system.recipes, "button.*.root.pending": { animation: "secretWorkingName" } },
+  };
+  const projected = designSystemCss(doc, context);
+  expect(projected.ok).toBe(true);
+  if (projected.ok) {
+    expect(projected.value).not.toContain("secretWorkingName");
+    expect(projected.value).toMatch(/@keyframes lf_k_[0-9a-f]{8}_0\{/);
+  }
+});
+
+test("recipe_naming_an_undeclared_motion_is_unknown_name", () => {
+  rejects(
+    { ...system, recipes: { ...system.recipes, "button.*.root.pending": { animation: "missing" } } },
+    "unknown-name",
+    "/recipes/button.*.root.pending/animation",
+  );
+  // Unknown or wrong-kind duration/easing references inside a motion fail with unknown-name.
+  rejects(
+    { ...system, motions: { working: { ...validMotion, duration: "space.1" } } },
+    "unknown-name",
+    "/motions/working/duration",
+  );
+  rejects(
+    { ...system, motions: { working: { ...validMotion, easing: "missing.ease" } } },
+    "unknown-name",
+    "/motions/working/easing",
+  );
+  // `extends` merges motions by name, child wins, and child recipes can reference parent motions (K.3).
+  const parent: DesignSystem = {
+    ...system,
+    id: "parent",
+    motions: {
+      pulse: validMotion,
+      spin: {
+        keyframes: [
+          { at: 0, rotate: 0 },
+          { at: 100, rotate: 360 },
+        ],
+        duration: { value: 600, unit: "ms" },
+        easing: [0, 0, 1, 1],
+        iterations: "infinite",
+      },
+    },
+  };
+  const child: DesignSystem = {
+    ...system,
+    id: "child",
+    extends: "parent",
+    motions: {
+      pulse: {
+        keyframes: [
+          { at: 0, opacity: 0.2 },
+          { at: 100, opacity: 1 },
+        ],
+        duration: { value: 300, unit: "ms" },
+        easing: [0.4, 0, 0.2, 1],
+        iterations: 3,
+      },
+    },
+    recipes: {
+      ...system.recipes,
+      "button.*.root.pending": { animation: "spin" },
+      "button.*.label.pending": { animation: "pulse" },
+    },
+  };
+  expect(validateDesignSystem(child, { catalog, registry: { parent } }).ok).toBe(true);
+});
+
+test("animation_with_preset_motion_on_root_rest_is_rejected", () => {
+  // Same root rest recipe setting both `motion` (other than `none`) and `animation` is rejected (K.4).
+  rejects(
+    {
+      ...system,
+      motions: { working: validMotion },
+      recipes: {
+        ...system.recipes,
+        "button.default.root.rest": {
+          padding: "space.1",
+          transitionDuration: { value: 200, unit: "ms" },
+          motion: "fade",
+          animation: "working",
+        },
+      },
+    },
+    "invalid-document",
+    "/recipes/button.default.root.rest/animation",
+  );
+  // Cascaded across wildcard (`motion`) and variant (`animation`) is also rejected.
+  rejects(
+    {
+      ...system,
+      motions: { working: validMotion },
+      recipes: {
+        ...system.recipes,
+        "button.*.root.rest": {
+          padding: "space.1",
+          transitionDuration: { value: 200, unit: "ms" },
+          motion: "fade-move",
+        },
+        "button.default.root.rest": { animation: "working" },
+      },
+    },
+    "invalid-document",
+    "/recipes/button.default.root.rest/animation",
+  );
+  // `motion: "none"` with `animation` on root rest is allowed.
+  expect(
+    validateDesignSystem(
+      {
+        ...system,
+        motions: { working: validMotion },
+        recipes: {
+          ...system.recipes,
+          "button.default.root.rest": { padding: "space.1", motion: "none", animation: "working" },
+        },
+      },
+      context,
+    ).ok,
+  ).toBe(true);
+  // Preset `motion` on root rest with `animation` on a non-rest state or non-root slot is allowed.
+  expect(
+    validateDesignSystem(
+      {
+        ...system,
+        motions: { working: validMotion },
+        recipes: {
+          ...system.recipes,
+          "button.default.root.rest": {
+            padding: "space.1",
+            transitionDuration: { value: 200, unit: "ms" },
+            motion: "fade",
+          },
+          "button.default.root.pending": { animation: "working" },
+          "button.default.label.rest": { textColor: "ink", animation: "working" },
+        },
+      },
+      context,
+    ).ok,
+  ).toBe(true);
+});

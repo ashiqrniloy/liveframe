@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/motion-animation-preset-conflict.json",
+    "catalog": "../common/catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/recipes/button.primary.root.rest/animation"
+      }
+    ]
+  }
+}

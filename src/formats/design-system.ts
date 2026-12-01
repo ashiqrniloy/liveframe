@@ -13,6 +13,9 @@ import {
   duration,
   gradient,
   type LinearGradient,
+  type MotionDefinition,
+  motionDefinition,
+  motionName,
   roleName,
   type ShadowLayer,
   shadow,
@@ -78,6 +81,7 @@ const propertyKinds = {
   scrollbarTrackColor: "colour",
   motion: "motion",
   backgroundGradient: "gradient",
+  animation: "animation",
 } as const;
 const lineStyle = str({ maxLength: 6, enum: ["solid", "dashed", "none"] });
 /** Enter, exit and move motion of a node's root (spec §6.2): a closed library keyword, never a CSS string. */
@@ -93,15 +97,17 @@ type PropertyValue<P extends Property, Alpha = number | string> = (typeof proper
         ? Infer<typeof motionKind>
         : (typeof propertyKinds)[P] extends "gradient"
           ? LinearGradient<Alpha>
-          : (typeof propertyKinds)[P] extends "shadow"
-            ? ShadowLayer<Alpha> | readonly ShadowLayer<Alpha>[]
-            : Extract<DesignValue, { kind: (typeof propertyKinds)[P] }>["value"];
+          : (typeof propertyKinds)[P] extends "animation"
+            ? string
+            : (typeof propertyKinds)[P] extends "shadow"
+              ? ShadowLayer<Alpha> | readonly ShadowLayer<Alpha>[]
+              : Extract<DesignValue, { kind: (typeof propertyKinds)[P] }>["value"];
 /** An extension's literal: one of the design-value kinds an app may declare (`extensionKinds`). */
 export type ExtensionLiteral = Extract<DesignValue, { kind: (typeof extensionKinds)[number] }>["value"];
 export type Recipe = {
   readonly [P in Property]?:
     | PropertyValue<P>
-    | ((typeof propertyKinds)[P] extends "style" | "motion" | "gradient" ? never : string);
+    | ((typeof propertyKinds)[P] extends "style" | "motion" | "gradient" | "animation" ? never : string);
 } & {
   /** Role aliases of an axis overlay (`kind.axis:value.slot.state`): a role or family → another, once, at resolve time. */
   readonly roles?: Readonly<Record<string, string>>;
@@ -133,6 +139,8 @@ const fields = obj(
 export type DesignSystem = Omit<Infer<typeof fields>, "values" | "recipes"> & {
   readonly values: Readonly<Record<string, DesignValue>>;
   readonly recipes: Readonly<Partial<Record<RecipeKey, Recipe>>>;
+  /** Named keyframe motions (at most 16), referenced by the `animation` recipe property (spec §6.2). */
+  readonly motions?: Readonly<Record<string, MotionDefinition>>;
   /** Per-density overlays of `values` and `recipes`, keyed by declared non-default density names (spec §6.2). */
   readonly densities?: Readonly<
     Record<
@@ -155,6 +163,7 @@ function propertySchema(property: Property) {
   if (kind === "style") return lineStyle;
   if (kind === "motion") return motionKind;
   if (kind === "gradient") return gradient;
+  if (kind === "animation") return motionName;
   const schema = property === "translateY" || property === "outlineOffset" ? signedDimension : literalSchemas[kind];
   return { oneOf: [roleName, schema] };
 }
@@ -192,6 +201,10 @@ export const designSystemSchema = {
         16384,
       ),
       propertyNames: keyName,
+    },
+    motions: {
+      ...record(motionName.pattern, motionDefinition, 16),
+      propertyNames: motionName,
     },
     densities: {
       ...record(
@@ -286,11 +299,12 @@ function checkValueAndRecipeMaps(
   }
 }
 
-/** Checks the `values`, `recipes` and `densities` entries of one document; returns whether none failed. */
+/** Checks the `values`, `recipes`, `motions` and `densities` entries of one document; returns whether none failed. */
 function checkMaps(input: Record<string, unknown>, base: string, c: Checks, context: DesignSystemContext): boolean {
   const colours = new Set(context.catalog.vocabulary.colourRoles);
   const families = roleFamilies(colours);
   checkValueAndRecipeMaps(input, base, c, context, colours, families);
+  checkMotions(input, base, c);
   if (isRecord(input.densities)) {
     const declared = context.catalog.vocabulary.densities;
     for (const [density, overlay] of Object.entries(input.densities)) {
@@ -427,6 +441,7 @@ function checkRecipeProperty(
 type DesignLayer = {
   readonly values: Readonly<Record<string, DesignValue>>;
   readonly recipes: Readonly<Partial<Record<RecipeKey, Recipe>>>;
+  readonly motions?: Readonly<Record<string, MotionDefinition>>;
 };
 
 function mergeRecipes(
@@ -447,16 +462,19 @@ function mergeRecipes(
   }
 }
 
-/** Values, recipes and per-density overlays of every document in the chain, nearest document last. */
-function mergeChain(
-  chain: readonly DesignSystem[],
-): DesignLayer & { readonly densities: Readonly<Record<string, DesignLayer>> } {
+/** Values, recipes, motions and per-density overlays of every document in the chain, nearest document last. */
+function mergeChain(chain: readonly DesignSystem[]): DesignLayer & {
+  readonly motions: Readonly<Record<string, MotionDefinition>>;
+  readonly densities: Readonly<Record<string, DesignLayer>>;
+} {
   const values: Record<string, DesignValue> = Object.create(null);
   const recipes: Partial<Record<RecipeKey, Recipe>> = Object.create(null);
+  const motions: Record<string, MotionDefinition> = Object.create(null);
   const densityNames = new Set<string>();
   for (const ds of chain) {
     Object.assign(values, ds.values);
     mergeRecipes(recipes, ds.recipes);
+    if (ds.motions) Object.assign(motions, ds.motions);
     for (const name of Object.keys(ds.densities ?? {})) densityNames.add(name);
   }
   const densities: Record<string, DesignLayer> = Object.create(null);
@@ -472,7 +490,7 @@ function mergeChain(
     }
     densities[name] = { values: densityValues, recipes: densityRecipes };
   }
-  return { values, recipes, densities };
+  return { values, recipes, motions, densities };
 }
 
 function checkDeclaredVocabulary(
@@ -533,19 +551,43 @@ function checkAlphaReferences(
   }
 }
 
-/** Validates every reference, including inherited recipes hidden by a variant/state overlay. */
-function checkReferences(
+function checkMotionReferences(
   chain: readonly DesignLayer[],
   values: Readonly<Record<string, DesignValue>>,
   c: Checks,
   prefix = "",
 ): void {
+  for (const ds of chain)
+    for (const [name, motion] of Object.entries(ds.motions ?? {})) {
+      if (typeof motion.duration === "string" && values[motion.duration]?.kind !== "motion-duration")
+        c.reject(
+          `${prefix}${at(at("/motions", name), "duration")}`,
+          "Expected a motion-duration value reference",
+          "unknown-name",
+        );
+      if (typeof motion.easing === "string" && values[motion.easing]?.kind !== "easing")
+        c.reject(`${prefix}${at(at("/motions", name), "easing")}`, "Expected a easing value reference", "unknown-name");
+    }
+}
+
+/** Validates every reference, including inherited recipes and motions hidden by an overlay. */
+function checkReferences(
+  chain: readonly DesignLayer[],
+  values: Readonly<Record<string, DesignValue>>,
+  motions: Readonly<Record<string, MotionDefinition>>,
+  c: Checks,
+  prefix = "",
+): void {
   checkAlphaReferences(chain, values, c, prefix);
+  checkMotionReferences(chain, values, c, prefix);
   for (const ds of chain)
     for (const [key, recipe] of Object.entries(ds.recipes))
       for (const [property, value] of Object.entries(recipe ?? {})) {
         const kind = propertyKinds[property as Property];
-        if (
+        if (kind === "animation") {
+          if (typeof value === "string" && !Object.hasOwn(motions, value))
+            c.reject(`${prefix}${at(at("/recipes", key), property)}`, `Unknown motion: ${value}`, "unknown-name");
+        } else if (
           typeof value === "string" &&
           kind !== "colour" &&
           kind !== "typography" &&
@@ -604,7 +646,12 @@ function inheritedPointer(pointer: string, ordered: readonly DesignSystem[]): st
 export function prepareDesignSystem(
   doc: unknown,
   context: DesignSystemContext,
-): Result<DesignLayer & { readonly densities: Readonly<Record<string, DesignLayer>> }> {
+): Result<
+  DesignLayer & {
+    readonly motions: Readonly<Record<string, MotionDefinition>>;
+    readonly densities: Readonly<Record<string, DesignLayer>>;
+  }
+> {
   const c = documentChecks();
   const chain: DesignSystem[] = [];
   const seen = new Set<string>();
@@ -630,8 +677,9 @@ export function prepareDesignSystem(
   if (c.errors.length) return { ok: false, errors: c.errors };
   const ordered = chain.reverse();
   const merged = mergeChain(ordered);
+  if (Object.keys(merged.motions).length > 16) c.reject("/motions", "At most 16 motions");
   checkDeclaredVocabulary(merged.values, context.catalog.vocabulary, c);
-  checkReferences(ordered, merged.values, c);
+  checkReferences(ordered, merged.values, merged.motions, c);
   checkExtensionReferences(ordered, merged.values, context.catalog.vocabulary, c);
   cascadeRecipes(merged, context.catalog, (pointer, message, kind) =>
     c.reject(inheritedPointer(pointer, ordered), message, kind),
@@ -644,10 +692,10 @@ export function prepareDesignSystem(
       return overlay ? [{ values: overlay.values ?? {}, recipes: overlay.recipes ?? {} }] : [];
     });
     checkDeclaredVocabulary(effective.values, context.catalog.vocabulary, c, prefix);
-    checkReferences(overlays, effective.values, c, prefix);
+    checkReferences(overlays, effective.values, merged.motions, c, prefix);
     checkExtensionReferences(overlays, effective.values, context.catalog.vocabulary, c, prefix);
     if (baseErrors === 0) {
-      checkReferences(ordered, effective.values, c, prefix);
+      checkReferences(ordered, effective.values, merged.motions, c, prefix);
       checkExtensionReferences(ordered, effective.values, context.catalog.vocabulary, c, prefix);
     }
     cascadeRecipes(effective, context.catalog, (pointer, message, kind) => c.reject(prefix + pointer, message, kind));
@@ -681,6 +729,26 @@ function checkGradient(value: unknown, pointer: string, c: Checks, colours: Read
       if (previous !== undefined && stop.at < previous)
         c.reject(`${stopPointer}/at`, "Gradient stops must be in non-decreasing order");
       previous = stop.at;
+    }
+  }
+}
+
+/** Named keyframe motions start at 0, end at 100 and increase strictly in `at` (spec §6.2). */
+function checkMotions(input: Record<string, unknown>, base: string, c: Checks): void {
+  if (!isRecord(input.motions)) return;
+  for (const [name, entry] of Object.entries(input.motions)) {
+    if (c.errors.length >= 20) break;
+    if (!isRecord(entry) || !Array.isArray(entry.keyframes) || entry.keyframes.length < 2) continue;
+    const pointer = at(`${base}/motions`, name);
+    let previous: number | undefined;
+    for (const [i, frame] of entry.keyframes.entries()) {
+      if (!isRecord(frame) || typeof frame.at !== "number" || !Number.isFinite(frame.at)) continue;
+      const atPointer = `${at(at(pointer, "keyframes"), i)}/at`;
+      if (i === 0 && frame.at !== 0) c.reject(atPointer, "First keyframe must be at 0");
+      if (previous !== undefined && frame.at <= previous)
+        c.reject(atPointer, "Keyframes must be in strictly increasing order");
+      if (i === entry.keyframes.length - 1 && frame.at !== 100) c.reject(atPointer, "Last keyframe must be at 100");
+      previous = frame.at;
     }
   }
 }

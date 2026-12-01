@@ -31,11 +31,35 @@ const motion: DesignSystem = {
     },
   },
 };
+const keyframe: DesignSystem = {
+  ...base,
+  id: "keyframe",
+  motions: {
+    pulse: {
+      keyframes: [
+        { at: 0, opacity: 0.6 },
+        { at: 100, opacity: 1 },
+      ],
+      duration: "motion.fast",
+      easing: "expo-out",
+      iterations: "infinite",
+    },
+  },
+  recipes: {
+    ...base.recipes,
+    "text.default.root.rest": {
+      ...base.recipes["text.default.root.rest"],
+      animation: "pulse",
+    },
+  },
+};
 const projected = designSystemCss(motion, { catalog: catalog as Catalog, registry: {} });
 if (!projected.ok) throw new Error(JSON.stringify(projected.errors));
+const projectedKeyframe = designSystemCss(keyframe, { catalog: catalog as Catalog, registry: {} });
+if (!projectedKeyframe.ok) throw new Error(JSON.stringify(projectedKeyframe.errors));
 const server = await browserHost(
   new URL("./motion-client.tsx", import.meta.url).pathname,
-  `${proofSheets}\n${projected.value}`,
+  `${proofSheets}\n${projected.value}\n${projectedKeyframe.value}`,
   production,
 );
 const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
@@ -63,10 +87,12 @@ try {
       // Alternate so drift on a busy host lands on both sides.
       const plain = { commitMs: [] as number[], frameMs: [] as number[] };
       const moving = { commitMs: [] as number[], frameMs: [] as number[] };
+      const keyframed = { commitMs: [] as number[], frameMs: [] as number[] };
       for (let round = 0; round < 2; round++)
         for (const [system, into] of [
           ["certified", plain],
           ["motion", moving],
+          ["keyframe", keyframed],
         ] as const) {
           const result = await measure(system);
           into.commitMs.push(...result.commitMs);
@@ -76,19 +102,34 @@ try {
       const commitAdded = median(moving.commitMs) - median(plain.commitMs);
       const frameAdded = median(moving.frameMs) - median(plain.frameMs);
       const totalAdded = commitAdded + frameAdded;
+      const keyframeCommitAdded = median(keyframed.commitMs) - median(plain.commitMs);
+      const keyframeFrameAdded = median(keyframed.frameMs) - median(plain.frameMs);
+      const keyframeTotalAdded = keyframeCommitAdded + keyframeFrameAdded;
       metric(`motion.${name}.plainCommitMs`, median(plain.commitMs));
       metric(`motion.${name}.motionCommitMs`, median(moving.commitMs));
       metric(`motion.${name}.commitAddedMs`, commitAdded);
       metric(`motion.${name}.frameAddedMs`, frameAdded);
       metric(`motion.${name}.totalAddedMs`, totalAdded);
+      metric(`motion.${name}.keyframeCommitMs`, median(keyframed.commitMs));
+      metric(`motion.${name}.keyframeCommitAddedMs`, keyframeCommitAdded);
+      metric(`motion.${name}.keyframeFrameAddedMs`, keyframeFrameAdded);
+      metric(`motion.${name}.keyframeTotalAddedMs`, keyframeTotalAdded);
       console.log(
         `${name} (${production ? "production" : "development"}): commit ${median(plain.commitMs).toFixed(3)} → ${median(moving.commitMs).toFixed(3)} ms (added ${commitAdded.toFixed(3)}); next frame ${median(plain.frameMs).toFixed(3)} → ${median(moving.frameMs).toFixed(3)} ms (added ${frameAdded.toFixed(3)}); total added ${totalAdded.toFixed(3)} ms`,
       );
-      if (name === "chromium" && production)
+      console.log(
+        `${name} keyframe (${production ? "production" : "development"}): commit ${median(plain.commitMs).toFixed(3)} → ${median(keyframed.commitMs).toFixed(3)} ms (added ${keyframeCommitAdded.toFixed(3)}); next frame ${median(plain.frameMs).toFixed(3)} → ${median(keyframed.frameMs).toFixed(3)} ms (added ${keyframeFrameAdded.toFixed(3)}); total added ${keyframeTotalAdded.toFixed(3)} ms`,
+      );
+      if (name === "chromium" && production) {
         budget(
           commitAdded <= MAX_ADDED_MS,
           `motion adds ${commitAdded.toFixed(3)} ms to the commit (budget ${MAX_ADDED_MS} ms)`,
         );
+        budget(
+          keyframeCommitAdded <= MAX_ADDED_MS,
+          `keyframe motion adds ${keyframeCommitAdded.toFixed(3)} ms to the commit (budget ${MAX_ADDED_MS} ms)`,
+        );
+      }
     } finally {
       await browser.close();
     }

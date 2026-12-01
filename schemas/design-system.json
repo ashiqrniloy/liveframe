@@ -1949,6 +1949,11 @@
               ],
               "additionalProperties": false
             },
+            "animation": {
+              "maxLength": 32,
+              "pattern": "^[a-z][a-zA-Z0-9]{0,31}$",
+              "type": "string"
+            },
             "extensions": {
               "type": "object",
               "patternProperties": {
@@ -2047,6 +2052,195 @@
       "propertyNames": {
         "maxLength": 270,
         "pattern": "^[a-z][A-Za-z0-9-]*\\.(?:[a-z][A-Za-z0-9-]*(?::[a-z][A-Za-z0-9-]*)?|\\*)\\.[a-z][A-Za-z0-9-]*\\.[a-z][A-Za-z0-9-]*$",
+        "type": "string"
+      }
+    },
+    "motions": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z][a-zA-Z0-9]{0,31}$": {
+          "type": "object",
+          "properties": {
+            "keyframes": {
+              "minItems": 2,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "opacity": {
+                    "minimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "translateX": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "minimum": -16384,
+                        "maximum": 16384,
+                        "type": "number"
+                      },
+                      "unit": {
+                        "maxLength": 3,
+                        "enum": [
+                          "px",
+                          "rem"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "translateY": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "minimum": -16384,
+                        "maximum": 16384,
+                        "type": "number"
+                      },
+                      "unit": {
+                        "maxLength": 3,
+                        "enum": [
+                          "px",
+                          "rem"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "scale": {
+                    "minimum": 0,
+                    "maximum": 4,
+                    "type": "number"
+                  },
+                  "rotate": {
+                    "minimum": -360,
+                    "maximum": 360,
+                    "type": "number"
+                  },
+                  "at": {
+                    "minimum": 0,
+                    "maximum": 100,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "at"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "duration": {
+              "oneOf": [
+                {
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "minimum": 0,
+                      "maximum": 60000,
+                      "type": "number"
+                    },
+                    "unit": {
+                      "maxLength": 2,
+                      "enum": [
+                        "ms",
+                        "s"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "unit"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "easing": {
+              "oneOf": [
+                {
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "prefixItems": [
+                    {
+                      "minimum": 0,
+                      "maximum": 1,
+                      "type": "number"
+                    },
+                    {
+                      "minimum": -100,
+                      "maximum": 100,
+                      "type": "number"
+                    },
+                    {
+                      "minimum": 0,
+                      "maximum": 1,
+                      "type": "number"
+                    },
+                    {
+                      "minimum": -100,
+                      "maximum": 100,
+                      "type": "number"
+                    }
+                  ],
+                  "items": false
+                }
+              ]
+            },
+            "iterations": {
+              "oneOf": [
+                {
+                  "minimum": 1,
+                  "maximum": 16,
+                  "type": "integer"
+                },
+                {
+                  "maxLength": 8,
+                  "enum": [
+                    "infinite"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "required": [
+            "keyframes",
+            "duration",
+            "easing",
+            "iterations"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "maxProperties": 16,
+      "additionalProperties": false,
+      "propertyNames": {
+        "maxLength": 32,
+        "pattern": "^[a-z][a-zA-Z0-9]{0,31}$",
         "type": "string"
       }
     },

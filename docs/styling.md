@@ -291,6 +291,38 @@ nothing else: the renderer keeps a removed element (inert and `aria-hidden`)
 until it has faded out and slides moved siblings (spec §11). Reduced motion and
 the switching sequence compute a zero duration, so nothing plays.
 
+### Named keyframe motions
+
+A design system may declare up to 16 typed keyframe motions under `motions` and
+reference them from any slot and state with the `animation` recipe property:
+
+```ts
+motions: {
+  working: {
+    keyframes: [{ at: 0, opacity: 0.4 }, { at: 100, opacity: 1 }],
+    duration: "duration.slow",
+    easing: "easing.standard",
+    iterations: "infinite",
+  },
+},
+recipes: {
+  "progress.default.indicator.pending": { animation: "working" },
+}
+```
+
+Keyframes accept only compositor-friendly fields (`opacity`, `translateX`,
+`translateY`, `scale` and `rotate` in degrees) with strictly increasing `at`
+percentages from `0` to `100` (2–8 frames). `iterations` is an integer 1–16 or
+`"infinite"`. A resolved `root` `rest` recipe cannot combine `animation` with a
+preset `motion` other than `none`.
+
+The projection emits one `@keyframes` rule per used motion under a generated
+name `lf_k_<digest>_<i>` (hashed from `id@version` and sorted index, never
+author text) and adds a scoped `@media (prefers-reduced-motion:reduce)` rule
+setting `animation:none !important` in the design-system sheet. Unused motions
+emit nothing, and systems without named motions keep byte-identical base and
+design-system sheets.
+
 ## Switch without re-rendering
 
 After the next theme and design-system sheets have loaded, update all scope
@@ -351,8 +383,9 @@ from the renderer conformance suite's state-fixture requirement.
 
 ## Preferences and platform
 
-The projection handles reduced motion by setting transition durations to zero
-and removing the pressed offset. Reduced transparency forces the background-opacity
+The projection handles reduced motion by setting transition durations to zero,
+removing the pressed offset and (in design-system sheets that use named keyframe
+motions) setting `animation: none !important`. Reduced transparency forces the background-opacity
 multiplier to 1, removes backdrop filters and restores unmodified theme-role references
 for colour and shadow modifiers, even alpha 0. Theme-intrinsic alpha and explicit
 no-paint stay unchanged. It applies either when the OS asks for it

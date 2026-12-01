@@ -993,17 +993,17 @@
     "subpath": ".",
     "name": "DesignSystem",
     "change": "widened",
-    "reason": "Adds optional `densities`: per-density `{ values?, recipes? }` overlays keyed by declared non-default names from `vocabulary.densities`, projected under `[data-lf-density]` without adding classes (LF-45).",
-    "hostAction": "A design system that uses `densities` needs a 0.5.0 validator; an older one rejects it.",
-    "task": "048 T4"
+    "reason": "Adds optional `densities`: per-density `{ values?, recipes? }` overlays keyed by declared non-default names from `vocabulary.densities`, projected under `[data-lf-density]` without adding classes (LF-45). Adds optional `motions`: up to 16 named keyframe motions (`keyframes` 2–8 from `at: 0` to `100` over `opacity`, `translateX`, `translateY`, `scale` and `rotate`, plus `duration`, `easing` and `iterations` 1–16 or `\"infinite\"`), merged by name across `extends` (LF-51).",
+    "hostAction": "A design system that uses `densities` or `motions` needs a 0.5.0 validator; an older one rejects it.",
+    "task": "048 T4, 048 T7"
   },
   {
     "subpath": "./schemas/*",
     "name": "design-system.json",
     "change": "widened",
-    "reason": "Adds optional `densities` (at most 3 non-default density overlays, each holding optional `values` and `recipes` referencing `#/properties/values` and `#/properties/recipes`) (LF-45). A recipe accepts optional `backgroundGradient`: `{ type: \"linear\", angle: 0–360, stops }` with 2–8 stops of `{ color, at: 0–100 }`, each `color` a theme role, `none` or `{ role, alpha }` (LF-51).",
+    "reason": "Adds optional `densities` (at most 3 non-default density overlays, each holding optional `values` and `recipes` referencing `#/properties/values` and `#/properties/recipes`) (LF-45). A recipe accepts optional `backgroundGradient`: `{ type: \"linear\", angle: 0–360, stops }` with 2–8 stops of `{ color, at: 0–100 }`, each `color` a theme role, `none` or `{ role, alpha }` (LF-51). Adds optional top-level `motions` (up to 16 named keyframe motions) and recipe property `animation` (LF-51).",
     "hostAction": "None.",
-    "task": "048 T4, 048 T6"
+    "task": "048 T4, 048 T6, 048 T7"
   },
   {
     "subpath": ".",
@@ -1017,25 +1017,25 @@
     "subpath": ".",
     "name": "recipeProperties",
     "change": "widened",
-    "reason": "Adds `backgroundGradient`, a typed linear gradient whose stops are theme roles, `none` or `{ role, alpha }`; projected as `background-image: linear-gradient(...)` from `var()` references only, dropped to `background-image: none` under forced colours, and checked stop by stop by `auditContrast` (LF-51).",
+    "reason": "Adds `backgroundGradient`, a typed linear gradient whose stops are theme roles, `none` or `{ role, alpha }`; projected as `background-image: linear-gradient(...)` from `var()` references only, dropped to `background-image: none` under forced colours, and checked stop by stop by `auditContrast` (LF-51). Adds `animation`, naming a declared keyframe motion in any slot and state, projected to generated `@keyframes lf_k_<digest>_<i>` rules with a scoped reduced-motion `animation: none !important` guard in the design-system sheet (LF-51).",
     "hostAction": "A design system that uses it needs a 0.5.0 validator; an older one rejects it.",
-    "task": "048 T6"
+    "task": "048 T6, 048 T7"
   },
   {
     "subpath": ".",
     "name": "Recipe",
     "change": "widened",
-    "reason": "Adds optional `backgroundGradient` (LF-51).",
+    "reason": "Adds optional `backgroundGradient` and `animation` (LF-51).",
     "hostAction": "None.",
-    "task": "048 T6"
+    "task": "048 T6, 048 T7"
   },
   {
     "subpath": ".",
     "name": "ResolvedRecipe",
     "change": "widened",
-    "reason": "Adds optional `backgroundGradient`, with named stop alphas resolved to numbers and role aliases applied to stop roles (LF-51).",
-    "hostAction": "Code that switches over every resolved property handles `backgroundGradient`.",
-    "task": "048 T6"
+    "reason": "Adds optional `backgroundGradient` (with named stop alphas resolved to numbers and role aliases applied to stop roles) and optional `animation` (the declared motion name) (LF-51).",
+    "hostAction": "Code that switches over every resolved property handles `backgroundGradient` and `animation`.",
+    "task": "048 T6, 048 T7"
   },
   {
     "subpath": ".",

@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/motion-keyframes-unordered.json",
+    "catalog": "../common/catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/motions/working/keyframes/2/at"
+      }
+    ]
+  }
+}

@@ -144,6 +144,7 @@ function fillSlot(
   const wildcard = `${kind}.*.${slot}`;
   const specific = `${kind}.${variant}.${slot}`;
   let reportedMotion = false;
+  let reportedAnimationConflict = false;
   for (const values of axisCombinations(definition)) {
     const resolvedKey = `${kind}.${joinVariant(variant, values)}.${slot}`;
     if (axes.length) {
@@ -183,6 +184,21 @@ function fillSlot(
     ) {
       reportedMotion = true;
       reject(`/recipes/${specific}.rest/motion`, "motion needs a transition duration", "invalid-document");
+    }
+    // Named keyframe animation and preset motion both drive opacity and translate on root rest (spec §6.2).
+    if (
+      !reportedAnimationConflict &&
+      slot === "root" &&
+      rest?.animation !== undefined &&
+      rest.motion !== undefined &&
+      rest.motion !== "none"
+    ) {
+      reportedAnimationConflict = true;
+      reject(
+        `/recipes/${specific}.rest/animation`,
+        "animation cannot be combined with a preset motion on a root rest recipe",
+        "invalid-document",
+      );
     }
   }
 }
@@ -231,7 +247,7 @@ export function cascadeRecipes(
           typeof input === "string" &&
           Object.hasOwn(ds.values, input) &&
           !colourProperties.includes(property) &&
-          !["typography", "borderStyle", "outlineStyle", "motion"].includes(property)
+          !["typography", "borderStyle", "outlineStyle", "motion", "animation"].includes(property)
             ? ds.values[input]?.value
             : input;
         return [

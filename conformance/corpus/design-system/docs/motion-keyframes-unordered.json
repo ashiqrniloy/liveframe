@@ -1,0 +1,38 @@
+{
+  "format": "liveframe-design-system/1",
+  "id": "corpus",
+  "version": "1",
+  "values": {
+    "space.1": {
+      "kind": "spacing",
+      "value": {
+        "value": 4,
+        "unit": "px"
+      }
+    }
+  },
+  "motions": {
+    "working": {
+      "keyframes": [
+        { "at": 0, "opacity": 0.4 },
+        { "at": 50, "opacity": 0.8 },
+        { "at": 50, "opacity": 0.9 },
+        { "at": 100, "opacity": 1 }
+      ],
+      "duration": { "value": 400, "unit": "ms" },
+      "easing": [0.2, 0, 0, 1],
+      "iterations": 1
+    }
+  },
+  "recipes": {
+    "button.*.root.rest": {
+      "padding": "space.1"
+    },
+    "button.*.label.rest": {
+      "textColor": "ink"
+    },
+    "button.*.root.focus": {
+      "outlineColor": "focus"
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { baseCss, designSystemCss, extensionVar, slotClass, themeCss } from "../css/index.ts";
 import { variantKeys } from "../formats/axes.ts";
+import { prepareDesignSystem } from "../formats/design-system.ts";
 import {
   auditContrast,
   type ContrastFinding,
@@ -10,6 +11,7 @@ import {
   validateDesignSystem,
   validateTheme,
 } from "../index.ts";
+import { cascadeRecipes } from "../resolve.ts";
 import { type ConformanceCase, check } from "./case.ts";
 
 /** One audit finding as a test-runner message: the recipe, the pair, the ratio and the threshold. */
@@ -153,6 +155,30 @@ export function designSystemSuite({
               rule,
               "§6.4",
               unprojected.map((name) => `.${name} is not projected`),
+            );
+            // Every used named motion reaches the sheet as `@keyframes lf_k_…` with a reduced-motion guard (§6.4).
+            const prepared = value(prepareDesignSystem(system, options), rule, "§6.2");
+            const tables = [
+              cascadeRecipes(prepared, options.catalog),
+              ...(options.catalog.vocabulary.densities ?? []).flatMap((name) =>
+                Object.hasOwn(prepared.densities, name) && prepared.densities[name]
+                  ? [cascadeRecipes(prepared.densities[name], options.catalog)]
+                  : [],
+              ),
+            ];
+            const usedMotions = new Set(
+              tables.flatMap((table) =>
+                Object.values(table).flatMap((recipe) => (recipe?.animation === undefined ? [] : [recipe.animation])),
+              ),
+            );
+            const keyframeCount = (css.match(/@keyframes lf_k_/g) ?? []).length;
+            check(
+              keyframeCount === usedMotions.size && (!usedMotions.size || css.includes("animation:none !important")),
+              rule,
+              "§6.4",
+              keyframeCount !== usedMotions.size
+                ? [`Expected ${usedMotions.size} @keyframes rules, found ${keyframeCount}`]
+                : ["Missing reduced-motion animation:none guard"],
             );
           }
         }

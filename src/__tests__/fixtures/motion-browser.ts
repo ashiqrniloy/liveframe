@@ -28,7 +28,32 @@ const motion: DesignSystem = {
     },
   },
 };
-const sheets = [css(baseCss(catalog)), css(designSystemCss(motion, { catalog, registry: {} }))];
+/** Certified, with a named keyframe motion active only in the `pending` state. */
+const keyframed: DesignSystem = {
+  ...certified,
+  id: "keyframed",
+  values: { ...certified.values, "motion.test": { kind: "motion-duration", value: { value: 1000, unit: "ms" } } },
+  motions: {
+    working: {
+      keyframes: [
+        { at: 0, opacity: 0.4, translateX: { value: -4, unit: "px" } },
+        { at: 100, opacity: 1, translateX: { value: 4, unit: "px" } },
+      ],
+      duration: "motion.test",
+      easing: [0.2, 0, 0, 1],
+      iterations: "infinite",
+    },
+  },
+  recipes: {
+    ...certified.recipes,
+    "text.default.root.pending": { animation: "working" },
+  },
+};
+const sheets = [
+  css(baseCss(catalog)),
+  css(designSystemCss(motion, { catalog, registry: {} })),
+  css(designSystemCss(keyframed, { catalog, registry: {} })),
+];
 for (const name of ["certified", "rack"]) {
   const theme: Theme = await read(`${name}.theme`);
   sheets.push(css(themeCss(theme, catalog)));
@@ -256,6 +281,68 @@ export function motionBrowserTests(client: string, prefix = ""): void {
       await page.evaluate(() => window.motionTest.arrive(["c", "a", "d"]));
       for (const id of ["a", "c", "d"]) expect(await motions(page, id)).toEqual([]);
       expect(await page.evaluate(() => window.motionTest.order())).toEqual(["c", "a", "d"]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test(named("animation_runs_only_in_the_state_that_names_it"), async () => {
+    const page = await open(["a", "b"], "keyframed");
+    try {
+      const state = (id: string) =>
+        page.evaluate((rowId) => {
+          const el = window.motionTest.row(rowId);
+          if (!el) return null;
+          const computed = getComputedStyle(el);
+          const running = el
+            .getAnimations()
+            .filter((animation): animation is CSSAnimation => "animationName" in animation)
+            .map((animation) => animation.animationName);
+          return { animationName: computed.animationName, running };
+        }, id);
+      // At rest, neither row runs the named keyframe animation.
+      expect(await state("a")).toEqual({ animationName: "none", running: [] });
+      expect(await state("b")).toEqual({ animationName: "none", running: [] });
+      // Entering `pending` on row `a` starts the generated `@keyframes` animation on `a` only.
+      await page.evaluate(() => window.motionTest.row("a")?.setAttribute("data-pending", ""));
+      const pendingA = await state("a");
+      expect(pendingA?.animationName).toMatch(/^lf_k_[0-9a-f]{8}_0$/);
+      expect(pendingA?.animationName).not.toContain("working");
+      expect(pendingA?.running).toEqual([pendingA?.animationName ?? ""]);
+      expect(await motions(page, "a")).toEqual(["opacity", "translate"]);
+      expect(await state("b")).toEqual({ animationName: "none", running: [] });
+      // Leaving `pending` stops the animation.
+      await page.evaluate(() => window.motionTest.row("a")?.removeAttribute("data-pending"));
+      expect(await state("a")).toEqual({ animationName: "none", running: [] });
+      expect(await page.evaluate(() => window.motionTest.errors())).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test(named("reduced_motion_disables_named_animations"), async () => {
+    const page = await open(["a", "b"], "keyframed");
+    try {
+      await page.evaluate(() => window.motionTest.row("a")?.setAttribute("data-pending", ""));
+      const before = await page.evaluate(() => {
+        const el = window.motionTest.row("a")!;
+        return { name: getComputedStyle(el).animationName, count: el.getAnimations().length };
+      });
+      expect(before.name).toMatch(/^lf_k_[0-9a-f]{8}_0$/);
+      expect(before.count).toBe(1);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const reduced = await page.evaluate(() => {
+        const el = window.motionTest.row("a")!;
+        return { name: getComputedStyle(el).animationName, count: el.getAnimations().length };
+      });
+      expect(reduced).toEqual({ name: "none", count: 0 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      const restored = await page.evaluate(() => {
+        const el = window.motionTest.row("a")!;
+        return { name: getComputedStyle(el).animationName, count: el.getAnimations().length };
+      });
+      expect(restored.name).toBe(before.name);
+      expect(restored.count).toBe(1);
     } finally {
       await page.close();
     }

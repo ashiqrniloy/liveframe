@@ -22,7 +22,13 @@ const typeFields = {
   "font-size-adjust": "fontSizeAdjust",
 };
 type Property = (typeof recipeProperties)[number];
-const properties: { [P in Property]: (value: NonNullable<ResolvedRecipe[P]>, recipe: ResolvedRecipe) => string } = {
+const properties: {
+  [P in Property]: (
+    value: NonNullable<ResolvedRecipe[P]>,
+    recipe: ResolvedRecipe,
+    animations?: Readonly<Record<string, string>>,
+  ) => string;
+} = {
   backgroundColor: (value, recipe) =>
     `background-color:${value === noPaint || recipe.backgroundOpacity === undefined ? colourValue(value) : `color-mix(in srgb, ${colourValue(value)} calc(var(--lf-alpha) * 100%), transparent)`}`,
   textColor: (value) => `color:${colourValue(value)}`,
@@ -73,6 +79,7 @@ const properties: { [P in Property]: (value: NonNullable<ResolvedRecipe[P]>, rec
   motion: (value) => (value === "none" ? "" : `--lf-m:${value}`),
   backgroundGradient: (value) =>
     `background-image:linear-gradient(${value.angle}deg,${value.stops.map((stop) => `${colourValue(stop.color)} ${stop.at}%`).join(",")})`,
+  animation: (value, _recipe, animations) => `animation:${animations?.[value] ?? value}`,
 };
 
 /** A colour extension is a role or `none`; a value extension is the resolved literal. */
@@ -82,10 +89,10 @@ function extensionDeclaration(name: string, value: string | number | object): st
 }
 
 /** Input is the validated, flattened resolver output; fixed order makes comparison deterministic. */
-export function recipeDeclarations(recipe: ResolvedRecipe): string {
+export function recipeDeclarations(recipe: ResolvedRecipe, animations?: Readonly<Record<string, string>>): string {
   function declaration<P extends Property>(property: P): string {
     const value = recipe[property];
-    return value === undefined ? "" : properties[property](value, recipe);
+    return value === undefined ? "" : properties[property](value, recipe, animations);
   }
   const declarations = recipeProperties.map(declaration).filter(Boolean);
   if (recipe.transitionDuration !== undefined || recipe.transitionTiming !== undefined)

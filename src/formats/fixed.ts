@@ -183,6 +183,7 @@ export const recipeProperties = [
   "scrollbarTrackColor",
   "motion",
   "backgroundGradient",
+  "animation",
 ] as const;
 
 /**

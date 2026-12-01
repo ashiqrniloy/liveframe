@@ -1,4 +1,4 @@
-import { arr, bool, type Infer, num, obj, str } from "../schema.ts";
+import { arr, bool, type Infer, int, num, obj, str } from "../schema.ts";
 
 export const colourFields = obj(
   {
@@ -179,6 +179,39 @@ export const gradient = {
   properties: {
     ...gradientFields.properties,
     stops: { ...arr(gradientStop, { minItems: 2, maxItems: 8 }), items: gradientStopSchema },
+  },
+};
+export const motionName = str({ maxLength: 32, pattern: "^[a-z][a-zA-Z0-9]{0,31}$" });
+export const motionKeyframe = obj(
+  { at: num({ minimum: 0, maximum: 100 }) },
+  {
+    opacity: num({ minimum: 0, maximum: 1 }),
+    translateX: signedDimension,
+    translateY: signedDimension,
+    scale: num({ minimum: 0, maximum: 4 }),
+    rotate: num({ minimum: -360, maximum: 360 }),
+  },
+);
+export type MotionKeyframe = Infer<typeof motionKeyframe>;
+const motionFields = obj({
+  keyframes: arr(motionKeyframe, { minItems: 2, maxItems: 8 }),
+  duration: bool(),
+  easing: bool(),
+  iterations: bool(),
+});
+export type MotionDefinition = {
+  readonly keyframes: readonly MotionKeyframe[];
+  readonly duration: string | Infer<typeof duration>;
+  readonly easing: string | CubicBezier;
+  readonly iterations: number | "infinite";
+};
+export const motionDefinition = {
+  ...motionFields,
+  properties: {
+    ...motionFields.properties,
+    duration: { oneOf: [roleName, duration] },
+    easing: { oneOf: [roleName, cubicBezier] },
+    iterations: { oneOf: [int({ minimum: 1, maximum: 16 }), str({ maxLength: 8, enum: ["infinite"] })] },
   },
 };
 export type CubicBezier = readonly [number, number, number, number];

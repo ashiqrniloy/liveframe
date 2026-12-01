@@ -10,9 +10,17 @@ import {
   type RecipeKey,
   type ResolvedRecipe,
 } from "../formats/design-system.ts";
-import type { ColourValue, LinearGradient, ShadowLayer } from "../formats/dtcg.ts";
+import type {
+  ColourValue,
+  CubicBezier,
+  LinearGradient,
+  MotionDefinition,
+  MotionKeyframe,
+  ShadowLayer,
+} from "../formats/dtcg.ts";
 import { colourProperties } from "../formats/fixed.ts";
 import { catalogStates } from "../formats/vocabulary.ts";
+import { sha256, utf8 } from "../pack/hash.ts";
 import { cascadeRecipes } from "../resolve.ts";
 import {
   forcedEdgeDeclarations,
@@ -56,8 +64,12 @@ export function stateSelectorsFor(
 }
 
 /** The projection and conformance compare emitted declarations, including resolved defaults. */
-export function stateDeclarations(recipe: Parameters<typeof recipeDeclarations>[0], rest: string) {
-  const body = recipeDeclarations(recipe);
+export function stateDeclarations(
+  recipe: Parameters<typeof recipeDeclarations>[0],
+  rest: string,
+  animations?: Readonly<Record<string, string>>,
+) {
+  const body = recipeDeclarations(recipe, animations);
   return body === rest ? undefined : body;
 }
 
@@ -123,6 +135,7 @@ type DensityResolved = {
   readonly scope: string;
   readonly resolved: ResolvedTable;
   readonly alphaSlots: ReadonlySet<string>;
+  readonly animations: Readonly<Record<string, string>> | undefined;
 };
 
 function alphaSlotsOf(resolved: ResolvedTable): ReadonlySet<string> {
@@ -319,7 +332,7 @@ function densitySlotRules(
   const { key, state } = slot;
   for (const density of densities) {
     const dRestRecipe = density.resolved[`${key}.rest`] ?? {};
-    const dRest = recipeDeclarations(dRestRecipe);
+    const dRest = recipeDeclarations(dRestRecipe, density.animations);
     const dStateRecipe = density.resolved[`${key}.${state}` as RecipeKey] ?? {};
     if (state === "rest") {
       if (dRest !== rest)
@@ -331,8 +344,13 @@ function densitySlotRules(
         slot.forced.push(`${density.scope} ${slot.cls}{${forcedGradientDeclarations}}`);
       continue;
     }
-    const dState = recipeDeclarations(dStateRecipe);
-    const dBody = body !== undefined ? (dState === body ? undefined : dState) : stateDeclarations(dStateRecipe, dRest);
+    const dState = recipeDeclarations(dStateRecipe, density.animations);
+    const dBody =
+      body !== undefined
+        ? dState === body
+          ? undefined
+          : dState
+        : stateDeclarations(dStateRecipe, dRest, density.animations);
     if (dBody !== undefined)
       pushStateRule(
         density.scope,
@@ -365,6 +383,7 @@ function slotRules(
   guard: readonly string[],
   stateNames: readonly string[],
   densities: readonly DensityResolved[],
+  animations?: Readonly<Record<string, string>>,
 ): void {
   const key = `${definition.kind}.${variant}.${slotName}` as const;
   const root = `.${slotClass(definition.kind, variant, "root")}`;
@@ -372,8 +391,8 @@ function slotRules(
   const slot: SlotContext = { key, cls, root, state, condition, guard, stateNames, rules, forced, reduced };
   const restRecipe = resolved[`${key}.rest`] ?? {};
   const stateRecipe = resolved[`${key}.${state}` as RecipeKey] ?? {};
-  const rest = recipeDeclarations(restRecipe);
-  const body = state === "rest" ? rest : stateDeclarations(stateRecipe, rest);
+  const rest = recipeDeclarations(restRecipe, animations);
+  const body = state === "rest" ? rest : stateDeclarations(stateRecipe, rest, animations);
   const defaultPlaceholder = placeholderRules(
     scope,
     cls,
@@ -405,6 +424,7 @@ function stateRules(
   reduced: string[],
   guard: readonly string[],
   densities: readonly DensityResolved[],
+  animations?: Readonly<Record<string, string>>,
 ): void {
   const selectors = stateSelectorsFor(context.catalog.vocabulary);
   const stateNames = catalogStates(context.catalog.vocabulary);
@@ -429,6 +449,7 @@ function stateRules(
             guard,
             stateNames,
             densities,
+            animations,
           );
 }
 
@@ -464,6 +485,82 @@ function motionRules(
   return { used, enter, exit };
 }
 
+function frameDeclarations(frame: MotionKeyframe): string {
+  const parts: string[] = [];
+  if (frame.opacity !== undefined) parts.push(`opacity:${frame.opacity}`);
+  if (frame.translateX !== undefined || frame.translateY !== undefined) {
+    const x = frame.translateX ? `${frame.translateX.value}${frame.translateX.unit}` : "0";
+    const y = frame.translateY ? `${frame.translateY.value}${frame.translateY.unit}` : "0";
+    parts.push(`translate:${x} ${y}`);
+  }
+  if (frame.scale !== undefined) parts.push(`scale:${frame.scale}`);
+  if (frame.rotate !== undefined) parts.push(`rotate:${frame.rotate}deg`);
+  return parts.join(";");
+}
+
+function animationValuesFor(
+  names: readonly string[],
+  keyframeNames: Readonly<Record<string, string>>,
+  motions: Readonly<Record<string, MotionDefinition>>,
+  values: Readonly<Record<string, DesignValue>>,
+): Readonly<Record<string, string>> {
+  const result: Record<string, string> = Object.create(null);
+  for (const name of names) {
+    const motion = motions[name];
+    const keyframeName = keyframeNames[name];
+    if (!motion || !keyframeName) continue;
+    const dur =
+      typeof motion.duration === "string"
+        ? (values[motion.duration]?.value as { readonly value: number; readonly unit: string })
+        : motion.duration;
+    const ease = typeof motion.easing === "string" ? (values[motion.easing]?.value as CubicBezier) : motion.easing;
+    result[name] = `${keyframeName} ${dur.value}${dur.unit} cubic-bezier(${ease.join(",")}) ${motion.iterations}`;
+  }
+  return result;
+}
+
+/**
+ * Emits one `@keyframes` rule per used motion, sorted by name, named `lf_k_<digest>_<i>` so document-global
+ * names never collide across systems and never contain author text (spec §6.2, §6.4). Unused motions emit nothing.
+ */
+function keyframeRules(
+  system: DesignSystem,
+  motions: Readonly<Record<string, MotionDefinition>>,
+  values: Readonly<Record<string, DesignValue>>,
+  resolved: ResolvedTable,
+  densityLayers: readonly {
+    readonly resolved: ResolvedTable;
+    readonly values: Readonly<Record<string, DesignValue>>;
+  }[],
+): {
+  readonly keyframes: string[];
+  readonly animations: Readonly<Record<string, string>> | undefined;
+  readonly densityAnimations: readonly (Readonly<Record<string, string>> | undefined)[];
+} {
+  const used = new Set<string>();
+  for (const table of [resolved, ...densityLayers.map((entry) => entry.resolved)])
+    for (const recipe of Object.values(table)) if (recipe?.animation !== undefined) used.add(recipe.animation);
+  if (!used.size)
+    return { keyframes: [], animations: undefined, densityAnimations: densityLayers.map(() => undefined) };
+  const names = [...used].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const digest = sha256(utf8(`${system.id}@${system.version}`)).slice(0, 8);
+  const keyframeNames: Record<string, string> = Object.create(null);
+  const keyframes: string[] = [];
+  for (const [index, name] of names.entries()) {
+    const motion = motions[name];
+    if (!motion) continue;
+    const generated = `lf_k_${digest}_${index}`;
+    keyframeNames[name] = generated;
+    const frames = motion.keyframes.map((frame) => `${frame.at}%{${frameDeclarations(frame)}}`).join("");
+    keyframes.push(`@keyframes ${generated}{${frames}}`);
+  }
+  return {
+    keyframes,
+    animations: animationValuesFor(names, keyframeNames, motions, values),
+    densityAnimations: densityLayers.map((layer) => animationValuesFor(names, keyframeNames, motions, layer.values)),
+  };
+}
+
 /** Sorted breakpoint widths for the responsive layer. */
 function breakpoints(
   prepared: { readonly values: Readonly<Record<string, DesignValue>> },
@@ -495,17 +592,30 @@ export function designSystemCss(system: DesignSystem, context: DesignSystemConte
   const reducedAttr = `${dsAttr}[data-lf-transparency=reduced]`;
   const vocabulary = context.catalog.vocabulary;
   const coveredDensities = (vocabulary.densities ?? []).filter((name) => Object.hasOwn(prepared.value.densities, name));
-  const densities: DensityResolved[] = [];
+  const densityLayers: {
+    readonly scope: string;
+    readonly resolved: ResolvedTable;
+    readonly alphaSlots: ReadonlySet<string>;
+    readonly values: Readonly<Record<string, DesignValue>>;
+  }[] = [];
   for (const name of coveredDensities) {
     const layer = prepared.value.densities[name];
     if (!layer) continue;
     const table = cascadeRecipes(layer, context.catalog);
-    densities.push({
+    densityLayers.push({
       scope: `:where(${dsAttr}[data-lf-density=${cssString(name)}])`,
       resolved: table,
       alphaSlots: alphaSlotsOf(table),
+      values: layer.values,
     });
   }
+  const keyframed = keyframeRules(system, prepared.value.motions, prepared.value.values, resolved, densityLayers);
+  const densities: DensityResolved[] = densityLayers.map((entry, i) => ({
+    scope: entry.scope,
+    resolved: entry.resolved,
+    alphaSlots: entry.alphaSlots,
+    animations: keyframed.densityAnimations[i],
+  }));
   const motion = motionRules(system, context, resolved);
   // `--lf-motion` lets the renderer ask the wrapper once whether this system moves anything at all.
   const defaultTokens = tokenVariables(prepared.value, vocabulary);
@@ -531,10 +641,14 @@ export function designSystemCss(system: DesignSystem, context: DesignSystemConte
       Object.keys(prepared.value.densities[name]?.recipes ?? {}).map((key) => key.slice(key.lastIndexOf(".") + 1)),
     ),
   ]);
-  stateRules(scope, context, resolved, rules, forced, reduced, suppressed(declared), densities);
+  stateRules(scope, context, resolved, rules, forced, reduced, suppressed(declared), densities, keyframed.animations);
   // After every state rule, so a kept exiting element ends at `opacity: 0` whatever state it was in.
   if (motion.enter.length) rules.push(`@starting-style{${motion.enter.join(",")}{opacity:0}}`);
   if (motion.exit.length) rules.push(`${motion.exit.join(",")}{opacity:0}`);
+  if (keyframed.keyframes.length) {
+    rules.push(...keyframed.keyframes);
+    rules.push(`@media (prefers-reduced-motion:reduce){${scope} *{animation:none !important}}`);
+  }
   if (reduced.length) {
     const block = reduced.join("");
     rules.push(`@media (prefers-reduced-transparency:reduce){${block}}`);

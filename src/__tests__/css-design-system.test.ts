@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { stateSelectors } from "../css/design-system.ts";
-import { designSystemCss, slotClass } from "../css/index.ts";
+import { baseCss, designSystemCss, slotClass } from "../css/index.ts";
 import { recipeDeclarations } from "../css/recipe.ts";
 import type { RecipeKey } from "../formats/design-system.ts";
 import { recipeProperties } from "../formats/fixed.ts";
@@ -93,6 +93,7 @@ test("every_recipe_property_projects", () => {
         { color: "none", at: 100 },
       ],
     },
+    animation: "working",
   };
   expect(Object.keys(recipe).sort()).toEqual([...recipeProperties].sort());
   const declarations = recipeDeclarations(recipe).split(";");
@@ -133,6 +134,7 @@ test("every_recipe_property_projects", () => {
     "scrollbar-color:var(--lf-c-surface_scrollbar) var(--lf-c-surface_well)",
     "--lf-m:fade-move",
     "background-image:linear-gradient(135deg,var(--lf-c-surface_base) 0%,color-mix(in oklab, var(--lf-c-accent_primary) 20%, transparent) 50%,transparent 100%)",
+    "animation:working",
     "transition-property:background-color,color,border-color,outline-color,opacity,translate,box-shadow,backdrop-filter",
   ]);
 });
@@ -757,4 +759,132 @@ test("alternate_orders_after_rest_and_scopes_non_root_slots_through_root", () =>
   // `alternate` adds no forced-colours Highlight outline.
   const forced = css.split("@media (forced-colors:active){")[1] ?? "";
   expect(forced).not.toContain(":nth-child(even)");
+});
+
+test("unused_motion_emits_no_keyframes", () => {
+  const base = systems[0]!;
+  const baseline = sheet(base);
+  const pulse = {
+    keyframes: [
+      { at: 0, opacity: 0.4, translateX: { value: -4, unit: "px" as const } },
+      { at: 50, opacity: 1, scale: 1.05, rotate: 90 },
+      { at: 100, opacity: 0.4, translateY: { value: 4, unit: "px" as const }, rotate: 180 },
+    ],
+    duration: "motion.fast",
+    easing: "expo-out",
+    iterations: "infinite" as const,
+  };
+  const spin = {
+    keyframes: [
+      { at: 0, rotate: 0 },
+      { at: 100, rotate: 360 },
+    ],
+    duration: { value: 600, unit: "ms" as const },
+    easing: [0, 0, 1, 1] as const,
+    iterations: 2,
+  };
+  // Declaring motions without referencing any in recipes keeps output byte-identical (rule 5, K.5–K.6).
+  const unused: DesignSystem = {
+    ...base,
+    motions: { pulse, spin },
+  };
+  expect(sheet(unused)).toBe(baseline);
+  expect(sheet(unused)).not.toContain("@keyframes");
+  expect(sheet(unused)).not.toContain("animation:none !important");
+
+  // Using one of two motions emits only that one `@keyframes` rule and the scoped reduced-motion guard.
+  const oneUsed: DesignSystem = {
+    ...unused,
+    recipes: {
+      ...base.recipes,
+      "button.primary.root.pending": { animation: "pulse" },
+    },
+  };
+  const cssOne = sheet(oneUsed);
+  const kfMatches = [...cssOne.matchAll(/@keyframes (lf_k_[0-9a-f]{8}_\d+)\{([^}]*(?:\{[^}]*\}[^}]*)*)\}/g)];
+  expect(kfMatches).toHaveLength(1);
+  const generatedName = kfMatches[0]?.[1] ?? "";
+  expect(generatedName).toMatch(/^lf_k_[0-9a-f]{8}_0$/);
+  expect(cssOne).not.toContain("pulse");
+  expect(cssOne).not.toContain("spin");
+  expect(cssOne).toContain(
+    `@keyframes ${generatedName}{0%{opacity:0.4;translate:-4px 0}50%{opacity:1;scale:1.05;rotate:90deg}100%{opacity:0.4;translate:0 4px;rotate:180deg}}`,
+  );
+  expect(cssOne).toContain(`animation:${generatedName} 150ms cubic-bezier(0.16,1,0.3,1) infinite`);
+  expect(cssOne).toContain(
+    '@media (prefers-reduced-motion:reduce){:where([data-lf-ds="certified@1.0.0"]) *{animation:none !important}}',
+  );
+  // Base sheet stays unchanged (K.6).
+  const baseSheet = baseCss(catalog);
+  expect(baseSheet.ok).toBe(true);
+  if (baseSheet.ok) expect(baseSheet.value).not.toContain("animation:none");
+
+  // Two used motions get sorted indices 0 (`pulse`) and 1 (`spin`), and a different version gets a different digest.
+  const twoUsed: DesignSystem = {
+    ...oneUsed,
+    recipes: {
+      ...oneUsed.recipes,
+      "button.primary.label.pending": { animation: "spin" },
+    },
+  };
+  const cssTwo = sheet(twoUsed);
+  expect(cssTwo.match(/@keyframes lf_k_/g)).toHaveLength(2);
+  expect(cssTwo).toContain(`@keyframes ${generatedName}{`);
+  const secondName = generatedName.replace(/_0$/, "_1");
+  expect(cssTwo).toContain(`@keyframes ${secondName}{0%{rotate:0deg}100%{rotate:360deg}}`);
+  expect(cssTwo).toContain(`animation:${secondName} 600ms cubic-bezier(0,0,1,1) 2`);
+
+  const otherVersion = sheet({ ...oneUsed, version: "2.0.0" });
+  const otherName = /@keyframes (lf_k_[0-9a-f]{8}_0)\{/.exec(otherVersion)?.[1];
+  expect(otherName).toBeDefined();
+  expect(otherName).not.toBe(generatedName);
+
+  // `extends`: child's motion overrides parent's motion by name (K.3).
+  const childResult = designSystemCss(
+    {
+      ...oneUsed,
+      id: "certified-child",
+      extends: oneUsed.id,
+      motions: {
+        pulse: {
+          keyframes: [
+            { at: 0, opacity: 0.2 },
+            { at: 100, opacity: 0.9 },
+          ],
+          duration: { value: 250, unit: "ms" },
+          easing: [0.4, 0, 0.2, 1],
+          iterations: 3,
+        },
+      },
+    },
+    { catalog, registry: { [oneUsed.id]: oneUsed } },
+  );
+  expect(childResult.ok).toBe(true);
+  if (childResult.ok) {
+    expect(childResult.value).toContain("0%{opacity:0.2}100%{opacity:0.9}");
+    expect(childResult.value).toContain("250ms cubic-bezier(0.4,0,0.2,1) 3");
+  }
+
+  // Density overlay overriding a referenced duration re-projects the `animation` declaration under `[data-lf-density]`.
+  const densityCatalog: Catalog = {
+    ...catalog,
+    vocabulary: { ...catalog.vocabulary, densities: ["comfortable", "compact"] },
+  };
+  const withDensity = designSystemCss(
+    {
+      ...oneUsed,
+      densities: {
+        compact: {
+          values: { "motion.fast": { kind: "motion-duration", value: { value: 80, unit: "ms" } } },
+        },
+      },
+    },
+    { catalog: densityCatalog, registry: {} },
+  );
+  expect(withDensity.ok).toBe(true);
+  if (withDensity.ok) {
+    expect(withDensity.value).toContain(`animation:${generatedName} 150ms cubic-bezier(0.16,1,0.3,1) infinite`);
+    expect(withDensity.value).toContain(`:where([data-lf-ds="certified@1.0.0"][data-lf-density="compact"])`);
+    expect(withDensity.value).toContain(`animation:${generatedName} 80ms cubic-bezier(0.16,1,0.3,1) infinite`);
+  }
 });
