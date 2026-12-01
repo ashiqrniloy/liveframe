@@ -176,7 +176,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Spec: §6.3 table rows and the logical-sides sentence, and §6.5 `layers` with its paragraph. Also `docs/styling.md`, `docs/formats.md`, and the backlog `position: relative` bullet (closed).
     - No finding changes a later task.
 
-- [ ] Task 3: Place and span grid children, and let `basis` take a dimension (LF-45; backlog "Composition surface gaps")
+- [x] Task 3: Place and span grid children, and let `basis` take a dimension (LF-45; backlog "Composition surface gaps")
   - Acceptance Criteria:
     - Functional:
       - `placeArea` takes one area name with the pattern of `area` rows (`src/validate/style.ts:73`) and projects to `grid-area`. `columnSpan` and `rowSpan` take an integer from 1 to 12, the bound `columns` already uses, and project to `grid-column: span N` and `grid-row: span N`.
@@ -212,6 +212,28 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `column_span_rejects_zero_fractions_and_thirteen`.
     - `basis_number_keeps_px_and_basis_token_projects_a_variable`: fails if an existing `basis: 80` changes bytes (design G.4: numbers are bounded 0–100, so `240` is already invalid).
     - `grid_child_spans_two_tracks` (browser): fails if the child's width equals one track.
+  - Notes (executed 2026-12-01):
+    - What changed:
+      - `styleProps` gains `placeArea`, `columnSpan` and `rowSpan` (48 props total; `schemas/catalog.json` updated to `maxItems: 48` and enum entries).
+      - `src/validate/style.ts`: `placeArea` matches `^[a-zA-Z][a-zA-Z0-9_-]*$` (≤ 64 chars) and rejects `auto`, `span` and the CSS-wide keywords (`inherit`, `initial`, `unset`, `revert`, `revert-layer`, `default`) case-insensitively (design G.1); `columnSpan` and `rowSpan` share an integer `1–12` check (design G.2); `basis` shares the existing `number` and `isDimension(..., false)` checks without `fit` or `fr` (design G.3–G.4).
+      - `src/css/style-props.ts`: `placeArea` projects `gridArea` as an unquoted identifier, `columnSpan`/`rowSpan` project `gridColumn`/`gridRow: span N`, and `basis` keeps `${value}px` for numbers and uses `dimension(value)` for tokens/`fill`/`ch`/`%`.
+      - `src/sdk/gen.ts`: adds `_Basis = number | _Length | "fill" | `${number}ch` | `${number}%`` in `prelude`, maps `basis: "_Basis"`, `placeArea: "string"`, `columnSpan: "number"`, `rowSpan: "number"`, and adds the `basis` value set in the digest. Regenerated proof, reference and starter `.gen.ts`/digest files and updated `src/__tests__/fixtures/mcp-texts.json` (both `generated_types` and the packed `ui.gen.ts` hash).
+    - Corpus:
+      - `common/grid-child-catalog.json`, `catalog/grid-child-props`, `ui-tree/grid-child-basis-valid`, `ui-tree/place-area-injection`, `ui-tree/place-area-keyword`, `ui-tree/column-span-out-of-range`, `ui-tree/basis-fit-rejected` and `ui-tree/basis-fr-rejected`.
+    - Tests:
+      - All four named tests (`place_area_rejects_a_name_outside_the_pattern`, `column_span_rejects_zero_fractions_and_thirteen`, `basis_number_keeps_px_and_basis_token_projects_a_variable` in `css-style-props.test.ts`; `grid_child_spans_two_tracks` in `css-browser.test.ts`).
+      - `every_style_prop_maps` and `style_table_covers_every_fixed_prop_and_bounds` cover all three new props and widened `basis`.
+      - Full verification: `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `api-stability`, `migration-guide`, `cli-mcp`, `conformance-renderer-browser` (38/38) and the full `src`/`proof`/`packages` test suite all pass (2,598 pass + 38 conformance-renderer-browser + 1 cli-mcp, 0 fail).
+    - Rule 5 / sheet byte deltas: numeric `basis` and base sheets are byte-identical. Design-system sheets grow by the three new props' responsive rules:
+      - starter: 208,102 → 209,746 B (+1,644 raw, +208 gzip; cumulative Tasks 2–3: +3,935 raw / +449 gzip, within §14's ≤ +6 KB budget for Tasks 2–4);
+      - certified: 154,772 → 156,434 B (+1,662 B);
+      - rack: 166,680 → 168,297 B (+1,617 B).
+      The `css-design-system.test.ts` baseline hashes were updated accordingly.
+    - Performance (measured under host load average ~18–24):
+      - `bench/css.bench.ts` passed all gates (`style_declarations_per_node`: 1.303 µs/node; `validateTheme` 0.183/0.246 ms; `validateDesignSystem + resolveRecipes` 21.242 ms ≤ 50 ms).
+      - `bench/validator.bench.ts` hit the same host-load slowdown as Task 2 (load ~18–24; agent-home 2.607 µs/node vs 1.5 µs gate). **Carry forward Task 2's note: re-run `bench/validator.bench.ts` and `bench/css.bench.ts` on an idle machine before Task 13 closes.**
+    - Docs and registers: updated `docs/spec.md` §6.3, `docs/styling.md`, `docs/adopters-0.5.md`, `scripts/release/api/register-0.5.0.json`, `scripts/release/api/register-0.5.0-starter.json` (34 `./ui` symbols widened via `basis`), and closed the `basis` bullet (and the whole "Composition surface gaps from the parity re-proof" entry) in `plans/backlog.md`.
+    - No finding changes a later task.
 
 - [ ] Task 4: Query containers below the surface, and a density axis (LF-45)
   - Acceptance Criteria:

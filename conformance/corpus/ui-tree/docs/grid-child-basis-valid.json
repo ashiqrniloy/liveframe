@@ -1,0 +1,63 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "box",
+    "props": {},
+    "style": {
+      "columns": ["1fr", "1fr", "1fr"],
+      "area": ["head head side", "main main side"]
+    },
+    "children": [
+      {
+        "id": "root/c1",
+        "kind": "box",
+        "props": {},
+        "style": {
+          "placeArea": "head",
+          "basis": 80
+        }
+      },
+      {
+        "id": "root/c2",
+        "kind": "box",
+        "props": {},
+        "style": {
+          "columnSpan": {
+            "base": 1,
+            "bp.md": 2
+          },
+          "rowSpan": 2,
+          "basis": "size.rail"
+        }
+      },
+      {
+        "id": "root/c3",
+        "kind": "box",
+        "props": {},
+        "style": {
+          "basis": "fill"
+        }
+      },
+      {
+        "id": "root/c4",
+        "kind": "box",
+        "props": {},
+        "style": {
+          "basis": "24ch"
+        }
+      },
+      {
+        "id": "root/c5",
+        "kind": "box",
+        "props": {},
+        "style": {
+          "basis": "50%"
+        }
+      }
+    ]
+  }
+}

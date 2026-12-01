@@ -46,13 +46,13 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Disposition: existing P3 retained by the owner on 2026-10-25 (plan 002 Task 9 carry-over F1; plans/evidence/002-impact-analysis.md).
 - Section: Phase 2 (spec §5, §6.3)
 - Priority: P3
-- Status: scheduled in [plan 048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) with LF-45. `position: relative` closed by plan 048 Task 2; `basis` units remain for Task 3.
-- Source: plans/002-Phase-0-Parity-Re-Proof.md (G30, G31); G30 and G31 closed by plans/016-Phase-7-Part-C-Styling-Paint-Alpha-Contrast-And-Native-Parts.md Task 6. Open: `position: relative` and `basis`, which neither adopter raised.
+- Status: closed by [plan 016](016-Phase-7-Part-C-Styling-Paint-Alpha-Contrast-And-Native-Parts.md) Task 6 (G30, G31) and [plan 048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) Tasks 2–3 (`position: relative`, `basis` dimensions).
+- Source: plans/002-Phase-0-Parity-Re-Proof.md (G30, G31); G30 and G31 closed by plans/016-Phase-7-Part-C-Styling-Paint-Alpha-Contrast-And-Native-Parts.md Task 6; `position: relative` and `basis` closed by plan 048 Tasks 2–3.
 - What:
   - ~~Give `icon` a way to take a tone (G30).~~ Resolved by plan 016 Task 6: the proof catalog's `icon` lists the existing `tone` style prop, and the row markers and kicker pass it. No library change.
   - ~~Give `tab` a content slot so a count can carry its own face (G31).~~ Resolved by plan 016 Task 6: an optional `count` prop drawn in a `count` slot, so `All` and `12` are separate runs.
   - ~~`position` has no `relative` (no visual effect today).~~ Resolved by plan 048 Task 2: `position: "relative"` with logical `insetLeft`/`insetRight`, a declared `layer` ladder and `overflow: visible | clip`.
-  - `basis` accepts only px, so a flex ratio needs nested `width` + `grow` + `shrink`.
+  - ~~`basis` accepts only px, so a flex ratio needs nested `width` + `grow` + `shrink`.~~ Resolved by plan 048 Task 3: `basis` also accepts `space.*`, `size.*`, `fill` and bounded `ch`/`%` while keeping 0–100 numbers as `px` (`fit` and `fr` remain rejected).
 - Why: all four are inside the ≤ 1% pixel bar today and none blocks Phase 1's freeze, but each is a real look or layout tool that composition code will ask for. They are composition-surface decisions (a style prop or a slot), not proof fixes.
 
 ## Later-phase gaps from the Phase 0 reports

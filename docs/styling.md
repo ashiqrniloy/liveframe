@@ -181,7 +181,13 @@ from the catalog's `vocabulary.layers` and projects `z-index` as the name's
 inside the surface and never over the host's own chrome; portal content is
 outside it. `overflow` takes `visible` or `clip` only. `clip` clips without
 creating a scroll container, so sticky descendants still stick to the nearest
-real scroller; scrolling belongs to the `scroll` kind.
+real scroller; scrolling belongs to the `scroll` kind. `placeArea` places a
+grid child in a named area (`grid-area: <name>`) matching the area-name
+pattern (at most 64 characters, rejecting `auto`, `span` and CSS-wide keywords
+case-insensitively). `columnSpan` and `rowSpan` take an integer from 1 to 12
+and project to `grid-column: span N` and `grid-row: span N`. `basis` accepts a
+finite number from 0 to 100 (unchanged `px`), or `space.*`, `size.*`, `fill`,
+or bounded `ch` / `%` (0–100); `fit` and `fr` are rejected.
 When a system mixes `px` and `rem` breakpoint units, ordering currently assumes
 a 16px root font size; use one unit for consistent ordering at other root sizes.
 

@@ -47,6 +47,7 @@ with breakpoints bp.sm, bp.md.
 - size: size.glyph, size.panel, size.row
 - length: a space or size name
 - dimension: a length, fill, fit, <n>ch or <n>%
+- basis: a number (0-100 px), length, fill, <n>ch or <n>%
 - track: a length or <n>fr
 - surface: surface.base, surface.raised, surface.well, surface.hover, surface.active, surface.selected, surface.scrim, surface.scrollbar
 - fill: accent.fill, accent.soft, status.critical.fill, diagnostic.error, diagnostic.warning, diagnostic.success, diagnostic.info
@@ -63,7 +64,8 @@ with breakpoints bp.sm, bp.md.
 - textAlign: start|center|end
 - position: static|relative|sticky
 - width, height, minWidth, maxWidth, minHeight, maxHeight: dimension
-- grow, shrink, basis: number
+- grow, shrink: number
+- basis: basis
 - columns, rows: track[]
 - area: string[]
 - surface: surface

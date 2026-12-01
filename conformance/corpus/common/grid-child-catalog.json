@@ -1,0 +1,38 @@
+{
+  "format": "liveframe-catalog/1",
+  "catalogId": "proof.ui@1",
+  "description": "Corpus catalog with grid child placement and basis.",
+  "vocabulary": {
+    "colourRoles": ["ink", "focus"],
+    "typographyRoles": ["body"],
+    "surfaceTypography": "body",
+    "surfaceRoles": [],
+    "fillableRoles": [],
+    "tones": {},
+    "space": ["space.0", "space.1"],
+    "radius": [],
+    "size": ["size.rail"],
+    "breakpoints": ["bp.md"]
+  },
+  "definitions": [
+    {
+      "kind": "box",
+      "description": "A layout box.",
+      "variants": ["default"],
+      "defaultVariant": "default",
+      "slots": ["root"],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": "any",
+      "events": {},
+      "styleProps": ["columns", "rows", "area", "placeArea", "columnSpan", "rowSpan", "basis"],
+      "a11y": {
+        "role": "none"
+      }
+    }
+  ]
+}

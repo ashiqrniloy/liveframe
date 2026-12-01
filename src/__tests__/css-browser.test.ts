@@ -1295,3 +1295,34 @@ test("layer_orders_two_positioned_siblings", async () => {
     await page.close();
   }
 });
+
+test("grid_child_spans_two_tracks", async () => {
+  const page = await browser.newPage();
+  try {
+    const grid = `${inline({ columns: ["1fr", "1fr", "1fr"] })};display:grid;width:300px`;
+    const spanTwo = `${inline({ columnSpan: 2 })};height:20px`;
+    const spanOne = "height:20px";
+    const namedGrid = `${inline({ columns: ["1fr", "1fr"], area: ["head head", "nav main"] })};display:grid;width:200px`;
+    const placed = `${inline({ placeArea: "head" })};height:20px`;
+    const flexRow = "display:flex;width:400px";
+    const basisChild = `${inline({ basis: "size.rail", grow: 0, shrink: 0 })};height:20px`;
+    await mountLayered(
+      page,
+      `<div style='${grid}'><div id="two" style='${spanTwo}'></div><div id="one" style='${spanOne}'></div></div>` +
+        `<div style='${namedGrid}'><div id="head" style='${placed}'></div></div>` +
+        `<div style='${flexRow}'><div id="rail" style='${basisChild}'></div></div>`,
+    );
+    const widths = await page.evaluate(() => ({
+      two: document.getElementById("two")?.getBoundingClientRect().width ?? 0,
+      one: document.getElementById("one")?.getBoundingClientRect().width ?? 0,
+      head: document.getElementById("head")?.getBoundingClientRect().width ?? 0,
+      rail: document.getElementById("rail")?.getBoundingClientRect().width ?? 0,
+    }));
+    expect(widths.one).toBe(100);
+    expect(widths.two).toBe(200);
+    expect(widths.head).toBe(200);
+    expect(widths.rail).toBeGreaterThan(0);
+  } finally {
+    await page.close();
+  }
+});

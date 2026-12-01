@@ -442,8 +442,10 @@ Style props are layout-only and token-constrained:
 | `padding`, `gap`, `margin` (per side or axis) | `space.*` |
 | `direction`, `align`, `justify`, `wrap`, `textAlign` | Enums (`align` on `button` places its content) |
 | `width`, `height`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight` | `space.*`, `size.*`, `fill`, `fit`, or bounded `ch` / `%`. Fractions (`fr`) are rejected as `invalid-prop`; they belong only in grid `columns` / `rows` |
-| `grow`, `shrink`, `basis` | Bounded numbers |
+| `grow`, `shrink` | Bounded numbers (0–100) |
+| `basis` | A bounded number (0–100, projected as `px`), or `space.*`, `size.*`, `fill`, or bounded `ch` / `%` (0–100); `fit` and `fr` are rejected as `invalid-prop` |
 | `columns`, `rows`, `area` (grid) | Bounded track lists, or area names; each track a fraction, `space.*` or `size.*` |
+| `placeArea`, `columnSpan`, `rowSpan` (grid child) | One area name (`^[a-zA-Z][a-zA-Z0-9_-]*$`, at most 64 characters, excluding `auto`, `span` and CSS-wide keywords, emitted as an identifier), or an integer from 1 to 12 (`grid-column` / `grid-row: span N`) |
 | `position` | `static`, `relative` or `sticky` |
 | `insetTop`, `insetBottom`, `insetLeft`, `insetRight` | `space.*`; `insetLeft`/`insetRight` are logical inline start and end |
 | `layer` | A declared layer name (§6.5); it projects `z-index` as the name's 1-based place in the ladder and stacks within the surface |

@@ -222,11 +222,12 @@ test("new_states_validate_and_project_in_order", () => {
 // The 0.2.1 projection of the proof catalog with each proof design system, hashed before the
 // vocabulary widened. Plan 022's other tasks touched no CSS projection. Plan 027 T3 added the `hint`
 // kind to both proof design systems, which grew each sheet by that kind's rules alone. 0.3.0 projects
-// the same bytes. Plan 048 T2 added four style props (`insetLeft`, `insetRight`, `layer`, `overflow`),
-// which grew each sheet by their responsive rules alone (design L.5).
+// the same bytes. Plan 048 T2 added four style props (`insetLeft`, `insetRight`, `layer`, `overflow`)
+// and T3 added three (`placeArea`, `columnSpan`, `rowSpan`), growing each sheet by their responsive
+// rules alone (design L.5, G.*).
 const baseline: Record<string, { bytes: number; sha256: string }> = {
-  certified: { bytes: 154772, sha256: "62f41753c32317fd29789d89277c9d3b46320d081b11c386a70d0f12813e05cf" },
-  rack: { bytes: 166680, sha256: "81d99f733f983d22844cb82f6a661ecf727a6db9c3d38d2d65003abc8e6d436c" },
+  certified: { bytes: 156434, sha256: "5c2a44cf5beda67e74b058ae6cfee2b566ec5acdafa67b5cc67e475fd00fe74f" },
+  rack: { bytes: 168297, sha256: "301273c3c3699b54be97503ea5f3c04f5c4504bba140e909a10b14a96f9e0e2b" },
 };
 
 test("unused_new_states_leave_css_byte_identical", () => {

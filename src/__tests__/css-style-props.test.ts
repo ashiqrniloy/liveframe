@@ -38,6 +38,9 @@ const cases = {
   columns: [["2fr", space], "gridTemplateColumns", "minmax(0, 2fr) var(--lf-v-space_0)"],
   rows: [["1fr"], "gridTemplateRows", "minmax(0, 1fr)"],
   area: [["head head", "main side"], "gridTemplateAreas", '"head head" "main side"'],
+  placeArea: ["main", "gridArea", "main"],
+  columnSpan: [2, "gridColumn", "span 2"],
+  rowSpan: [3, "gridRow", "span 3"],
   surface: ["surface.base", "backgroundColor", "var(--lf-c-surface_base)"],
   fill: [
     catalog.vocabulary.fillableRoles[0]!,
@@ -231,4 +234,84 @@ test("isolation_applies_only_when_layers_are_declared", () => {
   const rule = ":where([data-lf-ds]).lf_surface{isolation:isolate}";
   expect(withLayers.value.split("\n").filter((line) => line !== rule)).toEqual(without.value.split("\n"));
   expect(withLayers.value).toContain(rule);
+});
+
+test("place_area_rejects_a_name_outside_the_pattern", () => {
+  expect(styleDeclarations({ placeArea: "main" }, catalog).style).toEqual({ gridArea: "main" });
+  expect(styleDeclarations({ placeArea: "side_1-a" }, catalog).style).toEqual({ gridArea: "side_1-a" });
+  expect(styleDeclarations({ placeArea: "a".repeat(64) }, catalog).style).toEqual({ gridArea: "a".repeat(64) });
+  expect(styleDeclarations({ placeArea: { base: "main", "bp.md": "side" } }, catalog).style).toMatchObject({
+    "--lf-r-placeArea__base__gridArea": "main",
+    "--lf-r-placeArea__bp_md__gridArea": "side",
+  });
+  for (const value of [
+    "a / span 99",
+    "",
+    ".",
+    "1main",
+    "a".repeat(65),
+    "auto",
+    "Auto",
+    "span",
+    "SPAN",
+    "inherit",
+    "initial",
+    "unset",
+    "revert",
+    "revert-layer",
+    "Revert-Layer",
+    "default",
+    "main; color:red",
+    "main}",
+    "url(x)",
+    "var(--x)",
+    '"main"',
+    "/*main*/",
+    2,
+  ])
+    expect(thrown({ placeArea: value })).toMatchObject([{ kind: "invalid-prop", pointer: "/style/placeArea" }]);
+});
+
+test("column_span_rejects_zero_fractions_and_thirteen", () => {
+  expect(styleDeclarations({ columnSpan: 1, rowSpan: 12 }, catalog).style).toEqual({
+    gridColumn: "span 1",
+    gridRow: "span 12",
+  });
+  expect(styleDeclarations({ columnSpan: { base: 1, "bp.md": 2 } }, catalog).style).toMatchObject({
+    "--lf-r-columnSpan__base__gridColumn": "span 1",
+    "--lf-r-columnSpan__bp_md__gridColumn": "span 2",
+  });
+  for (const prop of ["columnSpan", "rowSpan"] as const) {
+    for (const value of [0, -1, 1.5, 13, Number.NaN, Number.POSITIVE_INFINITY, "2", "span 2; color:red"])
+      expect(thrown({ [prop]: value })).toMatchObject([{ kind: "invalid-prop", pointer: `/style/${prop}` }]);
+  }
+});
+
+test("basis_number_keeps_px_and_basis_token_projects_a_variable", () => {
+  expect(styleDeclarations({ basis: 0 }, catalog).style).toEqual({ flexBasis: "0px" });
+  expect(styleDeclarations({ basis: 80 }, catalog).style).toEqual({ flexBasis: "80px" });
+  expect(styleDeclarations({ basis: "size.rail" }, catalog).style).toEqual({ flexBasis: "var(--lf-v-size_rail)" });
+  expect(styleDeclarations({ basis: "space.2" }, catalog).style).toEqual({ flexBasis: "var(--lf-v-space_2)" });
+  expect(styleDeclarations({ basis: "fill" }, catalog).style).toEqual({ flexBasis: "100%" });
+  expect(styleDeclarations({ basis: "24ch" }, catalog).style).toEqual({ flexBasis: "24ch" });
+  expect(styleDeclarations({ basis: "50%" }, catalog).style).toEqual({ flexBasis: "50%" });
+  expect(styleDeclarations({ basis: { base: "fill", "bp.md": "size.rail" } }, catalog).style).toMatchObject({
+    "--lf-r-basis__base__flexBasis": "100%",
+    "--lf-r-basis__bp_md__flexBasis": "var(--lf-v-size_rail)",
+  });
+  for (const value of [
+    "fit",
+    "1fr",
+    240,
+    101,
+    -1,
+    "101%",
+    "101ch",
+    "space.missing",
+    "24px",
+    "10%; color:red",
+    "var(--x)",
+    "url(x)",
+  ])
+    expect(thrown({ basis: value })).toMatchObject([{ kind: "invalid-prop", pointer: "/style/basis" }]);
 });

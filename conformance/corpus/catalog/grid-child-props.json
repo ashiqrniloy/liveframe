@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/grid-child-props.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

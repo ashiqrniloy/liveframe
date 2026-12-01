@@ -114,7 +114,7 @@
             }
           },
           "styleProps": {
-            "maxItems": 45,
+            "maxItems": 48,
             "type": "array",
             "items": {
               "maxLength": 64,
@@ -150,6 +150,9 @@
                 "columns",
                 "rows",
                 "area",
+                "placeArea",
+                "columnSpan",
+                "rowSpan",
                 "surface",
                 "fill",
                 "radius",

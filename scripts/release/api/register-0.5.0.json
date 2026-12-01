@@ -67,9 +67,9 @@
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers`, 1–8 unique names lowest first, and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer` and `overflow` (LF-45).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers`, 1–8 unique names lowest first, and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `placeArea`, `columnSpan` and `rowSpan` (LF-45).",
     "hostAction": "None.",
-    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2"
+    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3"
   },
   {
     "subpath": ".",
@@ -977,9 +977,9 @@
     "subpath": ".",
     "name": "styleProps",
     "change": "widened",
-    "reason": "Adds `insetLeft` and `insetRight` (`space.*`, projected to `inset-inline-start`/`inset-inline-end`), `layer` (a declared layer name, projected to `z-index` by its place in the ladder) and `overflow` (`visible` or `clip`). `position` also accepts `relative` (LF-45).",
+    "reason": "Adds `insetLeft` and `insetRight` (`space.*`, projected to `inset-inline-start`/`inset-inline-end`), `layer` (a declared layer name, projected to `z-index` by its place in the ladder), `overflow` (`visible` or `clip`), `placeArea` (area name projected to `grid-area`), and `columnSpan`/`rowSpan` (integer 1–12 projected to `grid-column`/`grid-row: span N`). `position` also accepts `relative`, and `basis` also accepts `space.*`, `size.*`, `fill` and bounded `ch`/`%` while keeping 0–100 numbers as `px` (LF-45).",
     "hostAction": "A tree that uses them needs a 0.5.0 validator; an older one rejects it.",
-    "task": "048 T2"
+    "task": "048 T2, 048 T3"
   },
   {
     "subpath": ".",
