@@ -141,6 +141,7 @@ function stateCase(
               [key.replace(/rest$/, "focus"), {}],
             ]),
         ),
+        "button.primary.root.alternate": { opacity: 0.7 },
         "button.primary.root.selected": { opacity: 0.5 },
       },
     })),

@@ -2,12 +2,14 @@
 export const noPaint = "none";
 
 /**
- * The fixed state vocabulary, in source order: `rest` first, then the overlays in cascade order
- * (spec §6.2). `current`, `mixed`, `pending` and `readonly` sit between `selected` and `invalid`.
- * Apps add their own through `vocabulary.states` (spec §5); these twelve are never replaced.
+ * The fixed state vocabulary, in source order: `rest` first, then `alternate`, then the overlays in
+ * cascade order (spec §6.2). `current`, `mixed`, `pending` and `readonly` sit between `selected`
+ * and `invalid`. Apps add their own through `vocabulary.states` (spec §5); these thirteen are never
+ * replaced.
  */
 export const states = [
   "rest",
+  "alternate",
   "hover",
   "active",
   "focus",
@@ -180,6 +182,7 @@ export const recipeProperties = [
   "scrollbarThumbColor",
   "scrollbarTrackColor",
   "motion",
+  "backgroundGradient",
 ] as const;
 
 /**

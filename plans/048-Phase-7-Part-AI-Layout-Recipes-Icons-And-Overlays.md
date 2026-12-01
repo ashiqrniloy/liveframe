@@ -348,7 +348,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Docs and registers: added the pinned-column TSX example and design T.4 `alternate` note to `packages/starter/README.md`, extended the LF-45 row in `docs/adopters-0.5.md`, and updated `scripts/release/api/register-0.5.0-starter.json` (`./definitions` `TableCell` widened; `./ui`, `./v2/definitions` and `./v2/ui` `TableCell` entries updated).
     - No finding changes a later task.
 
-- [ ] Task 6: Add a typed gradient value and a zebra rule (LF-51)
+- [x] Task 6: Add a typed gradient value and a zebra rule (LF-51)
   - Acceptance Criteria:
     - Functional:
       - A recipe property `backgroundGradient` (proposal) takes `{ type: "linear", angle: 0–360, stops: 2–8 × { color, at: 0–100 } }`. Each `color` is a theme role, `none` or `{ role, alpha }`, checked by the existing `checkColour`. Stops must be in ascending `at` order.
@@ -388,6 +388,26 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `gradient_is_dropped_in_forced_colours`.
     - `contrast_audit_checks_every_gradient_stop`.
     - `alternate_recipe_styles_even_children_and_yields_to_hover` (browser).
+  - Notes (executed 2026-12-01):
+    - What changed:
+      - `src/formats/fixed.ts`: added `backgroundGradient` to `recipeProperties` and `alternate` directly after `rest` in `states` (13 library states; `vocabulary.ts` automatically forbids an app state from colliding with `alternate`).
+      - `src/formats/dtcg.ts` and `src/formats/design-system.ts`: added `gradientStop`, `GradientStop`, `LinearGradient`, `gradient` schema (`type: "linear"`, `angle: 0–360`, `stops: 2–8 × { color, at: 0–100 }`), `propertyKinds.backgroundGradient = "gradient"` (never a string reference), `checkGradient` (stop colours checked via `checkColour`, allowing `none`, plus non-decreasing `at` order), and `gradientReferences` inside `checkAlphaReferences` for stop `{ role, alpha }` precision and opacity-token references. Regenerated `schemas/design-system.json`. Note: matching `backgroundColor`, `shadow` and colour extensions, `checkColour` rejects literal colours and CSS strings in `stops[].color` with `colour-outside-theme` at `/recipes/<key>/backgroundGradient/stops/<i>/color` (or `/role`), while raw gradient strings, bad `type`, out-of-range `angle`/`at`, unordered stops and extra fields fail with `invalid-document`.
+      - `src/resolve.ts`: resolves named opacity alpha values in gradient stops and rewrites gradient stop roles through axis `roles` aliases while keeping `none` and `alpha` (design R.5).
+      - `src/formats/audit.ts` and `src/conformance/design-system.ts`: `auditContrast` checks text (`textColor`, `placeholderColor`) against every stop of a gradient the slot paints (or inherits from `root` when it sets no own `backgroundColor`), compositing translucent or `none` stops over the underlying backdrop/contrast base without applying `backgroundOpacity` (design R.4, R.6). `ContrastFinding` gains optional 0-based `stop?: number`, formatted as `<key> (stop <i>)` in `designSystemSuite`.
+      - `src/css/recipe.ts`, `src/css/design-system.ts` and `src/css/forced-colours.ts`: projects `backgroundGradient` as `background-image:linear-gradient(<angle>deg,<c1> <at1>%,…)` from `colourValue()` only; recovers stop alpha modifiers under reduced transparency (`prefers-reduced-transparency: reduce` and `[data-lf-transparency=reduced]`); emits `background-image:none` under `@media (forced-colors:active)` for any slot that uses a gradient in any state (including density overlays) while keeping `backgroundColor` and emitting the inward `CanvasText` edge outline when borderless (design R.2–R.3). Adds `alternate: ":nth-child(even)"` right after `rest` in `stateSelectors`, passing `rootOnly = state === "alternate"` in `selector(...)` so non-root slots match only through `:where(<root>:is(:nth-child(even))) <slot>`, and emits no forced-colours cue for `alternate` (design Z.1–Z.2).
+      - `src/conformance/renderer/states.ts`: exempts `alternate` from `requiredStates` in `every_styled_state_is_reachable` (design Z.4).
+    - Corpus:
+      - `conformance/corpus/design-system/gradient-and-alternate.json` (valid, covering `backgroundGradient` with role, named alpha, numeric alpha, `none`, hard-edge equal `at`, and `alternate` recipes), plus rejected cases `gradient-literal-colour`, `gradient-css-string`, `gradient-stops-unordered` and `gradient-angle-out-of-range`.
+    - Tests:
+      - All five named tests: `gradient_stop_rejects_a_literal_colour_and_css_text` (`design-system.test.ts`), `gradient_is_dropped_in_forced_colours` (`css-design-system.test.ts`, plus `alternate_orders_after_rest_and_scopes_non_root_slots_through_root`), `contrast_audit_checks_every_gradient_stop` (`contrast-audit.test.ts`), `gradient_follows_a_theme_switch` and `alternate_recipe_styles_even_children_and_yields_to_hover` (`css-browser.test.ts`, verified in Chromium, Firefox and WebKit).
+      - `design_system_suite_covers_gradients_and_alternate` (`conformance-design-system.test.ts`), and `stateCase` (`conformance-renderer-browser.test.tsx`) proves `alternate` is exempt from requiring a state fixture.
+      - Updated resolved-recipe count expectations for 13 fixed states (`resolve.test.ts` 48 → 52; `design-system.test.ts`, `proof-formats.test.ts` and `bench/css.bench.ts` 948 → 1027) and regenerated `src/__tests__/fixtures/proof/{certified,rack}.resolved-recipes.json`.
+      - Full verification: `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `api-stability`, `migration-guide`, `docs-spec-structure`, `corpus`, and all 2,640 active tests across 205 files pass (0 fail; 6 pre-existing skips).
+    - Rule 5 & performance:
+      - Design-system sheets for systems using neither feature are 100% byte-identical: starter `210,800 B` (`10,721 B` gzip), certified `157,494 B`, rack `169,342 B` (baseline SHA-256 hashes unchanged).
+      - `bench/css.bench.ts` passes all budgets: `style_declarations_per_node` `0.894 µs/node`, `validateTheme` `0.216 / 0.224 ms CPU` (≤ 2 ms), `validateDesignSystem + resolveRecipes (rack)` `21.311 ms CPU` (≤ 50 ms).
+    - Docs and register: updated `docs/spec.md` §6.2 and §6.4 (dropping `:nth-child` from "Outside this projection"), `docs/formats.md`, `docs/styling.md`, `docs/adopters-0.5.md` (LF-51), and `scripts/release/api/register-0.5.0.json` (`states`, `recipeProperties`, `Recipe`, `ResolvedRecipe`, `ContrastFinding`, `design-system.json`).
+    - No finding changes a later task.
 
 - [ ] Task 7: Declare named keyframe motions as design-system data (LF-51)
   - Acceptance Criteria:

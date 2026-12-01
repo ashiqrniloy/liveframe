@@ -11,6 +11,8 @@ import {
   cubicBezier,
   designDimension,
   duration,
+  gradient,
+  type LinearGradient,
   roleName,
   type ShadowLayer,
   shadow,
@@ -75,6 +77,7 @@ const propertyKinds = {
   scrollbarThumbColor: "colour",
   scrollbarTrackColor: "colour",
   motion: "motion",
+  backgroundGradient: "gradient",
 } as const;
 const lineStyle = str({ maxLength: 6, enum: ["solid", "dashed", "none"] });
 /** Enter, exit and move motion of a node's root (spec §6.2): a closed library keyword, never a CSS string. */
@@ -88,13 +91,17 @@ type PropertyValue<P extends Property, Alpha = number | string> = (typeof proper
       ? Infer<typeof lineStyle>
       : (typeof propertyKinds)[P] extends "motion"
         ? Infer<typeof motionKind>
-        : (typeof propertyKinds)[P] extends "shadow"
-          ? ShadowLayer<Alpha> | readonly ShadowLayer<Alpha>[]
-          : Extract<DesignValue, { kind: (typeof propertyKinds)[P] }>["value"];
+        : (typeof propertyKinds)[P] extends "gradient"
+          ? LinearGradient<Alpha>
+          : (typeof propertyKinds)[P] extends "shadow"
+            ? ShadowLayer<Alpha> | readonly ShadowLayer<Alpha>[]
+            : Extract<DesignValue, { kind: (typeof propertyKinds)[P] }>["value"];
 /** An extension's literal: one of the design-value kinds an app may declare (`extensionKinds`). */
 export type ExtensionLiteral = Extract<DesignValue, { kind: (typeof extensionKinds)[number] }>["value"];
 export type Recipe = {
-  readonly [P in Property]?: PropertyValue<P> | ((typeof propertyKinds)[P] extends "style" | "motion" ? never : string);
+  readonly [P in Property]?:
+    | PropertyValue<P>
+    | ((typeof propertyKinds)[P] extends "style" | "motion" | "gradient" ? never : string);
 } & {
   /** Role aliases of an axis overlay (`kind.axis:value.slot.state`): a role or family → another, once, at resolve time. */
   readonly roles?: Readonly<Record<string, string>>;
@@ -147,6 +154,7 @@ function propertySchema(property: Property) {
   if (kind === "typography") return roleName;
   if (kind === "style") return lineStyle;
   if (kind === "motion") return motionKind;
+  if (kind === "gradient") return gradient;
   const schema = property === "translateY" || property === "outlineOffset" ? signedDimension : literalSchemas[kind];
   return { oneOf: [roleName, schema] };
 }
@@ -410,6 +418,8 @@ function checkRecipeProperty(
     if (!(value === noPaint && property !== "textColor")) checkColour(value, pointer, c, colours);
   } else if (kind === "shadow" && typeof value !== "string") {
     checkShadowRoles(value, pointer, c, colours);
+  } else if (kind === "gradient") {
+    checkGradient(value, pointer, c, colours);
   } else if (kind === "typography" && !context.catalog.vocabulary.typographyRoles.includes(value as string))
     c.reject(pointer, "Unknown typography role", "unknown-name");
 }
@@ -505,6 +515,11 @@ function checkAlphaReferences(
     for (const [i, layer] of (Array.isArray(value) ? value : [value]).entries())
       if (isRecord(layer)) colourReference(layer.color, `${Array.isArray(value) ? at(pointer, i) : pointer}/color`);
   }
+  function gradientReferences(value: unknown, pointer: string): void {
+    if (!isRecord(value) || !Array.isArray(value.stops)) return;
+    for (const [i, stop] of value.stops.entries())
+      if (isRecord(stop)) colourReference(stop.color, `${at(at(pointer, "stops"), i)}/color`);
+  }
   for (const ds of chain) {
     for (const [name, entry] of Object.entries(ds.values))
       if (entry.kind === "shadow") shadowReferences(entry.value, `${prefix}${at("/values", name)}/value`);
@@ -513,6 +528,7 @@ function checkAlphaReferences(
         const pointer = `${prefix}${at(at("/recipes", key), property)}`;
         if (propertyKinds[property as Property] === "colour") colourReference(value, pointer);
         if (property === "shadow" && typeof value !== "string") shadowReferences(value, pointer);
+        if (property === "backgroundGradient") gradientReferences(value, pointer);
       }
   }
 }
@@ -535,6 +551,7 @@ function checkReferences(
           kind !== "typography" &&
           kind !== "style" &&
           kind !== "motion" &&
+          kind !== "gradient" &&
           values[value]?.kind !== kind
         )
           c.reject(
@@ -649,4 +666,21 @@ function checkShadowRoles(value: unknown, pointer: string, c: Checks, colours: R
   for (const [i, layer] of (Array.isArray(value) ? value : [value]).entries())
     if (isRecord(layer))
       checkColour(layer.color, `${Array.isArray(value) ? at(pointer, i) : pointer}/color`, c, colours);
+}
+
+/** Every gradient stop derives its colour from an installed theme role (or `none`) and stays in order. */
+function checkGradient(value: unknown, pointer: string, c: Checks, colours: ReadonlySet<string>): void {
+  if (!isRecord(value) || !Array.isArray(value.stops)) return;
+  let previous: number | undefined;
+  for (const [i, stop] of value.stops.entries()) {
+    if (!isRecord(stop)) continue;
+    const stopPointer = at(at(pointer, "stops"), i);
+    if (Object.hasOwn(stop, "color") && stop.color !== noPaint)
+      checkColour(stop.color, `${stopPointer}/color`, c, colours);
+    if (typeof stop.at === "number" && Number.isFinite(stop.at)) {
+      if (previous !== undefined && stop.at < previous)
+        c.reject(`${stopPointer}/at`, "Gradient stops must be in non-decreasing order");
+      previous = stop.at;
+    }
+  }
 }

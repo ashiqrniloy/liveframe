@@ -186,3 +186,135 @@ test("invalid_inputs_return_validator_errors", () => {
   // A design system that installs still installs: the audit never widens installation.
   expect(validateTheme(theme, vocabulary).ok).toBe(true);
 });
+
+test("contrast_audit_checks_every_gradient_stop", () => {
+  // All stops readable against black ink (`paper` = 21:1, `quiet` = 5.28:1): no findings.
+  expect(
+    audit({
+      "button.*.root.rest": {
+        backgroundColor: "paper",
+        backgroundGradient: {
+          type: "linear",
+          angle: 90,
+          stops: [
+            { color: "paper", at: 0 },
+            { color: "quiet", at: 100 },
+          ],
+        },
+      },
+      "button.*.label.rest": { typography: "body", textColor: "ink" },
+    }),
+  ).toEqual([]);
+
+  // Stop 0 passes (`paper`, 21:1) and stop 1 fails (`ink`, 1:1): each finding names the key and stop 1.
+  const oneFail = audit({
+    "button.*.root.rest": {
+      backgroundColor: "paper",
+      backgroundGradient: {
+        type: "linear",
+        angle: 135,
+        stops: [
+          { color: "paper", at: 0 },
+          { color: "ink", at: 100 },
+        ],
+      },
+    },
+    "button.*.label.rest": { typography: "body", textColor: "ink" },
+  });
+  expect(keys(oneFail)).toEqual(labelKeys());
+  expect(oneFail[0]).toEqual({
+    kind: "text",
+    key: "button.default.label.rest",
+    stop: 1,
+    foreground: "ink",
+    background: "ink",
+    ratio: 1,
+    minimum: 4.5,
+  });
+
+  // Both stops fail against `quiet` (`paper` is 3.98:1, `line` is 1.89:1): reports both stop 0 and stop 1.
+  const bothFail = audit({
+    "button.*.root.rest": {
+      backgroundColor: "paper",
+      backgroundGradient: {
+        type: "linear",
+        angle: 180,
+        stops: [
+          { color: "paper", at: 0 },
+          { color: "line", at: 100 },
+        ],
+      },
+    },
+    "button.*.label.rest": { typography: "body", textColor: "quiet" },
+  });
+  const restFindings = bothFail.filter((f) => f.key === "button.default.label.rest");
+  expect(restFindings).toHaveLength(2);
+  expect(restFindings[0]).toMatchObject({
+    kind: "text",
+    key: "button.default.label.rest",
+    stop: 0,
+    background: "paper",
+  });
+  expect(restFindings[1]).toMatchObject({
+    kind: "text",
+    key: "button.default.label.rest",
+    stop: 1,
+    background: "line",
+  });
+
+  // Translucent stop composites over the contrast base, and `backgroundOpacity` does NOT apply to gradient stops (R.4, R.6).
+  const translucent = audit({
+    "button.*.root.rest": {
+      backgroundOpacity: 0.1,
+      backgroundGradient: {
+        type: "linear",
+        angle: 90,
+        stops: [
+          { color: "paper", at: 0 },
+          { color: { role: "fill", alpha: 0.5 }, at: 100 },
+        ],
+      },
+    },
+    "button.*.label.rest": { typography: "body", textColor: "quiet" },
+  });
+  const expectedStop1 = Math.round(contrastRatio(toSrgb(rgb(0.5)), [0.5, 0.5, 0.5]) * 100) / 100;
+  const restStop1 = translucent.find((f) => f.key === "button.default.label.rest" && f.stop === 1);
+  expect(restStop1).toEqual({
+    kind: "text",
+    key: "button.default.label.rest",
+    stop: 1,
+    foreground: "quiet",
+    background: "fill",
+    ratio: expectedStop1,
+    minimum: 4.5,
+  });
+
+  // Without a contrast base or `backgroundColor`, an opaque stop checks cleanly while a translucent or `none` stop is unresolved.
+  const { contrastBase: _omitted, ...noBase } = vocabulary;
+  const unresolved = auditContrast({
+    theme,
+    designSystem: designSystem({
+      "button.*.root.rest": {
+        backgroundGradient: {
+          type: "linear",
+          angle: 90,
+          stops: [
+            { color: "paper", at: 0 },
+            { color: { role: "fill", alpha: 0.5 }, at: 50 },
+            { color: "none", at: 100 },
+          ],
+        },
+      },
+      "button.*.label.rest": { typography: "body", textColor: "ink" },
+    }),
+    catalog: { ...catalog, vocabulary: noBase },
+  });
+  expect(unresolved.ok).toBe(true);
+  if (unresolved.ok) {
+    const restUnresolved = unresolved.value.filter((f) => f.key === "button.default.label.rest");
+    expect(restUnresolved).toEqual([
+      { kind: "unresolved-background", key: "button.default.label.rest", stop: 1, foreground: "ink" },
+      { kind: "unresolved-background", key: "button.default.label.rest", stop: 2, foreground: "ink" },
+    ]);
+  }
+});

@@ -10,12 +10,13 @@ import {
   type RecipeKey,
   type ResolvedRecipe,
 } from "../formats/design-system.ts";
-import type { ColourValue, ShadowLayer } from "../formats/dtcg.ts";
+import type { ColourValue, LinearGradient, ShadowLayer } from "../formats/dtcg.ts";
 import { colourProperties } from "../formats/fixed.ts";
 import { catalogStates } from "../formats/vocabulary.ts";
 import { cascadeRecipes } from "../resolve.ts";
 import {
   forcedEdgeDeclarations,
+  forcedGradientDeclarations,
   forcedPlaceholderDeclarations,
   forcedScrollbarDeclarations,
   forcedStateCue,
@@ -26,6 +27,7 @@ import { responsiveRules } from "./style-props.ts";
 
 export const stateSelectors = {
   rest: "",
+  alternate: ":nth-child(even)",
   hover: "[data-hovered]",
   focus: ":focus-visible,[data-focus-visible],:has(:focus-visible)",
   active: ":active,[data-pressed]",
@@ -75,11 +77,14 @@ function selector(
   condition: string,
   guard: readonly string[],
   pseudo = "",
+  rootOnly = false,
 ): string {
   // A slot's own hover/press must also be suppressed when its root is suppressed.
   const where = guard.map((state) => `:where(:not(${state})):where(:not(${root}:is(${state}) *))`).join("");
   const own = `${scope} ${cls}:where(${condition})${where}${pseudo}`;
-  return cls === root ? own : `${own},${scope} :where(${root}:is(${condition})) ${cls}${where}${pseudo}`;
+  if (cls === root) return own;
+  const fromRoot = `${scope} :where(${root}:is(${condition})) ${cls}${where}${pseudo}`;
+  return rootOnly ? fromRoot : `${own},${fromRoot}`;
 }
 
 /** Installed spacing, radius and size values as CSS custom properties. */
@@ -104,6 +109,10 @@ function unmodifiedColours(recipe: ResolvedRecipe): ResolvedRecipe {
       if (colourProperties.includes(property)) return [[property, colour(value as ColourValue<number>)]];
       if (property === "shadow")
         return [[property, Array.isArray(value) ? value.map(layer) : layer(value as ShadowLayer<number>)]];
+      if (property === "backgroundGradient") {
+        const grad = value as LinearGradient<number>;
+        return [[property, { ...grad, stops: grad.stops.map((stop) => ({ ...stop, color: colour(stop.color) })) }]];
+      }
       return [];
     }),
   );
@@ -123,6 +132,8 @@ function alphaSlotsOf(resolved: ResolvedTable): ReadonlySet<string> {
         Object.values(recipe ?? {}).some((value) => {
           if (!value || typeof value !== "object") return false;
           if (Array.isArray(value)) return value.some((layer) => typeof layer?.color === "object");
+          if ("stops" in value && Array.isArray(value.stops))
+            return value.stops.some((stop) => typeof stop?.color === "object");
           return "alpha" in value || ("color" in value && typeof value.color === "object");
         }),
       )
@@ -148,7 +159,9 @@ function pushPlaceholder(
   const suppressing = state === "hover" || state === "active" ? guard : [];
   const pseudo = "::placeholder";
   const targets = [
-    state === "rest" ? `${scope} ${cls}${pseudo}` : selector(scope, cls, root, condition, suppressing, pseudo),
+    state === "rest"
+      ? `${scope} ${cls}${pseudo}`
+      : selector(scope, cls, root, condition, suppressing, pseudo, state === "alternate"),
     ...(state === "hover" ? [`@media (hover:hover){${selector(scope, cls, root, ":hover", guard, pseudo)}`] : []),
   ];
   for (const [i, target] of targets.entries()) {
@@ -195,6 +208,10 @@ function hasPlaceholder(resolved: ResolvedTable, key: string, stateNames: readon
   return stateNames.some((name) => resolved[`${key}.${name}` as RecipeKey]?.placeholderColor !== undefined);
 }
 
+function hasGradient(resolved: ResolvedTable, key: string, stateNames: readonly string[]): boolean {
+  return stateNames.some((name) => resolved[`${key}.${name}` as RecipeKey]?.backgroundGradient !== undefined);
+}
+
 /** Emits a `rest` rule for the default scope or a differing density overlay. */
 function pushRestRule(
   scope: string,
@@ -211,6 +228,8 @@ function pushRestRule(
   if (reducedBody) reduced.push(`${scope} ${cls}{${reducedBody}}`);
   const edge = forcedEdgeDeclarations(restRecipe);
   if (edge && (!base || edge !== forcedEdgeDeclarations(base.restRecipe))) forced.push(`${scope} ${cls}{${edge}}`);
+  if (hasGradient(resolved, key, stateNames) && (!base || !hasGradient(base.resolved, key, stateNames)))
+    forced.push(`${scope} ${cls}{${forcedGradientDeclarations}}`);
   if (restRecipe.scrollbarThumbColor !== undefined && (!base || base.restRecipe.scrollbarThumbColor === undefined))
     forced.push(`${scope} ${cls}{${forcedScrollbarDeclarations}}`);
   if (hasPlaceholder(resolved, key, stateNames) && (!base || !hasPlaceholder(base.resolved, key, stateNames)))
@@ -231,17 +250,17 @@ function pushStateRule(
   const { key, cls, root, state, condition, guard, rules, forced, reduced } = slot;
   const suppressing = state === "hover" || state === "active" ? guard : [];
   const reducedBody = alphaSlots.has(key) ? recipeDeclarations(unmodifiedColours(stateRecipe)) : "";
-  const target = selector(scope, cls, root, condition, suppressing);
+  const target = selector(scope, cls, root, condition, suppressing, "", state === "alternate");
   rules.push(`${target}{${body}}`);
   if (reducedBody) reduced.push(`${target}{${reducedBody}}`);
   const cue = forcedStateCue(state);
-  if (emitForced) forced.push(`${target}{${cue}}`);
+  if (emitForced && cue) forced.push(`${target}{${cue}}`);
   if (state === "open") pushOpenStarting(scope, slot, rest, restRecipe, Boolean(reducedBody));
   if (state === "hover") {
     const hoverTarget = selector(scope, cls, root, ":hover", guard);
     rules.push(`@media (hover:hover){${hoverTarget}{${body}}}`);
     if (reducedBody) reduced.push(`@media (hover:hover){${hoverTarget}{${reducedBody}}}`);
-    if (emitForced) forced.push(`@media (hover:hover){${hoverTarget}{${cue}}}`);
+    if (emitForced && cue) forced.push(`@media (hover:hover){${hoverTarget}{${cue}}}`);
   }
 }
 
@@ -308,6 +327,8 @@ function densitySlotRules(
           restRecipe,
           resolved,
         });
+      else if (hasGradient(density.resolved, key, slot.stateNames) && !hasGradient(resolved, key, slot.stateNames))
+        slot.forced.push(`${density.scope} ${slot.cls}{${forcedGradientDeclarations}}`);
       continue;
     }
     const dState = recipeDeclarations(dStateRecipe);

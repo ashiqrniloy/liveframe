@@ -54,8 +54,8 @@ test("cascade_order", () => {
   expect(table["button.default.root.hover"]?.opacity).toBe(0.3);
   expect(table["button.primary.root.open"]?.opacity).toBe(0.2);
   expect(table["button.primary.root.focus"]?.outlineColor).toBe("focus");
-  // Four slots over the twelve fixed states.
-  expect(Object.keys(table)).toHaveLength(48);
+  // Four slots over the thirteen fixed states.
+  expect(Object.keys(table)).toHaveLength(52);
 });
 test("extends_merges_properties_and_resolves_child_values", () => {
   const child = {

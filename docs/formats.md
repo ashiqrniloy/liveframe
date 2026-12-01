@@ -1092,6 +1092,7 @@ slots, and a fixed Liveframe state. Recipes accept only the exported `recipeProp
 | `opacity`, `backgroundOpacity` | `opacity` reference or number |
 | `shadow`, `backdropBlur`, `backdropSaturate`, `transitionDuration`, `transitionTiming` | Respectively `shadow`, `backdrop-blur`, `saturation`, `motion-duration`, `easing` reference or literal |
 | `motion` | `none`, `fade`, `move` or `fade-move`, never a reference. Declared only in a `root` slot's `rest` recipe; a resolved value other than `none` needs a `transitionDuration` (`invalid-document` at `/recipes/<key>/motion` otherwise) |
+| `backgroundGradient` | `{ type: "linear", angle, stops }`, never a reference: `angle` in 0–360, `stops` 2–8 `{ color, at }` entries with `at` in 0–100 in non-decreasing order, and `color` a declared theme role, `"none"` or `{ role, alpha }` |
 
 A recipe may also carry an `extensions` map for properties its catalog declared in
 `vocabulary.extensions` (at most 64 per recipe). A `colour` extension takes a

@@ -99,7 +99,7 @@ if (runsFlag < 0) {
       const validated = validateDesignSystem(rackDoc, { catalog: rackCatalog, registry: {} });
       assert(validated.ok, "rack design system validates");
       const resolved = resolveRecipes(validated.value, { catalog: rackCatalog, registry: {} });
-      assert(Object.keys(resolved).length === 948, "rack recipes resolve");
+      assert(Object.keys(resolved).length === 1027, "rack recipes resolve");
     },
     7,
     3,

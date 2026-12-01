@@ -13,6 +13,8 @@ export type ContrastFinding = {
   readonly kind: "text" | "non-text" | "unresolved-background";
   /** The resolved recipe key, `<kind>.<variant>.<slot>.<state>`. */
   readonly key: string;
+  /** The 0-based stop index when the background comes from `backgroundGradient`. */
+  readonly stop?: number;
   readonly foreground: string;
   readonly background?: string;
   readonly ratio?: number;
@@ -84,20 +86,36 @@ function backdrop(
   return { rgb: over(rgb, alpha, toSrgb(base)), role: source.paint.role };
 }
 
-/** Measure one declared foreground; a miss appends the finding and nothing else happens. */
-function miss(
+/** Resolves one gradient stop over the underlying backdrop; `none` shows the backdrop through. */
+function stopBackdrop(
+  { theme }: Audit,
+  color: ColourValue<number>,
+  under: { readonly rgb: Trip; readonly role: string } | undefined,
+): { readonly rgb: Trip; readonly role: string } | undefined {
+  const stop = paint(color);
+  if (!stop) return under;
+  const colour = theme.colours[stop.role];
+  if (!colour) return undefined;
+  const alpha = (colour.alpha ?? 1) * stop.alpha;
+  const rgb = toSrgb(colour);
+  if (alpha >= 1) return { rgb, role: stop.role };
+  if (!under) return undefined;
+  return { rgb: over(rgb, alpha, under.rgb), role: stop.role };
+}
+
+/** Measure one foreground against one resolved background; a miss appends the finding. */
+function checkPair(
   audit: Audit,
   key: string,
   kind: "text" | "non-text",
-  value: ColourValue<number> | undefined,
+  foreground: Paint,
+  background: { readonly rgb: Trip; readonly role: string } | undefined,
   recipe: ResolvedRecipe,
-  root: ResolvedRecipe | undefined,
+  stop?: number,
 ): void {
-  const foreground = paint(value);
-  if (!foreground) return;
-  const background = backdrop(audit, recipe, root);
+  const where = stop === undefined ? {} : { stop };
   if (!background) {
-    audit.findings.push({ kind: "unresolved-background", key, foreground: foreground.role });
+    audit.findings.push({ kind: "unresolved-background", key, ...where, foreground: foreground.role });
     return;
   }
   const colour = audit.theme.colours[foreground.role];
@@ -115,11 +133,36 @@ function miss(
   audit.findings.push({
     kind,
     key,
+    ...where,
     foreground: foreground.role,
     background: background.role,
     ratio: round(ratio),
     minimum,
   });
+}
+
+/** Measure one declared foreground; a gradient checks text against every stop. */
+function miss(
+  audit: Audit,
+  key: string,
+  kind: "text" | "non-text",
+  value: ColourValue<number> | undefined,
+  recipe: ResolvedRecipe,
+  root: ResolvedRecipe | undefined,
+): void {
+  const foreground = paint(value);
+  if (!foreground) return;
+  if (kind === "text") {
+    const ownGradient = recipe.backgroundGradient;
+    const gradient = ownGradient ?? (paint(recipe.backgroundColor) ? undefined : root?.backgroundGradient);
+    if (gradient) {
+      const under = backdrop(audit, ownGradient ? recipe : (root ?? recipe), root);
+      for (const [i, stop] of gradient.stops.entries())
+        checkPair(audit, key, kind, foreground, stopBackdrop(audit, stop.color, under), recipe, i);
+      return;
+    }
+  }
+  checkPair(audit, key, kind, foreground, backdrop(audit, recipe, root), recipe);
 }
 
 /** One `(kind, variant, slot, state)`: its text pairs, and its control boundary when interactive. */

@@ -1,0 +1,10 @@
+{
+  "inputs": {
+    "doc": "docs/gradient-and-alternate.json",
+    "catalog": "../common/catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

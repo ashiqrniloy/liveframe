@@ -212,3 +212,80 @@ test("design_system_suite_covers_density_overlays", async () => {
     expect.objectContaining({ kind: "unknown-name", pointer: "/densities/unknown" }),
   );
 });
+
+test("design_system_suite_covers_gradients_and_alternate", async () => {
+  const withGradient = {
+    ...certified,
+    recipes: {
+      ...certified.recipes,
+      "button.primary.root.rest": {
+        ...certified.recipes["button.primary.root.rest"],
+        backgroundGradient: {
+          type: "linear",
+          angle: 135,
+          stops: [
+            { color: "surface.base", at: 0 },
+            { color: { role: "accent.primary", alpha: 0.2 }, at: 100 },
+          ],
+        },
+      },
+      "button.primary.root.alternate": { backgroundColor: "surface.hover" },
+    },
+  };
+  await Promise.all(designSystemSuite({ ...input, designSystems: [withGradient, rack] }).map((c) => c.run()));
+  // A literal colour inside a gradient stop is rejected at install.
+  const bad = await fails("every_design_system_installs", {
+    designSystems: [
+      {
+        ...certified,
+        recipes: {
+          ...certified.recipes,
+          "button.primary.root.rest": {
+            ...certified.recipes["button.primary.root.rest"],
+            backgroundGradient: {
+              type: "linear",
+              angle: 90,
+              stops: [
+                { color: "red", at: 0 },
+                { color: "surface.base", at: 100 },
+              ],
+            },
+          },
+        },
+      },
+    ],
+  });
+  expect(bad.details).toContainEqual(
+    expect.objectContaining({
+      kind: "colour-outside-theme",
+      pointer: "/recipes/button.primary.root.rest/backgroundGradient/stops/0/color",
+    }),
+  );
+  // A failing gradient stop in `contrast: true` names the recipe key and stop index.
+  const contrastFail = await fails("every_recipe_pair_meets_contrast", {
+    designSystems: [
+      {
+        ...certified,
+        recipes: {
+          ...certified.recipes,
+          "text.default.root.rest": {
+            ...certified.recipes["text.default.root.rest"],
+            textColor: "text.primary",
+            backgroundGradient: {
+              type: "linear",
+              angle: 90,
+              stops: [
+                { color: "surface.base", at: 0 },
+                { color: "text.primary", at: 100 },
+              ],
+            },
+          },
+        },
+      },
+    ],
+    contrast: true,
+  });
+  expect(contrastFail.details).toContainEqual(
+    expect.stringMatching(/text\.default\.root\.rest \(stop 1\): text\.primary on text\.primary is 1/),
+  );
+});

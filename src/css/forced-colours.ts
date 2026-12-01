@@ -1,6 +1,7 @@
 import type { ResolvedRecipe } from "../formats/design-system.ts";
 
 export const forcedStateDeclarations = {
+  alternate: "",
   hover: "outline:1px solid Highlight",
   focus: "outline:2px solid Highlight",
   active: "outline:1px solid Highlight",
@@ -30,11 +31,12 @@ export function forcedEdgeDeclarations(recipe: ResolvedRecipe): string {
     recipe.borderBottomWidth,
     recipe.borderLeftWidth,
   ];
-  return recipe.backgroundColor && !widths.some((width) => width && width.value > 0)
+  return (recipe.backgroundColor || recipe.backgroundGradient) && !widths.some((width) => width && width.value > 0)
     ? "outline:1px solid CanvasText;outline-offset:-1px"
     : "";
 }
 
-/** Forced colours leave native scrollbars to the OS and restore the placeholder's system colour. */
+/** Forced colours drop decorative gradients while keeping `backgroundColor`, and leave native parts to the OS. */
+export const forcedGradientDeclarations = "background-image:none";
 export const forcedScrollbarDeclarations = "scrollbar-color:auto";
 export const forcedPlaceholderDeclarations = "color:GrayText;opacity:1";

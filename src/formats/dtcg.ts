@@ -158,4 +158,27 @@ export type ShadowLayer<Alpha = number | string> = Omit<Infer<typeof shadowLayer
 };
 const shadowLayerSchema = { ...shadowLayer, properties: { ...shadowLayer.properties, color: colourReference } };
 export const shadow = { oneOf: [shadowLayerSchema, { ...shadowLayers, items: shadowLayerSchema }] };
+export const gradientStop = obj({
+  color: bool(),
+  at: num({ minimum: 0, maximum: 100 }),
+});
+export type GradientStop<Alpha = number | string> = Omit<Infer<typeof gradientStop>, "color"> & {
+  readonly color: ColourValue<Alpha>;
+};
+const gradientStopSchema = { ...gradientStop, properties: { ...gradientStop.properties, color: colourReference } };
+const gradientFields = obj({
+  type: str({ maxLength: 6, enum: ["linear"] }),
+  angle: num({ minimum: 0, maximum: 360 }),
+  stops: bool(),
+});
+export type LinearGradient<Alpha = number | string> = Omit<Infer<typeof gradientFields>, "stops"> & {
+  readonly stops: readonly GradientStop<Alpha>[];
+};
+export const gradient = {
+  ...gradientFields,
+  properties: {
+    ...gradientFields.properties,
+    stops: { ...arr(gradientStop, { minItems: 2, maxItems: 8 }), items: gradientStopSchema },
+  },
+};
 export type CubicBezier = readonly [number, number, number, number];

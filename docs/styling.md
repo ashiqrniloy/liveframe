@@ -323,14 +323,31 @@ clears shadows. The exact colour-role name `none` is reserved in vocabularies.
 In forced colours, an explicit rest background of `none` with no positive border
 width retains the inward 1px OS-colour outline; an absent background adds no edge.
 
-Recipe colours and shadow layer colours also accept `{ role, alpha }`, for
+Recipe colours, shadow layer colours and `backgroundGradient` stops also accept `{ role, alpha }`, for
 example `{ "role": "border.hairline", "alpha": "opacity.subtle" }`. Alpha is
 a number in [0, 1] with at most four decimal places, or an `opacity` design
 value name with the same precision. The projection emits
 `color-mix(in oklab, var(--lf-c-border_hairline) N%, transparent)`; intrinsic
-theme alpha is multiplied. On backgrounds this composes with `backgroundOpacity`,
-so neither modifier replaces or doubles the other. Plain roles keep their direct
-variable references.
+theme alpha is multiplied. On `backgroundColor` this composes with `backgroundOpacity`,
+so neither modifier replaces or doubles the other; `backgroundOpacity` does not
+apply to gradient stops. Plain roles keep their direct variable references.
+
+`backgroundGradient` takes `{ type: "linear", angle, stops }` (2–8 stops in
+non-decreasing `at` order from 0 to 100) and projects
+`background-image: linear-gradient(<angle>deg, …)` from `var()`, `transparent`
+and `color-mix()` references only, so a theme switch recolours the gradient.
+Under forced colours the sheet emits `background-image: none` for the slot while
+keeping its `backgroundColor`. `auditContrast` checks text against every stop
+and reports the recipe key and 0-based `stop` index on each miss.
+
+The structural state `alternate` sits directly after `rest` in source order so
+every interactive, app and `disabled` state beats it. It matches
+`:nth-child(even)` on the kind's root element; non-root slots are reached
+through the root only (`:where(<root>:is(:nth-child(even))) <slot>`), never by
+their own sibling position. Parity follows DOM position: a windowed collection
+keeps the pattern by starting its drawn window at an even index and drawing no
+leading spacer sibling. `alternate` adds no forced-colours cue and is exempt
+from the renderer conformance suite's state-fixture requirement.
 
 ## Preferences and platform
 

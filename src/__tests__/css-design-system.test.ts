@@ -84,6 +84,15 @@ test("every_recipe_property_projects", () => {
     scrollbarThumbColor: "surface.scrollbar",
     scrollbarTrackColor: "surface.well",
     motion: "fade-move",
+    backgroundGradient: {
+      type: "linear",
+      angle: 135,
+      stops: [
+        { color: "surface.base", at: 0 },
+        { color: { role: "accent.primary", alpha: 0.2 }, at: 50 },
+        { color: "none", at: 100 },
+      ],
+    },
   };
   expect(Object.keys(recipe).sort()).toEqual([...recipeProperties].sort());
   const declarations = recipeDeclarations(recipe).split(";");
@@ -123,6 +132,7 @@ test("every_recipe_property_projects", () => {
     "outline-style:solid",
     "scrollbar-color:var(--lf-c-surface_scrollbar) var(--lf-c-surface_well)",
     "--lf-m:fade-move",
+    "background-image:linear-gradient(135deg,var(--lf-c-surface_base) 0%,color-mix(in oklab, var(--lf-c-accent_primary) 20%, transparent) 50%,transparent 100%)",
     "transition-property:background-color,color,border-color,outline-color,opacity,translate,box-shadow,backdrop-filter",
   ]);
 });
@@ -670,4 +680,81 @@ test("density_recipe_overlay_survives_a_state_rule", () => {
   expect(sheet(system, denseCatalog)).toBe(css);
   // Density adds no class beyond the existing slot classes.
   expect(css).not.toContain("lf_button_primary__compact");
+});
+
+test("gradient_is_dropped_in_forced_colours", () => {
+  const base = systems[0]!;
+  const gradient = {
+    type: "linear" as const,
+    angle: 135,
+    stops: [
+      { color: "surface.base", at: 0 },
+      { color: { role: "accent.primary", alpha: 0.2 }, at: 100 },
+    ],
+  };
+  const system: DesignSystem = {
+    ...base,
+    recipes: {
+      ...base.recipes,
+      "button.primary.root.rest": {
+        ...base.recipes["button.primary.root.rest"],
+        backgroundColor: "surface.base",
+        backgroundGradient: gradient,
+      },
+      "button.default.root.hover": {
+        ...base.recipes["button.default.root.hover"],
+        backgroundGradient: gradient,
+      },
+    },
+  };
+  const css = sheet(system);
+  const scope = ':where([data-lf-ds="certified@1.0.0"])';
+  const primary = `.${slotClass("button", "primary", "root")}`;
+  const def = `.${slotClass("button", "default", "root")}`;
+  expect(css).toContain(`${scope} ${primary}{background-color:var(--lf-c-surface_base);`);
+  expect(css).toContain(
+    "background-image:linear-gradient(135deg,var(--lf-c-surface_base) 0%,color-mix(in oklab, var(--lf-c-accent_primary) 20%, transparent) 100%)",
+  );
+  // Reduced transparency recovers gradient stop alpha modifiers to unmodified role references.
+  const reduced = css
+    .split("@media (prefers-reduced-transparency:reduce){")[1]
+    ?.split("@media (forced-colors:active){")[0];
+  expect(reduced).toContain(
+    "background-image:linear-gradient(135deg,var(--lf-c-surface_base) 0%,var(--lf-c-accent_primary) 100%)",
+  );
+  // Under forced-colors: active, background-image is dropped for slots with a gradient (in rest or state) while keeping backgroundColor.
+  const forced = css.split("@media (forced-colors:active){")[1] ?? "";
+  expect(forced).toContain(`${scope} ${primary}{background-image:none}`);
+  expect(forced).toContain(`${scope} ${def}{background-image:none}`);
+  expect(forced).not.toContain(`${scope} ${primary}{background-color:`);
+});
+
+test("alternate_orders_after_rest_and_scopes_non_root_slots_through_root", () => {
+  const base = systems[0]!;
+  const system: DesignSystem = {
+    ...base,
+    recipes: {
+      ...base.recipes,
+      "button.primary.root.alternate": { backgroundColor: "surface.hover" },
+      "button.primary.label.alternate": { textColor: "text.muted" },
+      "button.primary.root.hover": { backgroundColor: "surface.module" },
+    },
+  };
+  const css = sheet(system);
+  const scope = ':where([data-lf-ds="certified@1.0.0"])';
+  const root = `.${slotClass("button", "primary", "root")}`;
+  const label = `.${slotClass("button", "primary", "label")}`;
+  const restAt = css.indexOf(`${scope} ${root}{`);
+  const altRootAt = css.indexOf(`${scope} ${root}:where(:nth-child(even)){`);
+  const altLabelAt = css.indexOf(`${scope} :where(${root}:is(:nth-child(even))) ${label}{`);
+  const hoverAt = css.indexOf(`${scope} ${root}:where([data-hovered])`);
+  expect(restAt).toBeGreaterThan(-1);
+  expect(altRootAt).toBeGreaterThan(restAt);
+  expect(altLabelAt).toBeGreaterThan(restAt);
+  expect(hoverAt).toBeGreaterThan(altRootAt);
+  // A non-root slot never selects on its own `:nth-child(even)` position (design Z.2).
+  expect(css).not.toContain(`${label}:where(:nth-child(even))`);
+  // `alternate` adds no forced-colours Highlight outline.
+  const forced = css.split("@media (forced-colors:active){")[1] ?? "";
+  expect(forced).not.toContain(":nth-child(even)");
 });

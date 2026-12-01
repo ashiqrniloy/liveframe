@@ -1470,3 +1470,154 @@ test("density_recipe_overlay_survives_a_state_rule", async () => {
     await page.close();
   }
 });
+
+test("gradient_follows_a_theme_switch", async () => {
+  const page = await browser.newPage();
+  try {
+    const themeA: Theme = {
+      ...theme,
+      id: "grad-a",
+      colours: {
+        ...theme.colours,
+        [colours[1]!]: { colorSpace: "srgb", components: [1, 0, 0] },
+        [colours[2]!]: { colorSpace: "srgb", components: [0, 0, 1] },
+      },
+    };
+    const themeB: Theme = {
+      ...theme,
+      id: "grad-b",
+      colours: {
+        ...theme.colours,
+        [colours[1]!]: { colorSpace: "srgb", components: [0, 0.5, 0] },
+        [colours[2]!]: { colorSpace: "srgb", components: [1, 1, 0] },
+      },
+    };
+    const gradSystem: DesignSystem = {
+      ...proofSystem,
+      recipes: {
+        ...recipes,
+        "button.default.root.rest": {
+          ...recipes["button.default.root.rest"],
+          backgroundColor: colours[1]!,
+          backgroundGradient: {
+            type: "linear",
+            angle: 90,
+            stops: [
+              { color: colours[1]!, at: 0 },
+              { color: { role: colours[2]!, alpha: 0.5 }, at: 100 },
+            ],
+          },
+        },
+      },
+    };
+    const sheets = [
+      baseCss(catalog),
+      themeCss(themeA, catalog),
+      themeCss(themeB, catalog),
+      designSystemCss(gradSystem, { catalog, registry: {} }),
+    ]
+      .map(css)
+      .join("\n");
+    const cls = slotClass("button", "default", "root");
+    await page.setContent(
+      `<style>${sheets}</style>` +
+        `<section id="surface" class="lf_surface" data-lf-theme="${themeA.id}@${themeA.version}" data-lf-ds="${gradSystem.id}@${gradSystem.version}">` +
+        `<div id="card" class="${cls}" style="width:120px;height:40px">Card</div>` +
+        `</section>`,
+    );
+    const read = () =>
+      page.locator("#card").evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { image: s.backgroundImage, bg: s.backgroundColor };
+      });
+    const before = await read();
+    expect(before.image).toContain("linear-gradient(");
+    await page
+      .locator("#surface")
+      .evaluate((el, next) => el.setAttribute("data-lf-theme", next), `${themeB.id}@${themeB.version}`);
+    const after = await read();
+    expect(after.image).toContain("linear-gradient(");
+    expect(after.image).not.toBe(before.image);
+    expect(after.bg).not.toBe(before.bg);
+    // Forced colours drops `background-image` to `none` while leaving `background-color` intact.
+    await page.emulateMedia({ forcedColors: "active" });
+    const forced = await read();
+    expect(forced.image).toBe("none");
+  } finally {
+    await page.close();
+  }
+});
+
+test("alternate_recipe_styles_even_children_and_yields_to_hover", async () => {
+  const page = await browser.newPage();
+  try {
+    const zebraSystem: DesignSystem = {
+      ...proofSystem,
+      recipes: {
+        ...recipes,
+        "button.default.root.rest": {
+          ...recipes["button.default.root.rest"],
+          backgroundColor: colours[0]!,
+        },
+        "button.default.root.alternate": {
+          backgroundColor: colours[1]!,
+        },
+        "button.default.root.hover": {
+          backgroundColor: colours[2]!,
+        },
+        "button.default.label.rest": {
+          ...recipes["button.default.label.rest"],
+          textColor: colours[0]!,
+        },
+        "button.default.label.alternate": {
+          textColor: colours[1]!,
+        },
+      },
+    };
+    const sheets = [baseCss(catalog), themeCss(theme, catalog), designSystemCss(zebraSystem, { catalog, registry: {} })]
+      .map(css)
+      .join("\n");
+    const rootCls = slotClass("button", "default", "root");
+    const labelCls = slotClass("button", "default", "label");
+    // Row 1 holds two label children to verify a non-root slot never matches its own `:nth-child(even)`.
+    await page.setContent(
+      `<style>${sheets}</style>` +
+        `<section class="lf_surface" data-lf-theme="${theme.id}@${theme.version}" data-lf-ds="${zebraSystem.id}@${zebraSystem.version}">` +
+        `<div id="rows">` +
+        `<div id="r1" class="${rootCls}"><span id="r1-a" class="${labelCls}">1a</span><span id="r1-b" class="${labelCls}">1b</span></div>` +
+        `<div id="r2" class="${rootCls}"><span id="r2-a" class="${labelCls}">2a</span></div>` +
+        `<div id="r3" class="${rootCls}"><span id="r3-a" class="${labelCls}">3a</span></div>` +
+        `<div id="r4" class="${rootCls}"><span id="r4-a" class="${labelCls}">4a</span></div>` +
+        `</div>` +
+        `</section>`,
+    );
+    const bg = (id: string) => page.locator(`#${id}`).evaluate((el) => getComputedStyle(el).backgroundColor);
+    const color = (id: string) => page.locator(`#${id}`).evaluate((el) => getComputedStyle(el).color);
+    const [b1, b2, b3, b4] = await Promise.all([bg("r1"), bg("r2"), bg("r3"), bg("r4")]);
+    expect(b1).toBe(b3);
+    expect(b2).toBe(b4);
+    expect(b2).not.toBe(b1);
+    // Non-root slot follows root parity only: `r1-b` (2nd child inside odd row 1) keeps rest colour, while `r2-a` takes alternate.
+    const [c1a, c1b, c2a, c3a, c4a] = await Promise.all([
+      color("r1-a"),
+      color("r1-b"),
+      color("r2-a"),
+      color("r3-a"),
+      color("r4-a"),
+    ]);
+    expect(c1a).toBe(c1b);
+    expect(c1a).toBe(c3a);
+    expect(c2a).toBe(c4a);
+    expect(c2a).not.toBe(c1a);
+    // Hover beats `alternate` (via both pointer `:hover` and `[data-hovered]`).
+    await page.locator("#r2").hover();
+    const hoveredBg = await bg("r2");
+    expect(hoveredBg).not.toBe(b2);
+    expect(hoveredBg).not.toBe(b1);
+    await page.mouse.move(0, 0);
+    await page.locator("#r2").evaluate((el) => el.setAttribute("data-hovered", ""));
+    expect(await bg("r2")).toBe(hoveredBg);
+  } finally {
+    await page.close();
+  }
+});

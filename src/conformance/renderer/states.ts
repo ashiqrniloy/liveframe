@@ -61,9 +61,11 @@ function requiredStates(
   for (const system of designSystems) {
     const recipes = resolveRecipes(system, { catalog, registry });
     // A kind with axes needs fixtures one axis at a time, not for the full product.
+    // `alternate` is a structural sibling state, exempt from the app fixture requirement (spec §6.4).
     for (const definition of catalog.definitions)
       for (const variant of singleAxisKeys(definition))
-        for (const state of names) if (state !== "rest") recordState(required, recipes, definition, variant, state);
+        for (const state of names)
+          if (state !== "rest" && state !== "alternate") recordState(required, recipes, definition, variant, state);
   }
   return required;
 }

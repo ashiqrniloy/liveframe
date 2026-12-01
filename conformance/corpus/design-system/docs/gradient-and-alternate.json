@@ -1,0 +1,46 @@
+{
+  "format": "liveframe-design-system/1",
+  "id": "corpus",
+  "version": "1",
+  "values": {
+    "space.1": {
+      "kind": "spacing",
+      "value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "opacity.subtle": {
+      "kind": "opacity",
+      "value": 0.2
+    }
+  },
+  "recipes": {
+    "button.*.root.rest": {
+      "padding": "space.1",
+      "backgroundColor": "ink",
+      "backgroundGradient": {
+        "type": "linear",
+        "angle": 135,
+        "stops": [
+          { "color": "ink", "at": 0 },
+          { "color": { "role": "focus", "alpha": "opacity.subtle" }, "at": 50 },
+          { "color": "none", "at": 50 },
+          { "color": { "role": "focus", "alpha": 0.4 }, "at": 100 }
+        ]
+      }
+    },
+    "button.*.root.alternate": {
+      "backgroundColor": "focus"
+    },
+    "button.*.label.rest": {
+      "textColor": "ink"
+    },
+    "button.*.label.alternate": {
+      "textColor": "focus"
+    },
+    "button.*.root.focus": {
+      "outlineColor": "focus"
+    }
+  }
+}

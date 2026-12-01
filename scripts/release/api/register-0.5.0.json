@@ -1001,9 +1001,49 @@
     "subpath": "./schemas/*",
     "name": "design-system.json",
     "change": "widened",
-    "reason": "Adds optional `densities` (at most 3 non-default density overlays, each holding optional `values` and `recipes` referencing `#/properties/values` and `#/properties/recipes`) (LF-45).",
+    "reason": "Adds optional `densities` (at most 3 non-default density overlays, each holding optional `values` and `recipes` referencing `#/properties/values` and `#/properties/recipes`) (LF-45). A recipe accepts optional `backgroundGradient`: `{ type: \"linear\", angle: 0–360, stops }` with 2–8 stops of `{ color, at: 0–100 }`, each `color` a theme role, `none` or `{ role, alpha }` (LF-51).",
     "hostAction": "None.",
-    "task": "048 T4"
+    "task": "048 T4, 048 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "states",
+    "change": "widened",
+    "reason": "Adds the library state `alternate`, ordered directly after `rest`: `:nth-child(even)` on the kind's root element, reached by non-root slots through the root only, with parity by DOM position. It is exempt from the `/conformance/react` styled-state fixture requirement and has no forced-colours cue (LF-51).",
+    "hostAction": "A design system that styles `alternate` needs a 0.5.0 validator; an older one rejects it. An app state named `alternate` is now `invalid-document` as a library state name.",
+    "task": "048 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "recipeProperties",
+    "change": "widened",
+    "reason": "Adds `backgroundGradient`, a typed linear gradient whose stops are theme roles, `none` or `{ role, alpha }`; projected as `background-image: linear-gradient(...)` from `var()` references only, dropped to `background-image: none` under forced colours, and checked stop by stop by `auditContrast` (LF-51).",
+    "hostAction": "A design system that uses it needs a 0.5.0 validator; an older one rejects it.",
+    "task": "048 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "Recipe",
+    "change": "widened",
+    "reason": "Adds optional `backgroundGradient` (LF-51).",
+    "hostAction": "None.",
+    "task": "048 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "ResolvedRecipe",
+    "change": "widened",
+    "reason": "Adds optional `backgroundGradient`, with named stop alphas resolved to numbers and role aliases applied to stop roles (LF-51).",
+    "hostAction": "Code that switches over every resolved property handles `backgroundGradient`.",
+    "task": "048 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "ContrastFinding",
+    "change": "widened",
+    "reason": "Adds optional `stop`, the 0-based gradient stop index when the background comes from `backgroundGradient` (LF-51).",
+    "hostAction": "None.",
+    "task": "048 T6"
   },
   {
     "subpath": "./css",

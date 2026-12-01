@@ -71,6 +71,8 @@ const properties: { [P in Property]: (value: NonNullable<ResolvedRecipe[P]>, rec
   scrollbarTrackColor: () => "",
   // A marker the renderer reads (spec §6.2, §11); the enter and exit rules are projected per design system.
   motion: (value) => (value === "none" ? "" : `--lf-m:${value}`),
+  backgroundGradient: (value) =>
+    `background-image:linear-gradient(${value.angle}deg,${value.stops.map((stop) => `${colourValue(stop.color)} ${stop.at}%`).join(",")})`,
 };
 
 /** A colour extension is a role or `none`; a value extension is the resolved literal. */

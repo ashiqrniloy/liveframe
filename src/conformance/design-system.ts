@@ -13,10 +13,11 @@ import {
 import { type ConformanceCase, check } from "./case.ts";
 
 /** One audit finding as a test-runner message: the recipe, the pair, the ratio and the threshold. */
-function finding({ key, foreground, background, ratio, minimum }: ContrastFinding): string {
+function finding({ key, stop, foreground, background, ratio, minimum }: ContrastFinding): string {
+  const where = stop === undefined ? key : `${key} (stop ${stop})`;
   return minimum === undefined || ratio === undefined
-    ? `${key}: ${foreground} has no resolvable background`
-    : `${key}: ${foreground} on ${background ?? "unresolved"} is ${ratio}, expected ${minimum}`;
+    ? `${where}: ${foreground} has no resolvable background`
+    : `${where}: ${foreground} on ${background ?? "unresolved"} is ${ratio}, expected ${minimum}`;
 }
 
 // CSS named and system colours; keywords such as currentColor and transparent introduce no colour.

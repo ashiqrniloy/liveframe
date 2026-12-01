@@ -9,7 +9,7 @@ import {
   type RecipeKey,
   type ResolvedRecipe,
 } from "./formats/design-system.ts";
-import type { ColourValue, ShadowLayer } from "./formats/dtcg.ts";
+import type { ColourValue, LinearGradient, ShadowLayer } from "./formats/dtcg.ts";
 import { colourProperties, noPaint } from "./formats/fixed.ts";
 import { catalogStates } from "./formats/vocabulary.ts";
 
@@ -56,6 +56,13 @@ function rewriteRoles(resolved: Record<string, unknown>, aliases: Aliases, conte
     resolved.shadow = Array.isArray(resolved.shadow)
       ? resolved.shadow.map(layer)
       : layer(resolved.shadow as ShadowLayer<number>);
+  }
+  if (resolved.backgroundGradient !== undefined) {
+    const grad = resolved.backgroundGradient as LinearGradient<number>;
+    resolved.backgroundGradient = {
+      ...grad,
+      stops: grad.stops.map((stop) => ({ ...stop, color: paint(stop.color) })),
+    };
   }
   const extensions = resolved.extensions as Record<string, unknown> | undefined;
   for (const [name, value] of Object.entries(extensions ?? {}))
@@ -196,6 +203,12 @@ export function cascadeRecipes(
       entry && typeof entry === "object" ? { ...entry, color: colour(entry.color) } : entry;
     return Array.isArray(value) ? value.map(layer) : layer(value as ShadowLayer);
   }
+  function gradient(value: LinearGradient): LinearGradient<number> {
+    return {
+      ...value,
+      stops: value.stops.map((stop) => ({ ...stop, color: colour(stop.color) as ColourValue<number> })),
+    };
+  }
   const declared = catalog.vocabulary.extensions ?? {};
   /** Colour extensions keep their role; a value extension that names a design value takes its literal. */
   function extensionValues(input: Readonly<Record<string, unknown>>) {
@@ -225,9 +238,11 @@ export function cascadeRecipes(
           property,
           property === "shadow"
             ? shadow(value as ShadowLayer | readonly ShadowLayer[])
-            : colourProperties.includes(property)
-              ? colour(value as ColourValue)
-              : value,
+            : property === "backgroundGradient"
+              ? gradient(value as LinearGradient)
+              : colourProperties.includes(property)
+                ? colour(value as ColourValue)
+                : value,
         ];
       }),
     );

@@ -299,8 +299,8 @@ test("rack_validates_and_resolves_all_recipes", async () => {
     true,
   );
   const table = resolveRecipes(doc, options);
-  // 632 rest-and-overlay recipes over the eight 0.2.1 states, re-resolved for all twelve.
-  expect(Object.keys(table)).toHaveLength(948);
+  // 632 rest-and-overlay recipes over the eight 0.2.1 states, re-resolved for all thirteen (79 × 13).
+  expect(Object.keys(table)).toHaveLength(1027);
   expect(table["button.default.root.rest"]?.transitionTiming).toEqual([0.16, 1, 0.3, 1]);
   expect(table["button.default.root.rest"]?.gap).toEqual({ value: 8, unit: "px" });
 });
@@ -625,4 +625,231 @@ test("density_overlays_reject_default_malformed_names_and_inherit", () => {
   expect(validate(child)).toBe(true);
   expect(validateDesignSystem(parent, denseContext).ok).toBe(true);
   expect(validateDesignSystem(child, { catalog: denseCatalog, registry: { parent } }).ok).toBe(true);
+});
+
+test("gradient_stop_rejects_a_literal_colour_and_css_text", async () => {
+  const { designSystemCss } = await import("../css/index.ts");
+  const { resolveRecipes } = await import("../index.ts");
+  const validate = new Ajv2020({ strict: true, multipleOfPrecision: 8 }).compile(schemaDocument("design-system"));
+  const validGradient = {
+    type: "linear" as const,
+    angle: 135,
+    stops: [
+      { color: "ink", at: 0 },
+      { color: { role: "focus", alpha: "opacity.subtle" }, at: 50 },
+      { color: "none", at: 50 },
+      { color: { role: "focus", alpha: 0.2 }, at: 100 },
+    ],
+  };
+  const validDoc = {
+    ...recipe({ backgroundGradient: validGradient }),
+    values: { ...system.values, "opacity.subtle": { kind: "opacity" as const, value: 0.25 } },
+  };
+  expect(validateDesignSystem(validDoc, context).ok).toBe(true);
+  expect(validate(validDoc)).toBe(true);
+  const resolved = resolveRecipes(validDoc as DesignSystem, context);
+  expect(resolved["button.default.root.rest"]?.backgroundGradient).toEqual({
+    type: "linear",
+    angle: 135,
+    stops: [
+      { color: "ink", at: 0 },
+      { color: { role: "focus", alpha: 0.25 }, at: 50 },
+      { color: "none", at: 50 },
+      { color: { role: "focus", alpha: 0.2 }, at: 100 },
+    ],
+  });
+  // Injection and literal colours in stops[].color are rejected and never reach CSS.
+  for (const badColor of [
+    "red",
+    "#fff",
+    "url(x)",
+    "var(--x)",
+    "ink; color: red",
+    "ink}",
+    '"ink"',
+    "/*comment*/",
+    { role: "#fff", alpha: 0.5 },
+    { role: "none", alpha: 0.5 },
+    { role: "url(x)", alpha: 0.5 },
+  ]) {
+    const doc = recipe({
+      backgroundGradient: {
+        type: "linear",
+        angle: 90,
+        stops: [
+          { color: badColor, at: 0 },
+          { color: "ink", at: 100 },
+        ],
+      },
+    });
+    const expectedPointer =
+      typeof badColor === "object"
+        ? "/recipes/button.*.root.rest/backgroundGradient/stops/0/color/role"
+        : "/recipes/button.*.root.rest/backgroundGradient/stops/0/color";
+    rejects(doc, "colour-outside-theme", expectedPointer);
+    const projected = designSystemCss(doc as DesignSystem, context);
+    expect(projected.ok).toBe(false);
+  }
+  // Raw gradient string and malformed shapes are rejected as invalid-document.
+  for (const [bad, pointer] of [
+    ["linear-gradient(red, blue)", "/recipes/button.*.root.rest/backgroundGradient"],
+    ["space.1", "/recipes/button.*.root.rest/backgroundGradient"],
+    [
+      {
+        type: "radial",
+        angle: 0,
+        stops: [
+          { color: "ink", at: 0 },
+          { color: "focus", at: 100 },
+        ],
+      },
+      "/recipes/button.*.root.rest/backgroundGradient/type",
+    ],
+    [
+      {
+        type: "linear",
+        angle: -1,
+        stops: [
+          { color: "ink", at: 0 },
+          { color: "focus", at: 100 },
+        ],
+      },
+      "/recipes/button.*.root.rest/backgroundGradient/angle",
+    ],
+    [
+      {
+        type: "linear",
+        angle: 361,
+        stops: [
+          { color: "ink", at: 0 },
+          { color: "focus", at: 100 },
+        ],
+      },
+      "/recipes/button.*.root.rest/backgroundGradient/angle",
+    ],
+    [
+      { type: "linear", angle: 90, stops: [{ color: "ink", at: 0 }] },
+      "/recipes/button.*.root.rest/backgroundGradient/stops",
+    ],
+    [
+      {
+        type: "linear",
+        angle: 90,
+        stops: Array.from({ length: 9 }, (_, i) => ({ color: "ink", at: i * 10 })),
+      },
+      "/recipes/button.*.root.rest/backgroundGradient/stops",
+    ],
+    [
+      {
+        type: "linear",
+        angle: 90,
+        stops: [
+          { color: "ink", at: 60 },
+          { color: "focus", at: 40 },
+        ],
+      },
+      "/recipes/button.*.root.rest/backgroundGradient/stops/1/at",
+    ],
+    [
+      {
+        type: "linear",
+        angle: 90,
+        stops: [
+          { color: "ink", at: 0 },
+          { color: "focus", at: 101 },
+        ],
+      },
+      "/recipes/button.*.root.rest/backgroundGradient/stops/1/at",
+    ],
+    [
+      {
+        type: "linear",
+        angle: 90,
+        extra: true,
+        stops: [
+          { color: "ink", at: 0 },
+          { color: "focus", at: 100 },
+        ],
+      },
+      "/recipes/button.*.root.rest/backgroundGradient/extra",
+    ],
+    [
+      {
+        type: "linear",
+        angle: 90,
+        stops: [
+          { color: "ink", at: 0, extra: true },
+          { color: "focus", at: 100 },
+        ],
+      },
+      "/recipes/button.*.root.rest/backgroundGradient/stops/0/extra",
+    ],
+  ] as const) {
+    const doc = recipe({ backgroundGradient: bad });
+    rejects(doc, "invalid-document", pointer);
+    expect(designSystemCss(doc as DesignSystem, context).ok).toBe(false);
+  }
+  // Named opacity reference on a stop rejects unknown or wrong-kind names.
+  rejects(
+    recipe({
+      backgroundGradient: {
+        type: "linear",
+        angle: 90,
+        stops: [
+          { color: { role: "ink", alpha: "missing" }, at: 0 },
+          { color: "focus", at: 100 },
+        ],
+      },
+    }),
+    "unknown-name",
+    "/recipes/button.*.root.rest/backgroundGradient/stops/0/color/alpha",
+  );
+  // Role aliases on axis overlays rewrite gradient stop roles while keeping `none` and `alpha` (R.5).
+  const axisCatalog: Catalog = {
+    ...catalog,
+    vocabulary: { ...catalog.vocabulary, colourRoles: ["accent.fill", "status.critical.fill", "ink", "focus"] },
+    definitions: [
+      {
+        ...catalog.definitions[0]!,
+        props: obj({ tone: { type: "string", maxLength: 16, enum: ["accent", "critical"] } }),
+        axes: { tone: { default: "accent" } },
+      },
+    ],
+  };
+  const axisSystem: DesignSystem = {
+    ...system,
+    recipes: {
+      ...system.recipes,
+      "button.*.root.rest": {
+        padding: "space.1",
+        backgroundGradient: {
+          type: "linear",
+          angle: 180,
+          stops: [
+            { color: "accent.fill", at: 0 },
+            { color: "none", at: 50 },
+            { color: { role: "accent.fill", alpha: 0.3 }, at: 100 },
+          ],
+        },
+      },
+      "button.tone:critical.root.rest": { roles: { accent: "status.critical" } },
+    },
+  };
+  const aliased = resolveRecipes(axisSystem, { catalog: axisCatalog, registry: {} });
+  expect(aliased["button.default__critical.root.rest"]?.backgroundGradient).toEqual({
+    type: "linear",
+    angle: 180,
+    stops: [
+      { color: "status.critical.fill", at: 0 },
+      { color: "none", at: 50 },
+      { color: { role: "status.critical.fill", alpha: 0.3 }, at: 100 },
+    ],
+  });
+  // `alternate` validates as a library state and cannot be redeclared as an app state.
+  expect(
+    validateDesignSystem(
+      { ...system, recipes: { ...system.recipes, "button.*.root.alternate": { backgroundColor: "focus" } } },
+      context,
+    ).ok,
+  ).toBe(true);
 });
