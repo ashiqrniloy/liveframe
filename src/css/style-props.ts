@@ -36,8 +36,13 @@ const tracks = (value: unknown) =>
 type Mapping = {
   readonly properties: readonly string[];
   readonly value: (value: unknown, catalog: Catalog, property: string) => string;
+  readonly className?: string;
 };
-const single = (property: string, value: Mapping["value"] = identity): Mapping => ({ properties: [property], value });
+const single = (property: string, value: Mapping["value"] = identity, className?: string): Mapping => ({
+  properties: [property],
+  value,
+  ...(className ? { className } : {}),
+});
 
 const mappings = {
   padding: single("padding", token),
@@ -80,7 +85,7 @@ const mappings = {
   columnSpan: single("gridColumn", (value) => `span ${value}`),
   rowSpan: single("gridRow", (value) => `span ${value}`),
   surface: single("backgroundColor", colour),
-  fill: single("backgroundColor", colour),
+  fill: single("backgroundColor", colour, "lf_fill"),
   radius: single("borderRadius", (value) => (value === "full" ? "9999px" : token(value))),
   position: single("position"),
   insetTop: single("top", token),
@@ -90,6 +95,19 @@ const mappings = {
   // The name's 1-based place in the declared ladder; no tree text reaches `z-index` (spec §6.3).
   layer: single("zIndex", (value, catalog) => String((catalog.vocabulary.layers ?? []).indexOf(String(value)) + 1)),
   overflow: single("overflow"),
+  // Marks a nested query container for descendants; `lf_query` also lets portal rules exclude it (spec §6.3).
+  container: {
+    properties: ["containerType", "containerName"],
+    value: (value, _catalog, property) =>
+      property === "containerType"
+        ? value === "inline"
+          ? "inline-size"
+          : "normal"
+        : value === "inline"
+          ? "lf"
+          : "none",
+    className: "lf_query",
+  },
   // Skips offscreen layout and paint until needed; the token is the placeholder block size (spec §6.3).
   deferOffscreen: {
     properties: ["contentVisibility", "containIntrinsicBlockSize"],
@@ -138,7 +156,7 @@ export function styleDeclarations(
     const valid = check ? check(value, "", { errors, maxErrors: 1 }) : false;
     if (!valid) throw new LiveframeFailure(reportedStyle(errors, prop));
     const mapping: Mapping = mappings[key];
-    if (prop === "fill") classes.push("lf_fill");
+    if (mapping.className) classes.push(mapping.className);
     if (isRecord(value)) {
       classes.push(`lf_r_${prop}`);
       for (const breakpoint of Object.keys(value)) {

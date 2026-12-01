@@ -55,6 +55,7 @@ const cases = {
   insetRight: [space, "insetInlineEnd", "var(--lf-v-space_0)"],
   layer: ["layer.pinned", "zIndex", "2"],
   overflow: ["clip", "overflow", "clip"],
+  container: ["inline", "containerType", "inline-size"],
   deferOffscreen: ["size.rail", "containIntrinsicBlockSize", "auto var(--lf-v-size_rail)"],
   textAlign: ["start", "textAlign", "start"],
   textStyle: [
@@ -314,4 +315,42 @@ test("basis_number_keeps_px_and_basis_token_projects_a_variable", () => {
     "url(x)",
   ])
     expect(thrown({ basis: value })).toMatchObject([{ kind: "invalid-prop", pointer: "/style/basis" }]);
+});
+
+test("container_style_prop_projects_and_rejects_invalid_values", () => {
+  expect(styleDeclarations({ container: "inline" }, catalog)).toEqual({
+    style: { containerType: "inline-size", containerName: "lf" },
+    classes: ["lf_query"],
+  });
+  expect(styleDeclarations({ container: "none" }, catalog)).toEqual({
+    style: { containerType: "normal", containerName: "none" },
+    classes: ["lf_query"],
+  });
+  const responsive = styleDeclarations({ container: { base: "none", "bp.sm": "inline" } }, catalog);
+  expect(responsive.classes).toEqual(["lf_query", "lf_r_container"]);
+  expect(responsive.style).toEqual({
+    "--lf-r-container__base__containerType": "normal",
+    "--lf-r-container__base__containerName": "none",
+    "--lf-r-container__bp_sm__containerType": "inline-size",
+    "--lf-r-container__bp_sm__containerName": "lf",
+  });
+  for (const value of ["size", "inline-size", "lf", "inline; color:red", "inline}", "url(x)", "var(--x)", '"inline"'])
+    expect(thrown({ container: value })).toMatchObject([{ kind: "invalid-prop", pointer: "/style/container" }]);
+});
+
+test("surface_attributes_checks_density_name_grammar", () => {
+  const args = {
+    theme: { id: "theme", version: "1" },
+    designSystem: { id: "system", version: "2" },
+    tree: { root: { id: "root", kind: "box", props: {} } } as UiTree,
+  };
+  expect(surfaceAttributes(args)).not.toHaveProperty("data-lf-density");
+  expect(surfaceAttributes({ ...args, density: "compact" })).toEqual({
+    class: "lf_surface",
+    "data-lf-theme": "theme@1",
+    "data-lf-ds": "system@2",
+    "data-lf-density": "compact",
+  });
+  for (const density of ["", "Compact", "compact; color:red", 'compact" onclick="x', "a".repeat(65), "1dense"])
+    expect(() => surfaceAttributes({ ...args, density })).toThrow();
 });

@@ -2174,3 +2174,67 @@ test("surface_reads_updated_limits_without_resetting_the_core", async () => {
     await page.close();
   }
 });
+
+test("density_overlay_swaps_tokens_without_a_widget_render", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(server.url.href);
+    await page.waitForSelector("button");
+    await page.evaluate(() => window.surfaceTest.mountDensity());
+    await page.waitForSelector("button");
+    const before = await page.evaluate(() => {
+      const wrapper = document.querySelector("#app .lf_surface") as HTMLElement;
+      const portal = wrapper.nextElementSibling as HTMLElement;
+      const button = wrapper.querySelector("button") as HTMLButtonElement;
+      (window as unknown as { __denseBtn: Element }).__denseBtn = button;
+      return {
+        renders: window.surfaceTest.densityRenders(),
+        space2: getComputedStyle(wrapper).getPropertyValue("--lf-v-space_2").trim(),
+        wrapperAttr: wrapper.getAttribute("data-lf-density"),
+        portalAttr: portal.getAttribute("data-lf-density"),
+      };
+    });
+    expect(before.space2).toBe("8px");
+    expect(before.wrapperAttr).toBeNull();
+    expect(before.portalAttr).toBeNull();
+    await page.evaluate(() => window.surfaceTest.setDensity("compact"));
+    const compact = await page.evaluate(() => {
+      const wrapper = document.querySelector("#app .lf_surface") as HTMLElement;
+      const portal = wrapper.nextElementSibling as HTMLElement;
+      const button = wrapper.querySelector("button") as HTMLButtonElement;
+      return {
+        renders: window.surfaceTest.densityRenders(),
+        sameButton: button === (window as unknown as { __denseBtn: Element }).__denseBtn,
+        space2: getComputedStyle(wrapper).getPropertyValue("--lf-v-space_2").trim(),
+        wrapperAttr: wrapper.getAttribute("data-lf-density"),
+        portalAttr: portal.getAttribute("data-lf-density"),
+      };
+    });
+    expect(compact).toEqual({
+      renders: before.renders,
+      sameButton: true,
+      space2: "2px",
+      wrapperAttr: "compact",
+      portalAttr: "compact",
+    });
+    await page.evaluate(() => window.surfaceTest.setDensity("comfortable"));
+    const restored = await page.evaluate(() => {
+      const wrapper = document.querySelector("#app .lf_surface") as HTMLElement;
+      const portal = wrapper.nextElementSibling as HTMLElement;
+      return {
+        renders: window.surfaceTest.densityRenders(),
+        space2: getComputedStyle(wrapper).getPropertyValue("--lf-v-space_2").trim(),
+        wrapperAttr: wrapper.getAttribute("data-lf-density"),
+        portalAttr: portal.getAttribute("data-lf-density"),
+      };
+    });
+    expect(restored).toEqual({
+      renders: before.renders,
+      space2: "8px",
+      wrapperAttr: null,
+      portalAttr: null,
+    });
+  } finally {
+    await page.close();
+  }
+});

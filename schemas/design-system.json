@@ -1967,6 +1967,30 @@
         "pattern": "^[a-z][A-Za-z0-9-]*\\.(?:[a-z][A-Za-z0-9-]*(?::[a-z][A-Za-z0-9-]*)?|\\*)\\.[a-z][A-Za-z0-9-]*\\.[a-z][A-Za-z0-9-]*$",
         "type": "string"
       }
+    },
+    "densities": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*$": {
+          "type": "object",
+          "properties": {
+            "values": {
+              "$ref": "#/properties/values"
+            },
+            "recipes": {
+              "$ref": "#/properties/recipes"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "maxProperties": 3,
+      "additionalProperties": false,
+      "propertyNames": {
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*$",
+        "type": "string"
+      }
     }
   },
   "required": [

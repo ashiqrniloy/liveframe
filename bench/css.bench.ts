@@ -168,4 +168,11 @@ if (runsFlag < 0) {
   const starterMax = Number(starterMatch[1]);
   metric("browserSwitch.starter.maxMs", starterMax);
   budget(starterMax <= 16.67, `Starter switch warm max ${starterMax.toFixed(2)} ms exceeds 16.67 ms`);
+  const densityMatch = starterOut.match(
+    /Starter density switch \(\d+ elements\): cold [\d.]+ ms, warm max ([\d.]+) ms/,
+  );
+  assert(densityMatch?.[1], starterOut);
+  const densityMax = Number(densityMatch[1]);
+  metric("browserSwitch.starterDensity.maxMs", densityMax);
+  budget(densityMax <= 16.67, `Starter density switch warm max ${densityMax.toFixed(2)} ms exceeds 16.67 ms`);
 }

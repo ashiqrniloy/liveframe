@@ -128,6 +128,7 @@ export function compileStyles(vocabulary: Vocabulary): ReadonlyMap<StyleProp, Sc
     insetRight: space,
     layer: choices(vocabulary.layers ?? []),
     overflow: choices(["visible", "clip"]),
+    container: choices(["none", "inline"]),
     deferOffscreen: choices([...vocabulary.space, ...vocabulary.size]),
     direction: choices(["horizontal", "vertical"]),
     align: choices(["start", "center", "end", "stretch", "baseline"]),

@@ -1,0 +1,10 @@
+{
+  "inputs": {
+    "doc": "docs/densities.json",
+    "catalog": "../common/densities-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

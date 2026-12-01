@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/density-colour-outside-theme.json",
+    "catalog": "../common/densities-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "colour-outside-theme",
+        "pointer": "/densities/compact/recipes/box.*.root.rest/backgroundColor"
+      }
+    ]
+  }
+}

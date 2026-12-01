@@ -7,7 +7,7 @@ import { createSurfaceCore } from "../surface/core.ts";
 import { randomIntentId } from "./intent-id.ts";
 import { platformTimers } from "./timers.ts";
 import type { NodeContext, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
-import { type CatalogBinding, checkRegistries, refusal, refusedCore } from "../surface/registry.ts";
+import { type CatalogBinding, checkRegistries, refusal, refusedCore, resolveDensity } from "../surface/registry.ts";
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
 import { type DomImplementation, type DomItem, domBinding } from "./implement.ts";
 import { createMotion, type Motion } from "./motion.ts";
@@ -22,6 +22,8 @@ export type MountOptions = {
   readonly theme: Identity;
   readonly designSystem: Identity;
   readonly transparency?: "auto" | "reduced";
+  /** A declared name from `vocabulary.densities` (spec §6.5, §11); the default omits the attribute. */
+  readonly density?: string;
   readonly onIntent: (intent: Intent, origin: IntentOrigin) => unknown;
   readonly confirm?: (intent: Intent, meta: Readonly<{ confirm: boolean; irreversible: boolean }>) => Promise<boolean>;
   /** Performs a `navigate` event with the app's router (spec §8); it never reaches `onIntent`. */
@@ -53,7 +55,7 @@ export type MountOptions = {
 export type DomSurface = {
   /** Validates an arrival through the core and draws the result before returning. */
   update(tree: unknown): Result<SurfaceSnapshot>;
-  /** Changes options; a new theme, design system or transparency runs the switching sequence (spec §6.4). */
+  /** Changes options; a new theme, design system, transparency or density runs the switching sequence (spec §6.4). */
   set(partial: Partial<Omit<MountOptions, "validator">>): void;
   /** Detaches the core, disposes every drawn node and removes the wrapper and the portal container. */
   dispose(): void;
@@ -107,6 +109,7 @@ export function createDomRenderer(
     const { validator } = options;
     const document = container.ownerDocument;
     const found = registries.forValidator(validator);
+    let currentDensity = resolveDensity(found?.catalog, options.density);
     const domIdPrefix = `lf-dom${++mounted}`;
     const core: SurfaceCore = found
       ? createSurfaceCore({
@@ -147,6 +150,7 @@ export function createDomRenderer(
         theme: options.theme,
         designSystem: options.designSystem,
         transparency: options.transparency ?? "auto",
+        ...(currentDensity !== undefined ? { density: currentDensity } : {}),
         tree: drawnTree ?? emptyTree,
       });
       const continuity = options.focusContinuity !== false;
@@ -164,6 +168,8 @@ export function createDomRenderer(
         element.setAttribute("data-lf-ds", attributes["data-lf-ds"]);
         if (attributes["data-lf-transparency"]) element.setAttribute("data-lf-transparency", "reduced");
         else element.removeAttribute("data-lf-transparency");
+        if (attributes["data-lf-density"]) element.setAttribute("data-lf-density", attributes["data-lf-density"]);
+        else element.removeAttribute("data-lf-density");
       }
     }
 
@@ -351,12 +357,17 @@ export function createDomRenderer(
       set(partial) {
         if (disposed) throw new Error("The surface is disposed");
         const before = options;
-        options = { ...options, ...partial, validator };
+        const next = { ...options, ...partial, validator };
+        const nextDensity = resolveDensity(found?.catalog, next.density);
+        const densityChanged = currentDensity !== nextDensity;
+        options = next;
+        currentDensity = nextDensity;
         const same = (a: Identity, b: Identity) => a.id === b.id && a.version === b.version;
         if (
           !same(before.theme, options.theme) ||
           !same(before.designSystem, options.designSystem) ||
-          (before.transparency ?? "auto") !== (options.transparency ?? "auto")
+          (before.transparency ?? "auto") !== (options.transparency ?? "auto") ||
+          densityChanged
         )
           switchScope();
         else scope();

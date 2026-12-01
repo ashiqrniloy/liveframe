@@ -1326,3 +1326,147 @@ test("grid_child_spans_two_tracks", async () => {
     await page.close();
   }
 });
+
+test("responsive_value_follows_the_nearest_container", async () => {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+  try {
+    const system = {
+      ...proofSystem,
+      recipes,
+      values: {
+        ...proofSystem.values,
+        "bp.sm": { kind: "breakpoint", value: { value: 400, unit: "px" } },
+        "bp.md": { kind: "breakpoint", value: { value: 600, unit: "px" } },
+      },
+    } as DesignSystem;
+    const sheets = [baseCss(catalog), themeCss(theme, catalog), designSystemCss(system, { catalog, registry: {} })]
+      .map(css)
+      .join("\n");
+    const gridDecl = styleDeclarations({ columns: { base: ["1fr"], "bp.sm": ["1fr", "1fr"] } }, catalog);
+    const inlineContainer = styleDeclarations({ container: "inline" }, catalog);
+    const noneContainer = styleDeclarations({ container: "none" }, catalog);
+    await page.setContent(
+      `<style>${sheets}</style>` +
+        `<section class="lf_surface lf_container" data-lf-theme="${theme.id}@${theme.version}" data-lf-ds="${system.id}@${system.version}" style="width:1200px">` +
+        `<div id="wide" class="${gridDecl.classes.join(" ")}" style="display:grid"><div>A</div><div>B</div></div>` +
+        `<div id="column" class="${inlineContainer.classes.join(" ")}" style="width:300px">` +
+        `<div id="nested" class="${gridDecl.classes.join(" ")}" style="display:grid"><div>A</div><div>B</div></div>` +
+        `</div>` +
+        `<div id="plain" class="${noneContainer.classes.join(" ")}" style="width:300px">` +
+        `<div id="uncontained" class="${gridDecl.classes.join(" ")}" style="display:grid"><div>A</div><div>B</div></div>` +
+        `</div>` +
+        `</section>`,
+    );
+    await page.evaluate(
+      ({ gridStyle, inlineStyle, noneStyle }) => {
+        const apply = (id: string, declarations: Record<string, string>) => {
+          const el = document.getElementById(id) as HTMLElement;
+          for (const [name, value] of Object.entries(declarations)) {
+            if (name.startsWith("--")) el.style.setProperty(name, value);
+            else Object.assign(el.style, { [name]: value });
+          }
+        };
+        apply("wide", gridStyle);
+        apply("nested", gridStyle);
+        apply("uncontained", gridStyle);
+        apply("column", inlineStyle);
+        apply("plain", noneStyle);
+      },
+      { gridStyle: gridDecl.style, inlineStyle: inlineContainer.style, noneStyle: noneContainer.style },
+    );
+    const cols = (id: string) =>
+      page.locator(`#${id}`).evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+    // The 1,200 px surface gives 2 columns; the 300 px `container: "inline"` child gives 1 column to its descendant.
+    expect(await cols("wide")).toBe(2);
+    expect(await cols("nested")).toBe(1);
+    // `container: "none"` does not intercept the surface query.
+    expect(await cols("uncontained")).toBe(2);
+    // Widening the nested container past `bp.sm` (400 px) flips its descendant to 2 columns.
+    await page.locator("#column").evaluate((el) => {
+      el.style.width = "500px";
+    });
+    expect(await cols("nested")).toBe(2);
+  } finally {
+    await page.close();
+  }
+});
+
+test("density_recipe_overlay_survives_a_state_rule", async () => {
+  const page = await browser.newPage();
+  try {
+    const denseCatalog: Catalog = {
+      ...catalog,
+      vocabulary: { ...catalog.vocabulary, densities: ["comfortable", "compact", "dense"] },
+    };
+    const denseSystem: DesignSystem = {
+      ...proofSystem,
+      recipes: {
+        ...recipes,
+        "button.default.root.rest": {
+          ...recipes["button.default.root.rest"],
+          paddingY: { value: 12, unit: "px" },
+          backgroundColor: colours[0]!,
+        },
+        "button.default.root.hover": {
+          backgroundColor: colours[1]!,
+        },
+      },
+      densities: {
+        compact: {
+          values: { "space.2": { kind: "spacing", value: { value: 2, unit: "px" } } },
+          recipes: { "button.default.root.rest": { paddingY: { value: 4, unit: "px" } } },
+        },
+      },
+    };
+    const sheets = [
+      baseCss(denseCatalog),
+      themeCss(theme, denseCatalog),
+      designSystemCss(denseSystem, { catalog: denseCatalog, registry: {} }),
+    ]
+      .map(css)
+      .join("\n");
+    const cls = slotClass("button", "default", "root");
+    await page.setContent(
+      `<style>${sheets}</style>` +
+        `<section id="surface" class="lf_surface" data-lf-theme="${theme.id}@${theme.version}" data-lf-ds="${denseSystem.id}@${denseSystem.version}">` +
+        `<button id="btn" type="button" class="${cls}">Action</button>` +
+        `</section>`,
+    );
+    const read = () =>
+      page.evaluate(() => {
+        const surface = document.getElementById("surface")!;
+        const btn = document.getElementById("btn")!;
+        const style = getComputedStyle(btn);
+        return {
+          space2: getComputedStyle(surface).getPropertyValue("--lf-v-space_2").trim(),
+          paddingTop: style.paddingTop,
+          bg: style.backgroundColor,
+        };
+      });
+    const restDefault = await read();
+    expect(restDefault.paddingTop).toBe("12px");
+    expect(restDefault.space2).toBe("8px");
+    await page.locator("#surface").evaluate((el) => el.setAttribute("data-lf-density", "compact"));
+    const restCompact = await read();
+    expect(restCompact.paddingTop).toBe("4px");
+    expect(restCompact.space2).toBe("2px");
+    // Hovering via pointer (`:hover`) and via `[data-hovered]` must keep compact's 4px padding while drawing hover bg.
+    await page.locator("#btn").hover();
+    const pointerHoverCompact = await read();
+    expect(pointerHoverCompact.paddingTop).toBe("4px");
+    expect(pointerHoverCompact.bg).not.toBe(restCompact.bg);
+    await page.mouse.move(0, 0);
+    await page.locator("#btn").evaluate((el) => el.setAttribute("data-hovered", ""));
+    const attrHoverCompact = await read();
+    expect(attrHoverCompact.paddingTop).toBe("4px");
+    expect(attrHoverCompact.bg).toBe(pointerHoverCompact.bg);
+    // Uncovered density falls back to the default.
+    await page.locator("#btn").evaluate((el) => el.removeAttribute("data-hovered"));
+    await page.locator("#surface").evaluate((el) => el.setAttribute("data-lf-density", "dense"));
+    const uncovered = await read();
+    expect(uncovered.paddingTop).toBe("12px");
+    expect(uncovered.space2).toBe("8px");
+  } finally {
+    await page.close();
+  }
+});

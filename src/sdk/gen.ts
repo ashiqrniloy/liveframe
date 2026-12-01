@@ -107,6 +107,7 @@ const styleTypes = {
   insetRight: "_Space",
   layer: "_Layer",
   overflow: union(["visible", "clip"]),
+  container: union(["none", "inline"]),
   deferOffscreen: "_Length",
   direction: union(["horizontal", "vertical"]),
   align: union(["start", "center", "end", "stretch", "baseline"]),

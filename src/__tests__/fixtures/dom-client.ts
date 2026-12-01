@@ -1,12 +1,15 @@
 // Browser half of `dom-browser.test.ts`: mounts `/dom` surfaces over the proof catalog's generic DOM fixture.
-import { createDomRenderer, type DomSurface, type MountOptions } from "../../dom/index.ts";
+import { baseCss, designSystemCss, themeCss } from "../../css/index.ts";
+import { createDomRenderer, type DomSurface, type MountOptions, RendererError } from "../../dom/index.ts";
 import type { PatchOp } from "../../formats/tree-patch.ts";
 import {
   applyPatch,
   type Catalog,
   compileValidator,
+  type DesignSystem,
   type IntentOrigin,
   type Json,
+  type Theme,
   type UiNode,
   type UiTree,
   validatePatched,
@@ -16,6 +19,8 @@ import { domImplementations } from "./dom-renderer.ts";
 import manifest from "./proof/agent-home.manifest.json" with { type: "json" };
 import capabilities from "./proof/capabilities.json" with { type: "json" };
 import rawCatalog from "./proof/catalog.json" with { type: "json" };
+import rawSystem from "./proof/certified.design-system.json" with { type: "json" };
+import rawTheme from "./proof/certified.theme.json" with { type: "json" };
 
 const catalog = rawCatalog as Catalog;
 const validator = compileValidator({ catalog, capabilities, manifest });
@@ -69,6 +74,10 @@ declare global {
       confirming: typeof validator;
       emit(id: string, event: string, value?: Json): Promise<void> | undefined;
       mount(options?: Partial<MountOptions>): void;
+      /** Mounts a surface over a catalog declaring `comfortable`, `compact`, `dense`, with its projected sheets. */
+      mountDense(options?: Partial<MountOptions>): void;
+      /** Returns whether calling `fn` threw a `RendererError`. */
+      isRendererError(run: () => void): boolean;
       update(revision: number, rows: readonly (readonly [string, string])[], surfaceId?: string): boolean;
       updateRaw(input: unknown): boolean;
       /**
@@ -115,6 +124,65 @@ window.domTest = {
       },
       ...options,
     });
+  },
+  mountDense(options = {}) {
+    const denseCatalog: Catalog = {
+      ...catalog,
+      vocabulary: { ...catalog.vocabulary, densities: ["comfortable", "compact", "dense"] },
+    };
+    const denseSystem: DesignSystem = {
+      ...(rawSystem as unknown as DesignSystem),
+      densities: {
+        compact: {
+          values: { "space.2": { kind: "spacing", value: { value: 2, unit: "px" } } },
+        },
+      },
+    };
+    if (!document.getElementById("dense-sheets")) {
+      const style = document.createElement("style");
+      style.id = "dense-sheets";
+      const sheets = [
+        baseCss(denseCatalog),
+        themeCss(rawTheme as unknown as Theme, denseCatalog),
+        designSystemCss(denseSystem, { catalog: denseCatalog, registry: {} }),
+      ];
+      style.textContent = sheets.map((res) => (res.ok ? res.value : "")).join("\n");
+      document.head.append(style);
+    }
+    const denseValidator = compileValidator({ catalog: denseCatalog, capabilities, manifest });
+    const denseMount = createDomRenderer({
+      catalog: denseCatalog,
+      implementations: domImplementations(denseCatalog, emitters, draws, throwing),
+    }).mount;
+    this.surface?.dispose();
+    this.container.replaceChildren();
+    document.body.append(this.container);
+    draws.length = 0;
+    events.length = 0;
+    origins.length = 0;
+    emitters.clear();
+    throwing.clear();
+    this.surface = denseMount(this.container, {
+      validator: denseValidator,
+      theme: identity,
+      designSystem: identity,
+      onIntent: (_intent, origin) => {
+        origins.push(origin);
+      },
+      fallback: () => Object.assign(document.createElement("p"), { className: "fallback", textContent: "Unavailable" }),
+      onEvent: (event) => {
+        events.push(event);
+      },
+      ...options,
+    });
+  },
+  isRendererError(run) {
+    try {
+      run();
+      return false;
+    } catch (error) {
+      return error instanceof RendererError;
+    }
   },
   update(revision, rows, surfaceId) {
     const next = tree(revision, rows, surfaceId);

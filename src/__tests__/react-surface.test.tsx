@@ -260,3 +260,33 @@ test("unreadable_validator_draws_the_fallback_in_surface", () => {
     errors: [{ kind: "catalog-mismatch", pointer: "/validator" }],
   });
 });
+
+test("surface_density_validates_and_sets_attribute_for_non_default", async () => {
+  const { compileValidator } = await import("../index.ts");
+  const { createRenderer, implement, RendererError } = await import("../react/index.ts");
+  const { catalog: proofCatalog } = await import("./fixtures/react-surface.tsx");
+  const capabilities = await Bun.file(new URL("./fixtures/proof/capabilities.json", import.meta.url)).json();
+  const manifest = await Bun.file(new URL("./fixtures/proof/agent-home.manifest.json", import.meta.url)).json();
+  const denseCatalog = {
+    ...proofCatalog,
+    vocabulary: { ...proofCatalog.vocabulary, densities: ["comfortable", "compact", "dense"] },
+  };
+  const denseValidator = compileValidator({ catalog: denseCatalog, capabilities, manifest });
+  const { Surface } = createRenderer({
+    catalog: denseCatalog,
+    implementations: denseCatalog.definitions.map((definition) =>
+      implement(definition, ({ slot, children }) => <div className={slot("root")}>{children}</div>),
+    ),
+  });
+  const baseProps = { ...surfaceProps, validator: denseValidator };
+  // Absent or default density omits `data-lf-density`.
+  expect(renderToString(<Surface {...baseProps} tree={tree()} />)).not.toContain("data-lf-density");
+  expect(renderToString(<Surface {...baseProps} tree={tree()} density="comfortable" />)).not.toContain(
+    "data-lf-density",
+  );
+  // Non-default density writes `data-lf-density` on both wrapper and portal.
+  const compactHtml = renderToString(<Surface {...baseProps} tree={tree()} density="compact" />);
+  expect(compactHtml.match(/data-lf-density="compact"/g)).toHaveLength(2);
+  // Undeclared density throws `RendererError`.
+  expect(() => renderToString(<Surface {...baseProps} tree={tree()} density="tiny" />)).toThrow(RendererError);
+});

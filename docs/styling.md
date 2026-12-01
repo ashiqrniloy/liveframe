@@ -187,7 +187,25 @@ pattern (at most 64 characters, rejecting `auto`, `span` and CSS-wide keywords
 case-insensitively). `columnSpan` and `rowSpan` take an integer from 1 to 12
 and project to `grid-column: span N` and `grid-row: span N`. `basis` accepts a
 finite number from 0 to 100 (unchanged `px`), or `space.*`, `size.*`, `fill`,
-or bounded `ch` / `%` (0–100); `fit` and `fr` are rejected.
+or bounded `ch` / `%` (0–100); `fit` and `fr` are rejected. `container` takes
+`none` or `inline` (with class `lf_query`) and projects `container-type`
+(`normal` or `inline-size`) and `container-name` (`none` or `lf`), so responsive
+values on descendants follow the nearest `container: "inline"` ancestor rather
+than the surface; give a `container: "inline"` node its width from its parent
+(stretch, `fill`, a track or `basis`), because `width: "fit"` collapses under
+inline-size containment.
+
+When the catalog declares `vocabulary.densities` (2 to 4 unique names, index 0
+default), a design system may overlay any non-default density with
+`densities: { "<name>": { values?, recipes? } }`. The design-system sheet emits
+`:where([data-lf-ds="…"][data-lf-density="…"])` variable overrides for changed
+`space.*`, `radius.*` and `size.*` tokens and, directly after each default
+`(class, state)` rule, one scoped rule for every `(class, state)` whose resolved
+declarations differ. A declared density a design system does not cover falls
+back to the default; a system without `densities` projects unchanged bytes.
+`surfaceAttributes` accepts optional `density` (checked against the vocabulary
+name grammar) and emits `data-lf-density`; the adapters validate against
+`vocabulary.densities` and omit the attribute for the default density.
 When a system mixes `px` and `rem` breakpoint units, ordering currently assumes
 a 16px root font size; use one unit for consistent ordering at other root sizes.
 

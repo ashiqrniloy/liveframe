@@ -603,10 +603,17 @@ function compareLayers(from: Vocabulary, to: Vocabulary, change: Change): void {
   if (kept(before, after).join() !== kept(after, before).join()) change(false, "vocabulary layers reordered");
 }
 
+/** Removing a density or changing the default (index 0) breaks installed systems or hosts; adding one is minor. */
+function compareDensities(from: Vocabulary, to: Vocabulary, change: Change): void {
+  const [before, after] = [from.densities ?? [], to.densities ?? []];
+  compareNames(before, after, "vocabulary densities", change);
+  if (before.length && after.length && before[0] !== after[0]) change(true, "vocabulary densities default changed");
+}
+
 function compareVocabulary(before: Vocabulary, after: Vocabulary, change: Change): void {
   for (const key of Object.keys(before) as (keyof Vocabulary)[]) {
     if (key === "contrast" || key === "contrastBase" || key === "extensions") continue;
-    if (key === "states" || key === "semantics" || key === "layers") continue;
+    if (key === "states" || key === "semantics" || key === "layers" || key === "densities") continue;
     if (key === "tones") {
       compareNames(Object.keys(before.tones), Object.keys(after.tones), "vocabulary tone", change);
       for (const [tone, role] of Object.entries(before.tones))
@@ -617,6 +624,7 @@ function compareVocabulary(before: Vocabulary, after: Vocabulary, change: Change
     } else compareNames(before[key], after[key], `vocabulary ${key}`, change);
   }
   compareLayers(before, after, change);
+  compareDensities(before, after, change);
   compareExtensions(before, after, change);
   compareAppNames(before, after, change);
   const gates = (v: Vocabulary) =>

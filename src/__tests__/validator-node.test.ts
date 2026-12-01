@@ -219,6 +219,7 @@ describe("compiled node validator", () => {
       position: "relative",
       layer: "layer.pinned",
       overflow: "clip",
+      container: "inline",
       deferOffscreen: "size.rail",
       textAlign: "end",
       textStyle: catalog.vocabulary.typographyRoles[0],
@@ -256,6 +257,8 @@ describe("compiled node validator", () => {
       { insetLeft: "4px" },
       { layer: "layer.top" },
       { overflow: "hidden" },
+      { container: "size" },
+      { container: "inline; color:red" },
     ])
       expect(check({ style }).length).toBeGreaterThan(0);
   });

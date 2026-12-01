@@ -109,22 +109,41 @@ function unmodifiedColours(recipe: ResolvedRecipe): ResolvedRecipe {
   );
 }
 
-/** The `::placeholder` rules for one slot in one state; a state repeating the rest placeholder gets none. */
-function placeholderRules(
+type ResolvedTable = Readonly<Partial<Record<RecipeKey, ResolvedRecipe>>>;
+type DensityResolved = {
+  readonly scope: string;
+  readonly resolved: ResolvedTable;
+  readonly alphaSlots: ReadonlySet<string>;
+};
+
+function alphaSlotsOf(resolved: ResolvedTable): ReadonlySet<string> {
+  return new Set(
+    Object.entries(resolved)
+      .filter(([, recipe]) =>
+        Object.values(recipe ?? {}).some((value) => {
+          if (!value || typeof value !== "object") return false;
+          if (Array.isArray(value)) return value.some((layer) => typeof layer?.color === "object");
+          return "alpha" in value || ("color" in value && typeof value.color === "object");
+        }),
+      )
+      .map(([key]) => key.slice(0, key.lastIndexOf("."))),
+  );
+}
+
+/** Emits one `::placeholder` rule (plus `@media (hover:hover)` when `hover`). */
+function pushPlaceholder(
   scope: string,
   cls: string,
   root: string,
   state: string,
   condition: string,
+  body: string,
   recipe: ResolvedRecipe,
-  restRecipe: ResolvedRecipe,
   rules: string[],
   reduced: string[],
   recoverAlpha: boolean,
   guard: readonly string[],
 ): void {
-  const body = placeholderDeclarations(recipe);
-  if (!body || (state !== "rest" && body === placeholderDeclarations(restRecipe))) return;
   const reducedBody = recoverAlpha ? placeholderDeclarations(unmodifiedColours(recipe)) : "";
   const suppressing = state === "hover" || state === "active" ? guard : [];
   const pseudo = "::placeholder";
@@ -139,97 +158,236 @@ function placeholderRules(
   }
 }
 
-/** The rules for one slot in one state, pushed into `rules` and `forced`. */
+/** The `::placeholder` rules for one slot in one state; a state repeating the rest placeholder gets none. */
+function placeholderRules(
+  scope: string,
+  cls: string,
+  root: string,
+  state: string,
+  condition: string,
+  recipe: ResolvedRecipe,
+  restRecipe: ResolvedRecipe,
+  rules: string[],
+  reduced: string[],
+  recoverAlpha: boolean,
+  guard: readonly string[],
+): string {
+  const body = placeholderDeclarations(recipe);
+  if (!body || (state !== "rest" && body === placeholderDeclarations(restRecipe))) return "";
+  pushPlaceholder(scope, cls, root, state, condition, body, recipe, rules, reduced, recoverAlpha, guard);
+  return body;
+}
+
+type SlotContext = {
+  readonly key: `${string}.${string}.${string}`;
+  readonly cls: string;
+  readonly root: string;
+  readonly state: string;
+  readonly condition: string;
+  readonly guard: readonly string[];
+  readonly stateNames: readonly string[];
+  readonly rules: string[];
+  readonly forced: string[];
+  readonly reduced: string[];
+};
+
+function hasPlaceholder(resolved: ResolvedTable, key: string, stateNames: readonly string[]): boolean {
+  return stateNames.some((name) => resolved[`${key}.${name}` as RecipeKey]?.placeholderColor !== undefined);
+}
+
+/** Emits a `rest` rule for the default scope or a differing density overlay. */
+function pushRestRule(
+  scope: string,
+  slot: SlotContext,
+  body: string,
+  restRecipe: ResolvedRecipe,
+  resolved: ResolvedTable,
+  alphaSlots: ReadonlySet<string>,
+  base?: { readonly restRecipe: ResolvedRecipe; readonly resolved: ResolvedTable },
+): void {
+  const { key, cls, stateNames, rules, forced, reduced } = slot;
+  const reducedBody = alphaSlots.has(key) ? recipeDeclarations(unmodifiedColours(restRecipe)) : "";
+  rules.push(`${scope} ${cls}{${body}}`);
+  if (reducedBody) reduced.push(`${scope} ${cls}{${reducedBody}}`);
+  const edge = forcedEdgeDeclarations(restRecipe);
+  if (edge && (!base || edge !== forcedEdgeDeclarations(base.restRecipe))) forced.push(`${scope} ${cls}{${edge}}`);
+  if (restRecipe.scrollbarThumbColor !== undefined && (!base || base.restRecipe.scrollbarThumbColor === undefined))
+    forced.push(`${scope} ${cls}{${forcedScrollbarDeclarations}}`);
+  if (hasPlaceholder(resolved, key, stateNames) && (!base || !hasPlaceholder(base.resolved, key, stateNames)))
+    forced.push(`${scope} ${cls}::placeholder{${forcedPlaceholderDeclarations}}`);
+}
+
+/** Emits a non-`rest` state rule (plus `@starting-style` / `@media (hover:hover)` as needed). */
+function pushStateRule(
+  scope: string,
+  slot: SlotContext,
+  body: string,
+  rest: string,
+  stateRecipe: ResolvedRecipe,
+  restRecipe: ResolvedRecipe,
+  alphaSlots: ReadonlySet<string>,
+  emitForced: boolean,
+): void {
+  const { key, cls, root, state, condition, guard, rules, forced, reduced } = slot;
+  const suppressing = state === "hover" || state === "active" ? guard : [];
+  const reducedBody = alphaSlots.has(key) ? recipeDeclarations(unmodifiedColours(stateRecipe)) : "";
+  const target = selector(scope, cls, root, condition, suppressing);
+  rules.push(`${target}{${body}}`);
+  if (reducedBody) reduced.push(`${target}{${reducedBody}}`);
+  const cue = forcedStateCue(state);
+  if (emitForced) forced.push(`${target}{${cue}}`);
+  if (state === "open") pushOpenStarting(scope, slot, rest, restRecipe, Boolean(reducedBody));
+  if (state === "hover") {
+    const hoverTarget = selector(scope, cls, root, ":hover", guard);
+    rules.push(`@media (hover:hover){${hoverTarget}{${body}}}`);
+    if (reducedBody) reduced.push(`@media (hover:hover){${hoverTarget}{${reducedBody}}}`);
+    if (emitForced) forced.push(`@media (hover:hover){${hoverTarget}{${cue}}}`);
+  }
+}
+
+function pushOpenStarting(
+  scope: string,
+  slot: SlotContext,
+  rest: string,
+  restRecipe: ResolvedRecipe,
+  emitReduced: boolean,
+): void {
+  const target = selector(scope, slot.cls, slot.root, slot.condition, []);
+  slot.rules.push(`@starting-style{${target}{${rest}}}`);
+  if (emitReduced)
+    slot.reduced.push(`@starting-style{${target}{${recipeDeclarations(unmodifiedColours(restRecipe))}}}`);
+}
+
+/** Emits density-scoped `::placeholder` rules whenever a covered density differs from default. */
+function densityPlaceholderRules(
+  slot: SlotContext,
+  defaultPlaceholder: string,
+  densities: readonly DensityResolved[],
+): void {
+  const { key, cls, root, state, condition, guard, rules, reduced } = slot;
+  for (const density of densities) {
+    const dRecipe = density.resolved[`${key}.${state}` as RecipeKey] ?? {};
+    const dRestRecipe = density.resolved[`${key}.rest`] ?? {};
+    const dBody = placeholderDeclarations(dRecipe);
+    if (!dBody) continue;
+    const compare = state === "rest" || defaultPlaceholder ? defaultPlaceholder : placeholderDeclarations(dRestRecipe);
+    if (dBody !== compare)
+      pushPlaceholder(
+        density.scope,
+        cls,
+        root,
+        state,
+        condition,
+        dBody,
+        dRecipe,
+        rules,
+        reduced,
+        density.alphaSlots.has(key),
+        guard,
+      );
+  }
+}
+
+/** Emits density-scoped rules directly after the default rule whenever resolved declarations differ. */
+function densitySlotRules(
+  slot: SlotContext,
+  rest: string,
+  body: string | undefined,
+  restRecipe: ResolvedRecipe,
+  resolved: ResolvedTable,
+  densities: readonly DensityResolved[],
+): void {
+  const { key, state } = slot;
+  for (const density of densities) {
+    const dRestRecipe = density.resolved[`${key}.rest`] ?? {};
+    const dRest = recipeDeclarations(dRestRecipe);
+    const dStateRecipe = density.resolved[`${key}.${state}` as RecipeKey] ?? {};
+    if (state === "rest") {
+      if (dRest !== rest)
+        pushRestRule(density.scope, slot, dRest, dRestRecipe, density.resolved, density.alphaSlots, {
+          restRecipe,
+          resolved,
+        });
+      continue;
+    }
+    const dState = recipeDeclarations(dStateRecipe);
+    const dBody = body !== undefined ? (dState === body ? undefined : dState) : stateDeclarations(dStateRecipe, dRest);
+    if (dBody !== undefined)
+      pushStateRule(
+        density.scope,
+        slot,
+        dBody,
+        dRest,
+        dStateRecipe,
+        dRestRecipe,
+        density.alphaSlots,
+        body === undefined,
+      );
+    else if (state === "open" && body !== undefined && dRest !== rest)
+      pushOpenStarting(density.scope, slot, dRest, dRestRecipe, density.alphaSlots.has(key));
+  }
+}
+
+/** The rules for one slot in one state, pushed into `rules` and `forced`, with any differing density rules after. */
 function slotRules(
   scope: string,
   definition: Definition,
   variant: string,
-  slot: string,
+  slotName: string,
   state: string,
   condition: string,
-  resolved: Readonly<Partial<Record<RecipeKey, ResolvedRecipe>>>,
+  resolved: ResolvedTable,
   rules: string[],
   forced: string[],
   reduced: string[],
   alphaSlots: ReadonlySet<string>,
   guard: readonly string[],
   stateNames: readonly string[],
+  densities: readonly DensityResolved[],
 ): void {
-  const key = `${definition.kind}.${variant}.${slot}` as const;
+  const key = `${definition.kind}.${variant}.${slotName}` as const;
   const root = `.${slotClass(definition.kind, variant, "root")}`;
+  const cls = `.${slotClass(definition.kind, variant, slotName)}`;
+  const slot: SlotContext = { key, cls, root, state, condition, guard, stateNames, rules, forced, reduced };
   const restRecipe = resolved[`${key}.rest`] ?? {};
+  const stateRecipe = resolved[`${key}.${state}` as RecipeKey] ?? {};
   const rest = recipeDeclarations(restRecipe);
-  const body = state === "rest" ? rest : stateDeclarations(resolved[`${key}.${state}` as RecipeKey] ?? {}, rest);
-  const cls = `.${slotClass(definition.kind, variant, slot)}`;
-  placeholderRules(
+  const body = state === "rest" ? rest : stateDeclarations(stateRecipe, rest);
+  const defaultPlaceholder = placeholderRules(
     scope,
     cls,
     root,
     state,
     condition,
-    resolved[`${key}.${state}` as RecipeKey] ?? {},
+    stateRecipe,
     restRecipe,
     rules,
     reduced,
     alphaSlots.has(key),
     guard,
   );
-  if (body === undefined) return;
-  const reducedBody = alphaSlots.has(key)
-    ? recipeDeclarations(unmodifiedColours(resolved[`${key}.${state}` as RecipeKey] ?? {}))
-    : "";
-  if (state === "rest") {
-    rules.push(`${scope} ${cls}{${body}}`);
-    if (reducedBody) reduced.push(`${scope} ${cls}{${reducedBody}}`);
-    const edge = forcedEdgeDeclarations(restRecipe);
-    if (edge) forced.push(`${scope} ${cls}{${edge}}`);
-    if (restRecipe.scrollbarThumbColor !== undefined) forced.push(`${scope} ${cls}{${forcedScrollbarDeclarations}}`);
-    if (stateNames.some((name) => resolved[`${key}.${name}` as RecipeKey]?.placeholderColor !== undefined))
-      forced.push(`${scope} ${cls}::placeholder{${forcedPlaceholderDeclarations}}`);
-    return;
+  if (densities.length) densityPlaceholderRules(slot, defaultPlaceholder, densities);
+  if (body !== undefined) {
+    if (state === "rest") pushRestRule(scope, slot, body, restRecipe, resolved, alphaSlots);
+    else pushStateRule(scope, slot, body, rest, stateRecipe, restRecipe, alphaSlots, true);
   }
-  const suppressing = state === "hover" || state === "active" ? guard : [];
-  const target = selector(scope, cls, root, condition, suppressing);
-  rules.push(`${target}{${body}}`);
-  if (reducedBody) reduced.push(`${target}{${reducedBody}}`);
-  const cue = forcedStateCue(state);
-  forced.push(`${target}{${cue}}`);
-  if (state === "open") {
-    const target = selector(scope, cls, root, condition, []);
-    rules.push(`@starting-style{${target}{${rest}}}`);
-    if (reducedBody) reduced.push(`@starting-style{${target}{${recipeDeclarations(unmodifiedColours(restRecipe))}}}`);
-  }
-  if (state === "hover") {
-    rules.push(`@media (hover:hover){${selector(scope, cls, root, ":hover", guard)}{${body}}}`);
-    if (reducedBody)
-      reduced.push(`@media (hover:hover){${selector(scope, cls, root, ":hover", guard)}{${reducedBody}}}`);
-    forced.push(`@media (hover:hover){${selector(scope, cls, root, ":hover", guard)}{${cue}}}`);
-  }
+  if (densities.length) densitySlotRules(slot, rest, body, restRecipe, resolved, densities);
 }
 
 /** Every state × definition × variant × slot rule, in sorted order. */
 function stateRules(
   scope: string,
   context: DesignSystemContext,
-  resolved: Readonly<Partial<Record<RecipeKey, ResolvedRecipe>>>,
+  resolved: ResolvedTable,
   rules: string[],
   forced: string[],
   reduced: string[],
   guard: readonly string[],
+  densities: readonly DensityResolved[],
 ): void {
   const selectors = stateSelectorsFor(context.catalog.vocabulary);
   const stateNames = catalogStates(context.catalog.vocabulary);
-  const alphaSlots = new Set(
-    Object.entries(resolved)
-      .filter(([, recipe]) =>
-        Object.values(recipe ?? {}).some((value) => {
-          if (!value || typeof value !== "object") return false;
-          if (Array.isArray(value)) return value.some((layer) => typeof layer?.color === "object");
-          return "alpha" in value || ("color" in value && typeof value.color === "object");
-        }),
-      )
-      .map(([key]) => key.slice(0, key.lastIndexOf("."))),
-  );
+  const alphaSlots = alphaSlotsOf(resolved);
   const definitions = [...context.catalog.definitions].sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   for (const [state, condition] of Object.entries(selectors))
     for (const definition of definitions)
@@ -249,6 +407,7 @@ function stateRules(
             alphaSlots,
             guard,
             stateNames,
+            densities,
           );
 }
 
@@ -310,20 +469,48 @@ export function designSystemCss(system: DesignSystem, context: DesignSystemConte
   const prepared = prepareDesignSystem(system, context);
   if (!prepared.ok) return prepared;
   const resolved = cascadeRecipes(prepared.value, context.catalog);
-  const scope = `:where([data-lf-ds=${cssString(`${system.id}@${system.version}`)}])`;
-  const reducedScope = `:where([data-lf-ds=${cssString(`${system.id}@${system.version}`)}][data-lf-transparency=reduced])`;
+  const dsAttr = `[data-lf-ds=${cssString(`${system.id}@${system.version}`)}]`;
+  const scope = `:where(${dsAttr})`;
+  const reducedAttr = `${dsAttr}[data-lf-transparency=reduced]`;
   const vocabulary = context.catalog.vocabulary;
+  const coveredDensities = (vocabulary.densities ?? []).filter((name) => Object.hasOwn(prepared.value.densities, name));
+  const densities: DensityResolved[] = [];
+  for (const name of coveredDensities) {
+    const layer = prepared.value.densities[name];
+    if (!layer) continue;
+    const table = cascadeRecipes(layer, context.catalog);
+    densities.push({
+      scope: `:where(${dsAttr}[data-lf-density=${cssString(name)}])`,
+      resolved: table,
+      alphaSlots: alphaSlotsOf(table),
+    });
+  }
   const motion = motionRules(system, context, resolved);
   // `--lf-motion` lets the renderer ask the wrapper once whether this system moves anything at all.
-  const variables = [...tokenVariables(prepared.value, vocabulary), ...(motion.used ? ["--lf-motion:1"] : [])];
+  const defaultTokens = tokenVariables(prepared.value, vocabulary);
+  const variables = [...defaultTokens, ...(motion.used ? ["--lf-motion:1"] : [])];
+  const densityVars: string[] = [];
+  for (const [i, name] of coveredDensities.entries()) {
+    const layer = prepared.value.densities[name];
+    const entry = densities[i];
+    if (!layer || !entry) continue;
+    const changed = tokenVariables(layer, vocabulary).filter((token, index) => token !== defaultTokens[index]);
+    if (changed.length) densityVars.push(`${entry.scope}{${changed.join(";")}}`);
+  }
   const rules = [
     ...(motion.used ? ['@property --lf-m{syntax:"*";inherits:false}'] : []),
     `${scope}{${variables.join(";")}}`,
+    ...densityVars,
   ];
   const forced: string[] = [];
   const reduced: string[] = [];
-  const declared = new Set(Object.keys(prepared.value.recipes).map((key) => key.slice(key.lastIndexOf(".") + 1)));
-  stateRules(scope, context, resolved, rules, forced, reduced, suppressed(declared));
+  const declared = new Set([
+    ...Object.keys(prepared.value.recipes).map((key) => key.slice(key.lastIndexOf(".") + 1)),
+    ...coveredDensities.flatMap((name) =>
+      Object.keys(prepared.value.densities[name]?.recipes ?? {}).map((key) => key.slice(key.lastIndexOf(".") + 1)),
+    ),
+  ]);
+  stateRules(scope, context, resolved, rules, forced, reduced, suppressed(declared), densities);
   // After every state rule, so a kept exiting element ends at `opacity: 0` whatever state it was in.
   if (motion.enter.length) rules.push(`@starting-style{${motion.enter.join(",")}{opacity:0}}`);
   if (motion.exit.length) rules.push(`${motion.exit.join(",")}{opacity:0}`);
@@ -331,7 +518,7 @@ export function designSystemCss(system: DesignSystem, context: DesignSystemConte
     const block = reduced.join("");
     rules.push(`@media (prefers-reduced-transparency:reduce){${block}}`);
     // The reduced-transparency attribute recovers exactly what the media query does: the same rules, scoped by it.
-    rules.push(block.replaceAll(scope, reducedScope));
+    rules.push(block.replaceAll(dsAttr, reducedAttr));
   }
   rules.push(responsiveRules(scope, breakpoints(prepared.value, vocabulary)));
   rules.push(`@media (forced-colors:active){${forced.join("")}}`);

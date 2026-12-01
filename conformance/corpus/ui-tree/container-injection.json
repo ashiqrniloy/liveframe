@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "doc": "docs/container-injection.json",
+    "catalog": "../common/densities-catalog.json",
+    "capabilities": "../common/capabilities.json",
+    "manifest": "../common/manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/style/container"
+      }
+    ]
+  }
+}

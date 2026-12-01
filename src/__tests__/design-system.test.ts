@@ -515,3 +515,114 @@ test("motion_without_duration_is_invalid_document", () => {
   if (!missing.ok)
     expect(missing.errors.map((error) => error.pointer)).toEqual(["/recipes/button.default.root.rest/motion"]);
 });
+
+const denseCatalog: Catalog = {
+  ...catalog,
+  vocabulary: { ...catalog.vocabulary, densities: ["comfortable", "compact", "dense"] },
+};
+const denseContext = { catalog: denseCatalog, registry: {} };
+
+test("design_system_naming_an_undeclared_density_is_unknown_name", () => {
+  const result = validateDesignSystem(
+    { ...system, densities: { tiny: { values: { "space.1": { kind: "spacing", value: { value: 2, unit: "px" } } } } } },
+    denseContext,
+  );
+  expect(result.ok).toBe(false);
+  if (!result.ok)
+    expect(result.errors).toContainEqual(expect.objectContaining({ kind: "unknown-name", pointer: "/densities/tiny" }));
+  // A catalog without `vocabulary.densities` rejects any density name as `unknown-name`.
+  rejects(
+    {
+      ...system,
+      densities: { compact: { values: { "space.1": { kind: "spacing", value: { value: 2, unit: "px" } } } } },
+    },
+    "unknown-name",
+    "/densities/compact",
+  );
+});
+
+test("density_overlay_rejects_a_value_of_the_wrong_kind", () => {
+  const wrongVocabularyKind = validateDesignSystem(
+    { ...system, densities: { compact: { values: { "space.1": { kind: "opacity", value: 0.5 } } } } },
+    denseContext,
+  );
+  expect(wrongVocabularyKind.ok).toBe(false);
+  if (!wrongVocabularyKind.ok)
+    expect(wrongVocabularyKind.errors).toContainEqual(
+      expect.objectContaining({ kind: "unknown-name", pointer: "/densities/compact/values/space.1" }),
+    );
+  // A malformed literal value fails the same literal schema as top-level `values`.
+  for (const bad of [
+    { kind: "spacing", value: "4px" },
+    { kind: "spacing", value: { value: -4, unit: "px" } },
+    { kind: "colour", value: "#fff" },
+  ]) {
+    const result = validateDesignSystem(
+      { ...system, densities: { compact: { values: { "space.1": bad } } } },
+      denseContext,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors[0]?.kind).toBe("invalid-document");
+  }
+  // A literal colour inside a density recipe is rejected as `colour-outside-theme` (law 3).
+  const literalColour = validateDesignSystem(
+    { ...system, densities: { compact: { recipes: { "button.*.root.rest": { backgroundColor: "#fff" } } } } },
+    denseContext,
+  );
+  expect(literalColour.ok).toBe(false);
+  if (!literalColour.ok)
+    expect(literalColour.errors).toContainEqual(
+      expect.objectContaining({
+        kind: "colour-outside-theme",
+        pointer: "/densities/compact/recipes/button.*.root.rest/backgroundColor",
+      }),
+    );
+});
+
+test("density_overlays_reject_default_malformed_names_and_inherit", () => {
+  const validate = new Ajv2020({ strict: true, multipleOfPrecision: 8 }).compile(schemaDocument("design-system"));
+  // Default density (index 0) cannot have an overlay.
+  const onDefault = validateDesignSystem(
+    {
+      ...system,
+      densities: { comfortable: { values: { "space.1": { kind: "spacing", value: { value: 6, unit: "px" } } } } },
+    },
+    denseContext,
+  );
+  expect(onDefault.ok).toBe(false);
+  if (!onDefault.ok)
+    expect(onDefault.errors).toContainEqual(
+      expect.objectContaining({ kind: "invalid-document", pointer: "/densities/comfortable" }),
+    );
+  // Injection in density name is rejected as invalid-document.
+  for (const badName of ["compact; color:red", "compact}", "url(x)", '"compact"', "/*x*/"]) {
+    const bad = { ...system, densities: { [badName]: {} } };
+    expect(validateDesignSystem(bad, denseContext).ok).toBe(false);
+    expect(validate(bad)).toBe(false);
+  }
+  // Valid overlay + extends inheritance.
+  const parent: DesignSystem = {
+    ...system,
+    id: "parent",
+    densities: {
+      compact: {
+        values: { "space.1": { kind: "spacing", value: { value: 2, unit: "px" } } },
+        recipes: { "button.*.root.rest": { padding: { value: 3, unit: "px" } } },
+      },
+    },
+  };
+  const child: DesignSystem = {
+    ...system,
+    id: "child",
+    extends: "parent",
+    values: {},
+    recipes: {},
+    densities: {
+      compact: { recipes: { "button.primary.root.rest": { gap: "space.1" } } },
+    },
+  };
+  expect(validate(parent)).toBe(true);
+  expect(validate(child)).toBe(true);
+  expect(validateDesignSystem(parent, denseContext).ok).toBe(true);
+  expect(validateDesignSystem(child, { catalog: denseCatalog, registry: { parent } }).ok).toBe(true);
+});

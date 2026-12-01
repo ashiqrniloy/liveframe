@@ -395,3 +395,64 @@ test("dom_focus_continuity_matches_the_spec", async () => {
     expect(outcome).toEqual({ successor: true, predecessor: true, toWrapper: true, untouched: true, optedOut: true });
   });
 }, 30000);
+
+test("density_overlay_swaps_tokens_without_a_widget_render", async () => {
+  await withPage(async (page) => {
+    const outcome = await page.evaluate(() => {
+      const t = window.domTest;
+      const badMount = t.isRendererError(() => t.mountDense({ density: "tiny" }));
+      t.mountDense();
+      t.update(1, [
+        ["a", "Alpha"],
+        ["b", "Beta"],
+      ]);
+      const wrapper = t.container.firstElementChild as HTMLElement;
+      const portal = wrapper.nextElementSibling as HTMLElement;
+      const node = t.element("root/a");
+      const drawsBefore = t.draws.length;
+      const defaultSpace = getComputedStyle(wrapper).getPropertyValue("--lf-v-space_2").trim();
+      const defaultAttr = wrapper.getAttribute("data-lf-density");
+      t.surface.set({ density: "compact" });
+      const compactSpace = getComputedStyle(wrapper).getPropertyValue("--lf-v-space_2").trim();
+      const compactAttrs = [wrapper.getAttribute("data-lf-density"), portal.getAttribute("data-lf-density")];
+      const drawsAfterCompact = t.draws.length;
+      const sameNode = t.element("root/a") === node;
+      // Switching to the default density omits the attribute and restores default tokens without redrawing.
+      t.surface.set({ density: "comfortable" });
+      const restoredSpace = getComputedStyle(wrapper).getPropertyValue("--lf-v-space_2").trim();
+      const restoredAttrs = [wrapper.getAttribute("data-lf-density"), portal.getAttribute("data-lf-density")];
+      // Uncovered density sets the attribute and falls back to default tokens.
+      t.surface.set({ density: "dense" });
+      const uncoveredSpace = getComputedStyle(wrapper).getPropertyValue("--lf-v-space_2").trim();
+      const badSet = t.isRendererError(() => t.surface.set({ density: "tiny" }));
+      return {
+        badMount,
+        badSet,
+        defaultAttr,
+        defaultSpace,
+        compactSpace,
+        compactAttrs,
+        restoredSpace,
+        restoredAttrs,
+        uncoveredSpace,
+        sameNode,
+        extraDraws: t.draws.length - drawsBefore,
+        drawsAfterCompact: drawsAfterCompact - drawsBefore,
+      };
+    });
+    expect(outcome).toEqual({
+      badMount: true,
+      badSet: true,
+      defaultAttr: null,
+      defaultSpace: "8px",
+      compactSpace: "2px",
+      compactAttrs: ["compact", "compact"],
+      restoredSpace: "8px",
+      restoredAttrs: [null, null],
+      uncoveredSpace: "8px",
+      sameNode: true,
+      extraDraws: 0,
+      drawsAfterCompact: 0,
+    });
+  });
+}, 30000);

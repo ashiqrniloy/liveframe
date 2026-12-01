@@ -6,6 +6,11 @@ import { ariaRoles, extensionKinds, libraryStateAttributes, noPaint, semantics, 
 import { validateJson } from "./json.ts";
 
 const name = str({ maxLength: 64, pattern: "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*$" });
+const namePattern = new RegExp(name.pattern);
+/** Whether `value` fits the vocabulary name grammar (spec §6.5). */
+export function isVocabularyName(value: string): boolean {
+  return value.length <= name.maxLength && namePattern.test(value);
+}
 function names(prefix = "") {
   return {
     ...arr(prefix ? str({ ...name, pattern: `^${prefix}\\.[a-z0-9-]+(\\.[a-z0-9-]+)*$` }) : name, { maxItems: 256 }),
@@ -33,6 +38,8 @@ const pair = obj(
 const contrast = arr(pair, { maxItems: 256 });
 /** The stacking ladder, lowest first; `layer` projects a name's 1-based place (spec §6.5). */
 const layers = { ...arr(name, { minItems: 1, maxItems: 8 }), uniqueItems: true } as const;
+/** Surface density names, default first; a design system may overlay any non-default name (spec §6.5). */
+const densities = { ...arr(name, { minItems: 2, maxItems: 4 }), uniqueItems: true } as const;
 
 export const extensionName = str({ maxLength: 64, pattern: "^[a-z][A-Za-z0-9-]*$" });
 const extensionDescription = { description: str({ maxLength: 500 }) };
@@ -77,6 +84,7 @@ export type Vocabulary = { readonly [K in keyof typeof lists]: Infer<(typeof lis
   readonly surfaceTypography: string;
   readonly contrast?: Infer<typeof contrast>;
   readonly layers?: Infer<typeof layers>;
+  readonly densities?: Infer<typeof densities>;
   readonly contrastBase?: string;
   readonly extensions?: Readonly<Record<string, Extension>>;
   readonly states?: Readonly<Record<string, AppState>>;
@@ -102,6 +110,7 @@ export const vocabularySchema = {
     contrast,
     contrastBase: name,
     layers,
+    densities,
     extensions: { ...record(extensionName.pattern, extension, 64), propertyNames: extensionName },
     states: { ...record(appName.pattern, appStateFields, maxAppNames), propertyNames: appName },
     semantics: { ...record(appName.pattern, appSemanticFields, maxAppNames), propertyNames: appName },

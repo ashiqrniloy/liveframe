@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { compileValidator, type UiNode } from "@arnilo/liveframe";
+import { type Catalog, compileValidator, type DesignSystem, type UiNode } from "@arnilo/liveframe";
+import { designSystemCss } from "@arnilo/liveframe/css";
 import { createRenderer } from "@arnilo/liveframe/react";
 import type { Browser } from "playwright";
 import { renderToString } from "react-dom/server";
 import { browserName, launchBrowser } from "../../../../src/__tests__/fixtures/browser.ts";
 import { catalog } from "../catalog.ts";
+import { designSystem } from "../design-system.ts";
 import { implementations } from "../implementations.tsx";
 import { styles } from "../styles.ts";
 import { themes } from "../themes.ts";
@@ -98,6 +100,84 @@ test.skipIf(browserName !== "chromium")(
       );
       console.log(
         `Starter switch (${result.elements} elements): cold ${result.cold.toFixed(2)} ms, warm max ${Math.max(...result.warm).toFixed(2)} ms`,
+      );
+      expect(result.elements).toBeGreaterThan(0);
+      expect(result.warm).toHaveLength(11);
+    } finally {
+      await page.close();
+    }
+  },
+  60000,
+);
+
+test.skipIf(browserName !== "chromium")(
+  "starter_density_switch_within_budget",
+  async () => {
+    const [light] = themes;
+    if (!light) throw new Error("Missing theme");
+    const denseCatalog: Catalog = {
+      ...catalog,
+      vocabulary: { ...catalog.vocabulary, densities: ["comfortable", "compact"] },
+    };
+    const denseSystem: DesignSystem = {
+      ...designSystem,
+      densities: {
+        compact: {
+          values: {
+            "space.1": { kind: "spacing", value: { value: 2, unit: "px" } },
+            "space.2": { kind: "spacing", value: { value: 4, unit: "px" } },
+            "space.3": { kind: "spacing", value: { value: 6, unit: "px" } },
+            "space.4": { kind: "spacing", value: { value: 10, unit: "px" } },
+          },
+          recipes: {
+            "button.*.root.rest": { paddingY: { value: 4, unit: "px" }, paddingX: { value: 8, unit: "px" } },
+            "box.rule.root.rest": { paddingY: { value: 4, unit: "px" } },
+          },
+        },
+      },
+    };
+    const projected = designSystemCss(denseSystem, { catalog: denseCatalog, registry: {} });
+    if (!projected.ok) throw new Error(JSON.stringify(projected.errors));
+    const validator = compileValidator({ catalog: denseCatalog, capabilities, manifest });
+    const { Surface } = createRenderer({ catalog: denseCatalog, implementations });
+    const surface = tree("rows", { id: "root", kind: "stack", props: {}, children: rows });
+    const html = renderToString(
+      <Surface
+        tree={surface}
+        validator={validator}
+        theme={light}
+        designSystem={denseSystem}
+        fallback={null}
+        onIntent={() => {}}
+      />,
+    );
+    const sheets = styles();
+    const page = await browser.newPage();
+    try {
+      await page.setContent(
+        `<!doctype html><html><head><style>${sheets.base}${sheets.primitives}${sheets.themes}${projected.value}</style></head><body>${html}</body></html>`,
+      );
+      const result = await page.evaluate(async () => {
+        const root = document.querySelector<HTMLElement>(".lf_surface");
+        if (!root) throw new Error("Missing surface");
+        const raf = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+        const samples: number[] = [];
+        for (let i = 0; i < 12; i++) {
+          await raf();
+          const start = performance.now();
+          root.setAttribute("data-lf-switching", "");
+          if (i % 2 === 0) root.setAttribute("data-lf-density", "compact");
+          else root.removeAttribute("data-lf-density");
+          void root.offsetWidth;
+          for (const el of document.querySelectorAll(".lf_surface *")) void getComputedStyle(el).paddingTop;
+          samples.push(performance.now() - start);
+          await raf();
+          root.removeAttribute("data-lf-switching");
+        }
+        return { cold: samples[0] ?? 0, warm: samples.slice(1), elements: document.querySelectorAll("*").length };
+      });
+      console.log(
+        `Starter density switch (${result.elements} elements): cold ${result.cold.toFixed(2)} ms, warm max ${Math.max(...result.warm).toFixed(2)} ms`,
       );
       expect(result.elements).toBeGreaterThan(0);
       expect(result.warm).toHaveLength(11);

@@ -18,7 +18,7 @@ import {
 } from "./dtcg.ts";
 import { type extensionKinds, noPaint, scrollbarProperties } from "./fixed.ts";
 import { validateJson } from "./json.ts";
-import { extensionName, isCatalogState } from "./vocabulary.ts";
+import { extensionName, isCatalogState, isVocabularyName } from "./vocabulary.ts";
 
 const literalSchemas = {
   radius: designDimension,
@@ -126,6 +126,16 @@ const fields = obj(
 export type DesignSystem = Omit<Infer<typeof fields>, "values" | "recipes"> & {
   readonly values: Readonly<Record<string, DesignValue>>;
   readonly recipes: Readonly<Partial<Record<RecipeKey, Recipe>>>;
+  /** Per-density overlays of `values` and `recipes`, keyed by declared non-default density names (spec §6.2). */
+  readonly densities?: Readonly<
+    Record<
+      string,
+      {
+        readonly values?: Readonly<Record<string, DesignValue>>;
+        readonly recipes?: Readonly<Partial<Record<RecipeKey, Recipe>>>;
+      }
+    >
+  >;
 };
 export type DesignSystemContext = {
   readonly catalog: Catalog;
@@ -174,6 +184,21 @@ export const designSystemSchema = {
         16384,
       ),
       propertyNames: keyName,
+    },
+    densities: {
+      ...record(
+        roleName.pattern,
+        {
+          type: "object",
+          properties: {
+            values: { $ref: "#/properties/values" },
+            recipes: { $ref: "#/properties/recipes" },
+          },
+          additionalProperties: false,
+        },
+        3,
+      ),
+      propertyNames: roleName,
     },
   },
 };
@@ -236,16 +261,39 @@ function checkDocument(
   return checkMaps(input, base, c, context) ? (input as DesignSystem) : undefined;
 }
 
-/** Checks the `values` and `recipes` entries of one document; returns whether none failed. */
-function checkMaps(input: Record<string, unknown>, base: string, c: Checks, context: DesignSystemContext): boolean {
-  const colours = new Set(context.catalog.vocabulary.colourRoles);
+function checkValueAndRecipeMaps(
+  input: Record<string, unknown>,
+  base: string,
+  c: Checks,
+  context: DesignSystemContext,
+  colours: ReadonlySet<string>,
+  families: ReadonlySet<string>,
+): void {
   for (const [name, entry] of Object.entries(isRecord(input.values) ? input.values : {}))
     if (isRecord(entry) && entry.kind === "shadow")
       checkShadowRoles(entry.value, `${at(`${base}/values`, name)}/value`, c, colours);
-  const families = roleFamilies(colours);
   for (const [name, entry] of Object.entries(isRecord(input.recipes) ? input.recipes : {})) {
     if (c.errors.length >= 20) break;
     if (isRecord(entry)) checkRecipe(name, entry, at(`${base}/recipes`, name), c, context, colours, families);
+  }
+}
+
+/** Checks the `values`, `recipes` and `densities` entries of one document; returns whether none failed. */
+function checkMaps(input: Record<string, unknown>, base: string, c: Checks, context: DesignSystemContext): boolean {
+  const colours = new Set(context.catalog.vocabulary.colourRoles);
+  const families = roleFamilies(colours);
+  checkValueAndRecipeMaps(input, base, c, context, colours, families);
+  if (isRecord(input.densities)) {
+    const declared = context.catalog.vocabulary.densities;
+    for (const [density, overlay] of Object.entries(input.densities)) {
+      if (c.errors.length >= 20) break;
+      const path = at(`${base}/densities`, density);
+      if (isVocabularyName(density)) {
+        if (!declared?.includes(density)) c.reject(path, `Unknown density: ${density}`, "unknown-name");
+        else if (density === declared[0]) c.reject(path, "Default density cannot have an overlay");
+      }
+      if (isRecord(overlay)) checkValueAndRecipeMaps(overlay, path, c, context, colours, families);
+    }
   }
   return c.errors.length === 0;
 }
@@ -366,31 +414,62 @@ function checkRecipeProperty(
     c.reject(pointer, "Unknown typography role", "unknown-name");
 }
 
-/** Values and recipes of every document in the chain, nearest document last. */
-function mergeChain(chain: readonly DesignSystem[]) {
+type DesignLayer = {
+  readonly values: Readonly<Record<string, DesignValue>>;
+  readonly recipes: Readonly<Partial<Record<RecipeKey, Recipe>>>;
+};
+
+function mergeRecipes(
+  target: Partial<Record<RecipeKey, Recipe>>,
+  source: Readonly<Partial<Record<RecipeKey, Recipe>>> | undefined,
+): void {
+  if (!source) return;
+  for (const [key, recipe] of Object.entries(source)) {
+    const before = target[key as RecipeKey];
+    target[key as RecipeKey] = {
+      ...before,
+      ...recipe,
+      ...(before?.extensions || recipe?.extensions
+        ? { extensions: { ...before?.extensions, ...recipe?.extensions } }
+        : {}),
+      ...(before?.roles || recipe?.roles ? { roles: { ...before?.roles, ...recipe?.roles } } : {}),
+    };
+  }
+}
+
+/** Values, recipes and per-density overlays of every document in the chain, nearest document last. */
+function mergeChain(
+  chain: readonly DesignSystem[],
+): DesignLayer & { readonly densities: Readonly<Record<string, DesignLayer>> } {
   const values: Record<string, DesignValue> = Object.create(null);
   const recipes: Partial<Record<RecipeKey, Recipe>> = Object.create(null);
+  const densityNames = new Set<string>();
   for (const ds of chain) {
     Object.assign(values, ds.values);
-    for (const [key, recipe] of Object.entries(ds.recipes)) {
-      const before = recipes[key as RecipeKey];
-      recipes[key as RecipeKey] = {
-        ...before,
-        ...recipe,
-        ...(before?.extensions || recipe?.extensions
-          ? { extensions: { ...before?.extensions, ...recipe?.extensions } }
-          : {}),
-        ...(before?.roles || recipe?.roles ? { roles: { ...before?.roles, ...recipe?.roles } } : {}),
-      };
-    }
+    mergeRecipes(recipes, ds.recipes);
+    for (const name of Object.keys(ds.densities ?? {})) densityNames.add(name);
   }
-  return { values, recipes };
+  const densities: Record<string, DesignLayer> = Object.create(null);
+  for (const name of densityNames) {
+    const densityValues: Record<string, DesignValue> = Object.assign(Object.create(null), values);
+    const densityRecipes: Partial<Record<RecipeKey, Recipe>> = Object.create(null);
+    mergeRecipes(densityRecipes, recipes);
+    for (const ds of chain) {
+      const overlay = ds.densities?.[name];
+      if (!overlay) continue;
+      if (overlay.values) Object.assign(densityValues, overlay.values);
+      mergeRecipes(densityRecipes, overlay.recipes);
+    }
+    densities[name] = { values: densityValues, recipes: densityRecipes };
+  }
+  return { values, recipes, densities };
 }
 
 function checkDeclaredVocabulary(
   values: Readonly<Record<string, DesignValue>>,
   vocabulary: DesignSystemContext["catalog"]["vocabulary"],
   c: Checks,
+  prefix = "",
 ): void {
   for (const [names, kind] of [
     [vocabulary.space, "spacing"],
@@ -399,13 +478,15 @@ function checkDeclaredVocabulary(
     [vocabulary.breakpoints, "breakpoint"],
   ] as const)
     for (const name of names)
-      if (values[name]?.kind !== kind) c.reject(at("/values", name), `Expected declared ${kind} value`, "unknown-name");
+      if (values[name]?.kind !== kind)
+        c.reject(`${prefix}${at("/values", name)}`, `Expected declared ${kind} value`, "unknown-name");
 }
 
 function checkAlphaReferences(
-  chain: readonly DesignSystem[],
+  chain: readonly DesignLayer[],
   values: Readonly<Record<string, DesignValue>>,
   c: Checks,
+  prefix = "",
 ): void {
   function colourReference(value: unknown, pointer: string): void {
     if (!isRecord(value)) return;
@@ -426,10 +507,10 @@ function checkAlphaReferences(
   }
   for (const ds of chain) {
     for (const [name, entry] of Object.entries(ds.values))
-      if (entry.kind === "shadow") shadowReferences(entry.value, `${at("/values", name)}/value`);
+      if (entry.kind === "shadow") shadowReferences(entry.value, `${prefix}${at("/values", name)}/value`);
     for (const [key, recipe] of Object.entries(ds.recipes))
       for (const [property, value] of Object.entries(recipe ?? {})) {
-        const pointer = at(at("/recipes", key), property);
+        const pointer = `${prefix}${at(at("/recipes", key), property)}`;
         if (propertyKinds[property as Property] === "colour") colourReference(value, pointer);
         if (property === "shadow" && typeof value !== "string") shadowReferences(value, pointer);
       }
@@ -438,11 +519,12 @@ function checkAlphaReferences(
 
 /** Validates every reference, including inherited recipes hidden by a variant/state overlay. */
 function checkReferences(
-  chain: readonly DesignSystem[],
+  chain: readonly DesignLayer[],
   values: Readonly<Record<string, DesignValue>>,
   c: Checks,
+  prefix = "",
 ): void {
-  checkAlphaReferences(chain, values, c);
+  checkAlphaReferences(chain, values, c, prefix);
   for (const ds of chain)
     for (const [key, recipe] of Object.entries(ds.recipes))
       for (const [property, value] of Object.entries(recipe ?? {})) {
@@ -455,16 +537,21 @@ function checkReferences(
           kind !== "motion" &&
           values[value]?.kind !== kind
         )
-          c.reject(at(at("/recipes", key), property), `Expected a ${kind} value reference`, "unknown-name");
+          c.reject(
+            `${prefix}${at(at("/recipes", key), property)}`,
+            `Expected a ${kind} value reference`,
+            "unknown-name",
+          );
       }
 }
 
 /** A `value` extension that names a design value must name one of its declared kind. */
 function checkExtensionReferences(
-  chain: readonly DesignSystem[],
+  chain: readonly DesignLayer[],
   values: Readonly<Record<string, DesignValue>>,
   vocabulary: DesignSystemContext["catalog"]["vocabulary"],
   c: Checks,
+  prefix = "",
 ): void {
   const declared = vocabulary.extensions ?? {};
   for (const ds of chain)
@@ -473,7 +560,7 @@ function checkExtensionReferences(
         const kind = Object.hasOwn(declared, name) ? declared[name]?.kind : undefined;
         if (typeof value === "string" && kind !== undefined && values[value]?.kind !== kind)
           c.reject(
-            at(at(at("/recipes", key), "extensions"), name),
+            `${prefix}${at(at(at("/recipes", key), "extensions"), name)}`,
             `Expected a ${kind} value reference`,
             "unknown-name",
           );
@@ -500,7 +587,7 @@ function inheritedPointer(pointer: string, ordered: readonly DesignSystem[]): st
 export function prepareDesignSystem(
   doc: unknown,
   context: DesignSystemContext,
-): Result<{ values: Readonly<Record<string, DesignValue>>; recipes: Readonly<Partial<Record<RecipeKey, Recipe>>> }> {
+): Result<DesignLayer & { readonly densities: Readonly<Record<string, DesignLayer>> }> {
   const c = documentChecks();
   const chain: DesignSystem[] = [];
   const seen = new Set<string>();
@@ -532,6 +619,22 @@ export function prepareDesignSystem(
   cascadeRecipes(merged, context.catalog, (pointer, message, kind) =>
     c.reject(inheritedPointer(pointer, ordered), message, kind),
   );
+  const baseErrors = c.errors.length;
+  for (const [density, effective] of Object.entries(merged.densities)) {
+    const prefix = at("/densities", density);
+    const overlays: DesignLayer[] = ordered.flatMap((ds) => {
+      const overlay = ds.densities?.[density];
+      return overlay ? [{ values: overlay.values ?? {}, recipes: overlay.recipes ?? {} }] : [];
+    });
+    checkDeclaredVocabulary(effective.values, context.catalog.vocabulary, c, prefix);
+    checkReferences(overlays, effective.values, c, prefix);
+    checkExtensionReferences(overlays, effective.values, context.catalog.vocabulary, c, prefix);
+    if (baseErrors === 0) {
+      checkReferences(ordered, effective.values, c, prefix);
+      checkExtensionReferences(ordered, effective.values, context.catalog.vocabulary, c, prefix);
+    }
+    cascadeRecipes(effective, context.catalog, (pointer, message, kind) => c.reject(prefix + pointer, message, kind));
+  }
   return c.errors.length ? { ok: false, errors: c.errors } : { ok: true, value: merged };
 }
 

@@ -222,12 +222,12 @@ test("new_states_validate_and_project_in_order", () => {
 // The 0.2.1 projection of the proof catalog with each proof design system, hashed before the
 // vocabulary widened. Plan 022's other tasks touched no CSS projection. Plan 027 T3 added the `hint`
 // kind to both proof design systems, which grew each sheet by that kind's rules alone. 0.3.0 projects
-// the same bytes. Plan 048 T2 added four style props (`insetLeft`, `insetRight`, `layer`, `overflow`)
-// and T3 added three (`placeArea`, `columnSpan`, `rowSpan`), growing each sheet by their responsive
-// rules alone (design L.5, G.*).
+// the same bytes. Plan 048 T2 added four style props (`insetLeft`, `insetRight`, `layer`, `overflow`),
+// T3 added three (`placeArea`, `columnSpan`, `rowSpan`) and T4 added `container`, growing each sheet
+// by their responsive rules alone (design L.5, G.*, Q.*).
 const baseline: Record<string, { bytes: number; sha256: string }> = {
-  certified: { bytes: 156434, sha256: "5c2a44cf5beda67e74b058ae6cfee2b566ec5acdafa67b5cc67e475fd00fe74f" },
-  rack: { bytes: 168297, sha256: "301273c3c3699b54be97503ea5f3c04f5c4504bba140e909a10b14a96f9e0e2b" },
+  certified: { bytes: 157494, sha256: "62d5e56f6277c9acf9560891eeb03b0617f04fdd63c746d4553915aaf80eed64" },
+  rack: { bytes: 169342, sha256: "b38ea81f8754ea781be5887854456b3d001fa2e1fbe66c0d7a38ad1bca930e99" },
 };
 
 test("unused_new_states_leave_css_byte_identical", () => {
@@ -581,4 +581,93 @@ test("motion_projects_marker_enter_and_exit_rules", () => {
   const lastState = css.lastIndexOf(`${text}:where(`);
   expect(css.indexOf(`@starting-style{${scope}`)).toBeGreaterThan(css.indexOf(`${text}{`));
   expect(css.indexOf(`${text}:where([data-lf-exiting])`)).toBeGreaterThanOrEqual(lastState);
+});
+
+const denseCatalog: Catalog = {
+  ...catalog,
+  vocabulary: { ...catalog.vocabulary, densities: ["comfortable", "compact", "dense"] },
+};
+
+test("a_system_without_densities_projects_the_same_bytes", () => {
+  for (const system of systems) {
+    const plain = sheet(system, catalog);
+    const withCatalogDensities = sheet(system, denseCatalog);
+    expect(withCatalogDensities).toBe(plain);
+    expect(withCatalogDensities).not.toContain("data-lf-density");
+  }
+});
+
+test("uncovered_density_falls_back_to_the_default", () => {
+  const base = systems[0]!;
+  const system: DesignSystem = {
+    ...base,
+    densities: {
+      compact: {
+        values: { "space.2": { kind: "spacing", value: { value: 2, unit: "px" } } },
+      },
+    },
+  };
+  const css = sheet(system, denseCatalog);
+  expect(css).toContain(':where([data-lf-ds="certified@1.0.0"][data-lf-density="compact"]){--lf-v-space_2:2px}');
+  expect(css).not.toContain('data-lf-density="dense"');
+  expect(css).not.toContain('data-lf-density="comfortable"');
+  // Unchanged tokens are not re-emitted in the density variable block.
+  const densityBlock = css
+    .split("\n")
+    .find((line) => line.startsWith(':where([data-lf-ds="certified@1.0.0"][data-lf-density="compact"]){'));
+  expect(densityBlock).toBe(':where([data-lf-ds="certified@1.0.0"][data-lf-density="compact"]){--lf-v-space_2:2px}');
+});
+
+test("density_recipe_overlay_survives_a_state_rule", () => {
+  const base = systems[0]!;
+  const system: DesignSystem = {
+    ...base,
+    recipes: {
+      ...base.recipes,
+      "button.primary.root.rest": {
+        ...base.recipes["button.primary.root.rest"],
+        paddingY: { value: 10, unit: "px" },
+        backgroundColor: "surface.base",
+      },
+      "button.primary.root.hover": {
+        backgroundColor: "surface.hover",
+      },
+    },
+    densities: {
+      compact: {
+        recipes: {
+          "button.primary.root.rest": { paddingY: { value: 4, unit: "px" } },
+        },
+      },
+    },
+  };
+  const css = sheet(system, denseCatalog);
+  const cls = `.${slotClass("button", "primary", "root")}`;
+  const defaultScope = ':where([data-lf-ds="certified@1.0.0"])';
+  const compactScope = ':where([data-lf-ds="certified@1.0.0"][data-lf-density="compact"])';
+  const restDefault = css.indexOf(`${defaultScope} ${cls}{`);
+  const restCompact = css.indexOf(`${compactScope} ${cls}{`);
+  const hoverDefault = css.indexOf(`${defaultScope} ${cls}:where([data-hovered])`);
+  const hoverCompact = css.indexOf(`${compactScope} ${cls}:where([data-hovered])`);
+  const nativeHoverDefault = css.indexOf(`@media (hover:hover){${defaultScope} ${cls}:where(:hover)`);
+  const nativeHoverCompact = css.indexOf(`@media (hover:hover){${compactScope} ${cls}:where(:hover)`);
+  expect(restDefault).toBeGreaterThan(-1);
+  expect(restCompact).toBeGreaterThan(restDefault);
+  expect(hoverDefault).toBeGreaterThan(restCompact);
+  expect(hoverCompact).toBeGreaterThan(hoverDefault);
+  expect(nativeHoverCompact).toBeGreaterThan(nativeHoverDefault);
+  // Both hover rules under compact carry compact's 4px block padding, not the default 10px.
+  const compactHoverLine = css
+    .split("\n")
+    .find((line) => line.startsWith(`${compactScope} ${cls}:where([data-hovered])`));
+  expect(compactHoverLine).toContain("padding-block:4px");
+  expect(compactHoverLine).toContain("background-color:var(--lf-c-surface_hover)");
+  const compactNativeLine = css
+    .split("\n")
+    .find((line) => line.startsWith(`@media (hover:hover){${compactScope} ${cls}:where(:hover)`));
+  expect(compactNativeLine).toContain("padding-block:4px");
+  // Deterministic regardless of object key order.
+  expect(sheet(system, denseCatalog)).toBe(css);
+  // Density adds no class beyond the existing slot classes.
+  expect(css).not.toContain("lf_button_primary__compact");
 });

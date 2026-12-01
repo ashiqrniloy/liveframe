@@ -242,3 +242,39 @@ test("layer_ladder_changes_are_classified", () => {
   expect(classifyCatalogChange(ladder("layer.a", "layer.b"), ladder("layer.b", "layer.a")).level).toBe("minor");
   expect(classifyCatalogChange(ladder("layer.a"), ladder("layer.a")).level).toBe("none");
 });
+
+test("densities_are_two_to_four_unique_names", () => {
+  expect(validateVocabulary({ ...vocabulary, densities: ["comfortable", "compact"] }).ok).toBe(true);
+  expect(validateVocabulary({ ...vocabulary, densities: ["spacious", "comfortable", "compact", "dense"] }).ok).toBe(
+    true,
+  );
+  rejects({ ...vocabulary, densities: [] }, "invalid-document", "/densities");
+  rejects({ ...vocabulary, densities: ["comfortable"] }, "invalid-document", "/densities");
+  rejects({ ...vocabulary, densities: ["a", "b", "c", "d", "e"] }, "invalid-document", "/densities");
+  rejects({ ...vocabulary, densities: ["compact", "compact"] }, "invalid-document", "/densities/1");
+  rejects({ ...vocabulary, densities: ["comfortable", "Compact;x"] }, "invalid-document", "/densities/1");
+});
+
+test("density_changes_are_classified", () => {
+  const base = proofCatalog as Catalog;
+  const withDensities = (...densities: string[]): Catalog => ({
+    ...base,
+    vocabulary: { ...base.vocabulary, densities },
+  });
+  expect(classifyCatalogChange(base, withDensities("comfortable", "compact")).level).toBe("minor");
+  expect(
+    classifyCatalogChange(withDensities("comfortable", "compact"), withDensities("comfortable", "compact", "dense"))
+      .level,
+  ).toBe("minor");
+  expect(
+    classifyCatalogChange(withDensities("comfortable", "compact", "dense"), withDensities("comfortable", "compact"))
+      .level,
+  ).toBe("major");
+  expect(classifyCatalogChange(withDensities("comfortable", "compact"), base).level).toBe("major");
+  expect(
+    classifyCatalogChange(withDensities("comfortable", "compact"), withDensities("compact", "comfortable")).level,
+  ).toBe("major");
+  expect(
+    classifyCatalogChange(withDensities("comfortable", "compact"), withDensities("comfortable", "compact")).level,
+  ).toBe("none");
+});

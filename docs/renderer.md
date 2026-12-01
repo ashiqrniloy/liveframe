@@ -209,7 +209,12 @@ container. Both carry `lf_surface`, `data-lf-theme="acme@1.0.0"` and
 forces opaque backgrounds, drops backdrop filters and restores unmodified theme
 colours without waiting for OS support (see [styling](styling.md#preferences-and-platform));
 leaving it unset or `"auto"` removes the attribute. Changing it runs the same
-no-transition switching sequence as a theme change.
+no-transition switching sequence as a theme change. When the catalog declares
+`vocabulary.densities`, `density` accepts any declared name (throwing
+`RendererError` for an undeclared one): omitting it or passing the default
+density (index 0) writes no attribute, while any other declared name sets
+`data-lf-density` on both wrapper and portal and switches through the same
+no-transition sequence without re-rendering any widget.
 Responsive trees add `lf_container` to both scope containers. Node slots and
 parents of responsive nodes do not gain container classes. Mount multiple surfaces
 as siblings; surfaces must not nest.
@@ -963,15 +968,16 @@ surface.set({ theme: dark }); // runs the switching sequence on the wrapper and 
 ```
 
 `mount(container, options)` appends a wrapper and a sibling portal container, both carrying the scope attributes.
-It takes `/react`'s options: `validator`, `theme`, `designSystem`, `transparency`, `onIntent`, `confirm`,
+It takes `/react`'s options: `validator`, `theme`, `designSystem`, `transparency`, `density`, `onIntent`, `confirm`,
 `onEvent`, `limits`, `fallback`, `invalid` and `focusContinuity`, plus host-only `wrapperClass` and `portalClass`.
 `fallback` is a function that returns a new element each call. It returns:
 
 - `update(tree)`, which validates the arrival through the core and draws before it returns. An invalid arrival
   draws only `fallback()`, or keeps the last tree with `data-lf-stale` and `aria-busy` under `invalid:
   "keep-last"`. A lower revision of the same surface is ignored; a different `surfaceId` replaces the surface.
-- `set(partial)`, which changes any option but `validator`. A new theme, design system or transparency runs the
-  switching sequence of spec §6.4 on the wrapper and the portal together, and plays no motion.
+- `set(partial)`, which changes any option but `validator`. A new theme, design system, transparency or density runs the
+  switching sequence of spec §6.4 on the wrapper and the portal together, and plays no motion. Passing an undeclared
+  `density` to `mount` or `set` throws `RendererError`.
 - `dispose()`, which disposes every drawn node and removes both containers.
 
 The rest of this guide holds for `/dom` as it does for `/react`:

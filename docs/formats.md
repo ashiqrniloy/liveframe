@@ -149,7 +149,7 @@ validateVocabulary({
 });
 ```
 
-The first ten fields are required (`contrast`, `contrastBase`, `extensions`, `layers`, `states` and `semantics` are optional), and unknown fields are rejected. Each list holds
+The first ten fields are required (`contrast`, `contrastBase`, `extensions`, `layers`, `densities`, `states` and `semantics` are optional), and unknown fields are rejected. Each list holds
 at most 256 unique names. Names contain at most 64 characters and match
 `^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$`. The design-value lists require their family
 prefix: `space.`, `radius.`, `size.` and `bp.`. Lists may be empty, and a name may
@@ -160,6 +160,13 @@ such as `["layer.base", "layer.pinned"]`. The `layer` style prop takes one of
 them; an undeclared name, or any name when `layers` is absent, is
 `invalid-prop` at `/style/layer`. Removing a layer is a major catalog change;
 adding or reordering one is minor.
+
+`densities` is an optional list of 2 to 4 unique names in the vocabulary name
+grammar, default first, such as `["comfortable", "compact"]`. A design system
+may provide optional per-density overlays of `values` and `recipes` under
+`densities` for any non-default name; an undeclared name is `unknown-name` and
+an overlay for index 0 is `invalid-document`. Adding a density name is a minor
+catalog change; removing one or changing the default (index 0) is major.
 
 The exact colour-role name `none` is reserved for recipe no-paint; nested names such as `surface.none` remain valid.
 
@@ -1029,7 +1036,9 @@ and the host respectively.
 ## Design systems and recipes
 
 `DesignSystem` is a `liveframe-design-system/1` document with `id`, `version`,
-optional `extends` (a registry id), `values`, and `recipes`. Install with
+optional `extends` (a registry id), `values`, `recipes` and optional `densities`
+(overlays `{ values?, recipes? }` keyed by non-default names from
+`vocabulary.densities`). Install with
 `validateDesignSystem(document, { catalog, registry })`. The catalog and registry
 are host-supplied; registry keys equal their documents' ids. Ancestors may be
 partial, but the merged system must cover the catalog's vocabulary and recipes.

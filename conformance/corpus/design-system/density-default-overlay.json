@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/density-default-overlay.json",
+    "catalog": "../common/densities-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/densities/comfortable"
+      }
+    ]
+  }
+}

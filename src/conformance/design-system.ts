@@ -122,9 +122,14 @@ export function designSystemSuite({
           for (const system of installedSystems) {
             const css = value(designSystemCss(system, options), rule, "§6.4");
             // An extension a design system sets reaches the sheet as `--lf-p-<name>` (§6.4).
-            const set = new Set(
-              Object.values(resolveRecipes(system, options)).flatMap((recipe) => Object.keys(recipe?.extensions ?? {})),
-            );
+            const set = new Set([
+              ...Object.values(resolveRecipes(system, options)).flatMap((recipe) =>
+                Object.keys(recipe?.extensions ?? {}),
+              ),
+              ...Object.values(system.densities ?? {}).flatMap((overlay) =>
+                Object.values(overlay.recipes ?? {}).flatMap((recipe) => Object.keys(recipe?.extensions ?? {})),
+              ),
+            ]);
             check(
               [...set].every((name) => css.includes(`${extensionVar(name)}:`)),
               rule,

@@ -141,6 +141,7 @@ export const styleProps = [
   "insetRight",
   "layer",
   "overflow",
+  "container",
   "deferOffscreen",
   "textAlign",
   "textStyle",

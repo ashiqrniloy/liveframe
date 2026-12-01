@@ -1,0 +1,39 @@
+{
+  "format": "liveframe-catalog/1",
+  "catalogId": "proof.ui@1",
+  "description": "Corpus primitives with container and density declarations.",
+  "vocabulary": {
+    "colourRoles": ["ink", "focus"],
+    "typographyRoles": ["body"],
+    "surfaceTypography": "body",
+    "surfaceRoles": [],
+    "fillableRoles": [],
+    "tones": {},
+    "space": ["space.1", "space.2"],
+    "radius": [],
+    "size": [],
+    "breakpoints": ["bp.sm"],
+    "densities": ["comfortable", "compact", "dense"]
+  },
+  "definitions": [
+    {
+      "kind": "box",
+      "description": "A layout box.",
+      "variants": ["default"],
+      "defaultVariant": "default",
+      "slots": ["root"],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": "any",
+      "events": {},
+      "styleProps": ["container", "gap"],
+      "a11y": {
+        "role": "none"
+      }
+    }
+  ]
+}

@@ -114,7 +114,7 @@
             }
           },
           "styleProps": {
-            "maxItems": 48,
+            "maxItems": 49,
             "type": "array",
             "items": {
               "maxLength": 64,
@@ -163,6 +163,7 @@
                 "insetRight",
                 "layer",
                 "overflow",
+                "container",
                 "deferOffscreen",
                 "textAlign",
                 "textStyle",
@@ -633,6 +634,17 @@
         "layers": {
           "minItems": 1,
           "maxItems": 8,
+          "type": "array",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*$",
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "densities": {
+          "minItems": 2,
+          "maxItems": 4,
           "type": "array",
           "items": {
             "maxLength": 64,

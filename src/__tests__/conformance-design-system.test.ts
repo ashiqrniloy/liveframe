@@ -186,3 +186,29 @@ test("design_system_suite_checks_motion_values", async () => {
     expect.objectContaining({ kind: "invalid-document", pointer: "/recipes/text.default.root.rest/motion" }),
   );
 });
+
+test("design_system_suite_covers_density_overlays", async () => {
+  const denseCatalog = {
+    ...catalog,
+    vocabulary: { ...catalog.vocabulary, densities: ["comfortable", "compact", "dense"] },
+  };
+  const denseCertified = {
+    ...certified,
+    densities: {
+      compact: {
+        values: { "space.2": { kind: "spacing", value: { value: 2, unit: "px" } } },
+        recipes: { "button.primary.root.rest": { paddingY: { value: 4, unit: "px" } } },
+      },
+    },
+  };
+  // Both a system with overlays and one leaving densities uncovered pass.
+  const cases = designSystemSuite({ ...input, catalog: denseCatalog, designSystems: [denseCertified, rack] });
+  await Promise.all(cases.map((c) => c.run()));
+  const failure = await fails("every_design_system_installs", {
+    catalog: denseCatalog,
+    designSystems: [{ ...certified, densities: { unknown: {} } }],
+  });
+  expect(failure.details).toContainEqual(
+    expect.objectContaining({ kind: "unknown-name", pointer: "/densities/unknown" }),
+  );
+});

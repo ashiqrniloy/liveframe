@@ -1,7 +1,18 @@
 import { StrictMode, startTransition, use, useLayoutEffect, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot } from "react-dom/client";
-import { applyPatch, compileValidator, type Intent, type TreePatch, type UiNode, type UiTree } from "../../index.ts";
+import { baseCss, designSystemCss, themeCss } from "../../css/index.ts";
+import {
+  applyPatch,
+  type Catalog,
+  compileValidator,
+  type DesignSystem,
+  type Intent,
+  type Theme,
+  type TreePatch,
+  type UiNode,
+  type UiTree,
+} from "../../index.ts";
 import { createRenderer, implement } from "../../react/index.ts";
 import { installConfirmation } from "./confirmation.tsx";
 import * as form from "./object-events.ts";
@@ -9,6 +20,8 @@ import { ObjectForm } from "./object-form.tsx";
 import manifest from "./proof/agent-home.manifest.json" with { type: "json" };
 import agentHome from "./proof/agent-home.tree.json" with { type: "json" };
 import capabilities from "./proof/capabilities.json" with { type: "json" };
+import certifiedSystem from "./proof/certified.design-system.json" with { type: "json" };
+import certifiedTheme from "./proof/certified.theme.json" with { type: "json" };
 import {
   catalog,
   failing,
@@ -256,6 +269,9 @@ declare global {
       transitionTo(revision: number, surfaceId: string): Promise<void>;
       interrupt(label: string): void;
       setScope(system: string): void;
+      mountDensity(): void;
+      setDensity(name?: string): void;
+      densityRenders(): number;
     };
   }
 }
@@ -510,6 +526,80 @@ window.surfaceTest = {
   interrupt(label) {
     flushSync(() => hostLabel(label));
   },
+  mountDensity() {
+    densityRenderCount = 0;
+    const denseCatalog: Catalog = {
+      ...catalog,
+      vocabulary: { ...catalog.vocabulary, densities: ["comfortable", "compact", "dense"] },
+    };
+    const denseSystem: DesignSystem = {
+      ...(certifiedSystem as unknown as DesignSystem),
+      id: "dense-proof",
+      densities: {
+        compact: {
+          values: { "space.2": { kind: "spacing", value: { value: 2, unit: "px" } } },
+          recipes: { "button.primary.root.rest": { paddingY: { value: 4, unit: "px" } } },
+        },
+      },
+    };
+    if (!document.getElementById("density-sheets")) {
+      const style = document.createElement("style");
+      style.id = "density-sheets";
+      const list = [
+        baseCss(denseCatalog),
+        themeCss(certifiedTheme as unknown as Theme, denseCatalog),
+        designSystemCss(denseSystem, { catalog: denseCatalog, registry: {} }),
+      ];
+      style.textContent = list.map((res) => (res.ok ? res.value : "")).join("\n");
+      document.head.append(style);
+    }
+    densityValidator = compileValidator({ catalog: denseCatalog, capabilities, manifest });
+    densitySurface = createRenderer({
+      catalog: denseCatalog,
+      implementations: denseCatalog.definitions.map((definition) =>
+        implement(definition, (input: Observed) => {
+          densityRenderCount++;
+          if (definition.kind === "button")
+            return (
+              <button type="button" className={input.slot("root")} style={input.style}>
+                {String(input.props.label)}
+              </button>
+            );
+          return (
+            <div className={input.slot("root")} style={input.style}>
+              {input.children}
+            </div>
+          );
+        }),
+      ),
+    }).Surface;
+    densityTree = tree(1);
+    renderDensity(undefined);
+  },
+  setDensity(name) {
+    renderDensity(name);
+  },
+  densityRenders() {
+    return densityRenderCount;
+  },
 };
+let densityRenderCount = 0;
+let densityValidator = validator;
+let densitySurface = Surface;
+let densityTree = tree(1);
+function renderDensity(density?: string) {
+  const DenseSurface = densitySurface;
+  flushSync(() =>
+    root.render(
+      <DenseSurface
+        {...surfaceProps}
+        validator={densityValidator}
+        designSystem={{ id: "dense-proof", version: "1.0.0" }}
+        tree={densityTree}
+        {...(density === undefined ? {} : { density })}
+      />,
+    ),
+  );
+}
 installConfirmation(root);
 if (!mode) draw();

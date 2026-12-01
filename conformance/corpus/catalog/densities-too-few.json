@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/densities-too-few.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/vocabulary/densities"
+      }
+    ]
+  }
+}

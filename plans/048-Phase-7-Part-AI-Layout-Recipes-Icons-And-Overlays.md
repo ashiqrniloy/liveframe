@@ -235,7 +235,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Docs and registers: updated `docs/spec.md` §6.3, `docs/styling.md`, `docs/adopters-0.5.md`, `scripts/release/api/register-0.5.0.json`, `scripts/release/api/register-0.5.0-starter.json` (34 `./ui` symbols widened via `basis`), and closed the `basis` bullet (and the whole "Composition surface gaps from the parity re-proof" entry) in `plans/backlog.md`.
     - No finding changes a later task.
 
-- [ ] Task 4: Query containers below the surface, and a density axis (LF-45)
+- [x] Task 4: Query containers below the surface, and a density axis (LF-45)
   - Acceptance Criteria:
     - Functional:
       - A `container` style prop (`none` or `inline`, design Q.1–Q.4; responsive maps allowed) marks a node as a query container. Responsive values on its descendants follow its width, not the surface's. A widget placed in a narrow column of a wide surface lays out for the column.
@@ -278,6 +278,32 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `uncovered_density_falls_back_to_the_default`.
     - `density_recipe_overlay_survives_a_state_rule`: fails if a hovered control under `compact` draws the default padding.
     - `a_system_without_densities_projects_the_same_bytes`.
+  - Notes (executed 2026-12-01):
+    - What changed:
+      - `styleProps` gains `container` (49 props total; `schemas/catalog.json` updated to `maxItems: 49` and enum entry). `src/validate/style.ts` checks `choices(["none", "inline"])` with responsive map support; `src/sdk/gen.ts` maps `container` to `"none" | "inline"` (no prelude alias needed, so existing generated files are unchanged and `bun run gen:check` passes).
+      - `src/css/style-props.ts`: `Mapping` gains optional `className?: string`; `fill` moves `"lf_fill"` onto `Mapping.className` (replacing the `prop === "fill"` branch in `styleDeclarations`), and `container` maps `containerType` (`normal` / `inline-size`) and `containerName` (`none` / `lf`) with `className: "lf_query"` (design Q.1–Q.4). Responsive maps stay min-width only (Q.5).
+      - `src/formats/vocabulary.ts`: adds optional `densities` (2–4 unique names in the vocabulary name grammar, index 0 default) and exports internal `isVocabularyName`. `src/formats/catalog.ts` adds `compareDensities` (adding a density is minor; removing one or changing index 0 is major).
+      - `src/formats/design-system.ts`: adds optional `densities?: Record<string, { values?, recipes? }>` (`schemas/design-system.json` references `#/properties/values` and `#/properties/recipes`, `maxProperties: 3`). Validates undeclared density names as `unknown-name` at `/densities/<name>`, default density overlays as `invalid-document` at the same pointer, malformed density names as `invalid-document`, and validates values, colours, shadows, references, extensions and cascades across `extends` inheritance (design D.1, D.3).
+      - `src/css/design-system.ts`: resolves each covered density once via `cascadeRecipes`; emits `:where([data-lf-ds=…][data-lf-density=…])` variable blocks for changed `space.*`/`radius.*`/`size.*` tokens and, directly after each default `(class, state)` rule, one scoped rule for each `(class, state)` whose resolved declarations differ (including `:hover` `@media (hover:hover)`, `open` `@starting-style`, `::placeholder`, reduced-transparency and forced-colours). Uncovered densities emit nothing and fall back to default; systems without `densities` project byte-identical output (D.2, D.4, D.7).
+      - `src/css/surface.ts`, `src/surface/registry.ts`, `src/react/renderer.tsx`, `src/dom/renderer.ts`: `surfaceAttributes` accepts optional `density`, checks the vocabulary name grammar (throwing `LiveframeFailure` when malformed) and writes `data-lf-density`. Shared `resolveDensity(catalog, density)` checks against `vocabulary.densities`, throwing `RendererError` on undeclared names and omitting the attribute for absent/default density. Both `<Surface density>` and DOM `MountOptions.density` / `set({ density })` update wrapper and portal through the §6.4 switching sequence without re-rendering widgets (D.5–D.6).
+      - `src/conformance/design-system.ts`: accepts density overlays and verifies density overlay extensions reach the sheet.
+    - Corpus:
+      - `common/densities-catalog.json`, `catalog/densities{,-too-few,-too-many,-duplicate}`, `design-system/densities`, `design-system/density-{undeclared,default-overlay,value-wrong-kind,colour-outside-theme}`, and `ui-tree/container-{valid,injection}`.
+    - Tests:
+      - All seven named tests: `responsive_value_follows_the_nearest_container` (`css-browser.test.ts`), `density_overlay_swaps_tokens_without_a_widget_render` (`dom-browser.test.ts` and `react-browser.test.tsx`), `design_system_naming_an_undeclared_density_is_unknown_name` and `density_overlay_rejects_a_value_of_the_wrong_kind` (`design-system.test.ts`), `uncovered_density_falls_back_to_the_default` (`css-design-system.test.ts` and `css-browser.test.ts`), `density_recipe_overlay_survives_a_state_rule` (`css-design-system.test.ts` and `css-browser.test.ts`), and `a_system_without_densities_projects_the_same_bytes` (`css-design-system.test.ts`).
+      - Plus unit tests for `container` projection/rejection and `surfaceAttributes` density grammar (`css-style-props.test.ts`), `vocabulary.densities` bounds and classification (`vocabulary.test.ts`), default/injection/inheritance (`design-system.test.ts`), `designSystemSuite` density coverage (`conformance-design-system.test.ts`), React SSR/RendererError (`react-surface.test.tsx`), and `starter_density_switch_within_budget` (`packages/starter/src/__tests__/switch.test.tsx`, wired into `bench/css.bench.ts`).
+      - Full verification: `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `api-stability`, `migration-guide`, `bench-json`, and all 2,630 active tests across 205 files pass (the 8 tests in `conformance-renderer-browser.test.tsx` that timed out at 5 s under parallel full-suite load passed 8/8 on standalone re-run).
+    - Rule 5 / sheet byte deltas:
+      - Systems without `densities` are byte-identical apart from `container`'s responsive rule:
+        - starter: 209,746 → 210,800 B (+1,054 raw; cumulative Tasks 2–4: +4,989 B raw / +558 B gzip, within §14's ≤ +6 KB budget);
+        - certified: 156,434 → 157,494 B (+1,060 B);
+        - rack: 168,297 → 169,342 B (+1,045 B).
+      - Two-density starter fixture (`space.1`–`space.4` + `button`/`tableCell` overlays): 210,800 → 325,701 B raw (+2,674 B gzip); single-kind `tableCell` overlay adds 1 rule (+476 B raw).
+      - Updated `css-design-system.test.ts` baseline hashes accordingly.
+    - Performance:
+      - `bench/css.bench.ts --json`: `styleDeclarations` 0.986–1.400 µs/node, `validateTheme` 0.221/0.235 ms CPU (≤ 2 ms), `validateDesignSystem + resolveRecipes` (rack) 24.883 ms CPU (≤ 50 ms), `browserSwitch.starterDensity.maxMs` 9.20–15.00 ms (≤ 16.67 ms warm switch budget). `browserSwitch.starter.maxMs` spiked to 20.60 ms under load (15.40 ms on standalone run); carry forward Tasks 2–3's quiet-host bench re-run note for Task 13.
+    - Docs and registers: updated `docs/spec.md` §6.2–§6.5, §11, `docs/styling.md`, `docs/renderer.md`, `docs/formats.md`, `docs/adopters-0.5.md`, and `scripts/release/api/register-0.5.0.json`.
+    - No finding changes a later task.
 
 - [ ] Task 5: Pin a column in the starter's table (LF-45 acceptance)
   - Acceptance Criteria:

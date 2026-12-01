@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "doc": "docs/container-valid.json",
+    "catalog": "../common/densities-catalog.json",
+    "capabilities": "../common/capabilities.json",
+    "manifest": "../common/manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

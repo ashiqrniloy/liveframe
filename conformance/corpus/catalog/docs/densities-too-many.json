@@ -1,0 +1,39 @@
+{
+  "format": "liveframe-catalog/1",
+  "catalogId": "corpus.ui@1",
+  "description": "Corpus primitives.",
+  "vocabulary": {
+    "colourRoles": ["ink", "focus"],
+    "typographyRoles": ["body"],
+    "surfaceTypography": "body",
+    "surfaceRoles": [],
+    "fillableRoles": [],
+    "tones": {},
+    "space": ["space.1"],
+    "radius": [],
+    "size": [],
+    "breakpoints": [],
+    "densities": ["d0", "d1", "d2", "d3", "d4"]
+  },
+  "definitions": [
+    {
+      "kind": "box",
+      "description": "A layout box.",
+      "variants": ["default"],
+      "defaultVariant": "default",
+      "slots": ["root"],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": "any",
+      "events": {},
+      "styleProps": [],
+      "a11y": {
+        "role": "none"
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/density-value-wrong-kind.json",
+    "catalog": "../common/densities-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "unknown-name",
+        "pointer": "/densities/compact/values/space.2"
+      }
+    ]
+  }
+}

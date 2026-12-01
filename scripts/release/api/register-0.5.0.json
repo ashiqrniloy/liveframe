@@ -67,9 +67,9 @@
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers`, 1–8 unique names lowest first, and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `placeArea`, `columnSpan` and `rowSpan` (LF-45).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers` (1–8 unique names lowest first) and `densities` (2–4 unique names default first), and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `container`, `placeArea`, `columnSpan` and `rowSpan` (LF-45).",
     "hostAction": "None.",
-    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3"
+    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3, 048 T4"
   },
   {
     "subpath": ".",
@@ -259,9 +259,9 @@
     "subpath": "./react",
     "name": "createRenderer",
     "change": "changed",
-    "reason": "Behavior: a `<Surface>` without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23). In a `<Surface>`, a host emit made while another is in flight (from the call to `onIntent` until the promise it returned settles) is held, in order, and sent once that one settles, with the tree accepted by then: its `revision`, and the held `intentId` and `confirmed`, only when the same node still offers an equal intent for the same event. Otherwise it is dropped with `emit-dropped`. An `onIntent` that returns no promise is unaffected (LF-42).",
+    "reason": "Behavior: a `<Surface>` without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23). In a `<Surface>`, a host emit made while another is in flight (from the call to `onIntent` until the promise it returned settles) is held, in order, and sent once that one settles, with the tree accepted by then: its `revision`, and the held `intentId` and `confirmed`, only when the same node still offers an equal intent for the same event. Otherwise it is dropped with `emit-dropped`. An `onIntent` that returns no promise is unaffected (LF-42). `<Surface>` also accepts optional `density` naming a declared entry in `vocabulary.densities`, setting `data-lf-density` on wrapper and portal (omitted for the default) and throwing `RendererError` for an undeclared name (LF-45).",
     "hostAction": "Pass `confirm` to every surface whose capabilities hold an action with `confirm: true`.",
-    "task": "044 T3, 044 T8",
+    "task": "044 T3, 044 T8, 048 T4",
     "migration": "A confirm-required action needs `confirm`",
     "behavior": {
       "file": "src/__tests__/react-browser.test.tsx",
@@ -921,9 +921,9 @@
     "subpath": "./dom",
     "name": "MountOptions",
     "change": "widened",
-    "reason": "Optional `onNavigate(to, origin)` performs a widget's `navigate` with the app's router (LF-48).",
+    "reason": "Optional `onNavigate(to, origin)` performs a widget's `navigate` with the app's router (LF-48). Optional `density` selects a declared name from `vocabulary.densities`, setting `data-lf-density` on wrapper and portal and throwing `RendererError` for an undeclared name (LF-45).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 048 T4"
   },
   {
     "subpath": "./sdk",
@@ -977,16 +977,40 @@
     "subpath": ".",
     "name": "styleProps",
     "change": "widened",
-    "reason": "Adds `insetLeft` and `insetRight` (`space.*`, projected to `inset-inline-start`/`inset-inline-end`), `layer` (a declared layer name, projected to `z-index` by its place in the ladder), `overflow` (`visible` or `clip`), `placeArea` (area name projected to `grid-area`), and `columnSpan`/`rowSpan` (integer 1–12 projected to `grid-column`/`grid-row: span N`). `position` also accepts `relative`, and `basis` also accepts `space.*`, `size.*`, `fill` and bounded `ch`/`%` while keeping 0–100 numbers as `px` (LF-45).",
+    "reason": "Adds `insetLeft` and `insetRight` (`space.*`, projected to `inset-inline-start`/`inset-inline-end`), `layer` (a declared layer name, projected to `z-index` by its place in the ladder), `overflow` (`visible` or `clip`), `container` (`none` or `inline`, marking a nested `lf` inline-size query container with class `lf_query`), `placeArea` (area name projected to `grid-area`), and `columnSpan`/`rowSpan` (integer 1–12 projected to `grid-column`/`grid-row: span N`). `position` also accepts `relative`, and `basis` also accepts `space.*`, `size.*`, `fill` and bounded `ch`/`%` while keeping 0–100 numbers as `px` (LF-45).",
     "hostAction": "A tree that uses them needs a 0.5.0 validator; an older one rejects it.",
-    "task": "048 T2, 048 T3"
+    "task": "048 T2, 048 T3, 048 T4"
   },
   {
     "subpath": ".",
     "name": "Vocabulary",
     "change": "widened",
-    "reason": "Adds optional `layers`: 1 to 8 unique names, lowest first, that the `layer` style prop takes. Declaring them adds `isolation: isolate` to `.lf_surface` in the base sheet (LF-45).",
+    "reason": "Adds optional `layers` (1 to 8 unique names, lowest first, that the `layer` style prop takes; declaring them adds `isolation: isolate` to `.lf_surface` in the base sheet) and optional `densities` (2 to 4 unique names, default first, for surface density switching) (LF-45).",
     "hostAction": "Declare `layers` only to stack positioned nodes; a catalog without it keeps its base sheet.",
-    "task": "048 T2"
+    "task": "048 T2, 048 T4"
+  },
+  {
+    "subpath": ".",
+    "name": "DesignSystem",
+    "change": "widened",
+    "reason": "Adds optional `densities`: per-density `{ values?, recipes? }` overlays keyed by declared non-default names from `vocabulary.densities`, projected under `[data-lf-density]` without adding classes (LF-45).",
+    "hostAction": "A design system that uses `densities` needs a 0.5.0 validator; an older one rejects it.",
+    "task": "048 T4"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "design-system.json",
+    "change": "widened",
+    "reason": "Adds optional `densities` (at most 3 non-default density overlays, each holding optional `values` and `recipes` referencing `#/properties/values` and `#/properties/recipes`) (LF-45).",
+    "hostAction": "None.",
+    "task": "048 T4"
+  },
+  {
+    "subpath": "./css",
+    "name": "surfaceAttributes",
+    "change": "widened",
+    "reason": "Accepts optional `density` (checked against the vocabulary name grammar, throwing `LiveframeFailure` when malformed) and returns optional `data-lf-density` when provided (LF-45).",
+    "hostAction": "None.",
+    "task": "048 T4"
   }
 ]

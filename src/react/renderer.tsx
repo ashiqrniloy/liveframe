@@ -30,7 +30,14 @@ import type { LiveframeError } from "../errors.ts";
 import type { CompiledValidator, Intent, IntentOrigin, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createStagedCore } from "../surface/core.ts";
 import type { NodeContext, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
-import { type CatalogBinding, checkRegistries, RendererError, refusal, refusedCore } from "../surface/registry.ts";
+import {
+  type CatalogBinding,
+  checkRegistries,
+  RendererError,
+  refusal,
+  refusedCore,
+  resolveDensity,
+} from "../surface/registry.ts";
 import { binding, type Implementation, type Item } from "./implement.ts";
 
 type HostProps = { readonly className?: string; readonly style?: CSSProperties };
@@ -52,6 +59,8 @@ type SurfaceProps = {
   readonly wrapperProps?: HostProps;
   readonly portalProps?: HostProps;
   readonly transparency?: "auto" | "reduced";
+  /** A declared name from `vocabulary.densities` (spec §6.5, §11); the default omits the attribute. */
+  readonly density?: string;
   readonly focusContinuity?: boolean;
   /**
    * What a rejected arrival draws: `"fallback"` (default) draws `fallback` for the whole surface; `"keep-last"`
@@ -305,6 +314,7 @@ export function createRenderer(
     wrapperProps,
     portalProps,
     transparency,
+    density,
     focusContinuity = true,
     invalid = "fallback",
   }: SurfaceProps) {
@@ -341,7 +351,7 @@ export function createRenderer(
             },
           })
         : refusedCore(refusal(compiled), current);
-      return { validator: compiled, core, registry: found?.registry ?? NO_REGISTRY };
+      return { validator: compiled, catalog: found?.catalog, core, registry: found?.registry ?? NO_REGISTRY };
     };
     // A new validator starts a new core: node reuse and local state never cross validators.
     const [held, setHeld] = useState(() => make(validator));
@@ -350,7 +360,8 @@ export function createRenderer(
       current = make(validator);
       setHeld(current);
     }
-    const { core, registry } = current;
+    const { catalog, core, registry } = current;
+    const resolvedDensity = resolveDensity(catalog, density);
     useLayoutEffect(() => core.attach(), [core]);
     // `prepare` reads `limits` synchronously while rendering, before `useLayoutEffect` runs.
     host.current.limits = limits;
@@ -380,8 +391,9 @@ export function createRenderer(
         theme: { id: theme.id, version: theme.version },
         designSystem: { id: designSystem.id, version: designSystem.version },
         transparency: transparency === "reduced" ? ("reduced" as const) : ("auto" as const),
+        ...(resolvedDensity !== undefined ? { density: resolvedDensity } : {}),
       }),
-      [theme.id, theme.version, designSystem.id, designSystem.version, transparency],
+      [theme.id, theme.version, designSystem.id, designSystem.version, transparency, resolvedDensity],
     );
     const [appliedScope, setAppliedScope] = useState(requestedScope);
     const previousScope = useRef(requestedScope);
