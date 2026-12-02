@@ -743,7 +743,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - Both conformance browser files pass in full except one load-timed run of `overlay_exit_finishes_before_unmount`, which passes twice on its own.
       - Switch budget: `bench/css.bench.ts` misses 16.67 ms on this machine at `HEAD` too (17.7 ms; a CPU row at 60 ms against 50 ms). Three runs each of `proof/tests/switch.test.ts`: `HEAD` max 7.4–8.4 ms (agent-home) and 4.9–18.7 ms (git-status); this task 6.8–9.7 ms and 3.6–5.1 ms. No regression; Task 13's sweep records the rows on a quiet machine.
 
-- [ ] Task 12: Evaluate drawing layout without inline style attributes (backlog "Evaluate an atomic-class route for strict style CSP")
+- [x] Task 12: Evaluate drawing layout without inline style attributes (backlog "Evaluate an atomic-class route for strict style CSP")
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/048-strict-csp-evaluation.md` compares today's inline output with at least two class-and-sheet routes for scalar and responsive style props, on the 679-node agent-home tree and one tree at the 5,000-node cap: markup and sheet bytes, determinism across runs, cacheability across revisions, server-render cost, client apply cost and the behaviour of a one-node patch.
@@ -777,6 +777,12 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `docs/styling.md`: one sentence correcting or confirming what the policy blocks, if the test shows the current wording is imprecise.
   - Test Cases to Write:
     - `strict_style_csp_blocks_exactly_the_recorded_writes` (browser): fails if a later change alters what a strict policy blocks without the evaluation being updated.
+  - Notes (executed 2026-12-03):
+    - `plans/evidence/048-strict-csp-evaluation.md` holds the evaluation. `src/__tests__/css-csp-browser.test.ts` (fixture `src/__tests__/fixtures/css-csp-client.tsx`) records the policy behaviour in Chromium, WebKit and Firefox. `bench/css-csp.bench.ts` with `bench/css-csp-client.tsx` measures the routes; neither is in `bun run bench`. `src/css/` is unchanged and nothing is exported.
+    - What the policy blocks: only attribute writes. Server-rendered `style` attributes are blocked, and `hydrateRoot` never reapplies them; a later revision writes only the properties it changes. React's client style writes, `/dom`'s `element.style.setProperty` (responsive `--lf-r-*` included), nonced sheets, `insertRule` and adopted constructed sheets all apply. `style.cssText` also applies in all three engines, although MDN lists it as blocked. A browser-rendered surface therefore runs under the strict policy today.
+    - `docs/styling.md` now says that server-rendered layout needs `style-src-attr 'unsafe-inline'` and that browser-only surfaces do not. Spec §6.4's sentence ("Inline style attributes require …") stays accurate and is unchanged.
+    - Routes on agent-home and at 5,000 nodes: atomic classes keep every law, shrink gzipped bytes at 5,000 nodes (9.9 KB against 16.9 KB inline), share one sheet across the proof trees (143 atoms, 8,070 B), and mount 1.1–3× faster than inline; per-node rules are ruled out by their patch cost. Computed styles match inline in every engine.
+    - Recommendation: do not build now; build the atomic route (evidence §4) when a server-rendering adopter needs the policy. Owner's answer (2026-12-03): **build**. Per this task's criteria the work is not in this plan: the backlog entry is renamed "Build the atomic-class route for strict style CSP" and left open for a later plan, as an additive minor release whose first task decides evidence §4's obligations and API.
 
 - [ ] Task 13: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:

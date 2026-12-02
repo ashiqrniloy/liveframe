@@ -147,12 +147,14 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Status: closed 2026-10-24 by plan 008 Tasks 3, 5, 7 and 8; impact follow-up Task 11a reconciles this handoff.
 - Resolution: `/react` supplies stable slot/style output, surface-only responsive containment, sibling scoped portals and synchronized transition-free switching. App implementations deliver exit/delayed unmounting, scroll locking and inert background, as settled by the approved Phase 4 decision and spec §11. Both-system Chromium tests prove the three tiers, focus/scroll/local-state survival, overlay scope, exit completion and reduced motion. The exit test supplies animation CSS because the proof recipes have none; no lifecycle helper or primitive is shipped by the library. Phase 5 conformance and G29's native-platform audit remain in their existing backlog entries.
 
-## Evaluate an atomic-class route for strict style CSP
+## Build the atomic-class route for strict style CSP
 
 - Section: Optional projection extension (spec §6.4)
 - Priority: P2
-- Status: scheduled in [plan 048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md).
+- Status: open; evaluated in plan 048 Task 12 ([evidence](evidence/048-strict-csp-evaluation.md)). The owner chose to build (2026-12-03) against the "do not build now" recommendation; a later plan schedules it as an additive minor release.
 - Source: plans/007-Phase-3-CSS-Projection.md (F4)
+- Result: a strict policy (`style-src` nonce, no `style-src-attr`) already holds for browser-rendered surfaces: React and `/dom` write `style` through the CSSOM, which `style-src-attr` does not govern (`css-csp-browser.test.ts`, all three engines). Only server-rendered `style` attributes are blocked, and hydration never reapplies them. Of the two class routes measured, per-node rules are ruled out (a one-node patch costs 2.4 ms in Chromium and 57 ms in WebKit at 5,000 nodes); the atomic route keeps every law, shares one ~8 KB sheet across the proof trees, and mounts 1.1–3× faster than inline. Building it needs a shorthand-before-longhand order, a defined priority over app primitive CSS, injective names and a client sheet lifecycle (evidence §4).
+- What: an opt-in atomic-class projection so server-rendered surfaces run under a policy without `style-src-attr`. The scheduling plan's first task designs and decides the four obligations and the API (evidence §4: `styleClasses` and an `AtomSheet` in `/css`, a `styles: "inline" | "classes"` option on `<Surface>` and `/dom`'s `mount`), and removes "an atomic-class CSP route" from spec §6.4's exclusions. It keeps the colour-authority and injection tests, and `css-csp-browser.test.ts` gains the server-rendered class route.
 - What: if an adopter requires a policy forbidding inline style attributes, design a validated class/sheet route for scalar and responsive layouts, including bounded dynamic values. Compare output size, determinism, caching and runtime cost before proposing a public API/spec change; retain colour-authority and injection tests.
 - Why: `docs/styling.md` explicitly requires `style-src-attr 'unsafe-inline'` for current layout output. A nonce authorizes a sheet, not node style attributes. No alternate API is promised or implemented.
 

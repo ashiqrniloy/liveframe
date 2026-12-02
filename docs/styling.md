@@ -95,9 +95,13 @@ The reset affects surface descendants, so unrelated host markup stays outside
 its scope. Host CSS can still override rules through the normal cascade.
 
 The host authorizes sheet loading through its CSP: allow the stylesheet URL or
-use the appropriate nonce for a `<style>` element. Rendered layout uses inline
-style attributes, which require `style-src-attr 'unsafe-inline'`. A sheet nonce
-does not authorize those attributes; an atomic-class alternative is not provided.
+use the appropriate nonce for a `<style>` element. Server-rendered layout uses
+inline style attributes, which require `style-src-attr 'unsafe-inline'`. A sheet
+nonce does not authorize those attributes; an atomic-class alternative is not
+provided. A surface rendered only in the browser needs no such allowance: React
+and `/dom` implementations that apply `style` through `element.style` write
+through the CSSOM, which `style-src-attr` does not govern, while a hydrated
+surface keeps its blocked server attributes.
 
 ## Two catalog majors on one page
 
