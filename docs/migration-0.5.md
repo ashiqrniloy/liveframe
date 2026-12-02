@@ -424,6 +424,35 @@ Adopter checklist:
 - [ ] A wrapper that rebuilds bindings from another binding (a test harness that counts renders) must keep the declaration.
 - [ ] Count on one draw per implementation during hydration: an implementation that relied on a second draw after mount to read the DOM should read it in an effect.
 
+### Overlay responsive values follow the surface
+
+Before: the portal container was its own query container, a viewport-sized box,
+so a responsive value inside an overlay followed the **window** width. A dialog
+in a 400px preview cell of a 1,400px window drew its widest value.
+
+After: the portal keeps its fixed, viewport-sized box for positioning but is no
+longer a query container. For a responsive tree the renderer observes the
+surface wrapper with one `ResizeObserver` and writes the breakpoints it reaches
+to `data-lf-bp` on the portal; the design-system sheet repeats the responsive
+values for portal content keyed by that attribute. Overlay content now draws
+what the surface's own content draws. A `container: "inline"` node inside an
+overlay still resolves its descendants against its own width. Nothing in the
+tree, the catalog or the design system changes; regenerate the design-system
+sheet with 0.5.0's `designSystemCss`.
+
+```ts
+import { designSystemCss } from "@arnilo/liveframe/css";
+
+// The 0.5.0 sheet holds the portal copy of the responsive values.
+const sheet = designSystemCss(system, { catalog, registry: {} });
+```
+
+Adopter checklist:
+
+- [ ] Regenerate design-system sheets with 0.5.0, and load them where the surface draws.
+- [ ] Check overlays whose responsive values were tuned to the window width: they now follow the surface's width.
+- [ ] If you draw a portal container yourself instead of using `<Surface>` or `mount`, drop `lf_container` from it and write `data-lf-bp` from the wrapper's width.
+
 ## Other changes to check
 
 These are not registered breaks, but code that relied on the old behaviour notices them:

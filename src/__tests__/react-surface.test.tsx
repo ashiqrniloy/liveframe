@@ -101,7 +101,9 @@ test("responsive_tree_gains_container_on_wrapper_only", () => {
   const html = renderToString(
     <Surface {...surfaceProps} tree={withRoot({ id: "root", kind: "text", props: { text: "Responsive" }, style })} />,
   );
-  expect(html.match(/lf_container/g)).toHaveLength(2);
+  // The wrapper is the query container; the portal never is: its content reads `data-lf-bp` (spec §6.4).
+  expect(html.match(/lf_container/g)).toHaveLength(1);
+  expect(html).toContain('class="lf_surface" data-lf-portal=""');
   const projected = styleDeclarations(style, catalog);
   expect(received?.style).toEqual(projected.style);
   expect(received?.slot("root")).toBe([slotClass("text", "default", "root"), ...projected.classes].join(" "));
@@ -123,7 +125,8 @@ test("host_class_appended_scope_survives", () => {
     children: "forged",
   };
   const html = renderToString(<Surface {...surfaceProps} tree={input} wrapperProps={host} portalProps={host} />);
-  expect(html.match(/class="lf_surface lf_container host-scope"/g)).toHaveLength(2);
+  expect(html.match(/class="lf_surface lf_container host-scope"/g)).toHaveLength(1);
+  expect(html.match(/class="lf_surface host-scope"/g)).toHaveLength(1);
   expect(html.match(/style="min-height:0"/g)).toHaveLength(2);
   expect(html.match(/data-lf-theme="certified@1.0.0"/g)).toHaveLength(2);
   expect(html.match(/data-lf-ds="certified@1.0.0"/g)).toHaveLength(2);

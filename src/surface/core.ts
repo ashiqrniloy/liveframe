@@ -21,6 +21,7 @@ import { complete } from "../validate/complete.ts";
 import { carriesCheck } from "../validate/intent.ts";
 import type { SchemaCheck } from "../validate/schema.ts";
 import { acceptedWithin, type ValidateTreeOptions } from "../validate/tree.ts";
+import { type Announcements, type AnnouncePriority, createAnnouncements, type Speaker } from "./announce.ts";
 import { type Bindings, compileBindings, evaluateBindings, type LocalState } from "./bindings.ts";
 import { shareNodes } from "./share.ts";
 
@@ -52,6 +53,11 @@ export type NodeContext = {
    * `onNavigate`; both return undefined.
    */
   emit(event: string, value?: Json): Promise<void> | undefined;
+  /**
+   * Queues `message` (1 to 256 code points) for the surface's live region of `priority` (default `polite`). It is
+   * spoken as text, never parsed as markup, and reaches no host (spec §11). A bad message throws `RendererError`.
+   */
+  announce(message: string, options?: { readonly priority?: AnnouncePriority }): void;
   /** Child contexts that render: a node whose `when` is false is absent. */
   readonly items: readonly NodeContext[];
   /** Present when the node's bindings failed: draw the node fallback instead of the implementation. */
@@ -102,6 +108,12 @@ export type SurfaceEvent = Readonly<
       type: "intent-failed";
       nodeId: string;
       event: string;
+    }
+  | {
+      /** The announcement queue was full: the oldest message, raised by `nodeId`, was dropped unspoken. */
+      type: "announcement-dropped";
+      nodeId: string;
+      reason: "queue-full";
     }
   | {
       /** The tree's focus mark could not move focus: `no-element` when the node drew no element with its `domId` in this surface, `not-focusable` when the element did not take focus. */
@@ -163,8 +175,9 @@ export type SurfaceCoreOptions = {
    */
   readonly emitQueue?: number;
   /**
-   * The timers behind an event's `debounceMs` or `throttleMs` (spec §11). Read when used. `/react` and `/dom` pass
-   * the platform's; without them a rated event sends at once.
+   * The timers behind an event's `debounceMs` or `throttleMs` and the announcement gap (spec §11). Read when used.
+   * `/react` and `/dom` pass the platform's; without them a rated event sends at once and announcements are
+   * written at once, in order.
    */
   readonly timers?:
     | {
@@ -194,6 +207,11 @@ export type SurfaceCore = {
   attach(): () => void;
   /** Reports that the implementation of `node` threw, so the next arrival retries it instead of reusing it. */
   fail(node: UiNode): void;
+  /**
+   * Speaks queued announcements through the adapter's live regions, in order, clearing each after a gap so a repeat
+   * is spoken again. Call it once the regions can be heard; the returned function stops and keeps the rest queued.
+   */
+  speak(speaker: Speaker): () => void;
 };
 
 /**
@@ -402,6 +420,7 @@ type CoreState = {
   held: Held[] | undefined;
   /** True while a confirmation is pending: a second confirmed intent is dropped. */
   confirming: boolean;
+  readonly announcements: Announcements;
   local: LocalState;
   tree: UiTree | undefined;
   valid: boolean;
@@ -807,6 +826,9 @@ function context(
         : undefined;
       return offer(core, rates, complete(intent, value, core.local), originOf(), meta, value, apply);
     },
+    announce(message, options) {
+      core.announcements.announce(node.id, message, options);
+    },
     items,
     fault,
   };
@@ -845,6 +867,12 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     inFlight: false,
     held: undefined,
     confirming: false,
+    announcements: createAnnouncements(
+      () => options.timers,
+      (nodeId) => {
+        if (options.onEvent) notify(options, { type: "announcement-dropped", nodeId, reason: "queue-full" });
+      },
+    ),
     local: NO_LOCAL,
     tree: undefined,
     valid: false,
@@ -1288,5 +1316,6 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       failures = true;
       if (options.onEvent) notify(options, { type: "implementation-failed", nodeId: node.id, kind: node.kind });
     },
+    speak: (speaker) => core.announcements.speak(speaker),
   };
 }

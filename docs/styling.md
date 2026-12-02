@@ -147,6 +147,9 @@ validation or per-kind style-prop permission checks.
 
 Responsive values use the surface's named inline-size container `lf`, rather
 than the viewport, with breakpoint widths from the selected design system.
+Overlay content in the portal follows the same width: the renderer names the
+breakpoints the wrapper reaches in the portal's `data-lf-bp`, and the sheet
+repeats the responsive values keyed by it.
 A value holds at wider breakpoints until another value replaces it. Left/right
 padding, margin and border widths project to logical inline start/end and mirror
 under `dir="rtl"`; top and bottom remain physical.
@@ -250,7 +253,8 @@ state attributes; the projection supplies no interaction or accessibility logic.
 
 Keep overlays inside the surface's scope. A top-layer dialog or popover can
 retain its DOM ancestry; a portal needs a container with the same scope
-attributes and surface classes, including `lf_container` when required. Include
+attributes and `lf_surface`, but never `lf_container`; a hand-built portal
+writes `data-lf-bp` itself for responsive overlay values. Include
 all such containers in switches. The backdrop and overlay content must be
 siblings, with no backdrop ancestor setting opacity below 1 or a filter that
 forms a backdrop root and prevents sampling the page behind it.
@@ -425,7 +429,7 @@ a `GrayText` placeholder, leaving both to the OS.
 
 The platform floor is Baseline 2024: custom properties, `:is`/`:where`/`:has`,
 `color-mix()`, `oklch()` and `color()`, container queries, `:user-invalid`,
-`:popover-open`, `@starting-style`, unprefixed `backdrop-filter`, `font-size-adjust`
+`:popover-open`, `@starting-style`, CSS nesting, unprefixed `backdrop-filter`, `font-size-adjust`
 and `text-wrap: balance`. Shadow-DOM isolation, nested surfaces and vertical
 writing modes are outside this contract.
 

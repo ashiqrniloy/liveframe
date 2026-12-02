@@ -215,7 +215,8 @@ no-transition switching sequence as a theme change. When the catalog declares
 density (index 0) writes no attribute, while any other declared name sets
 `data-lf-density` on both wrapper and portal and switches through the same
 no-transition sequence without re-rendering any widget.
-Responsive trees add `lf_container` to both scope containers. Node slots and
+Responsive trees add `lf_container` to the wrapper only; the portal never takes
+it (see [overlays](#overlay-responsive-values-follow-the-surface)). Node slots and
 parents of responsive nodes do not gain container classes. Mount multiple surfaces
 as siblings; surfaces must not nest.
 
@@ -357,6 +358,7 @@ arrival validation still establishes the contract either way.
 | `slot(name)` | Attach its stable recipe class to that slot. An undeclared name throws. The root slot also includes style-prop classes. |
 | `style` | Forward the projected inline declarations to the primitive root. These contain token-constrained layout, not arbitrary widget CSS. |
 | `emit(event, value?)` | Report the declared event with its carried value; do not invent or dispatch an action yourself. When `onIntent` returns a promise, it returns a `Promise<void>` that settles when the host's does (the host's value is dropped, and a rejection is contained, so it never becomes an unhandled rejection); otherwise it returns `undefined`. A primitive can set `aria-busy` until that promise settles. |
+| `announce(message, options?)` | Speak text through the surface's live region (`priority`: `polite` by default, or `assertive`); see [Announcements](#announcements). Never an intent. |
 | `events` | Read offered event metadata: `{ type, confirm, irreversible }`. Keys follow the definition's events; absent offers have no entry. Both flags are false for `setState`. No action names, arguments or host `meta` are exposed. |
 | `domId` | Put it on the element this node renders (`<p id={domId}>`), so another node's reference can name it. Stable across re-renders, unique per `<Surface>` instance. |
 | `children` | Render the already rendered child nodes once for an ordinary container. |
@@ -751,11 +753,21 @@ gap, leaves clicks through an empty container, and lets overlay content receive
 clicks. These defaults use zero-specificity selectors, so a host class can
 override them. Load the base sheet for this behavior.
 
-The portal retains a viewport-sized box and responsive containment. Responsive
-values inside overlays therefore use **viewport width**, including in a narrow
-preview cell. This changes the old block portal's host-dependent width. An
-ancestor with `transform`, `filter` or layout/paint `contain` can instead make
-itself the fixed portal's containing block; host layout must account for that.
+### Overlay responsive values follow the surface
+
+The portal keeps a fixed, viewport-sized box for positioning, but it is not a
+query container. For a responsive tree the renderer observes the wrapper's width
+with one `ResizeObserver` and writes the breakpoints it reaches to `data-lf-bp`
+on the portal, only when that set changes. The design-system sheet repeats the
+responsive values for portal content keyed by that attribute, so an overlay in a
+400px surface draws the narrow value even in a 1,400px window, as the surface's
+own content does. Before 0.5.0 the portal was its own query container and overlay
+values followed the **viewport**. A `container: "inline"` node inside an overlay
+still resolves its descendants against its own width. Below a nested container
+whose responsive `container` is `none` at the current width, portal content
+draws its base value. An ancestor with `transform`, `filter` or layout/paint
+`contain` can make itself the fixed portal's containing block; host layout must
+account for that.
 
 Keep backdrop and overlay content as siblings. No backdrop ancestor may set
 opacity below 1 or a filter that creates a backdrop root and prevents the
@@ -800,6 +812,35 @@ Your implementation still owes the accessible name and role of the overlay and
 the trigger's `aria-expanded`. A behaviour library such as React Aria remains a
 good choice; the starter keeps it. Either way, verify the lifecycle in a browser
 with the renderer conformance suite.
+
+## Announcements
+
+Every implementation receives `announce(message, { priority })`. It queues text
+(1 to 256 code points) for the surface's polite or assertive live region:
+`polite` (the default) waits for the user, `assertive` interrupts. Messages are
+spoken in order, each cleared after 150 ms with a 150 ms gap before the next, so
+a repeated message is spoken again. At most 8 wait; a full queue drops the
+oldest and raises `{ type: "announcement-dropped", nodeId, reason: "queue-full" }`
+through `onEvent`, without the text. A bad message throws `RendererError`. An
+announcement is never an intent and reaches no host.
+
+```tsx
+implement(Toast, ({ props, announce, slot }) => {
+  useEffect(() => announce(props.message, { priority: "polite" }), [props.message]);
+  return <div className={slot("root")}>{props.message}</div>;
+});
+```
+
+The visible toast stays a primitive you write; the queue is the accessible half
+it shares. The renderer draws the two regions (`[data-lf-live]`, `aria-atomic`,
+visually hidden by the base sheet) as the portal's first children once the
+portal mounts, and speaks from the frame after. A modal inerts the wrapper, so
+regions there would go silent; `openOverlay` never inerts them, and they carry
+`data-live-announcer` so React Aria's modals leave them audible too. A behaviour
+library that hides everything outside a modal some other way must exempt
+`[data-lf-live]`; the conformance case `announcement_is_spoken_once_in_order`
+checks it. The server draws no regions, and messages queued before they exist
+wait for them.
 
 ## Text input bounds count code points
 
@@ -968,7 +1009,7 @@ const Button = implement(buttonDefinition, (node, element) => {
 ```
 
 `node` carries what `/react`'s props carry: `props` (validated, with `bind` applied), `domId`, `slot(name)`,
-`style` (keyed by CSS property name, ready for `style.setProperty`), `events`, `emit`, the drawn `children`, the
+`style` (keyed by CSS property name, ready for `style.setProperty`), `events`, `emit`, `announce`, the drawn `children`, the
 child `items` (each with `render()`) for a collection that wraps each child itself, and `portal`, the surface's
 scoped overlay container. `emit` is stable for the node id, so a listener added when the element is created stays
 right. `hooks.dispose(element)` runs once when the node leaves the tree or its element is replaced: remove what
@@ -1080,8 +1121,8 @@ draw();
 Rules for the adapter:
 
 - Draw `NodeContext`s, never the raw tree. A context holds the effective `props` (with `bind` applied and
-  re-validated), the recipe classes from `slot(name)`, the root's `style`, `events`, `emit(event, value?)` and
-  the `items` that render (a node whose `when` is false is not among them).
+  re-validated), the recipe classes from `slot(name)`, the root's `style`, `events`, `emit(event, value?)`,
+  `announce(message, options?)` and the `items` that render (a node whose `when` is false is not among them).
 - Reuse an element while its context is the same object. The core keeps a context's identity until the node or a
   local value it reads changes, so identity is the cheapest "has this changed" test.
 - Draw the node fallback when `context.fault` is set, and call `core.fail(context.node)` when your own
@@ -1092,6 +1133,8 @@ Rules for the adapter:
   committed; if renders can be discarded, call it when the frame commits, or the core (and the origin `emit`
   reports) runs ahead of the screen. Draw from `core.snapshot()`.
 - Put each context's `domId` on the element you render, so `refProps` references resolve.
+- Draw the live regions as the portal's first children and pass their writer to `core.speak(speaker)` a frame
+  after they are in the page; the returned function stops speaking and keeps the rest queued.
 - Focus continuity, overlays, scope attributes, theme switching (§6.4) and motion (§11) are the adapter's: the
   core knows nothing about the page.
 

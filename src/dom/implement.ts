@@ -1,5 +1,5 @@
 import type { Definition } from "../index.ts";
-import type { Emit, Events, Props } from "../surface/implementation.ts";
+import type { Announce, Emit, Events, Props } from "../surface/implementation.ts";
 
 /** What `draw` receives for one node: the core's context, with drawn children and the scoped portal. */
 export type DomNode<D extends Definition = Definition, P = Props<D>> = {
@@ -20,6 +20,8 @@ export type DomNode<D extends Definition = Definition, P = Props<D>> = {
   readonly style: Readonly<Record<string, string>>;
   /** Stable for the node's id and always raising through its current context, so a listener added once stays right. */
   readonly emit: Emit<D>;
+  /** Speaks a message through the surface's live region (spec §11); see `Announce`. */
+  readonly announce: Announce;
   /** The children's drawn elements, in order; `place(element, node.children)` puts them in. */
   readonly children: readonly Element[];
   /** The children as nodes, for a collection that wraps or arranges each one itself. */

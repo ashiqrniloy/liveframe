@@ -36,6 +36,13 @@ export type Emit<D extends Definition> = string extends keyof D["events"]
       }[keyof D["events"] & string]
     ) => Promise<void> | undefined;
 
+/**
+ * Queues a message (1 to 256 code points) for the surface's live region of `priority` (default `polite`): written
+ * as text, spoken in order, never an intent (spec §11). At most 8 wait; a full queue drops the oldest and raises
+ * `announcement-dropped`. A bad message throws `RendererError`.
+ */
+export type Announce = (message: string, options?: { readonly priority?: "polite" | "assertive" }) => void;
+
 /** What each of the node's events does, as an implementation may read it. */
 export type Events<D extends Definition> = {
   readonly [E in keyof D["events"]]?: Readonly<{

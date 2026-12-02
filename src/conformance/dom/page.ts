@@ -1,6 +1,12 @@
 import { baseCss, designSystemCss, surfaceAttributes, themeCss } from "../../css/index.ts";
 import { domBinding } from "../../dom/implement.ts";
-import { createDomRenderer, type DomImplementation, type DomSurface, implement } from "../../dom/index.ts";
+import {
+  createDomRenderer,
+  type DomImplementation,
+  type DomNode,
+  type DomSurface,
+  implement,
+} from "../../dom/index.ts";
 import {
   compileValidator,
   type Intent,
@@ -60,6 +66,8 @@ export function domConformancePage(options: DomPageOptions) {
   const validator = compileValidator(options);
   let renders = 0;
   let calls: DrawCall[] = [];
+  /** Any drawn node's `announce`: every node speaks through the surface's one queue. */
+  let announce: DomNode["announce"] | undefined;
   const { mount: mountSurface } = createDomRenderer({
     catalog,
     implementations: options.implementations.map((implementation) => {
@@ -68,6 +76,7 @@ export function domConformancePage(options: DomPageOptions) {
         definition,
         (node, element) => {
           renders++;
+          announce = node.announce;
           calls.push({ kind: definition.kind, domId: node.domId, props: node.props as Readonly<Record<string, Json>> });
           return draw(node, element);
         },
@@ -186,7 +195,10 @@ export function domConformancePage(options: DomPageOptions) {
       calls = [];
       events = [];
       fresh().update(input);
-      return { html: canonical(container.innerHTML), calls: structuredClone(calls), events: structuredClone(events) };
+      // The live regions are the library's, drawn at mount for every surface; the structure is the tree's.
+      const drawn = container.cloneNode(true) as Element;
+      for (const region of drawn.querySelectorAll("[data-lf-live]")) region.remove();
+      return { html: canonical(drawn.innerHTML), calls: structuredClone(calls), events: structuredClone(events) };
     },
     fallbackMarkup(canonicalForm = false) {
       const markup = options.fallback().outerHTML;
@@ -211,6 +223,9 @@ export function domConformancePage(options: DomPageOptions) {
     /** What the surface reported to `onEvent`, such as `focus-missed`. */
     events: () => structuredClone(events),
     renders: () => renders,
+    announce(message: string, priority?: "polite" | "assertive") {
+      announce?.(message, priority ? { priority } : undefined);
+    },
   };
   window.liveframeConformance = api satisfies ConformancePageApi;
   return api;

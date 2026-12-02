@@ -48,6 +48,8 @@ export type ConformancePageApi = {
   events(): SurfaceEvent[];
   /** How many times an implementation drew since the page loaded. */
   renders(): number;
+  /** Queues an announcement through a drawn node's `announce` (spec §11). */
+  announce(message: string, priority?: "polite" | "assertive"): void;
   /**
    * React only: how many committed draws the renderer made of each node's implementation, by `domId`, since the last
    * mount or hydration. Updates inside an implementation and renders React discards are not counted.

@@ -41,6 +41,8 @@ export function conformancePage(options: PageOptions) {
   // they leave out updates inside the implementation and renders React discards, such as a restarted hydration.
   let draws: Record<string, number> = {};
   let profiled = false;
+  /** Any drawn node's `announce`: every node speaks through the surface's one queue. */
+  let announce: ImplementationProps["announce"] | undefined;
   const { Surface } = createRenderer({
     catalog,
     implementations: options.implementations.map((implementation) => {
@@ -48,6 +50,7 @@ export function conformancePage(options: PageOptions) {
       // biome-ignore lint/correctness/noComponentHookFactories: One wrapper per binding, created once before mounting.
       const Counted = (props: ImplementationProps & { readonly portal?: HTMLElement | undefined }) => {
         renders++;
+        announce = props.announce;
         // No dependency list: it runs on every commit of this binding's draw.
         useLayoutEffect(() => {
           draws[props.domId] = (draws[props.domId] ?? 0) + 1;
@@ -195,6 +198,9 @@ export function conformancePage(options: PageOptions) {
     /** What the surface reported to `onEvent`, such as `focus-missed`. */
     events: () => structuredClone(events),
     draws: () => ({ ...draws }),
+    announce(message: string, priority?: "polite" | "assertive") {
+      announce?.(message, priority ? { priority } : undefined);
+    },
     renders() {
       if (renders && !profiled)
         throw new Error("Conformance render counts require a development or profiling React build");

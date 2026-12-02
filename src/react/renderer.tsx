@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { surfaceAttributes } from "../css/index.ts";
+import { observeBreakpoints } from "../dom/breakpoints.ts";
 import {
   createFocusMark,
   type FocusScope,
@@ -23,6 +24,7 @@ import {
   restoreFocus,
 } from "../dom/focus.ts";
 import { randomIntentId } from "../dom/intent-id.ts";
+import { liveRegions } from "../dom/live.ts";
 import { createMotion, type MotionPlan } from "../dom/motion.ts";
 import { disposeOverlays } from "../dom/overlay.ts";
 import { beginSwitch } from "../dom/switching.ts";
@@ -255,6 +257,7 @@ function item(state: Elements, context: NodeContext): Item {
     slot: context.slot,
     style: context.style,
     emit: context.emit,
+    announce: context.announce,
     children: items.map((child) => child.render()),
     items,
     render: () => element,
@@ -390,6 +393,8 @@ export function createRenderer(
       },
       [portal],
     );
+    // The live regions are the portal's first children, drawn once it mounts; the server draws none (spec §11).
+    useLayoutEffect(() => (portal ? liveRegions(core, portal) : undefined), [core, portal]);
     // A surface that hydrated keeps drawing its tree, even in a render that runs before the portal's ref is set.
     const [hydrated] = useState(hydrating);
     const drawTree = hydrated || hydrating || portal !== null;
@@ -433,6 +438,14 @@ export function createRenderer(
       () => host.current.onEvent,
     );
     const scope = surfaceAttributes({ ...appliedScope, tree: snapshot.tree ?? emptyTree });
+    const responsive = scope.class.includes("lf_container");
+    // Measured afresh for every scope: a new design system may install other breakpoint widths (spec §6.4).
+    // biome-ignore lint/correctness/useExhaustiveDependencies: A new applied scope is a key, not read.
+    useLayoutEffect(() => {
+      if (!portal || !wrapper.current) return;
+      if (!responsive) return void portal.removeAttribute("data-lf-bp");
+      return observeBreakpoints(wrapper.current, portal, catalog?.vocabulary.breakpoints ?? []);
+    }, [portal, responsive, catalog, appliedScope]);
     // Keep-last draws the last accepted tree after a rejection; the core raises nothing while the surface is invalid.
     const stale = !snapshot.valid && invalid === "keep-last" && snapshot.tree !== undefined;
     return (
@@ -466,7 +479,12 @@ export function createRenderer(
                 fallback
               )}
             </div>
-            <div {...mergeHostProps(scope, portalProps)} data-lf-portal="" ref={setPortal} />
+            {/* The portal is never a query container: its content reads `data-lf-bp` instead (spec §6.4). */}
+            <div
+              {...mergeHostProps({ ...scope, class: "lf_surface" }, portalProps)}
+              data-lf-portal=""
+              ref={setPortal}
+            />
           </PortalContext>
         </DiagnosedContext>
       </FallbackContext>

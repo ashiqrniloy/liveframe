@@ -576,7 +576,7 @@ test("portal_overlay_keeps_surface_scope", async () => {
         const scope = el.closest("[data-lf-portal]");
         const style = getComputedStyle(el);
         return {
-          sibling: scope?.previousElementSibling?.className === scope?.className,
+          sibling: scope?.previousElementSibling?.getAttribute("data-lf-ds") === scope?.getAttribute("data-lf-ds"),
           theme: scope?.getAttribute("data-lf-theme"),
           color: style.color,
           font: style.fontFamily,
@@ -602,10 +602,13 @@ test("portal_overlay_keeps_surface_scope", async () => {
   }
 });
 
-test("portal_takes_no_grid_track_and_overlay_responsive_value_tracks_viewport", async () => {
+test("portal_takes_no_grid_track_and_overlay_responsive_value_tracks_the_surface", async () => {
   const page = await mountSwitching();
+  const frames = () =>
+    page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   try {
     await page.addStyleTag({ content: "#a{display:grid;width:300px;gap:20px}#b{display:none}" });
+    await frames();
     const layout = await page.locator("#a").evaluate((el) => {
       const portal = el.querySelector<HTMLElement>("[data-lf-portal]")!;
       const style = getComputedStyle(portal);
@@ -619,6 +622,7 @@ test("portal_takes_no_grid_track_and_overlay_responsive_value_tracks_viewport", 
         container: style.containerType,
       };
     });
+    // The portal still spans the viewport for positioning, but it is no longer a query container (plan 048 T11).
     expect(layout).toEqual({
       rows: 1,
       width: 1700,
@@ -626,15 +630,18 @@ test("portal_takes_no_grid_track_and_overlay_responsive_value_tracks_viewport", 
       pointerEvents: "none",
       opacity: "1",
       filter: "none",
-      container: "inline-size",
+      container: "normal",
     });
+    // The overlay follows the 300px surface, not the 1,700px viewport, and a viewport change alone moves nothing.
     const responsive = page.locator("#a [role=dialog] > div");
-    const wideGap = await responsive.evaluate((el) => getComputedStyle(el).gap);
-    expect(wideGap).toBe("16px");
-    await page.setViewportSize({ width: 500, height: 1000 });
     expect(await responsive.evaluate((el) => getComputedStyle(el).gap)).toBe("4px");
+    await page.addStyleTag({ content: "#a{width:1000px}" });
+    await frames();
+    expect(await responsive.evaluate((el) => getComputedStyle(el).gap)).toBe("16px");
+    await page.setViewportSize({ width: 500, height: 1000 });
+    await frames();
+    expect(await responsive.evaluate((el) => getComputedStyle(el).gap)).toBe("16px");
     await page.setViewportSize({ width: 1700, height: 1000 });
-    expect(await responsive.evaluate((el) => getComputedStyle(el).gap)).toBe(wideGap);
     await page.addStyleTag({ content: ".host-scope[data-lf-portal]{position:absolute}" });
     expect(await page.locator("#a [data-lf-portal]").evaluate((el) => getComputedStyle(el).position)).toBe("absolute");
   } finally {
@@ -919,7 +926,9 @@ test("server_markup_hydrates_with_no_recoverable_error", async () => {
     const hydration = await page.evaluate(() => window.surfaceTest.hydration());
     expect(hydration.errors).toEqual([]);
     expect(hydration.retained).toBe(true);
-    expect(await page.locator("#app > .lf_container").count()).toBe(2);
+    // The wrapper is the query container; the portal reads `data-lf-bp` instead (spec §6.4).
+    expect(await page.locator("#app > .lf_container").count()).toBe(1);
+    expect(await page.locator("#app > [data-lf-portal]:not(.lf_container)").count()).toBe(1);
     expect(errors).toEqual([]);
   } finally {
     await page.close();

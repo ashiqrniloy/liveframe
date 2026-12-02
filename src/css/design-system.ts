@@ -99,15 +99,21 @@ function selector(
   return rootOnly ? fromRoot : `${own},${fromRoot}`;
 }
 
-/** Installed spacing, radius and size values as CSS custom properties. */
+/**
+ * Installed spacing, radius, size and breakpoint values as CSS custom properties. An adapter reads the breakpoint
+ * widths from the wrapper to name the matched ones on the portal (spec §6.4).
+ */
 function tokenVariables(
   prepared: { readonly values: Readonly<Record<string, DesignValue>> },
   vocabulary: DesignSystemContext["catalog"]["vocabulary"],
 ): string[] {
-  const names = [...vocabulary.space, ...vocabulary.radius, ...vocabulary.size].sort();
+  const names = [...vocabulary.space, ...vocabulary.radius, ...vocabulary.size, ...vocabulary.breakpoints].sort();
   return names.map((name) => {
     const token = prepared.values[name];
-    if (token && (token.kind === "spacing" || token.kind === "radius" || token.kind === "size"))
+    if (
+      token &&
+      (token.kind === "spacing" || token.kind === "radius" || token.kind === "size" || token.kind === "breakpoint")
+    )
       return `${valueVar(name)}:${token.value.value}${token.value.unit}`;
     return "";
   });
@@ -655,7 +661,7 @@ export function designSystemCss(system: DesignSystem, context: DesignSystemConte
     // The reduced-transparency attribute recovers exactly what the media query does: the same rules, scoped by it.
     rules.push(block.replaceAll(dsAttr, reducedAttr));
   }
-  rules.push(responsiveRules(scope, breakpoints(prepared.value, vocabulary)));
+  rules.push(responsiveRules(dsAttr, breakpoints(prepared.value, vocabulary)));
   rules.push(`@media (forced-colors:active){${forced.join("")}}`);
   return { ok: true, value: rules.join("\n") };
 }

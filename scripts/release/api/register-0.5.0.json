@@ -213,9 +213,9 @@
     "subpath": "./surface",
     "name": "SurfaceEvent",
     "change": "widened",
-    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22). Adds `{ type: \"emit-dropped\"; nodeId; event; reason }` for an emit held while another was in flight and not sent: `not-offered`, `surface-replaced`, `queue-full` or `unmounted` (LF-42). `emit-rejected` gains reason `no-navigate` (a navigation with no `onNavigate`); `intent-failed` also reports a failing `onNavigate` (LF-48).",
+    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22). Adds `{ type: \"emit-dropped\"; nodeId; event; reason }` for an emit held while another was in flight and not sent: `not-offered`, `surface-replaced`, `queue-full` or `unmounted` (LF-42). `emit-rejected` gains reason `no-navigate` (a navigation with no `onNavigate`); `intent-failed` also reports a failing `onNavigate` (LF-48). Adds `{ type: \"announcement-dropped\"; nodeId; reason: \"queue-full\" }`: a full announcement queue dropped its oldest message, raised by `nodeId`; the text is not carried (LF-50).",
     "hostAction": "None.",
-    "task": "044 T2, 044 T3, 044 T8, 047 T6"
+    "task": "044 T2, 044 T3, 044 T8, 047 T6, 048 T11"
   },
   {
     "subpath": ".",
@@ -237,9 +237,9 @@
     "subpath": "./surface",
     "name": "SurfaceCoreOptions",
     "change": "changed",
-    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23). Adds optional `emitQueue`, an integer from 0 to 16 (default 16; else a `RangeError`): how many host emits are held while one is in flight; 0 sends every emit at once (LF-42). Behavior: a host emit made while another is in flight is held and sent from the newer tree, or dropped with `emit-dropped` (LF-42). Adds optional `timers` (`setTimeout`, `clearTimeout`), the timers behind an event's `debounceMs` or `throttleMs`; `/react` and `/dom` pass the platform's, and a core without them sends a rated event at once (LF-42). Optional `onNavigate(to, origin)`: a `navigate` event goes there, never to `onIntent`, outside the emit queue and event rates (LF-48).",
+    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23). Adds optional `emitQueue`, an integer from 0 to 16 (default 16; else a `RangeError`): how many host emits are held while one is in flight; 0 sends every emit at once (LF-42). Behavior: a host emit made while another is in flight is held and sent from the newer tree, or dropped with `emit-dropped` (LF-42). Adds optional `timers` (`setTimeout`, `clearTimeout`), the timers behind an event's `debounceMs` or `throttleMs`; `/react` and `/dom` pass the platform's, and a core without them sends a rated event at once (LF-42). Optional `onNavigate(to, origin)`: a `navigate` event goes there, never to `onIntent`, outside the emit queue and event rates (LF-48). `timers` also spaces announcements: each is cleared after 150 ms with a 150 ms gap before the next; without timers announcements are written at once (LF-50).",
     "hostAction": "Resolve `onIntent`'s promise after the answering frame has been passed to the surface.",
-    "task": "044 T3, 044 T8, 044 T9, 047 T6",
+    "task": "044 T3, 044 T8, 044 T9, 047 T6, 048 T11",
     "migration": "Emits are sent one at a time"
   },
   {
@@ -698,9 +698,9 @@
     "subpath": "./react",
     "name": "ImplementationProps",
     "change": "changed",
-    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39).",
+    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39). Adds `announce(message, options?)`, which queues 1 to 256 code points for the surface's polite or assertive live region; never an intent (LF-50).",
     "hostAction": "Pass `{ portal: true }` as `implement`'s third argument for every implementation that reads `portal`, and type a separately declared component's props as `PortalProps`; drop `portal` from every other implementation.",
-    "task": "046 T8",
+    "task": "046 T8, 048 T11",
     "migration": "implement: declare portal use",
     "behavior": {
       "file": "src/__tests__/react-browser.test.tsx",
@@ -1092,5 +1092,58 @@
     "reason": "What `openOverlay` returns: `close()` (LF-50).",
     "hostAction": "None.",
     "task": "048 T10"
+  },
+  {
+    "subpath": "./surface",
+    "name": "NodeContext",
+    "change": "widened",
+    "reason": "Adds `announce(message, options?)`: queues 1 to 256 code points for the surface's live region of `priority` (`polite` by default, or `assertive`), at most 8 waiting, the oldest dropped with `announcement-dropped`; a bad message throws `RendererError`. Never an intent and reaches no host (LF-50).",
+    "hostAction": "None.",
+    "task": "048 T11"
+  },
+  {
+    "subpath": "./surface",
+    "name": "SurfaceCore",
+    "change": "widened",
+    "reason": "Adds `speak(speaker)`: an adapter hands the core the writer of its live regions once they can be heard, and the core speaks queued announcements through it in order; the returned function stops and keeps the rest queued (LF-50).",
+    "hostAction": "None.",
+    "task": "048 T11"
+  },
+  {
+    "subpath": "./surface",
+    "name": "AnnouncePriority",
+    "change": "added",
+    "reason": "`\"polite\" | \"assertive\"`, an announcement's live region (LF-50).",
+    "hostAction": "None.",
+    "task": "048 T11"
+  },
+  {
+    "subpath": "./surface",
+    "name": "Speaker",
+    "change": "added",
+    "reason": "`(text, priority) => void`, the writer an adapter passes to `SurfaceCore.speak`; an empty string clears the region (LF-50).",
+    "hostAction": "None.",
+    "task": "048 T11"
+  },
+  {
+    "subpath": "./dom",
+    "name": "DomNode",
+    "change": "widened",
+    "reason": "Adds `announce(message, options?)`, as `/react`'s `ImplementationProps` (LF-50).",
+    "hostAction": "None.",
+    "task": "048 T11"
+  },
+  {
+    "subpath": "./css",
+    "name": "designSystemCss",
+    "change": "changed",
+    "reason": "Behavior: responsive values inside the portal follow the surface wrapper's width, not the viewport's. The sheet declares each breakpoint width as `--lf-v-<name>` and repeats the non-base responsive blocks for portal content keyed by the portal's `data-lf-bp`, which `/react` and `/dom` write from one `ResizeObserver` on the wrapper; the portal no longer takes `lf_container`. A descendant of a nested `container` keeps `@container` resolution (LF-50).",
+    "hostAction": "Check overlays whose responsive values were tuned to the window width; a hand-built portal drops `lf_container` and writes `data-lf-bp`.",
+    "task": "048 T11",
+    "migration": "Overlay responsive values follow the surface",
+    "behavior": {
+      "file": "src/__tests__/surface-live-browser.test.ts",
+      "test": "overlay_responsive_values_follow_the_surface"
+    }
   }
 ]

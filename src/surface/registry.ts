@@ -165,5 +165,6 @@ export function refusedCore(
     subscribe: () => () => {},
     attach: () => () => {},
     fail() {},
+    speak: () => () => {},
   };
 }

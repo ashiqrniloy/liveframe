@@ -53,6 +53,10 @@ export function lifecycleCases(
       check(found, rule, "§13", [`Fixture tree does not contain ${fixture.kind}`]);
     }
   }
+  function breakpoints(): string[] {
+    const catalog = validateCatalog(options.catalog);
+    return catalog.ok ? [...catalog.value.vocabulary.breakpoints] : [];
+  }
   function overlays(rule: string) {
     coverage(options.fixtures.overlayKinds, options.fixtures.overlays, rule);
     return options.fixtures.overlays ?? [];
@@ -226,6 +230,92 @@ export function lifecycleCases(
           "§8",
           [`${fixture.kind}: background pointer raised an intent`],
         );
+      }
+    },
+    async announcement_is_spoken_once_in_order(page: Page, styles: Styles, rule: string) {
+      for (const fixture of overlays(rule)) {
+        await open(page, styles, fixture);
+        await page.waitForFunction(
+          () => document.querySelectorAll("[data-lf-conformance] > [data-lf-portal] > [data-lf-live]").length === 2,
+        );
+        // The app's overlay must leave the regions audible: not inert and not hidden from assistive technology.
+        check(
+          await page.evaluate(() =>
+            [...document.querySelectorAll("[data-lf-conformance] > [data-lf-portal] > [data-lf-live]")].every(
+              (region) => !region.closest('[inert], [aria-hidden="true"]'),
+            ),
+          ),
+          rule,
+          "§11",
+          [`${fixture.kind}: an open overlay silenced the surface's live regions`],
+        );
+        const heard = await page.evaluateHandle(() => {
+          const heard: string[] = [];
+          for (const region of document.querySelectorAll("[data-lf-conformance] > [data-lf-portal] > [data-lf-live]"))
+            new MutationObserver(() => {
+              if (region.textContent) heard.push(region.textContent);
+            }).observe(region, { childList: true, characterData: true, subtree: true });
+          return heard;
+        });
+        await page.evaluate(() => {
+          window.liveframeConformance.announce("Liveframe one");
+          window.liveframeConformance.announce("Liveframe one");
+          window.liveframeConformance.announce("Liveframe two");
+        });
+        try {
+          await page.waitForFunction((heard) => heard.length >= 3, heard, { timeout: 5000 });
+        } catch {
+          // Reported below with what was heard.
+        }
+        const spoken = await heard.evaluate((heard) => [...heard]);
+        check(
+          JSON.stringify(spoken) === JSON.stringify(["Liveframe one", "Liveframe one", "Liveframe two"]),
+          rule,
+          "§11",
+          [`${fixture.kind}: heard ${JSON.stringify(spoken)} while the overlay was open`],
+        );
+        await heard.dispose();
+        await fixture.close(page);
+      }
+    },
+    async overlay_responsive_values_follow_the_surface(page: Page, styles: Styles, rule: string) {
+      for (const fixture of overlays(rule)) {
+        await open(page, styles, fixture);
+        const portal = await fixture.content(page).evaluate((element, names) => {
+          const portal = element.closest("[data-lf-portal]");
+          const wrapper = portal?.previousElementSibling;
+          if (!portal || !wrapper) return undefined;
+          const box = portal.getBoundingClientRect();
+          // The names the wrapper reaches, as `@container lf (min-width: …)` compares them.
+          const style = getComputedStyle(wrapper);
+          const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const inner =
+            wrapper.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+          const reached = names.filter((name: string) => {
+            const match = /^(\d+(?:\.\d+)?)(px|rem)$/.exec(
+              style.getPropertyValue(`--lf-v-${name.replaceAll(".", "_")}`).trim(),
+            );
+            return match && inner >= Number(match[1]) * (match[2] === "rem" ? rem : 1);
+          });
+          return {
+            fixed: getComputedStyle(portal).position === "fixed",
+            viewport: box.x === 0 && box.y === 0 && box.width === innerWidth && box.height === innerHeight,
+            container: getComputedStyle(portal).containerType,
+            responsive: wrapper.classList.contains("lf_container"),
+            written: portal.getAttribute("data-lf-bp") ?? "",
+            reached: reached.join(" "),
+          };
+        }, breakpoints());
+        check(portal, rule, "§11", [`${fixture.kind}: content is not inside the surface's portal`]);
+        check(portal.fixed && portal.viewport, rule, "§11", [
+          `${fixture.kind}: the portal is no longer a fixed, viewport-sized box`,
+        ]);
+        check(portal.container === "normal", rule, "§6.4", [`${fixture.kind}: the portal is a query container`]);
+        if (portal.responsive)
+          check(portal.written === portal.reached, rule, "§6.4", [
+            `${fixture.kind}: the portal names ${JSON.stringify(portal.written)}, the surface reaches ${JSON.stringify(portal.reached)}`,
+          ]);
+        await fixture.close(page);
       }
     },
     async text_input_counts_code_points(page: Page, styles: Styles, rule: string) {

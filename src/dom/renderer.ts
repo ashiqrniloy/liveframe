@@ -4,16 +4,18 @@ import { surfaceAttributes } from "../css/index.ts";
 import type { Result } from "../errors.ts";
 import type { CompiledValidator, Intent, IntentOrigin, Json, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createSurfaceCore } from "../surface/core.ts";
-import { randomIntentId } from "./intent-id.ts";
-import { platformTimers } from "./timers.ts";
 import type { NodeContext, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
 import { type CatalogBinding, checkRegistries, refusal, refusedCore, resolveDensity } from "../surface/registry.ts";
+import { observeBreakpoints } from "./breakpoints.ts";
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
 import { type DomImplementation, type DomItem, domBinding } from "./implement.ts";
+import { randomIntentId } from "./intent-id.ts";
+import { liveRegions } from "./live.ts";
 import { createMotion, type Motion } from "./motion.ts";
 import { disposeOverlays } from "./overlay.ts";
 import { place } from "./place.ts";
 import { beginSwitch } from "./switching.ts";
+import { platformTimers } from "./timers.ts";
 
 type Identity = { readonly id: string; readonly version: string };
 
@@ -145,6 +147,7 @@ export function createDomRenderer(
 
     let drawnTree: UiTree | undefined;
     let applied = "";
+    let unobserve: (() => void) | undefined;
     /** Writes the scope attributes to the wrapper and the portal container, only when they changed. */
     function scope(): void {
       const attributes = surfaceAttributes({
@@ -160,11 +163,12 @@ export function createDomRenderer(
       applied = key;
       if (continuity) wrapper.tabIndex = -1;
       else wrapper.removeAttribute("tabindex");
-      for (const [element, host] of [
-        [wrapper, options.wrapperClass],
-        [portal, options.portalClass],
+      // The portal is never a query container: its content reads `data-lf-bp` instead (spec §6.4).
+      for (const [element, scoped, host] of [
+        [wrapper, attributes.class, options.wrapperClass],
+        [portal, "lf_surface", options.portalClass],
       ] as const) {
-        element.className = host ? `${attributes.class} ${host}` : attributes.class;
+        element.className = host ? `${scoped} ${host}` : scoped;
         element.setAttribute("data-lf-theme", attributes["data-lf-theme"]);
         element.setAttribute("data-lf-ds", attributes["data-lf-ds"]);
         if (attributes["data-lf-transparency"]) element.setAttribute("data-lf-transparency", "reduced");
@@ -172,6 +176,16 @@ export function createDomRenderer(
         if (attributes["data-lf-density"]) element.setAttribute("data-lf-density", attributes["data-lf-density"]);
         else element.removeAttribute("data-lf-density");
       }
+      observe(attributes.class.includes("lf_container"));
+    }
+
+    /** Measured afresh for every scope: a new design system may install other breakpoint widths (spec §6.4). */
+    function observe(responsive: boolean): void {
+      unobserve?.();
+      unobserve = responsive
+        ? observeBreakpoints(wrapper, portal, found?.catalog.vocabulary.breakpoints ?? [])
+        : undefined;
+      if (!responsive) portal.removeAttribute("data-lf-bp");
     }
 
     /** Drawn nodes by id; an unchanged context keeps its element and its whole subtree. */
@@ -229,6 +243,7 @@ export function createDomRenderer(
         slot: context.slot,
         style: cssStyle(context),
         emit: emitter(context.id),
+        announce: context.announce,
         children: items.map((child) => child.render()),
         items,
         portal,
@@ -346,6 +361,7 @@ export function createDomRenderer(
     const unsubscribe = core.subscribe(draw);
     const detach = core.attach();
     scope();
+    const silence = liveRegions(core, portal);
     let disposed = false;
 
     return {
@@ -387,6 +403,8 @@ export function createDomRenderer(
         detach();
         clear();
         disposeOverlays(portal);
+        silence();
+        unobserve?.();
         wrapper.remove();
         portal.remove();
       },

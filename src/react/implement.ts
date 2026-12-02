@@ -1,6 +1,6 @@
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { Definition } from "../index.ts";
-import type { Emit, Events, Props } from "../surface/implementation.ts";
+import type { Announce, Emit, Events, Props } from "../surface/implementation.ts";
 
 export type Item = ImplementationProps & {
   readonly id: string;
@@ -20,6 +20,8 @@ export type ImplementationProps<D extends Definition = Definition, P = Props<D>>
   slot(name: D["slots"][number]): string;
   readonly style: CSSProperties;
   readonly emit: Emit<D>;
+  /** Speaks a message through the surface's live region (spec §11); see `Announce`. */
+  readonly announce: Announce;
   readonly events: Events<D>;
   readonly children: ReactNode;
   readonly items: readonly Item[];

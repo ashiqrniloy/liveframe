@@ -81,6 +81,8 @@ test("dom_suite_runs_the_shared_cases", () => {
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
+    "announcement_is_spoken_once_in_order",
+    "overlay_responsive_values_follow_the_surface",
     "text_input_counts_code_points",
   ]);
 });
@@ -105,11 +107,13 @@ test("both_adapters_pass_the_intent_cases: dom", async () => {
 }, 120000);
 
 test("helper_dialog_passes_the_overlay_conformance_cases_in_dom", async () => {
-  // The fixture's dialog is built on `openOverlay` alone (plan 048 Task 10).
+  // The fixture's dialog is built on `openOverlay` alone (plan 048 Task 10), and leaves the live regions audible.
   const rules = [
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
+    "announcement_is_spoken_once_in_order",
+    "overlay_responsive_values_follow_the_surface",
   ];
   const cases = suite().filter((c) => rules.includes(c.name));
   expect(cases.map((c) => c.name)).toEqual(rules);

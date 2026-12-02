@@ -253,7 +253,8 @@ test("dom_invalid_arrival_draws_only_the_fallback", async () => {
       });
       const drawn = {
         wrapper: [...(wrapper?.children ?? [])].map((child) => child.outerHTML),
-        portal: portal?.children.length,
+        // The live regions are the library's, not the tree's.
+        portal: portal?.querySelectorAll(":scope > :not([data-lf-live])").length,
         nodes: t.container.querySelectorAll("[data-lf-node]").length,
       };
       // A later valid revision draws again.

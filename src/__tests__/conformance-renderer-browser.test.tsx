@@ -61,6 +61,8 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
+    "announcement_is_spoken_once_in_order",
+    "overlay_responsive_values_follow_the_surface",
     "text_input_counts_code_points",
   ]);
 });
@@ -360,6 +362,8 @@ const lifecycleRules = [
   "overlay_keeps_surface_scope",
   "overlay_exit_finishes_before_unmount",
   "open_overlay_locks_scroll_and_makes_background_inert",
+  "announcement_is_spoken_once_in_order",
+  "overlay_responsive_values_follow_the_surface",
   "text_input_counts_code_points",
 ];
 function lifecycleSuite(mode = "", extra: Partial<BrowserFixtures> = {}) {
@@ -380,13 +384,13 @@ function lifecycleSuite(mode = "", extra: Partial<BrowserFixtures> = {}) {
 }
 test("overlay_and_text_cases_pass_on_reference_implementations", async () => {
   const cases = lifecycleSuite();
-  expect(cases).toHaveLength(4);
+  expect(cases).toHaveLength(6);
   for (const c of cases) await c.run();
 }, 120000);
 test("helper_dialog_passes_the_overlay_conformance_cases_in_react", async () => {
   // The `helper` dialog uses `openOverlay` and no behaviour library (plan 048 Task 10).
-  const cases = lifecycleSuite("helper").filter((c) => c.name.includes("overlay"));
-  expect(cases).toHaveLength(3);
+  const cases = lifecycleSuite("helper").filter((c) => !c.name.startsWith("text_"));
+  expect(cases).toHaveLength(5);
   for (const c of cases) await c.run();
 }, 120000);
 async function fails(c: ReturnType<typeof lifecycleSuite>[number] | undefined, detail?: string) {
@@ -405,8 +409,8 @@ for (const [mode, rule] of [
   ["scope", lifecycleRules[0]],
   ["instant-exit", lifecycleRules[1]],
   ["nonmodal", lifecycleRules[2]],
-  ["utf16", lifecycleRules[3]],
-  ["text-intent", lifecycleRules[3]],
+  ["utf16", lifecycleRules[5]],
+  ["text-intent", lifecycleRules[5]],
 ])
   test(`overlay_and_text_cases_catch_${mode}`, async () => {
     await fails(lifecycleSuite(mode).find((c) => c.name === rule));

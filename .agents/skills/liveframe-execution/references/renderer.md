@@ -11,10 +11,12 @@ Spec §11 (renderer), §8 (interaction tiers). Roadmap Phase 4 (renderer) and Ph
   - `slot(name)`, the one recipe class for that slot (the root slot adds style-prop classes only)
   - `style`, the root's inline style-prop declarations
   - `emit(event, value?)`
+  - `announce(message, options?)`
   - `children`, already rendered
   - `items`, child node contexts with `id`, `kind`, `variant`, `props`, `slot(name)`, `style`, rendered `children`, `render()` (through the child's implementation) and `emit(event, value?)`, for collection primitives
   - `portal`, the scoped overlay container or undefined, only for an implementation declared with `implement(definition, Component, { portal: true })` (props type `PortalProps`)
-- `<Surface>` renders its own wrapper and sibling portal container, both carrying `surfaceAttributes({ theme, designSystem, tree })`: scope attributes, `lf_surface` and, for responsive trees, `lf_container`. Node slots and parents of responsive nodes gain no scope classes.
+- `<Surface>` renders its own wrapper and sibling portal container, both carrying `surfaceAttributes({ theme, designSystem, tree })` scope attributes and `lf_surface`; only the wrapper takes `lf_container` for responsive trees. The portal is never a query container: `src/dom/breakpoints.ts` observes the wrapper and writes the reached breakpoints to the portal's `data-lf-bp`, which the design-system sheet's portal copy reads (spec §6.4). Node slots and parents of responsive nodes gain no scope classes.
+- `announce(message, { priority })` on every context queues text in the core (`src/surface/announce.ts`, at most 8, 256 code points); `src/dom/live.ts` draws the `[data-lf-live]` pair as the portal's first children and calls `core.speak` a frame later. Never an intent.
 - Arrival order: validate before reading any tree field, then compare revisions. A lower `revision` for the same `surfaceId` is ignored; a different `surfaceId` replaces the tree. Nodes render keyed by `id`, so focus, scroll and local state survive re-renders.
 - An invalid tree renders `fallback` for the whole surface (never part of an invalid tree). An implementation that throws renders `fallback` at that node through an error boundary.
 - `emit()` checks values against the definition's `carries`; a mismatch throws and raises no intent. `onIntent` receives complete intents: fill a missing `setState.value`, or fill action `args[bind]` / the `bindAll` object and remove the marker; apply an intent's `local` writes first (after confirmation), then fill `fromLocal` from local state, and strip both (`complete()`). `until: "revision"` writes revert on the next accepted revision. Preserve explicit state values; the host re-checks the filled intent.

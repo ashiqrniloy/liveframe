@@ -88,10 +88,12 @@ test("dom_adapter_sets_no_inner_html_and_evaluates_nothing", async () => {
   const transpiler = new Bun.Transpiler({ loader: "ts" });
   const files = [...new Bun.Glob("**/*.ts").scanSync(root)];
   expect(files.sort()).toEqual([
+    "breakpoints.ts",
     "focus.ts",
     "implement.ts",
     "index.ts",
     "intent-id.ts",
+    "live.ts",
     "motion.ts",
     "overlay.ts",
     "place.ts",

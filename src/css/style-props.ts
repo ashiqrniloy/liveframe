@@ -170,32 +170,46 @@ export function styleDeclarations(
   return { style, classes };
 }
 
-/** Shared fallback chaining for every responsive prop, ordered by installed container width. */
-export function responsiveRules(scope: string, breakpoints: readonly { name: string; value: string }[]): string {
+/**
+ * Shared fallback chaining for every responsive prop, ordered by installed container width. Each non-base block is
+ * repeated for portal content, keyed by the breakpoint names the adapter writes to the portal's `data-lf-bp`, so an
+ * overlay follows the surface's width and not the viewport's (spec §6.4). A descendant of a nested query container
+ * keeps `@container` resolution there. The copy comes after the `@container` blocks, so it wins in the portal.
+ */
+export function responsiveRules(dsAttr: string, breakpoints: readonly { name: string; value: string }[]): string {
+  const scope = `:where(${dsAttr})`;
   const chains = new Map<string, string>();
-  return [{ name: "base", value: "" }, ...breakpoints]
-    .map((breakpoint) => {
-      const rules = styleProps
-        .map((prop) => {
-          const mapping: Mapping = mappings[prop];
-          const declarations = mapping.properties.map((property) => {
-            const key = `${prop}:${property}`;
-            const previous = chains.get(key);
-            const chain = `var(${responsiveVar(prop, breakpoint.name, property)}${previous ? `,${previous}` : ""})`;
-            chains.set(key, chain);
-            return `${property.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`)}:${chain}`;
-          });
-          // Per-node values must not inherit an ancestor's responsive overrides.
-          if (breakpoint.name === "base") {
-            for (const name of ["base", ...breakpoints.map((entry) => entry.name)]) {
-              for (const property of mapping.properties)
-                declarations.unshift(`${responsiveVar(prop, name, property)}:initial`);
-            }
-          }
-          return `${scope} .lf_r_${prop}{${declarations.join(";")}}`;
-        })
-        .join("\n");
-      return breakpoint.name === "base" ? rules : `@container lf (min-width: ${breakpoint.value}){${rules}}`;
-    })
-    .join("\n");
+  const blocks = [{ name: "base", value: "" }, ...breakpoints].map((breakpoint) =>
+    styleProps.map((prop) => {
+      const mapping: Mapping = mappings[prop];
+      const declarations = mapping.properties.map((property) => {
+        const key = `${prop}:${property}`;
+        const previous = chains.get(key);
+        const chain = `var(${responsiveVar(prop, breakpoint.name, property)}${previous ? `,${previous}` : ""})`;
+        chains.set(key, chain);
+        return `${property.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`)}:${chain}`;
+      });
+      return { prop, declarations: declarations.join(";") };
+    }),
+  );
+  const [base = [], ...ranged] = blocks;
+  // Per-node values must not inherit an ancestor's responsive overrides.
+  const resets = (prop: StyleProp) =>
+    ["base", ...breakpoints.map((entry) => entry.name)]
+      .flatMap((name) => mappings[prop].properties.map((property) => `${responsiveVar(prop, name, property)}:initial;`))
+      .reverse()
+      .join("");
+  return [
+    base.map(({ prop, declarations }) => `${scope} .lf_r_${prop}{${resets(prop)}${declarations}}`).join("\n"),
+    ...ranged.map(
+      (rules, i) =>
+        `@container lf (min-width: ${breakpoints[i]?.value}){${rules.map(({ prop, declarations }) => `${scope} .lf_r_${prop}{${declarations}}`).join("\n")}}`,
+    ),
+    // One nested block per breakpoint states the portal prelude once; `&` adds no specificity to `.lf_r_<prop>`.
+    ...ranged.map((rules, i) => {
+      const portal = `:where(${dsAttr}[data-lf-portal][data-lf-bp~=${cssString(breakpoints[i]?.name ?? "")}])`;
+      const nested = rules.map(({ prop, declarations }) => `&.lf_r_${prop}{${declarations}}`).join("\n");
+      return `${portal} :not(:where(.lf_query *)){${nested}}`;
+    }),
+  ].join("\n");
 }

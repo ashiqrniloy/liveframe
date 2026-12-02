@@ -1,4 +1,5 @@
 // The surface core (spec §11): the framework-independent half of a renderer. Host-API-free.
+export type { AnnouncePriority, Speaker } from "./announce.ts";
 export type { LocalState } from "./bindings.ts";
 export {
   createSurfaceCore,

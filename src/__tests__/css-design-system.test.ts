@@ -168,7 +168,9 @@ test("declared_value_variables_preserve_units_and_inheritance", () => {
   for (const name of [...catalog.vocabulary.space, ...catalog.vocabulary.radius, ...catalog.vocabulary.size]) {
     expect(css).toContain(`--lf-v-${name.replaceAll(".", "_")}:`);
   }
-  for (const name of catalog.vocabulary.breakpoints) expect(css).not.toContain(`--lf-v-${name.replaceAll(".", "_")}:`);
+  // Breakpoints are declared too, so an adapter can name the matched ones on the portal (spec §6.4).
+  for (const name of catalog.vocabulary.breakpoints)
+    expect(css).toMatch(new RegExp(`--lf-v-${name.replaceAll(".", "_")}:\\d+(px|rem)[;}]`));
 });
 
 test("states_equal_to_rest_emit_no_rule", () => {
@@ -236,10 +238,11 @@ test("new_states_validate_and_project_in_order", () => {
 // kind to both proof design systems, which grew each sheet by that kind's rules alone. 0.3.0 projects
 // the same bytes. Plan 048 T2 added four style props (`insetLeft`, `insetRight`, `layer`, `overflow`),
 // T3 added three (`placeArea`, `columnSpan`, `rowSpan`) and T4 added `container`, growing each sheet
-// by their responsive rules alone (design L.5, G.*, Q.*).
+// by their responsive rules alone (design L.5, G.*, Q.*). T11 declared the breakpoint widths as variables
+// and added the portal copy of the non-base responsive blocks (design P.2-P.3).
 const baseline: Record<string, { bytes: number; sha256: string }> = {
-  certified: { bytes: 157494, sha256: "62d5e56f6277c9acf9560891eeb03b0617f04fdd63c746d4553915aaf80eed64" },
-  rack: { bytes: 169342, sha256: "b38ea81f8754ea781be5887854456b3d001fa2e1fbe66c0d7a38ad1bca930e99" },
+  certified: { bytes: 172711, sha256: "1558e6d3340fc1b51e6c72bdf0ad665ea9440d72f308c8c333a5c1e228afa23b" },
+  rack: { bytes: 184549, sha256: "64f58c6be4f8cbcac1b80a74b105b75a9fa0b680a1ee040f87457ba0d152a8a2" },
 };
 
 test("unused_new_states_leave_css_byte_identical", () => {
@@ -270,9 +273,11 @@ test("every_selector_has_one_class_specificity", () => {
       if (!raw || raw.trim().startsWith("@")) continue;
       let selector = "";
       for (let i = 0; i < raw.length; i++) {
-        if (raw.startsWith(":where(", i)) {
-          i += 6;
-          let depth = 1;
+        // `:where()` and `:not(:where())` add no specificity.
+        const zero = [":where(", ":not(:where("].find((prefix) => raw.startsWith(prefix, i));
+        if (zero) {
+          i += zero.length - 1;
+          let depth = zero.split("(").length - 1;
           while (depth && ++i < raw.length) {
             if (raw[i] === "(") depth++;
             if (raw[i] === ")") depth--;
@@ -281,7 +286,8 @@ test("every_selector_has_one_class_specificity", () => {
       }
       for (const part of selector.split(",")) {
         if (!part.trim()) continue; // The variable block has specificity zero.
-        expect(part.trim()).toMatch(/^\.lf_[\w-]+$/);
+        // A nested rule's `&` stands for its zero-specificity parent (the portal copy, spec §6.4).
+        expect(part.trim().replace(/^&/, "")).toMatch(/^\.lf_[\w-]+$/);
       }
     }
   }
