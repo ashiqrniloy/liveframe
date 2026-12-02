@@ -784,7 +784,43 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Routes on agent-home and at 5,000 nodes: atomic classes keep every law, shrink gzipped bytes at 5,000 nodes (9.9 KB against 16.9 KB inline), share one sheet across the proof trees (143 atoms, 8,070 B), and mount 1.1–3× faster than inline; per-node rules are ruled out by their patch cost. Computed styles match inline in every engine.
     - Recommendation: do not build now; build the atomic route (evidence §4) when a server-rendering adopter needs the policy. Owner's answer (2026-12-03): **build**. Per this task's criteria the work is not in this plan: the backlog entry is renamed "Build the atomic-class route for strict style CSP" and left open for a later plan, as an additive minor release whose first task decides evidence §4's obligations and API.
 
-- [ ] Task 13: Analyze architectural impact and dispose of every finding
+- [x] Task 12a: Close the impact-analysis findings F1–F6, F9 and F10
+  - Acceptance Criteria:
+    - Functional: each `execute` finding of `plans/evidence/048-impact-analysis.md` is closed as its row says: the CHANGELOG, the design note's "As shipped" record, the skill references, `docs/conformance.md`, `docs/renderer.md`, the A2UI README, the `starter.ui@1` wording, plans 049 and 052, and the demo host's generated widget types.
+    - Performance: n/a. No code changes; generated files only.
+    - Code Quality: every plan 048 register entry's symbol appears in the CHANGELOG; `bun run demo:test` passes its `liveframe gen --check` step.
+    - Security: n/a. No validation, projection or renderer code changes.
+  - Approach:
+    - Skills to Use:
+      - `karpathy-guidelines` — surgical documentation edits only.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - The impact analysis; Tasks 2–12's notes.
+    - Options Considered:
+      - Fold the fixes into Task 13's commit — rejected: the skill keeps executed findings in their own task, as plan 047's Task 9a did.
+    - Chosen Approach:
+      - One pass over the listed files, plus regenerating the five demo widget types with the checkout's `liveframe gen`.
+    - API Notes and Examples:
+      ```bash
+      cd examples/demo-host && bun ../../src/cli/liveframe.ts gen catalog.json --out widgets/<name>/ui.gen.ts
+      ```
+    - Files to Create/Edit:
+      - `CHANGELOG.md`; `plans/evidence/048-styling-and-overlay-design.md`; `.agents/skills/liveframe-execution/references/{styling,formats,sdk,architecture,renderer}.md`; `docs/conformance.md`; `docs/renderer.md`; `docs/spec.md` §13; `docs/adopters-0.5.md`; `packages/starter/README.md`; `packages/a2ui/README.md`; `plans/049-…`; `plans/052-…`; `examples/demo-host/widgets/{cards,hello,queue,summary,welcome}/ui.gen.ts`.
+  - Test Cases to Write:
+    - none new. The existing doc tests (`docs-links`, `docs-wording`, `docs-spec-structure`, `migration-guide`, `api-stability`, the guide tests) and `demo:test` cover the edits.
+  - Notes (executed 2026-12-03):
+    - F1: six CHANGELOG Added lines: the layout props, declared layers and densities, gradients and `alternate`, named motions, compound overlays, and the starter's pinned column. The overlay and announcement lines now name `OverlayOptions`, `OverlayHandle`, `AnnouncePriority` and `Speaker`. A script over both registers finds every plan 048 symbol named.
+    - F2: design note §19 "As shipped": L.6, R.1, the overlay API, O.4, A.3, P.2, P.3, the §14 result and Task 12.
+    - F3: the skill references now list the thirteen states, the paint and motion data, compound and density overlays, the layout props, `extensionVar`, portal breakpoints, the vocabulary's `layers`/`densities`/`icons`, the `src/dom/` helper files, `openOverlay` and `density`, and the demo's generated files.
+    - F4: `docs/conformance.md` states the icon-example need, the `alternate` exemption, the audible live regions and the non-container portal.
+    - F5: `docs/renderer.md` names `disposeOverlays`; the A2UI README says how to map `Icon` onto an app's declared icon set.
+    - F6: "unchanged" became "keeps every prop type" (spec §13, CHANGELOG, starter README, adopter notes), or "declares no parents" / "keeps its icon-name pattern" where the sentence is about a narrowing. The register's historical reasons are left as written.
+    - F9: plan 049 gains a handoff (Task 10's rows, Task 8's security review, the `@1` wording) and its Task 8 security list cites it. Plan 052 gains a handoff with the delivered helper API, and its example reads `node.announce`.
+    - F10: the five demo `widgets/*/ui.gen.ts` regenerated (`_Basis`); `bun run demo:test` passed (108 tests).
+    - While editing the backlog for Task 13, Task 12's leftover What/Why lines on "Build the atomic-class route for strict style CSP" were replaced by one current Why.
+
+- [x] Task 13: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/048-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists `bench/css.bench.ts`, `bench/validator.bench.ts`, `bench/motion.bench.ts` and `bench/dom.bench.ts` rows before and after, and the sheet byte totals for the starter and proof systems.
@@ -809,6 +845,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/048-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-03):
+    - `plans/evidence/048-impact-analysis.md` records the twelve areas, the LF-45/50/51 acceptance table, the law and test for each addition, the code-quality sweep, sheet bytes and before/after bench rows against `f8226cc`, and ten findings.
+    - Code-quality sweep: every break has its heading and adopter checklist; §6.4's exclusion list matches what shipped; the corpus has 99 additions and no modified, deleted or renamed file; `portability.test.ts` scans all of `src/surface/`. Seven register symbols and Tasks 2–8 had no CHANGELOG line (F1).
+    - Sheets: starter 205,811 → 226,013 B (+1,088 B gzip), certified 152,457 → 172,711 B, rack 164,425 → 184,549 B, all inside design §14.
+    - Benches: three interleaved rounds per side at load 7–19, so the rows show direction only. Validator per-node CPU is within about 5%; its absolute gates miss on both sides. Motion and `/dom` are unchanged. The new keyframe and overlay rows are within budget. The CSS switch maxima rose in two loaded head runs (`starter` 24.2 ms once) and matched the base in the quietest (F8).
+    - Dispositions, approved by the owner on 2026-12-03 ("As recommended"): F1–F6 and F9 executed in Task 12a; F7 backlogged P3 ("Let previews and captures switch density"); F8 folded into "Re-run the full benchmark suite on a quiet host", with plan 049's handoff naming the rows. F10 (stale demo `ui.gen.ts`, which broke `demo:test`) came up while verifying, after the owner's answer. It restores a release gate this plan broke, so it was executed in Task 12a under the same rule and reported.
+    - Verification: `bun run check` passed at `970c1c9`. After Task 12a it passed through format; under load, `proof/tests/preview-capture.test.ts` timed out in the full run, and it and `host.test.ts` then passed on their own. The doc tests, `demo:test` and `guide:test` pass. `release:gate` fails only at the known MCP step (plan 045 F11, backlogged for plan 049).
+    - Plans 049 and 052 were amended in the working tree (F9). They are untracked files the owner has not yet committed, so this task's commit leaves them out.
 
 ## Verification (whole plan)
 
@@ -822,8 +866,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **Every responsive design-system sheet carries a portal copy of its breakpoint blocks** (Task 11). The starter sheet grew 205,811 → 226,013 B (+1,088 B gzip), the proof sheets by about 20 KB raw each, inside design §14's budget. The owner chose this attribute route at its measured cost in Task 1.
+- **The element and template schemas give `layer` no `enum`** (design L.6 as shipped). No style prop has a value schema there. The TS types, the digest and the validator narrow it.
+- **`alternate` follows DOM position.** A windowed collection must start its drawn window at an even index and draw no leading spacer sibling (design Z.3; plan 051 inherits it).
+- **Server-rendered layout still needs `style-src-attr 'unsafe-inline'`** (Task 12). Browser-rendered surfaces run under a strict policy today. The owner chose to build the atomic route, and a later plan does it.
+- **The benches ran on a loaded host** (Task 13 F8). Three interleaved samples per side at load 7–19 show direction only. The switch maxima rose in two loaded head runs, and the quiet-host proof stays with plan 049 Task 10.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **Build the atomic-class route for strict style CSP** (P2, backlog): the owner's answer to Task 12; an additive minor release whose first task decides evidence §4's obligations and API.
+- **Let previews and captures switch density** (P3, backlog; F7): add a density axis to `<Preview>`, `createPreview` and capture, so a compact density can be seen before a host ships it.
+- **Re-run the full benchmark suite on a quiet host** (existing entry, updated; F8): record plan 048's validator, switch, keyframe and overlay rows, and settle whether the portal copy costs anything on a switch.
