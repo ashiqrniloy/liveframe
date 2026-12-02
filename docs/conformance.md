@@ -203,7 +203,10 @@ changes keep the same `catalogId`.
 Every `(kind, variant)` needs a node in at least one catalog example, including
 default variants. All trees must fit the supplied manifest and capabilities;
 use a dedicated test manifest that permits their events. Missing coverage fails
-with the missing pairs rather than silently skipping them.
+with the missing pairs rather than silently skipping them. A catalog that
+declares an icon prop (`str({ icon: true })`) needs an example that sets it:
+`icon_props_refuse_an_undeclared_name` swaps in an undeclared name and expects
+`invalid-prop` at the prop.
 
 ## Supply a browser page and renderer cases
 
@@ -348,7 +351,7 @@ interaction and tree props; do not manufacture state attributes in the DOM.
 | `queue` | `{ tree, act(page), intents }`. `act` raises one host intent, for example by pressing a button; `intents` is what one act sends. With `onIntent` held, the suite acts twice and expects only the first send. It then mounts `tree` at the next revision, releases the answer, and expects the second send at that revision, with its own `intentId`, offered by the newer tree. |
 | `debounced` | `{ tree, act(page), intents }`. Needed when a catalog event declares `debounceMs`. The tree binds such an event, and `act` raises it several times well inside its `debounceMs`. The suite waits for the send and expects exactly `intents`: one intent, carrying the last value. |
 | `selection` | `{ tree, act(page), intents }`. Needed when a catalog event carries a selection. The tree binds such an event, and `act` makes the primitive raise a selection and then raises the bulk action that sends it, for example through a local key in selection form and `fromLocal`. The suite expects exactly `intents`, the selection complete: its `mode` and every key. |
-| `states` | Map from `"kind.variant.state"` to `{ tree, target, drive? }`. Required for every non-rest state, including the catalog's app states, whose resolved declarations differ from rest in any installed system. `target` carries the root slot class or an affected slot's class and must match the spec §6.4 selector. Without `drive`, hover/active are driven automatically; other states come from tree props. Supply `drive` for keyboard focus or opening deferred content. Missing keys are reported. |
+| `states` | Map from `"kind.variant.state"` to `{ tree, target, drive? }`. Required for every non-rest state except `alternate` (a sibling position, not something a tree prop drives), including the catalog's app states, whose resolved declarations differ from rest in any installed system. `target` carries the root slot class or an affected slot's class and must match the spec §6.4 selector. Without `drive`, hover/active are driven automatically; other states come from tree props. Supply `drive` for keyboard focus or opening deferred content. Missing keys are reported. |
 | `overlayKinds` | Array declaring **every overlay kind in your app**, e.g. `["dialog"]`. The catalog does not identify overlays. |
 | `overlays` | One or more `{ kind, tree, open, close, content, backdrop, background, exitCss }` entries covering each declared overlay kind. Each validated tree contains its explicit `kind`. Mount a **closed tree**, then let `open(page)` open it after the portal mounts. `close(page)` requests closure. Locators identify the content, backdrop and a background control. |
 | `textInputKinds` | Array declaring **every bounded text-input kind**, e.g. `["textField"]`. The catalog does not identify text inputs. |
@@ -369,6 +372,14 @@ suite checks scroll locking, inert/hidden background ancestry, pointer hit testi
 against the backdrop and no background intent while open. Both content and
 backdrop must retain the surface's theme/design-system scope. Backdrop ancestors
 must have opacity 1 and no filter that prevents sampling the page behind them.
+
+While each declared overlay is open, `announcement_is_spoken_once_in_order`
+expects the surface's live regions (`[data-lf-live]`, the portal's first
+children) to be neither `inert` nor `aria-hidden`. `openOverlay` and React Aria
+leave them audible; a behaviour library that hides everything outside the
+dialog must exempt them. `overlay_responsive_values_follow_the_surface` expects
+the portal to stay a fixed, viewport-sized box that is not a query container,
+so do not give the portal `container-type`.
 
 Supply `exitCss` that starts a measurable exit animation on your implementation's
 exit marker, even if the installed recipes have no exit motion. Include a

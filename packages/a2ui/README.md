@@ -118,7 +118,7 @@ A component's fields:
 | `event` | The catalog event an A2UI `action` attaches to |
 | `input` | `{ prop, event }`: the two-way bound value and its change event |
 
-Children come in `children` order, then `items`. Not covered here, because the starter has no matching primitive: `Icon` (your icon registry), `Video`, `AudioPlayer`, `Modal`, `DateTimeInput`, `ChoicePicker` and `Slider`. Add them when your catalog has a kind for them.
+Children come in `children` order, then `items`. Not covered here, because the starter has no matching primitive: `Icon` (A2UI's names are not the starter's glyphs; map it onto your catalog's icon kind, whose names under `vocabulary.icons` are checked when the elements are validated), `Video`, `AudioPlayer`, `Modal`, `DateTimeInput`, `ChoicePicker` and `Slider`. Add them when your catalog has a kind for them.
 
 ## Not covered
 

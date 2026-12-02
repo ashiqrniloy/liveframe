@@ -804,7 +804,9 @@ resolves when its finite animations and transitions end, or at once under
 reduced motion. Pass `modal: false` for a popover, `restoreFocus` to name the
 element focus returns to, and `dismiss: { escape, outsidePress }` to turn a
 gesture off. Locks and inertness are counted, so overlays nest, and both
-adapters release any overlay still open when the surface unmounts. It finds its
+adapters release any overlay still open when the surface unmounts, through
+`disposeOverlays(portal)`; call it yourself only if you remove a portal outside
+an adapter. It finds its
 root with `getRootNode()`. It never calls `showModal()`; a `<dialog>` inside the
 layer is fine.
 

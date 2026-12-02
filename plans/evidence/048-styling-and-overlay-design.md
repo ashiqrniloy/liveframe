@@ -293,7 +293,7 @@ Overlay responsive values: **changed** (behaviour-only). Migration heading, CHAN
 | --- | --- | --- | --- |
 | L, G, Q | 3, 2 | Enums, declared names and bounded integers. No text from the tree reaches CSS except identifiers matched by anchored patterns. The validator re-checks the output tree | `overflow_rejects_values_outside_the_enum`, `layer_rejects_an_undeclared_name`, `place_area_rejects_a_name_outside_the_pattern` |
 | D | 3 | Overlays use the `values` literal schemas and `checkRecipe`. Colours stay roles | `density_overlay_rejects_a_value_of_the_wrong_kind` |
-| R | 3 | Stops are roles through `checkColour`. The sheet has only `var()` and `color-mix` of `var()` | `gradient_stop_rejects_a_literal_colour_and_css_text` |
+| R.1 | A literal colour or CSS text in a stop is `colour-outside-theme` at the stop (as for `backgroundColor`, `shadow` and colour extensions), not `invalid-document`; a stop may also be `none`. Raw gradient strings, a bad `type`, out-of-range numbers and unordered stops stay `invalid-document`. | One error kind for every colour that is not a theme role (Task 6). |
 | Z | 3 | A fixed selector. No author selector text | covered by the state-table tests |
 | K | 3, 1 | Closed keyframe fields, generated names, bounded numbers | `motion_name_and_values_never_reach_css_as_text` |
 | X | 3 | Ordinary recipes under `checkRecipe`. Anchored key grammar | `compound_overlay_with_an_undeclared_value_or_misordered_axes_is_rejected` |
@@ -327,3 +327,19 @@ Two scratch scripts (not committed) were run with `bun --conditions liveframe:so
 - one calls `responsiveRules(':where([data-lf-ds="starter@1.0.0"])', [{ name: "bp.sm", value: "384px" }, { name: "bp.md", value: "768px" }])`, splits it at `@container`, and builds the portal copy by replacing each block's prelude with `:where([data-lf-ds="starter@1.0.0"][data-lf-portal][data-lf-bp~=…])`. It then compares `Bun.gzipSync` sizes of the sheet with and without the copy.
 
 Task 11 re-measures with the real projection.
+
+## 19. As shipped (recorded by Task 13)
+
+Tasks 2–12 followed this design except where listed here. Each departure is explained in its task's notes in the plan.
+
+| Rule | Shipped | Why |
+| --- | --- | --- |
+| L.6 | The TS types and the digest narrow `layer`. The element and template schemas emit no `enum` for it. | Those schemas give no style prop a value schema (`{}` or `expr`), so one `enum` would be an exception; the validator still refuses an undeclared name (Task 2). |
+| R.1 | A literal colour or CSS text in a stop is `colour-outside-theme` at the stop, as for `backgroundColor`, `shadow` and colour extensions, not `invalid-document`. A stop may also be `none`. Raw gradient strings, a bad `type`, out-of-range numbers and unordered stops stay `invalid-document`. | One error kind for every colour that is not a theme role (Task 6). |
+| O API | No `portal` option. The helper takes the portal from `content.parentElement` and the wrapper from the portal's previous sibling. `content` is the whole layer, backdrop included. | Both adapters draw the portal right after the wrapper, and the exit wait must cover the backdrop's animation (Task 10). |
+| O.4 | Focus returns in a microtask after the closing commit, through `focusNearest` (the candidate loop of `restoreFocus`, now exported inside `src/dom/focus.ts`), and success is checked with `:focus`, not `document.activeElement`. | The commit that closes an overlay may also remove its opener, and `:focus` holds under a shadow root (Task 10). |
+| A.3 | The regions carry `data-live-announcer="true"`. | React Aria's `ariaHideOutside` hides everything outside its modal except elements with that attribute; without it the regions went silent under the starter's dialogs (Task 11). |
+| P.2 | `designSystemCss` declares each breakpoint width as `--lf-v-<name>` on the scope, and the observer reads it from the wrapper's computed style, converting `rem` with the root font size. | The adapter holds only the design system's id, not its values (Task 11). |
+| P.3 | Each breakpoint's portal copy is one nested block, `:where([data-lf-ds=…][data-lf-portal][data-lf-bp~="<name>"]) :not(:where(.lf_query *)){&.lf_r_<prop>{…}…}`. CSS nesting (inside the Baseline 2024 floor) is named in spec §6.4. | The per-rule form cost 29.6 KB raw against the 24 KB budget; `&` and `:where` add no specificity (Task 11). |
+| §14 | The starter sheet grew 205,811 → 226,013 B (+1,088 B gzip), inside both budgets. | Measured in the impact analysis. |
+| Task 12 | Nothing shipped. The owner chose to build the atomic-class route against the "not now" recommendation, so the build is a backlog entry for a later plan. | `plans/evidence/048-strict-csp-evaluation.md` |
