@@ -1,0 +1,19 @@
+{
+  "inputs": {
+    "doc": "docs/icon-undeclared.json",
+    "catalog": "../common/icons-proof-catalog.json",
+    "capabilities": "../common/capabilities.json",
+    "manifest": "../common/manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/props/name",
+        "expected": "a declared icon name (nearest: refresh)"
+      }
+    ]
+  }
+}

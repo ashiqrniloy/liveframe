@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/icons-in-event-carries.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/0/events/onPick/carries/array/items/icon"
+      }
+    ]
+  }
+}

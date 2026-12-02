@@ -428,6 +428,13 @@ Adopter checklist:
 
 These are not registered breaks, but code that relied on the old behaviour notices them:
 
+- **`starter.ui@2` declares its icon names.** Its `icon.name`, `button.icon` and `menuItem.icon` take only the
+  eleven names its glyphs draw (`vocabulary.icons`: `check`, `close`, `plus`, `minus`, `alert`, `info`, `search`,
+  `chevron-down`, `chevron-right`, `arrow-right`, `refresh`); any other name is `invalid-prop` at the prop, where
+  `starter.ui@1`, which is unchanged, draws a `◇` placeholder. An app that drew its own names through the starter
+  and moves to `@2` builds its own catalog from `catalog.v2.json` with its own `catalogId`, lists its names in
+  `vocabulary.icons`, binds its icon registry in the `icon`, `button` and `menuItem` implementations, and
+  regenerates `ui.gen.ts` ([icon strings](spec.md#5-component-definitions)).
 - **`SourceCall` gains `id` and `placementId`.** `resolve` answers under each call's `id`. For `renderPlacement`,
   `id` equals `alias`, so a resolver keyed by `alias` keeps working. Under `renderPlacements`, `id` is unique within
   the page and a resolver keyed by `alias` gets every call `failed`: answer by `id`

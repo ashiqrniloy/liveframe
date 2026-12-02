@@ -1,5 +1,5 @@
 import type { Result } from "../errors.ts";
-import { arr, bool, type Infer, int, type LanguageSchema, literal, obj, record, str } from "../schema.ts";
+import { arr, bool, type Infer, iconForms, int, type LanguageSchema, literal, obj, record, str } from "../schema.ts";
 import type { UrlRule } from "../url.ts";
 import { maxAxisValues, maxCatalogCombinations, maxCombinations } from "./axes.ts";
 import { at, documentChecks, isRecord } from "./capabilities.ts";
@@ -7,7 +7,7 @@ import { checkFormat } from "./check.ts";
 import { carriesSchema, type SelectionItems } from "./events.ts";
 import { semantics, styleProps } from "./fixed.ts";
 import { validateJson } from "./json.ts";
-import { objectSchema, schemaLanguage } from "./language.ts";
+import { languageForms, objectSchema } from "./language.ts";
 import { type Vocabulary, validateVocabulary, vocabularySchema } from "./vocabulary.ts";
 
 const token = str({ maxLength: 64, pattern: "^[a-z][A-Za-z0-9-]*$" });
@@ -227,7 +227,7 @@ export const catalogSchema = {
     vocabulary: { $ref: "#/$defs/vocabulary" },
     definitions: { type: "array", items: definitionSchema, maxItems: 256 },
   },
-  $defs: { vocabulary: vocabularySchema, ...schemaLanguage.$defs, objectSchema },
+  $defs: { vocabulary: vocabularySchema, ...languageForms(true, true), objectSchema },
 } as const;
 
 type Checks = ReturnType<typeof documentChecks>;
@@ -348,10 +348,15 @@ function checkEvents(definition: Definition, i: number, c: Checks): void {
     const pointer = at(`/definitions/${i}/events`, name);
     if (typeof event.carries === "object") {
       const path = `${pointer}/carries`;
-      if ("object" in event.carries) c.schemaRelationships(event.carries.object, `${path}/object`);
-      else if ("selection" in event.carries)
-        c.schemaRelationships(event.carries.selection.items, `${path}/selection/items`);
-      else c.schemaRelationships(event.carries.array.items, `${path}/array/items`);
+      const [schema, where] =
+        "object" in event.carries
+          ? [event.carries.object, `${path}/object`]
+          : "selection" in event.carries
+            ? [event.carries.selection.items, `${path}/selection/items`]
+            : [event.carries.array.items, `${path}/array/items`];
+      c.schemaRelationships(schema, where);
+      for (const form of iconForms(schema, where))
+        c.reject(`${form}/icon`, "Expected no icon form outside a definition's props");
     }
     const rated = event.throttleMs === undefined ? "debounceMs" : "throttleMs";
     if (event.debounceMs !== undefined && event.throttleMs !== undefined)
@@ -379,8 +384,12 @@ export function validateCatalog(doc: unknown): Result<Catalog> {
   }
   if (c.errors.length) return { ok: false, errors: c.errors };
   c.collect(validateVocabulary(doc.vocabulary), "/vocabulary");
+  const icons = (doc as Catalog).vocabulary.icons !== undefined;
   for (const [i, definition] of (doc as Catalog).definitions.entries()) {
     c.schemaRelationships(definition.props, `/definitions/${i}/props`);
+    if (!icons)
+      for (const form of iconForms(definition.props, `/definitions/${i}/props`))
+        c.reject(`${form}/icon`, "An icon prop needs a declared vocabulary.icons");
     checkEvents(definition, i, c);
   }
   if (c.errors.length) return { ok: false, errors: c.errors };
@@ -433,6 +442,7 @@ function compareStringSchema(
     change((after.minLength ?? 0) > (before.minLength ?? 0), `${path} minLength changed`);
   if (before.pattern !== after.pattern) change(after.pattern !== undefined, `${path} pattern changed`);
   compareUrl(before.url, after.url, path, change);
+  if ((before.icon === true) !== (after.icon === true)) change(after.icon === true, `${path} icon changed`);
   if (before.enum && after.enum) compareNames(before.enum, after.enum, `${path} enum value`, change);
   else if (before.enum || after.enum) change(after.enum !== undefined, `${path} enum changed`);
 }
@@ -610,10 +620,24 @@ function compareDensities(from: Vocabulary, to: Vocabulary, change: Change): voi
   if (before.length && after.length && before[0] !== after[0]) change(true, "vocabulary densities default changed");
 }
 
+/**
+ * Vocabulary fields with their own comparison below (`contrast` is compared as one contract). Every other
+ * field is `tones`, `surfaceTypography` or a required name list.
+ */
+const comparedApart = new Set<keyof Vocabulary>([
+  "contrast",
+  "contrastBase",
+  "extensions",
+  "states",
+  "semantics",
+  "layers",
+  "densities",
+  "icons",
+]);
+
 function compareVocabulary(before: Vocabulary, after: Vocabulary, change: Change): void {
   for (const key of Object.keys(before) as (keyof Vocabulary)[]) {
-    if (key === "contrast" || key === "contrastBase" || key === "extensions") continue;
-    if (key === "states" || key === "semantics" || key === "layers" || key === "densities") continue;
+    if (comparedApart.has(key)) continue;
     if (key === "tones") {
       compareNames(Object.keys(before.tones), Object.keys(after.tones), "vocabulary tone", change);
       for (const [tone, role] of Object.entries(before.tones))
@@ -621,10 +645,12 @@ function compareVocabulary(before: Vocabulary, after: Vocabulary, change: Change
           change(true, `vocabulary tone ${tone} mapping changed`);
     } else if (key === "surfaceTypography") {
       if (before[key] !== after[key]) change(true, `vocabulary ${key} mapping changed`);
-    } else compareNames(before[key], after[key], `vocabulary ${key}`, change);
+    } else compareNames(before[key] as readonly string[], after[key] as readonly string[], `vocabulary ${key}`, change);
   }
   compareLayers(before, after, change);
   compareDensities(before, after, change);
+  // A tree may name any declared icon, so removing one breaks it; adding one is minor (spec §6.5).
+  compareNames(before.icons ?? [], after.icons ?? [], "vocabulary icons", change);
   compareExtensions(before, after, change);
   compareAppNames(before, after, change);
   const gates = (v: Vocabulary) =>

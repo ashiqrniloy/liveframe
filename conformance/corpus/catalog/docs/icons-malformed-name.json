@@ -1,0 +1,65 @@
+{
+  "format": "liveframe-catalog/1",
+  "catalogId": "corpus.ui@1",
+  "description": "Corpus primitives.",
+  "vocabulary": {
+    "colourRoles": [
+      "ink",
+      "focus"
+    ],
+    "typographyRoles": [
+      "body"
+    ],
+    "surfaceTypography": "body",
+    "surfaceRoles": [],
+    "fillableRoles": [],
+    "tones": {},
+    "space": [
+      "space.1"
+    ],
+    "radius": [],
+    "size": [],
+    "breakpoints": [],
+    "icons": [
+      "-check"
+    ]
+  },
+  "definitions": [
+    {
+      "kind": "icon",
+      "description": "A glyph.",
+      "variants": [
+        "default"
+      ],
+      "defaultVariant": "default",
+      "slots": [
+        "root"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "icon": true
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {},
+      "styleProps": [],
+      "a11y": {
+        "role": "img",
+        "name": "label"
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/icons.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

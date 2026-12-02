@@ -84,16 +84,70 @@ export function objectCheck(spec: ObjectCheck): SchemaCheck {
   };
 }
 
+/** Edit distance between `a` and `b`, or `limit + 1` once it must exceed `limit`. */
+function editDistance(a: string, b: string, limit: number): number {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(
+        (row[j] ?? 0) + 1,
+        (next[j - 1] ?? 0) + 1,
+        (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    if (Math.min(...next) > limit) return limit + 1;
+    row = next;
+  }
+  return row[b.length] ?? limit + 1;
+}
+
+/** "A declared icon name", with up to three declared names within two edits of `value`, nearest first (spec §10). */
+export function iconExpected(value: string, icons: ReadonlySet<string>): string {
+  const near = [...icons]
+    .map((name) => [name, editDistance(value, name, 2)] as const)
+    .filter(([, distance]) => distance <= 2)
+    .sort((a, b) => a[1] - b[1])
+    .slice(0, 3)
+    .map(([name]) => name);
+  return near.length ? `a declared icon name (nearest: ${near.join(", ")})` : "a declared icon name";
+}
+
+/** An `icon` string: within its length bounds and one of `icons`; it carries no enum, pattern or url (spec §5). */
+function iconCheck(maxLength: number, minLength: number | undefined, icons: ReadonlySet<string>): SchemaCheck {
+  const lengthExpected =
+    minLength === undefined
+      ? `string of at most ${maxLength} characters`
+      : `a string of ${minLength}–${maxLength} characters`;
+  return (value, at, sink) => {
+    if (typeof value !== "string") return reject(at, sink, `${lengthExpected}; a declared icon name`);
+    if (!codePointsWithin(value, maxLength, minLength)) return reject(at, sink, lengthExpected);
+    return icons.has(value) || reject(at, sink, iconExpected(value, icons));
+  };
+}
+
 /**
  * Compiles an install-validated language schema; checks allocate only on failure. `urlHosts`, a deployment's
- * install-checked host list, narrows every `url` rule inside: a value must pass the rule and the list.
+ * install-checked host list, narrows every `url` rule inside: a value must pass the rule and the list. `icons` is
+ * the catalog's declared icon set; without it an `icon` form accepts nothing.
  */
-export function compileSchema(schema: LanguageSchema, urlHosts?: readonly string[]): SchemaCheck {
-  const check = compileForm(schema, urlHosts);
+export function compileSchema(
+  schema: LanguageSchema,
+  urlHosts?: readonly string[],
+  icons?: ReadonlySet<string>,
+): SchemaCheck {
+  const check =
+    schema.type === "string" && schema.icon
+      ? iconCheck(schema.maxLength, schema.minLength, icons ?? new Set())
+      : compileForm(schema, urlHosts, icons);
   return schema.nullable === true ? (value, at, sink) => value === null || check(value, at, sink) : check;
 }
 
-function compileForm(schema: LanguageSchema, urlHosts: readonly string[] | undefined): SchemaCheck {
+function compileForm(
+  schema: LanguageSchema,
+  urlHosts: readonly string[] | undefined,
+  icons: ReadonlySet<string> | undefined,
+): SchemaCheck {
   if ("discriminator" in schema) {
     const { discriminator } = schema;
     const entries = new Map(
@@ -108,6 +162,7 @@ function compileForm(schema: LanguageSchema, urlHosts: readonly string[] | undef
             },
           },
           urlHosts,
+          icons,
         ),
       ]),
     );
@@ -167,7 +222,7 @@ function compileForm(schema: LanguageSchema, urlHosts: readonly string[] | undef
       return (value, at, sink) => typeof value === "boolean" || reject(at, sink, "a boolean");
     case "array": {
       const { maxItems, minItems = 0, uniqueItems } = schema;
-      const item = compileSchema(schema.items, urlHosts);
+      const item = compileSchema(schema.items, urlHosts, icons);
       const uniqueExpected = "an item not equal to an earlier item";
       const expected =
         schema.minItems === undefined
@@ -194,7 +249,7 @@ function compileForm(schema: LanguageSchema, urlHosts: readonly string[] | undef
     case "object": {
       return objectCheck({
         properties: new Map(
-          Object.entries(schema.properties).map(([key, child]) => [key, compileSchema(child, urlHosts)]),
+          Object.entries(schema.properties).map(([key, child]) => [key, compileSchema(child, urlHosts, icons)]),
         ),
         required: schema.required.map((key) => ({
           key,

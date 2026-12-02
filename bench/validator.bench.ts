@@ -362,6 +362,51 @@ if (hitMedian > 0.25) {
     `parents: ${nodes}-node table; starter.ui@1 ${withoutUs.toFixed(3)} µs/node, starter.ui@2 (rows and cells parented) ${withUs.toFixed(3)} µs/node`,
   );
 }
+// Plan 048 Task 9: 1,000 icons under `starter.ui@1` (a pattern per name) and `starter.ui@2` (one set lookup per
+// name, `vocabulary.icons`); the declared set holds 1.5 µs/node.
+{
+  const on = async (path: string) => {
+    const catalog = await Bun.file(new URL(path, import.meta.url)).json();
+    return compileValidator({
+      catalog,
+      capabilities: capabilitiesDocument,
+      manifest: { ...manifestDocument, catalogId: catalog.catalogId },
+    });
+  };
+  const [patterned, declared] = await Promise.all([
+    on("../packages/starter/src/catalog.json"),
+    on("../packages/starter/src/catalog.v2.json"),
+  ]);
+  const names = ["check", "close", "plus", "minus", "alert", "info", "search", "refresh"];
+  const iconTree = (catalogId: string) => ({
+    format: "liveframe/1" as const,
+    catalogId,
+    surfaceId: "bench",
+    revision: 1,
+    root: {
+      id: "root",
+      kind: "stack",
+      props: {},
+      children: Array.from({ length: 1_000 }, (_, i) => ({
+        id: `root/i${i}`,
+        kind: "icon",
+        props: { name: names[i % names.length] },
+      })),
+    },
+  });
+  const v1Tree = iconTree("starter.ui@1");
+  const v2Tree = iconTree("starter.ui@2");
+  assert(patterned.validateTree(v1Tree).ok && declared.validateTree(v2Tree).ok, "the icon trees validate");
+  const nodes = 1_001;
+  const patternUs = (measure(() => patterned.validateTree(v1Tree).ok) * 1_000) / nodes;
+  const setUs = (measure(() => declared.validateTree(v2Tree).ok) * 1_000) / nodes;
+  metric("icons.patternUsPerNode", patternUs);
+  metric("icons.setUsPerNode", setUs);
+  budget(setUs <= 1.5, "icons: a declared icon set exceeded 1.5 µs/node");
+  console.log(
+    `icons: ${nodes} nodes; starter.ui@1 (pattern) ${patternUs.toFixed(3)} µs/node, starter.ui@2 (declared set) ${setUs.toFixed(3)} µs/node`,
+  );
+}
 // Plan 033 T9: CPU-time budgets moved from schema/catalog/vocabulary/manifest unit tests.
 {
   const medianCpu = (fn: () => void, rounds = 9, batch = 10) => {

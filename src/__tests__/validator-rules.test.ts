@@ -49,6 +49,7 @@ const rules = {
   structure:
     "children match the definition, and each node sits under a kind its definition's `parents` lists (the root under none), and style props are declared and in range; a dimension that names a design value (`space.*`, `radius.*`, `size.*`, a breakpoint) fails when the app did not declare that name",
   variant: "variants exist",
+  icon: 'an `icon` prop (§5) names one of the catalog\'s `vocabulary.icons`; anything else is `invalid-prop` at the prop, with `expected` "a declared icon name" followed by up to three declared names within two edits, nearest first (`a declared icon name (nearest: check)`)',
   expressions:
     "`when` and `bind` expressions, `setLocal` intents and intent `local` writes and `fromLocal` reads are well formed, bounded and fit the manifest's `local` schema and the kind's props, and read only the `local`, `self` and `shown` roots (§8)",
   navigate:
@@ -91,7 +92,35 @@ type Row = {
   validator?: typeof validator;
 };
 
+/** The proof catalog with `icon.name` on the icon form and three declared names. */
+const iconCatalog = {
+  ...catalog,
+  vocabulary: { ...catalog.vocabulary, icons: ["check", "close", "alert"] },
+  definitions: catalog.definitions.map((d) =>
+    d.kind === "icon"
+      ? {
+          ...d,
+          props: {
+            ...d.props,
+            properties: { ...d.props.properties, name: { type: "string", maxLength: 128, icon: true } },
+          },
+        }
+      : d,
+  ),
+};
+
 const rows: readonly Row[] = [
+  {
+    rule: "icon",
+    name: "undeclared icon name",
+    source: "docs/spec.md:1527",
+    input: tree(node("icon", { name: "chek" })),
+    kind: "invalid-prop",
+    nodeId: "root",
+    pointer: "/root/props/name",
+    expected: ["a declared icon name (nearest: check)"],
+    validator: compileValidator({ catalog: iconCatalog, capabilities, manifest }),
+  },
   {
     rule: "urlHosts",
     name: "off-list host under a deployment's urlHosts",

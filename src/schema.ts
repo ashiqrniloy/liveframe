@@ -13,6 +13,8 @@ type StringOptions = Annotations & {
   readonly pattern?: string;
   readonly url?: UrlRule;
   readonly enum?: readonly string[];
+  /** One of the catalog's `vocabulary.icons`; only in a catalog definition's props (spec §5). */
+  readonly icon?: true;
 };
 type NumberOptions = Annotations & { readonly minimum?: number; readonly maximum?: number };
 
@@ -216,6 +218,19 @@ export function firstDuplicate(items: readonly unknown[]): number {
   return -1;
 }
 
+/** The pointer of every `icon` string form inside `schema`, in document order. */
+export function iconForms(schema: LanguageSchema, pointer = ""): string[] {
+  if ("discriminator" in schema)
+    return Object.entries(schema.mapping).flatMap(([tag, entry]) => iconForms(entry, at(at(pointer, "mapping"), tag)));
+  if (schema.type === "string") return schema.icon ? [pointer] : [];
+  if (schema.type === "array") return iconForms(schema.items, at(pointer, "items"));
+  if (schema.type === "object")
+    return Object.entries(schema.properties).flatMap(([key, child]) =>
+      iconForms(child, at(at(pointer, "properties"), key)),
+    );
+  return [];
+}
+
 /** Keyword relationships after the generated structural meta-schema has passed. */
 export function checkSchemaRelationships(
   schema: LanguageSchema,
@@ -258,6 +273,10 @@ function checkSchemaKeywords(
   }
   if (schema.type === "string" && schema.url && schema.pattern !== undefined) {
     onError?.(at(pointer, "url"), "no pattern beside url");
+    return false;
+  }
+  if (schema.type === "string" && schema.icon && (schema.enum || schema.pattern !== undefined || schema.url)) {
+    onError?.(at(pointer, "icon"), "no enum, pattern or url beside icon");
     return false;
   }
   if (schema.type === "array" && schema.uniqueItems && !isScalarSchema(schema.items)) {

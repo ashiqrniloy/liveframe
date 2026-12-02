@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/icons-duplicate.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/vocabulary/icons/1"
+      }
+    ]
+  }
+}

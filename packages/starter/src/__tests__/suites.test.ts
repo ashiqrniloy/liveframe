@@ -170,15 +170,20 @@ test("starter_v2_refuses_a_stray_radio_and_table_cell_v1_still_takes", () => {
 });
 
 test("starter_v2_differs_from_v1_only_by_its_listed_narrowings", () => {
-  // Plan 048 adds its narrowing here: the declared icon set.
+  const icon = { type: "string", maxLength: 128, icon: true };
   const narrowings: Record<string, { props?: Record<string, unknown>; parents?: string[] }> = {
     image: { props: { src: { type: "string", maxLength: 2048, url: { schemes: [], relative: true } } } },
+    icon: { props: { name: icon } },
+    button: { props: { icon } },
+    menuItem: { props: { icon } },
     radio: { parents: ["radioGroup"] },
     tableRow: { parents: ["table"] },
     tableCell: { parents: ["tableRow"] },
   };
   const expected = structuredClone(catalog) as { -readonly [K in keyof Catalog]: Catalog[K] };
   expected.catalogId = catalogV2.catalogId;
+  // The declared icon set (plan 048 Task 9): the names the starter's glyphs draw.
+  Object.assign(expected.vocabulary, { icons: catalogV2.vocabulary.icons });
   for (const [kind, { props, parents }] of Object.entries(narrowings)) {
     const definition = expected.definitions.find((entry) => entry.kind === kind);
     if (!definition) throw new Error(`No ${kind} in starter.ui@1`);

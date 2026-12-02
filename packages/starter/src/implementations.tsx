@@ -32,7 +32,10 @@ import {
   Tooltip,
 } from "./ui.definitions.gen.ts";
 import {
+  Button as ButtonV2,
+  Icon as IconV2,
   Image as ImageV2,
+  MenuItem as MenuItemV2,
   Radio as RadioV2,
   TableCell as TableCellV2,
   TableRow as TableRowV2,
@@ -81,7 +84,8 @@ function layout(
   );
 }
 
-// A small generic glyph set. Replace it with your icon registry: the catalog only says an icon has a name.
+// A small generic glyph set. Replace it with your icon registry. `starter.ui@2` declares exactly these names in
+// `vocabulary.icons`, so the `◇` fallback is reachable only through `starter.ui@1`, whose icon names are any string.
 const glyphs: Record<string, string> = {
   check: "✓",
   close: "×",
@@ -96,7 +100,7 @@ const glyphs: Record<string, string> = {
   refresh: "↻",
 };
 const glyph = (name: string) => glyphs[name] ?? "◇";
-const icon = (name: string | undefined, className: string) =>
+const iconGlyph = (name: string | undefined, className: string) =>
   name ? (
     <span aria-hidden="true" className={className} data-icon={name}>
       {glyph(name)}
@@ -188,6 +192,51 @@ const ImageView = ({ props, slot, style }: ImplementationProps<typeof Image>) =>
 );
 const image = implement(Image, ImageView);
 
+const IconView = ({ props, slot, style }: ImplementationProps<typeof Icon>) => (
+  <span
+    role="img"
+    aria-label={props.label}
+    aria-hidden={!props.label || undefined}
+    className={slot("root")}
+    style={style}
+    data-icon={props.name}
+  >
+    {glyph(props.name)}
+  </span>
+);
+const icon = implement(Icon, IconView);
+
+const ButtonView = ({ props, slot, style, emit }: ImplementationProps<typeof Button>) => (
+  <Aria.Button
+    isDisabled={props.disabled ?? false}
+    {...(props.current ? { "aria-current": "true" as const } : {})}
+    {...(props.pressed === undefined ? {} : { "aria-pressed": props.pressed })}
+    // A class that does not move with the variant or tone: the primitive CSS reads the `sheen` extension here.
+    className={`${slot("root")} starter-button`}
+    style={style}
+    onPress={() => emit("onPress")}
+  >
+    {iconGlyph(props.icon, slot("icon"))}
+    <span className={slot("label")}>{props.label}</span>
+  </Aria.Button>
+);
+const button = implement(Button, ButtonView);
+
+// Drawn by its `menu`, which reads the item's props, slots and events; this binding satisfies the registry.
+const MenuItemView = ({ props, slot, style, emit }: ImplementationProps<typeof MenuItem>) => (
+  <Aria.MenuItem
+    textValue={props.label}
+    className={slot("root")}
+    style={style}
+    isDisabled={props.disabled ?? false}
+    onAction={() => emit("onPress")}
+  >
+    {iconGlyph(props.icon, slot("icon"))}
+    <span className={slot("label")}>{props.label}</span>
+  </Aria.MenuItem>
+);
+const menuItem = implement(MenuItem, MenuItemView);
+
 /** One React implementation for every primitive of the starter catalog, built on React Aria Components. */
 export const implementations: Implementation[] = [
   implement(Box, ({ props, slot, style, children }) =>
@@ -222,38 +271,14 @@ export const implementations: Implementation[] = [
   implement(Heading, ({ props, slot, style, domId }) =>
     createElement(`h${props.level}`, { id: domId, className: slot("root"), style }, props.text),
   ),
-  implement(Icon, ({ props, slot, style }) => (
-    <span
-      role="img"
-      aria-label={props.label}
-      aria-hidden={!props.label || undefined}
-      className={slot("root")}
-      style={style}
-      data-icon={props.name}
-    >
-      {glyph(props.name)}
-    </span>
-  )),
+  icon,
   image,
   implement(Link, ({ props, slot, style }) => (
     <Aria.Link href={props.href} className={`${slot("root")} starter-link`} style={style}>
       <span className={slot("label")}>{props.label}</span>
     </Aria.Link>
   )),
-  implement(Button, ({ props, slot, style, emit }) => (
-    <Aria.Button
-      isDisabled={props.disabled ?? false}
-      {...(props.current ? { "aria-current": "true" as const } : {})}
-      {...(props.pressed === undefined ? {} : { "aria-pressed": props.pressed })}
-      // A class that does not move with the variant or tone: the primitive CSS reads the `sheen` extension here.
-      className={`${slot("root")} starter-button`}
-      style={style}
-      onPress={() => emit("onPress")}
-    >
-      {icon(props.icon, slot("icon"))}
-      <span className={slot("label")}>{props.label}</span>
-    </Aria.Button>
-  )),
+  button,
   implement(TextField, function TextFieldImplementation({ props, slot, style, emit, domId }) {
     const [value, setValue] = useValue(props.value ?? "");
     const input = {
@@ -397,7 +422,7 @@ export const implementations: Implementation[] = [
                   style={node.style}
                   onAction={() => node.emit("onPress")}
                 >
-                  {icon(typeof node.props.icon === "string" ? node.props.icon : undefined, node.slot("icon"))}
+                  {iconGlyph(typeof node.props.icon === "string" ? node.props.icon : undefined, node.slot("icon"))}
                   <span className={node.slot("label")}>{String(node.props.label)}</span>
                 </Aria.MenuItem>
               )}
@@ -408,19 +433,7 @@ export const implementations: Implementation[] = [
     ),
     { portal: true },
   ),
-  // Drawn by its `menu`, which reads the item's props, slots and events; this binding satisfies the registry.
-  implement(MenuItem, ({ props, slot, style, emit }) => (
-    <Aria.MenuItem
-      textValue={props.label}
-      className={slot("root")}
-      style={style}
-      isDisabled={props.disabled ?? false}
-      onAction={() => emit("onPress")}
-    >
-      {icon(props.icon, slot("icon"))}
-      <span className={slot("label")}>{props.label}</span>
-    </Aria.MenuItem>
-  )),
+  menuItem,
   implement(
     Popover,
     ({ props, slot, style, children, portal }) => (
@@ -554,6 +567,9 @@ export const implementations: Implementation[] = [
 /** `starter.ui@1`'s implementations whose definitions `starter.ui@2` narrows, each with its `@2` binding. */
 const narrowed = new Map<Implementation, Implementation>([
   [image, implement(ImageV2, ImageView)],
+  [icon, implement(IconV2, IconView)],
+  [button, implement(ButtonV2, ButtonView)],
+  [menuItem, implement(MenuItemV2, MenuItemView)],
   [radio, implement(RadioV2, RadioView)],
   [tableRow, implement(TableRowV2, TableRowView)],
   [tableCell, implement(TableCellV2, TableCellView)],

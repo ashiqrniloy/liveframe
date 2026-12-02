@@ -11,7 +11,7 @@ closed schema language based on JSON Schema 2020-12 with an RFC 8927 discriminat
 
 | Builder | Value | Constraints |
 | --- | --- | --- |
-| `str({ maxLength, minLength?, pattern?, url?, enum? })` | string | Required maximum and optional minimum in code points; optional Unicode regular expression, URL scheme allowlist (not beside `pattern`) and nonempty, unique string enum |
+| `str({ maxLength, minLength?, pattern?, url?, enum?, icon? })` | string | Required maximum and optional minimum in code points; optional Unicode regular expression, URL scheme allowlist (not beside `pattern`), nonempty, unique string enum, and `icon: true` (catalog definition props only, not beside `enum`, `pattern` or `url`) |
 | `num({ minimum?, maximum? })` | finite number | Inclusive numeric bounds |
 | `int({ minimum?, maximum? })` | finite integer | Inclusive numeric bounds |
 | `bool()` | boolean | No coercion |
@@ -105,6 +105,25 @@ prop's doc comment, and the elements schema carries an equivalent anchored
 `pattern`. `url` is allowed in widget schemas (it is not a regular expression)
 but not beside `pattern`. See the [security model](security.md).
 
+A catalog prop that names an icon declares `icon: true`, and the catalog lists
+its names in `vocabulary.icons`:
+
+```ts
+const vocabulary = { ...base, icons: ["check", "close", "alert"] };
+const icon = defineComponent({ kind: "icon", props: obj({ name: str({ maxLength: 128, icon: true }) }), /* … */ });
+```
+
+A tree value outside the list is `invalid-prop` at the prop, with `expected`
+naming up to three declared names within two edits, nearest first
+(`a declared icon name (nearest: check)`). The validator checks a value with one
+set lookup. `icon` is allowed only in a catalog definition's props: in an event's
+carried schema, capabilities, a manifest or a bare `checkValue` it is
+`invalid-document` at `icon`, as it is beside `enum`, `pattern` or `url` and in a
+catalog without `vocabulary.icons`. `Infer` types the prop as `string`;
+`liveframe gen` narrows it to a union of the names (`_Icon`), the elements and
+template schemas carry an `enum`, and the digest lists the names under "Icons"
+(over its budget, their count and the first sixteen).
+
 `checkValue(schema, value, maxErrors = 20)` interprets the schema without running
 generated code. It returns the original value on success and collects failures
 up to the bound. `maxErrors` must be a positive integer; an invalid bound throws
@@ -149,7 +168,7 @@ validateVocabulary({
 });
 ```
 
-The first ten fields are required (`contrast`, `contrastBase`, `extensions`, `layers`, `densities`, `states` and `semantics` are optional), and unknown fields are rejected. Each list holds
+The first ten fields are required (`contrast`, `contrastBase`, `extensions`, `layers`, `densities`, `icons`, `states` and `semantics` are optional), and unknown fields are rejected. Each list holds
 at most 256 unique names. Names contain at most 64 characters and match
 `^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$`. The design-value lists require their family
 prefix: `space.`, `radius.`, `size.` and `bp.`. Lists may be empty, and a name may
@@ -167,6 +186,12 @@ may provide optional per-density overlays of `values` and `recipes` under
 `densities` for any non-default name; an undeclared name is `unknown-name` and
 an overlay for index 0 is `invalid-document`. Adding a density name is a minor
 catalog change; removing one or changing the default (index 0) is major.
+
+`icons` is an optional list of 1 to 1,024 unique icon names, each matching
+`^[a-zA-Z0-9][a-zA-Z0-9._-]*$` and at most 128 characters; it is outside the
+256-name and vocabulary-name rules above. A prop declared `icon: true` takes one
+of them. Adding a name is a minor catalog change; removing one, or adding the
+`icon` form to an existing prop, is major.
 
 The exact colour-role name `none` is reserved for recipe no-paint; nested names such as `surface.none` remain valid.
 

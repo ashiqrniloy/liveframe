@@ -76,6 +76,10 @@ with breakpoints bp.sm, bp.md.
 - textStyle: textStyle
 - tone: tone
 
+## Icons
+
+An `icon` prop takes one of: check, close, plus, minus, alert, info, search, chevron-down, chevron-right, arrow-right, refresh.
+
 ## Kinds
 
 ### box
@@ -156,7 +160,7 @@ A section heading, level 1 to 6.
 
 A small glyph from the app's icon set.
 
-- props: label?: string≤80; name: string≤128 /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/
+- props: label?: string≤80; name: icon
 - children: none
 - style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom, tone
 
@@ -180,7 +184,7 @@ A link to a `https` or relative URL.
 
 Runs one intent when pressed. `tone` marks a critical action.
 
-- props: current?: boolean; disabled?: boolean; icon?: string≤128 /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/; label: string≤80; pressed?: boolean; tone?: neutral|critical
+- props: current?: boolean; disabled?: boolean; icon?: icon; label: string≤80; pressed?: boolean; tone?: neutral|critical
 - variants: default, primary, ghost (default default)
 - axes: tone (default neutral)
 - events: onPress()
@@ -320,7 +324,7 @@ A button that opens a list of menu items.
 
 One action in a menu.
 
-- props: disabled?: boolean; icon?: string≤128 /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/; label: string≤80
+- props: disabled?: boolean; icon?: icon; label: string≤80
 - events: onPress()
 - children: none
 - style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom

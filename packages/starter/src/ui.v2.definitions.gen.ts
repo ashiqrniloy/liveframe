@@ -636,7 +636,7 @@ export const Icon = {
       name: {
         type: "string",
         maxLength: 128,
-        pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+        icon: true,
       },
       label: {
         type: "string",
@@ -815,7 +815,7 @@ export const Button = {
       icon: {
         type: "string",
         maxLength: 128,
-        pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+        icon: true,
       },
       disabled: {
         type: "boolean",
@@ -1898,7 +1898,7 @@ export const MenuItem = {
       icon: {
         type: "string",
         maxLength: 128,
-        pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+        icon: true,
       },
       disabled: {
         type: "boolean",

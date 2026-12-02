@@ -40,6 +40,11 @@ const contrast = arr(pair, { maxItems: 256 });
 const layers = { ...arr(name, { minItems: 1, maxItems: 8 }), uniqueItems: true } as const;
 /** Surface density names, default first; a design system may overlay any non-default name (spec §6.5). */
 const densities = { ...arr(name, { minItems: 2, maxItems: 4 }), uniqueItems: true } as const;
+/** The app's icon names; a definition prop with `icon: true` takes one of them (spec §6.5). */
+const icons = {
+  ...arr(str({ maxLength: 128, pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]*$" }), { minItems: 1, maxItems: 1024 }),
+  uniqueItems: true,
+} as const;
 
 export const extensionName = str({ maxLength: 64, pattern: "^[a-z][A-Za-z0-9-]*$" });
 const extensionDescription = { description: str({ maxLength: 500 }) };
@@ -85,6 +90,7 @@ export type Vocabulary = { readonly [K in keyof typeof lists]: Infer<(typeof lis
   readonly contrast?: Infer<typeof contrast>;
   readonly layers?: Infer<typeof layers>;
   readonly densities?: Infer<typeof densities>;
+  readonly icons?: Infer<typeof icons>;
   readonly contrastBase?: string;
   readonly extensions?: Readonly<Record<string, Extension>>;
   readonly states?: Readonly<Record<string, AppState>>;
@@ -111,6 +117,7 @@ export const vocabularySchema = {
     contrastBase: name,
     layers,
     densities,
+    icons,
     extensions: { ...record(extensionName.pattern, extension, 64), propertyNames: extensionName },
     states: { ...record(appName.pattern, appStateFields, maxAppNames), propertyNames: appName },
     semantics: { ...record(appName.pattern, appSemanticFields, maxAppNames), propertyNames: appName },

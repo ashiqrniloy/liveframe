@@ -1,5 +1,17 @@
 [
   {
+    "name": "undeclared icon name",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/props/name",
+        "message": "Expected a declared icon name (nearest: check)",
+        "expected": "a declared icon name (nearest: check)",
+        "nodeId": "root"
+      }
+    ]
+  },
+  {
     "name": "off-list host under a deployment's urlHosts",
     "errors": [
       {

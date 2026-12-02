@@ -653,6 +653,17 @@
           },
           "uniqueItems": true
         },
+        "icons": {
+          "minItems": 1,
+          "maxItems": 1024,
+          "type": "array",
+          "items": {
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
         "extensions": {
           "type": "object",
           "patternProperties": {
@@ -902,6 +913,9 @@
               },
               "minItems": 1,
               "uniqueItems": true
+            },
+            "icon": {
+              "const": true
             }
           },
           "required": [

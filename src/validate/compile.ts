@@ -354,6 +354,7 @@ function compileCatalog(
   const { value: capabilities } = capabilitiesResult;
   const styles = compileStyles(catalog.vocabulary);
   const structure = compileStructure(catalog);
+  const icons = new Set(catalog.vocabulary.icons);
   const kinds = new Map<string, CatalogKind>();
   for (const definition of catalog.definitions) {
     const facts = kindFacts(definition, structure);
@@ -372,7 +373,7 @@ function compileCatalog(
       return valid;
     };
     kinds.set(definition.kind, {
-      props: compileSchema(definition.props, urlHosts),
+      props: compileSchema(definition.props, urlHosts, icons),
       propsSchema: definition.props,
       style,
       variants: facts.variants,

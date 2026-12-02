@@ -45,6 +45,18 @@ type _Radius = "radius.control" | "radius.plate" | "radius.pill" | "full";
 type _TextStyle = "body" | "caption" | "label" | "label.strong" | "heading.1" | "heading.2" | "heading.3" | "mono";
 type _Tone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info";
 type _Layer = "layer.pinned";
+type _Icon =
+  | "check"
+  | "close"
+  | "plus"
+  | "minus"
+  | "alert"
+  | "info"
+  | "search"
+  | "chevron-down"
+  | "chevron-right"
+  | "arrow-right"
+  | "refresh";
 type _Responsive<T> =
   | T
   | {
@@ -528,7 +540,7 @@ export const Heading = primitive<{
  * A small glyph from the app's icon set.
  */
 export const Icon = primitive<{
-  readonly name: string;
+  readonly name: _Icon;
   readonly label?: string;
   readonly variant?: "default";
   readonly padding?: _Responsive<_Space>;
@@ -649,7 +661,7 @@ export const Link = primitive<{
  */
 export const Button = primitive<{
   readonly label: string;
-  readonly icon?: string;
+  readonly icon?: _Icon;
   readonly disabled?: boolean;
   readonly current?: boolean;
   readonly pressed?: boolean;
@@ -1337,7 +1349,7 @@ export const Menu = primitive<{
  */
 export const MenuItem = primitive<{
   readonly label: string;
-  readonly icon?: string;
+  readonly icon?: _Icon;
   readonly disabled?: boolean;
   readonly variant?: "default";
   readonly padding?: _Responsive<_Space>;

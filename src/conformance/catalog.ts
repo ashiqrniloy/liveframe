@@ -33,6 +33,15 @@ function plainUrlProps(schema: LanguageSchema, path: string): string[] {
   );
 }
 
+/** A name outside `icons`: the case `icon_props_refuse_an_undeclared_name` writes it into an example. */
+function undeclaredIcon(icons: readonly string[]): string {
+  let name = "undeclared-icon";
+  while (icons.includes(name)) name += "-x";
+  return name;
+}
+
+type ExampleNode = { kind: string; props: Record<string, unknown>; children?: ExampleNode[] };
+
 /** Validate app documents and examples, with optional compatibility against a published catalog. */
 export function catalogSuite({
   catalog,
@@ -116,6 +125,50 @@ export function catalogSuite({
           }),
         ]);
         check(!missing.length, rule, "§13", [`Missing ${missing.length} kind/variant examples`, ...missing]);
+      },
+    },
+    {
+      name: "icon_props_refuse_an_undeclared_name",
+      async run() {
+        const rule = "icon_props_refuse_an_undeclared_name";
+        const options = installed(rule);
+        const iconProps = new Map(
+          options.catalog.definitions.map((d) => [
+            d.kind,
+            Object.entries(d.props.properties)
+              .filter(([, schema]) => schema.type === "string" && schema.icon)
+              .map(([name]) => name),
+          ]),
+        );
+        if (![...iconProps.values()].some((names) => names.length)) return;
+        const validator = compileValidator(options);
+        const name = undeclaredIcon(options.catalog.vocabulary.icons ?? []);
+        let probed = 0;
+        for (const example of examples) {
+          const tree = JSON.parse(JSON.stringify(value(validator.validateTree(example), rule, "§10"))) as {
+            root: ExampleNode;
+          };
+          const pending: [ExampleNode, string][] = [[tree.root, "/root"]];
+          for (const [node, pointer] of pending) {
+            for (const prop of iconProps.get(node.kind) ?? []) {
+              if (!Object.hasOwn(node.props, prop)) continue;
+              const kept = node.props[prop];
+              node.props[prop] = name;
+              const result = validator.validateTree(tree);
+              const at = `${pointer}/props/${prop}`;
+              check(
+                !result.ok && result.errors.some((e) => e.kind === "invalid-prop" && e.pointer === at),
+                rule,
+                "§10",
+                [`${node.kind}.${prop} accepted the undeclared icon name ${name} at ${at}`],
+              );
+              node.props[prop] = kept;
+              probed++;
+            }
+            for (const [i, child] of (node.children ?? []).entries()) pending.push([child, `${pointer}/children/${i}`]);
+          }
+        }
+        check(probed > 0, rule, "§13", ["No example sets an icon prop; add one so the declared set is exercised"]);
       },
     },
   ];

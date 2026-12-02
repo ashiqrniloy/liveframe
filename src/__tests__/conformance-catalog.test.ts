@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Catalog, type LanguageSchema, str } from "@arnilo/liveframe";
+import { type Catalog, type LanguageSchema, str, type UiNode, type UiTree } from "@arnilo/liveframe";
 import { ConformanceFailure, catalogSuite } from "@arnilo/liveframe/conformance";
 import { capabilities, catalog, examples, manifest, scenarioExamples } from "./fixtures/conformance/index.ts";
 import { supplementalExample } from "./fixtures/conformance/supplemental.ts";
@@ -21,8 +21,8 @@ async function fails(name: string, overrides: Partial<Parameters<typeof catalogS
 
 test("proof_catalog_passes_the_catalog_suite", async () => {
   const cases = catalogSuite({ ...input, published: catalog });
-  expect(cases).toHaveLength(6);
-  expect(catalogSuite(input)).toHaveLength(5);
+  expect(cases).toHaveLength(7);
+  expect(catalogSuite(input)).toHaveLength(6);
   await Promise.all(cases.map((c) => c.run()));
 });
 
@@ -134,4 +134,38 @@ test("url_props_declare_a_url_rule", async () => {
     await catalogSuite({ ...input, catalog: withSrc(str({ maxLength: 2048, ...constraint })) })
       .find((c) => c.name === rule)
       ?.run();
+});
+
+test("catalog_suite_covers_the_icon_form", async () => {
+  const rule = "icon_props_refuse_an_undeclared_name";
+  const nodes = (node: UiNode): UiNode[] => [node, ...(node.children ?? []).flatMap(nodes)];
+  const icons = (example: UiTree) => nodes(example.root).filter((node) => node.kind === "icon");
+  const used = new Set(examples.flatMap((example) => icons(example).map((node) => String(node.props.name))));
+  expect(used.size).toBeGreaterThan(0);
+  const withIcons: Catalog = {
+    ...catalog,
+    vocabulary: { ...catalog.vocabulary, icons: [...used] },
+    definitions: catalog.definitions.map((d) =>
+      d.kind === "icon"
+        ? {
+            ...d,
+            props: { ...d.props, properties: { ...d.props.properties, name: str({ maxLength: 128, icon: true }) } },
+          }
+        : d,
+    ),
+  };
+  // Every example icon prop is probed with an undeclared name, and each probe is refused at the prop.
+  await catalogSuite({ ...input, catalog: withIcons })
+    .find((c) => c.name === rule)
+    ?.run();
+  // A catalog that uses the form must carry an example that sets an icon prop.
+  const failure = await fails(rule, {
+    catalog: withIcons,
+    examples: examples.filter((example) => !icons(example).length),
+  });
+  expect(failure.details[0]).toContain("No example sets an icon prop");
+  // A catalog without the form passes the case without probing anything.
+  await catalogSuite(input)
+    .find((c) => c.name === rule)
+    ?.run();
 });

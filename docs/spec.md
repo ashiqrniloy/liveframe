@@ -225,6 +225,8 @@ A deployment narrows every rule further with `compileValidator({ urlHosts })` (�
 It may not appear beside `pattern` (`invalid-document` at `url`).
 Published JSON Schemas and element schemas carry an equivalent anchored linear `pattern`.
 
+**Icon strings.** A `string` in a catalog definition's `props` may carry `icon: true` (`str({ maxLength, icon: true })`): its value is one of the catalog's `vocabulary.icons` (§6.5). The keyword is allowed nowhere else: in an event's carried schema, a capabilities schema or a manifest it is `invalid-document` at `icon`, and a bare `checkValue` refuses it, because there is no vocabulary to name. It may not appear beside `enum`, `pattern` or `url` (`invalid-document` at `icon`), and a catalog that uses it without declaring `vocabulary.icons` is `invalid-document` at the form's `icon`. The validator compiles the set once and checks a value with one lookup and no pattern (§10). Generated types narrow the prop to a union of the declared names, element and template schemas carry them as an `enum`, and the digest lists them. The library ships no icons and no icon registry: the app's implementation draws each declared name.
+
 **Widget schemas carry no `pattern`.** The three schemas a widget manifest declares — `params`, `state` and `context` — are matched against values the app does not author: what a user types, what an intent carries, and what storage holds.
 
 A pattern there is widget code running on the host thread and in the browser, where one catastrophic backtrack on a short value costs seconds.
@@ -620,6 +622,7 @@ type Vocabulary = {
   contrastBase?: string;                  // declared surface role, opaque in the installed theme
   layers?: string[];                      // 1 to 8 unique names, lowest first, for `layer` (§6.3)
   densities?: string[];                   // 2 to 4 unique names, default first, for surface `density` (§6.2, §11)
+  icons?: string[];                       // 1 to 1,024 unique names, ^[a-zA-Z0-9][a-zA-Z0-9._-]*$, ≤ 128 characters, for `icon` props (§5)
   extensions?: Record<string, { type: "colour"; description?: string }
                           | { type: "value"; kind: ExtensionKind; description?: string }>;
 };                                        // app recipe properties (§6.2); at most 64, names [a-z][A-Za-z0-9-]*
@@ -650,6 +653,8 @@ Fixed by the library: the kinds above, the states (§6.2), the recipe properties
 **Layers.** `layers` is the app's stacking ladder, lowest first. A `layer` style prop takes one of its names and projects `z-index: <1-based place>`, an integer the library computes, so no tree text reaches it. An undeclared name is `invalid-prop` at `/style/layer`; without `layers` no `layer` value is valid. Declaring them adds `isolation: isolate` to every surface root in the base sheet, so the ladder stacks only inside the surface and never over host chrome; a catalog without `layers` keeps its base sheet. Portal content stacks on its own, outside this ladder. Removing a name is a major catalog change; adding or reordering names is minor.
 
 **Densities.** `densities` is an optional list of 2 to 4 unique vocabulary names; index 0 is the default. A surface sets a declared density on its wrapper and portal (§11) without multiplying classes or counting against the 512-combination axis budget, and a design system may overlay `values` and `recipes` for any non-default density (§6.2, §6.4). Adding a density name is a minor catalog change; removing one or changing the default (index 0) is major.
+
+**Icons.** `icons` is an optional list of 1 to 1,024 unique names, each matching `^[a-zA-Z0-9][a-zA-Z0-9._-]*$` and at most 128 characters. A definition prop declared `icon: true` (§5) takes one of them; a tree value outside the list is `invalid-prop` at the prop (§10), so an implementation can index its own icon registry with no fallback glyph that hides a typo. `classifyCatalogChange` calls adding a name minor and removing one major, and adding the `icon` form to an existing prop major. The library ships no icon set.
 
 **Contrast declarations.** At most 256 pairs may name declared colour roles, with finite inclusive thresholds in [1, 21] and `maximum >= minimum`. Descriptions are at most 500 code points. `lessThan` is a zero-based integer pair index: dangling, self and cyclic references are invalid. It requires the measured ratio to be strictly less than the referenced pair's ratio. A supplied `contrastBase` must name a declared surface role and its theme colour must be opaque, even when no background needs it. Translucent pair backgrounds require that base; missing/nonopaque bases are `invalid-document`. Vocabularies without contrast declarations retain their existing behaviour.
 
@@ -1519,6 +1524,7 @@ It checks:
 - props match their schemas, and strings and arrays are bounded
 - children match the definition, and each node sits under a kind its definition's `parents` lists (the root under none), and style props are declared and in range; a dimension that names a design value (`space.*`, `radius.*`, `size.*`, a breakpoint) fails when the app did not declare that name
 - variants exist
+- an `icon` prop (§5) names one of the catalog's `vocabulary.icons`; anything else is `invalid-prop` at the prop, with `expected` "a declared icon name" followed by up to three declared names within two edits, nearest first (`a declared icon name (nearest: check)`)
 - `when` and `bind` expressions, `setLocal` intents and intent `local` writes and `fromLocal` reads are well formed, bounded and fit the manifest's `local` schema and the kind's props, and read only the `local`, `self` and `shown` roots (§8)
 - a `navigate` appears only when the manifest opts in, and its `to` passes `capabilities.navigation`, narrowed by `urlHosts` (§8)
 - event names are declared, `setState` keys exist in the state schema and their values match it, action names are in the manifest, action args match the action's schema in the app's capabilities, a scalar or array `bind` names a compatible argument, implicit array `setState` names a compatible key, and object `bindAll` and implicit object `setState` satisfy the structural fit rule (§8)

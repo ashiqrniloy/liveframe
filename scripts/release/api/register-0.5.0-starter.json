@@ -3,17 +3,17 @@
     "subpath": ".",
     "name": "catalogV2",
     "change": "added",
-    "reason": "The `starter.ui@2` catalog: `image.src` is relative-only; `starter.ui@1` is unchanged (LF-20). `radio`, `tableRow` and `tableCell` declare `parents` (`radioGroup`, `table`, `tableRow`), so a stray one is `invalid-children` (backlog \"Let definitions declare their parent kinds\").",
+    "reason": "The `starter.ui@2` catalog: `image.src` is relative-only; `starter.ui@1` is unchanged (LF-20). `radio`, `tableRow` and `tableCell` declare `parents` (`radioGroup`, `table`, `tableRow`), so a stray one is `invalid-children` (backlog \"Let definitions declare their parent kinds\"). `vocabulary.icons` declares the eleven names the starter's glyphs draw, and `icon.name`, `button.icon` and `menuItem.icon` take only those, so an unknown name is `invalid-prop` instead of a `◇` placeholder (LF-51, backlog G26).",
     "hostAction": "None.",
-    "task": "043 T9, 047 T8"
+    "task": "043 T9, 047 T8, 048 T9"
   },
   {
     "subpath": ".",
     "name": "implementationsV2",
     "change": "added",
-    "reason": "The starter's components bound to `starter.ui@2`'s definitions (LF-20). `radio`, `tableRow` and `tableCell` are rebound to their `@2` definitions, which declare `parents`.",
+    "reason": "The starter's components bound to `starter.ui@2`'s definitions (LF-20). `radio`, `tableRow` and `tableCell` are rebound to their `@2` definitions, which declare `parents`. `icon`, `button` and `menuItem` are rebound to their `@2` definitions, whose icon props take a declared icon name.",
     "hostAction": "None.",
-    "task": "043 T9, 047 T8"
+    "task": "043 T9, 047 T8, 048 T9"
   },
   {
     "subpath": "./v2/definitions",
@@ -27,9 +27,9 @@
     "subpath": "./v2/definitions",
     "name": "Button",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). Its icon prop takes one of the catalog's declared `vocabulary.icons` (LF-51).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 048 T9"
   },
   {
     "subpath": "./v2/definitions",
@@ -99,9 +99,9 @@
     "subpath": "./v2/definitions",
     "name": "Icon",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). Its icon prop takes one of the catalog's declared `vocabulary.icons` (LF-51).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 048 T9"
   },
   {
     "subpath": "./v2/definitions",
@@ -139,9 +139,9 @@
     "subpath": "./v2/definitions",
     "name": "MenuItem",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). Its icon prop takes one of the catalog's declared `vocabulary.icons` (LF-51).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 048 T9"
   },
   {
     "subpath": "./v2/definitions",
@@ -307,9 +307,9 @@
     "subpath": "./v2/ui",
     "name": "Button",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). Its icon prop takes one of the catalog's declared `vocabulary.icons` (LF-51).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 048 T9"
   },
   {
     "subpath": "./v2/ui",
@@ -379,9 +379,9 @@
     "subpath": "./v2/ui",
     "name": "Icon",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). Its icon prop takes one of the catalog's declared `vocabulary.icons` (LF-51).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 048 T9"
   },
   {
     "subpath": "./v2/ui",
@@ -419,9 +419,9 @@
     "subpath": "./v2/ui",
     "name": "MenuItem",
     "change": "added",
-    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20).",
+    "reason": "Part of `starter.ui@2`, added beside an unchanged `starter.ui@1`: the same kinds with `image.src` relative-only (decision 2026-11-24-2209, LF-20). Its icon prop takes one of the catalog's declared `vocabulary.icons` (LF-51).",
     "hostAction": "None.",
-    "task": "043 T9"
+    "task": "043 T9, 048 T9"
   },
   {
     "subpath": "./v2/ui",

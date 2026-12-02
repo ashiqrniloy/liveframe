@@ -57,7 +57,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 ## Later-phase gaps from the Phase 0 reports
 
-- Disposition: G29's existing P2 retained by the owner on 2026-10-25 (plan 002 Task 9 carry-over F3; plans/evidence/002-impact-analysis.md). R20's post-0.1.0 deferral remains in force; G19/G20/G27/G28 are closed as recorded below.
+- Disposition: G29's existing P2 retained by the owner on 2026-10-25 (plan 002 Task 9 carry-over F3; plans/evidence/002-impact-analysis.md). R20's post-0.1.0 deferral remains in force; G19/G20/G26/G27/G28 are closed as recorded below.
 - Section: Phases 1, 3, 4, 6 and 7 (spec §6.4, §8, §10, §11)
 - Priority: P2
 - Status: scheduled in [plan 049](049-Phase-7-Part-AJ-Release-0-5-0.md) to run the required native forced-colours and assistive-technology audit (G29).
@@ -69,6 +69,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
     - Narrowed 2026-10-29 by plan 020 Task 2: the audit is now written and reproducible — `plans/evidence/020-g29-audit.md`, 61 rows in eight sections (forced colours, edges and fill indicators, overlays, keyboard, native controls and scrollbars, the 0.2.0 surfaces `none`/alpha/scrollbar properties/`transparency`, assistive technology, baseline), each naming a page, a named control and an expected result, with a machine/browser/AT record to fill and the automated baseline listed so the run does not re-derive it. The agent cannot run Windows or a screen reader from this host. Run waived by the owner on 2026-10-29, verbatim "I don't care about windows. So mark the task completed with a note and move ahead": the record is the audit's definition, its result cells stay empty, and `CHANGELOG.md` 0.2.0 carries the unrun verification as a known limitation. The item stays open for a later release, because the gap in native rendering and assistive technology is real whether or not 0.2.0 blocks on it.
   - G20 is closed: plan 004 supplies code-point-aware validation, and plan 008 Task 7 supplies code-point-aware editing/commit enforcement in the app-owned proof text field. `proof/tests/renderer-browser.test.tsx` proves emoji at the limit commit and excess input is refused; `docs/renderer.md` explains why native HTML maxlength is unsuitable. The library ships no primitives.
   - Disposition (`decision-logs/2026-10-24-0306-phase-4-renderer-and-preview-contracts.md`): Phase 4 Part A completes G20's renderer half in the test host's `textField` (code-point limits) with an implementer note in the docs; the library ships no primitives. G26 (app-owned icon sets) moves to Phase 7. G29's audit is a Phase 6 release gate.
+  - Closed in plan 048 Task 9 (2026-12-02): G26. A catalog declares `vocabulary.icons` and a definition prop `str({ maxLength, icon: true })` takes one of them, so an unknown name is `invalid-prop` at validation instead of a placeholder glyph; `starter.ui@2` declares its eleven glyph names. The library still ships no icons.
 - Why: the proof built these parts proof-grade only. Surface typography (G12) is closed: spec §6.4 now requires it and the proof proves it (`surface_text_never_inherits_host_fonts`). `proof/REPORT.md` §6 assigns each remaining one to the phase that builds the real part.
 
 ## Seed conformance suites from the proof tests

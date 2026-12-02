@@ -54,8 +54,11 @@ export const objectSchema = form(
   ["properties", "required", "additionalProperties"],
 );
 
-/** Manifest params, state and context may not use pattern (spec §5), so its schema omits it. */
-export function languageForms(pattern: boolean) {
+/**
+ * Manifest params, state and context may not use pattern (spec §5), so its schema omits it. Only a catalog's
+ * definitions may use `icon`, which names the catalog's `vocabulary.icons`.
+ */
+export function languageForms(pattern: boolean, icon = false) {
   return {
     schema: {
       oneOf: [
@@ -67,6 +70,7 @@ export function languageForms(pattern: boolean) {
             ...(pattern ? { pattern: { type: "string", maxLength: 256, format: "regex" } } : {}),
             url: urlRule,
             enum: { type: "array", items: { type: "string" }, minItems: 1, uniqueItems: true },
+            ...(icon ? { icon: literal(true) } : {}),
           },
           ["maxLength"],
         ),

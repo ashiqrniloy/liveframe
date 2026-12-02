@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/icons-undeclared.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/0/props/properties/name/icon"
+      }
+    ]
+  }
+}
