@@ -474,7 +474,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Docs and register: updated `docs/spec.md` §6.2 and §6.4 (dropping "keyframes" from "Outside this projection"), `docs/formats.md`, `docs/styling.md`, `docs/adopters-0.5.md` (LF-51), and `scripts/release/api/register-0.5.0.json` (`DesignSystem`, `design-system.json`, `recipeProperties`, `Recipe`, `ResolvedRecipe`).
     - No finding changes a later task.
 
-- [ ] Task 8: Allow a recipe overlay for a combination of axis values (LF-51)
+- [x] Task 8: Allow a recipe overlay for a combination of axis values (LF-51)
   - Acceptance Criteria:
     - Functional:
       - Task 1's decision (`2026-12-01-1343`) reverses "Compound variants are not offered" for overlays only and supersedes that clause of `2026-11-02-2208`, so this task runs.
@@ -512,6 +512,26 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `compound_overlay_with_an_undeclared_value_or_misordered_axes_is_rejected`.
     - `a_system_without_compound_overlays_projects_the_same_bytes`.
     - `compound_overlay_adds_no_class`.
+  - Notes (executed 2026-12-02):
+    - What changed:
+      - `src/formats/axes.ts`: added the anchored recipe key grammar (`recipeKeyPattern`, `recipeKeyMaxLength = 584` for up to three 64-char `axis:value` pairs), `parseAxisOverlay`, `checkAxisOverlay` (rejecting undeclared axis/value with `unknown-name` matching single-axis keys per design X.1, and duplicate axis, misordered axes or malformed syntax with `invalid-document`, all at `/recipes/<key>`), and `axisOverlays` (returning single-axis overlays in declared order, then 2-part in declared axis order, then 3-part).
+      - `src/formats/design-system.ts`: replaced `declaresAxisValue` and the inline `keyName` pattern with `checkAxisOverlay`, `recipeKeyPattern` and `recipeKeyMaxLength` from `axes.ts`; compound keys still set `overlay = true` so `roles` is allowed on them and checked by `checkRoles` (design X.5), and recipe bodies remain checked by `checkRecipe` (law 3). `RecipeKey` (`${string}.${string}.${string}.${string}`) already accepts 2-part and 3-part compound keys without narrowing or changing the published type declaration; its JSDoc was updated and a type-level assignment proves it. Regenerated `schemas/design-system.json`.
+      - `src/resolve.ts`: `axisLayers` now reads `axisOverlays(axes, values)` so compound rest overlays apply in layer `(3c)` after single-axis rest overlays and compound state overlays apply in layer `(6c)` after single-axis state overlays, with `roles` merging in the same order (design X.2–X.3, X.5). `src/css/` is completely untouched: no class name changes and no combination is added (design X.4).
+    - Corpus:
+      - `conformance/corpus/common/compound-axes-catalog.json`, `conformance/corpus/design-system/compound-axes.json` (valid 2-part rest with `roles`, 2-part hover, 3-part rest), and rejected cases `compound-axis-misordered`, `compound-axis-duplicate`, `compound-axis-unknown-value` and `compound-axis-injection` (with their `docs/` files).
+    - Tests:
+      - All four named tests in `src/__tests__/variant-axes.test.tsx`: `compound_overlay_applies_after_single_axis_overlays` (full 3-axis rest and state cascade, 2-part tie-breaking, compound `roles`, `extensions` merge, `extends` inheritance and `RecipeKey` type proof), `compound_overlay_with_an_undeclared_value_or_misordered_axes_is_rejected` (undeclared axis/value, duplicate axis, misordered axes, 4-part key, malformed syntax, CSS injection, literal colour rejection, and inherited `/registry/<parent>` alias error pointer), `a_system_without_compound_overlays_projects_the_same_bytes`, and `compound_overlay_adds_no_class`.
+      - `compound_overlays_validate_against_schema_and_densities` in `src/__tests__/design-system.test.ts` (AJV strict schema agreement and compound overlays inside `densities`).
+      - Verification: `schemas --check`, `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `api-stability`, `migration-guide`, `portability`, `docs-spec-structure`, `conformance-design-system`, `corpus`, and all 2,655 active tests across 205 files pass (0 fail, 6 pre-existing skips; `conformance-renderer-browser.test.tsx` hit our shell timeout under host load ~28.6 during the single full-suite pass and passed all 38/38 on standalone re-runs).
+    - Rule 5 & performance (measured under host load ~20–28):
+      - `resolveRecipes` before vs after (50 runs, 10 warmup):
+        - starter: median `7.147 ms` (mean `8.861 ms`) → median `7.045 ms` (mean `8.857 ms`);
+        - certified: median `6.169 ms` (mean `6.509 ms`) → median `6.780 ms` (mean `7.112 ms`);
+        - rack: median `6.585 ms` (mean `7.622 ms`) → median `7.337 ms` (mean `8.209 ms`).
+      - Design-system sheets without compound overlays are 100% byte-identical: base `1,287 B`, starter `210,800 B`, certified `157,494 B`, rack `169,342 B` (baseline SHA-256 hashes unchanged).
+      - `bench/css.bench.ts --runs 20`: `style_declarations_per_node` `0.807 µs/node`.
+    - Docs and register: updated `docs/spec.md` §6.2 and §6.4 (dropping "compound variants" from "Outside this projection"), `docs/formats.md`, `docs/styling.md`, `docs/adopters-0.5.md` (LF-51), and `scripts/release/api/register-0.5.0.json` (`design-system.json`).
+    - No finding changes a later task.
 
 - [ ] Task 9: Let an app declare its icon set, and reject unknown names (LF-51; backlog G26)
   - Acceptance Criteria:

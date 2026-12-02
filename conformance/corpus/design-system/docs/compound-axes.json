@@ -1,0 +1,56 @@
+{
+  "format": "liveframe-design-system/1",
+  "id": "corpus",
+  "version": "1",
+  "values": {
+    "space.1": {
+      "kind": "spacing",
+      "value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "space.2": {
+      "kind": "spacing",
+      "value": {
+        "value": 8,
+        "unit": "px"
+      }
+    }
+  },
+  "recipes": {
+    "button.*.root.rest": {
+      "padding": "space.1",
+      "backgroundColor": "accent.fill",
+      "textColor": "accent.text"
+    },
+    "button.*.label.rest": {
+      "textColor": "ink"
+    },
+    "button.*.root.focus": {
+      "outlineColor": "focus"
+    },
+    "button.emphasis:ghost.root.rest": {
+      "backgroundColor": "none"
+    },
+    "button.intent:critical.root.rest": {
+      "roles": {
+        "accent": "status.critical"
+      }
+    },
+    "button.emphasis:ghost+intent:critical.root.rest": {
+      "roles": {
+        "accent.text": "status.critical.text"
+      }
+    },
+    "button.emphasis:ghost+intent:critical.root.hover": {
+      "backgroundColor": {
+        "role": "status.critical.fill",
+        "alpha": 0.12
+      }
+    },
+    "button.emphasis:ghost+intent:critical+size:large.root.rest": {
+      "padding": "space.2"
+    }
+  }
+}

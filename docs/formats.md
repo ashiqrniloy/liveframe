@@ -1075,9 +1075,13 @@ The system must supply every declared `space`, `radius`, `size` and breakpoint
 name with its matching kind.
 
 Recipe keys are `kind.variant.slot.state`; `*` in the variant position applies
-to every variant, and `axis:value` applies to one value of an axis the kind
-declares. Keys must name catalog kinds, variants (or declared axis values) and
-slots, and a fixed Liveframe state. Recipes accept only the exported `recipeProperties` list:
+to every variant, `axis:value` applies to one value of an axis the kind
+declares, and `axis:value+axis:value` (2 or 3 parts, axes in declared order, no
+axis repeated) applies to every combination carrying all listed axis values.
+Keys must name catalog kinds, variants (or declared axis values) and slots, and
+a declared state; an undeclared axis or value is `unknown-name` and a repeated
+axis, misordered axes or malformed key is `invalid-document`, each at
+`/recipes/<key>`. Recipes accept only the exported `recipeProperties` list:
 
 | Properties | Accepted value |
 | --- | --- |
@@ -1118,7 +1122,7 @@ without them.
 }
 ```
 
-An axis overlay may also carry `roles`, a map from a colour role or family to
+An axis overlay (single-axis or compound) may also carry `roles`, a map from a colour role or family to
 another (at most 64 entries, role-name grammar), applied once when the recipe
 resolves: `"button.tone:critical.root.rest": { "roles": { "accent": "status.critical" } }`
 makes a combination read `status.critical.fill` where its variant says
@@ -1152,8 +1156,11 @@ literals follow the shapes above. No property accepts raw CSS or selectors.
 
 Inheritance merges parent values first, then child values; matching recipe keys
 merge per property, with child properties winning. Recipe resolution then merges
-wildcard rest, variant rest, each axis's rest overlay in declared axis order,
-wildcard state, variant state, then each axis's state overlay, in that order.
+wildcard rest, variant rest, single-axis rest overlays in declared axis order,
+compound rest overlays (two-part before three-part, then by declared axis
+order), wildcard state, variant state, single-axis state overlays, and compound
+state overlays, in that order. Compound overlays are optional and add no class
+or combination.
 All states resolve to rest plus their optional overlays. Every variant and slot
 needs a rest entry (an empty object counts); each interactive kind needs a focus
 overlay in at least one slot for each variant. A wildcard focus satisfies all

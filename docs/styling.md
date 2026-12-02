@@ -468,10 +468,14 @@ in the vocabulary, so a target family must cover each suffix the variants use.
   slot, axes)` with the values in declared axis order, or use the `slot()` you
   receive from `<Surface>`, which reads them from the node's props. Kinds without
   axes keep their classes and CSS bytes.
-- **Cascade.** For each state: wildcard, variant, then each axis in declared order
-  (rest overlays, then state overlays). A state always beats rest; a later-declared
-  axis beats an earlier one. Overlays are optional, so a new axis value never makes
-  an installed design system incomplete.
+- **Cascade and compound overlays.** For each state: wildcard, variant, single-axis
+  overlays in declared order, then compound overlays (`axis:value+axis:value` or
+  three parts, axes in declared order, two-part before three-part) — rest overlays
+  first, then state overlays. A state always beats rest; a later-declared axis
+  beats an earlier one; a compound overlay beats single-axis overlays of the same
+  layer and may carry `roles` (merged after the layer's single-axis maps).
+  Single-axis and compound overlays are optional and add no class or combination,
+  so a new axis value never makes an installed design system incomplete.
 - **Cost.** The table holds one entry per combination, so a kind with 2 variants and
   a 3-value axis has three times the entries of one without the axis. At most three
   axes, 16 values each and 256 combinations per kind, and 512 combinations across

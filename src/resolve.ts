@@ -1,5 +1,5 @@
 import { type LiveframeError, LiveframeFailure } from "./errors.ts";
-import { axisCombinations, axisNames, joinVariant } from "./formats/axes.ts";
+import { axisCombinations, axisNames, axisOverlays, joinVariant } from "./formats/axes.ts";
 import type { Catalog } from "./formats/catalog.ts";
 import {
   type DesignSystem,
@@ -95,8 +95,9 @@ function aliasesOf(recipes: Readonly<Partial<Record<RecipeKey, Recipe>>>, keys: 
 
 /**
  * The layers of one `(variant, axis values, slot)` for each state, as the two merged halves of the
- * six-layer cascade (wildcard, variant, then each axis in declared order; rest layers, then state
- * layers) and the aliases in force: rest aliases first, then the state's, later winning.
+ * cascade (wildcard, variant, single-axis in declared order, then two-part and three-part compound
+ * overlays in declared axis order; rest layers, then state layers) and the aliases in force:
+ * rest aliases first, then the state's, later winning.
  */
 function axisLayers(
   recipes: Readonly<Partial<Record<RecipeKey, Recipe>>>,
@@ -108,7 +109,7 @@ function axisLayers(
   specific: string,
   stateNames: readonly string[],
 ): [string, Recipe | undefined, Recipe | undefined, Aliases][] {
-  const overlays = axes.map((axis, i) => `${kind}.${axis}:${values[i]}.${slot}`);
+  const overlays = axisOverlays(axes, values).map((segment) => `${kind}.${segment}.${slot}`);
   const restKeys = overlays.map((key) => `${key}.rest` as RecipeKey);
   const rest = overlay([
     recipes[`${wildcard}.rest` as RecipeKey],

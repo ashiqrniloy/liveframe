@@ -8,6 +8,7 @@ import {
   compileValidator,
   type Definition,
   type DesignSystem,
+  type RecipeKey,
   resolveRecipes,
   type Theme,
   validateCatalog,
@@ -20,6 +21,7 @@ import proofCatalog from "./fixtures/proof/catalog.json" with { type: "json" };
 
 const tone = { type: "string", maxLength: 12, enum: ["neutral", "critical"] } as const;
 const size = { type: "string", maxLength: 12, enum: ["small", "large"] } as const;
+const shape = { type: "string", maxLength: 12, enum: ["square", "pill"] } as const;
 const roles = [
   "ink",
   "focus",
@@ -83,6 +85,10 @@ function catalogWith(axes: Axes | undefined, props: Record<string, unknown> = { 
 }
 const oneAxis = catalogWith({ tone: { default: "neutral" } }, { tone });
 const twoAxes = catalogWith({ tone: { default: "neutral" }, size: { default: "small" } });
+const threeAxes = catalogWith(
+  { tone: { default: "neutral" }, size: { default: "small" }, shape: { default: "square" } },
+  { tone, size, shape },
+);
 const values = {
   ...Object.fromEntries(
     spaces.map((name, i) => [name, { kind: "spacing", value: { value: 4 * (i + 1), unit: "px" } }]),
@@ -576,4 +582,274 @@ test("off_enum_axis_value_renders_only_the_fallback", () => {
   const html = surface({ tone: "loud" });
   expect(html).toContain("Unavailable");
   expect(html).not.toContain("lf_button");
+});
+
+test("compound_overlay_applies_after_single_axis_overlays", () => {
+  // Type-level proof: RecipeKey accepts 2-part and 3-part compound overlay keys (X.6).
+  const twoPartKey: RecipeKey = "button.tone:critical+size:large.root.hover";
+  const threePartKey: RecipeKey = "button.tone:critical+size:large+shape:pill.root.rest";
+  expect(twoPartKey).toContain("+");
+  expect(threePartKey).toContain("+");
+
+  // Full 3-axis cascade (X.2–X.3):
+  // (1) wildcard rest < (2) variant rest < (3) tone < size < shape
+  // < (3c) tone+size < tone+shape < size+shape < tone+size+shape
+  const restRecipes = {
+    "button.primary.root.rest": { padding: { value: 2, unit: "px" } },
+    "button.tone:critical.root.rest": { padding: { value: 3, unit: "px" } },
+    "button.size:large.root.rest": { padding: { value: 4, unit: "px" } },
+    "button.shape:pill.root.rest": { padding: { value: 5, unit: "px" } },
+    "button.tone:critical+size:large.root.rest": { padding: { value: 6, unit: "px" } },
+    "button.tone:critical+shape:pill.root.rest": { padding: { value: 7, unit: "px" } },
+    "button.size:large+shape:pill.root.rest": { padding: { value: 8, unit: "px" } },
+    "button.tone:critical+size:large+shape:pill.root.rest": { padding: { value: 9, unit: "px" } },
+  };
+  const restTable = resolveRecipes(system(restRecipes), options(threeAxes));
+  const restPad = (key: string) =>
+    (restTable[`button.${key}.root.rest` as RecipeKey]?.padding as { value: number } | undefined)?.value;
+  // Unmatched combination keeps variant rest (2); single-axis matches take 3/4/5.
+  expect(restPad("primary__neutral__small__square")).toBe(2);
+  expect(restPad("primary__critical__small__square")).toBe(3);
+  expect(restPad("primary__neutral__large__square")).toBe(4);
+  expect(restPad("primary__neutral__small__pill")).toBe(5);
+  // 2-part pairs beat single-axis overlays and follow declared axis order: (0,1) < (0,2) < (1,2).
+  expect(restPad("primary__critical__large__square")).toBe(6);
+  expect(restPad("primary__critical__small__pill")).toBe(7);
+  expect(restPad("primary__neutral__large__pill")).toBe(8);
+  // 3-part beats all 2-part overlays; applies to both variants.
+  expect(restPad("primary__critical__large__pill")).toBe(9);
+  expect(restPad("ghost__critical__large__pill")).toBe(9);
+
+  // Verify declared axis tie-breaking among 2-part overlays when 3-part is absent:
+  // size+shape (1,2) beats tone+shape (0,2) which beats tone+size (0,1).
+  const withoutThree = { ...restRecipes };
+  delete (withoutThree as Record<string, unknown>)["button.tone:critical+size:large+shape:pill.root.rest"];
+  const tieTable1 = resolveRecipes(system(withoutThree), options(threeAxes));
+  expect((tieTable1["button.primary__critical__large__pill.root.rest"]?.padding as { value: number })?.value).toBe(8);
+  delete (withoutThree as Record<string, unknown>)["button.size:large+shape:pill.root.rest"];
+  const tieTable2 = resolveRecipes(system(withoutThree), options(threeAxes));
+  expect((tieTable2["button.primary__critical__large__pill.root.rest"]?.padding as { value: number })?.value).toBe(7);
+
+  // State layer (X.3): compound rest < wildcard state < variant state < single-axis state < 2-part state < 3-part state.
+  const stateRecipes = {
+    ...restRecipes,
+    "button.*.root.hover": { padding: { value: 10, unit: "px" } },
+    "button.primary.root.hover": { padding: { value: 11, unit: "px" } },
+    "button.tone:critical.root.hover": { padding: { value: 12, unit: "px" } },
+    "button.size:large.root.hover": { padding: { value: 13, unit: "px" } },
+    "button.tone:critical+size:large.root.hover": { padding: { value: 14, unit: "px" } },
+    "button.tone:critical+shape:pill.root.hover": { padding: { value: 15, unit: "px" } },
+    "button.tone:critical+size:large+shape:pill.root.hover": { padding: { value: 16, unit: "px" } },
+  };
+  const stateTable = resolveRecipes(system(stateRecipes), options(threeAxes));
+  const hoverPad = (key: string) =>
+    (stateTable[`button.${key}.root.hover` as RecipeKey]?.padding as { value: number } | undefined)?.value;
+  expect(hoverPad("ghost__neutral__small__square")).toBe(10);
+  expect(hoverPad("primary__neutral__small__square")).toBe(11);
+  expect(hoverPad("primary__critical__small__square")).toBe(12);
+  expect(hoverPad("primary__critical__large__square")).toBe(14);
+  expect(hoverPad("primary__critical__small__pill")).toBe(15);
+  expect(hoverPad("primary__critical__large__pill")).toBe(16);
+
+  // Compound `roles` merges after single-axis `roles` of the same layer (X.5).
+  const roleRecipes = {
+    "button.primary.root.rest": {
+      backgroundColor: "accent.fill",
+      textColor: "accent.on-fill",
+      borderColor: "accent.text",
+    },
+    "button.tone:critical.root.rest": { roles: { accent: "status.critical" } },
+    "button.size:large.root.rest": { roles: { "accent.text": "status.neutral.text" } },
+    "button.tone:critical+size:large.root.rest": { roles: { accent: "status.neutral" } },
+    "button.tone:critical+size:large+shape:pill.root.rest": { roles: { "accent.fill": "status.critical.fill" } },
+    "button.tone:critical.root.hover": { roles: { accent: "status.critical" } },
+    "button.tone:critical+size:large.root.hover": { roles: { "accent.fill": "status.neutral.fill" } },
+  };
+  const roleTable = resolveRecipes(system(roleRecipes), options(threeAxes));
+  // Single-axis only (tone=critical, size=small): accent -> status.critical.
+  expect(roleTable["button.primary__critical__small__square.root.rest"]?.backgroundColor).toBe("status.critical.fill");
+  // Compound rest (tone=critical+size=large) overrides single-axis `accent` -> status.neutral.
+  expect(roleTable["button.primary__critical__large__square.root.rest"]?.backgroundColor).toBe("status.neutral.fill");
+  expect(roleTable["button.primary__critical__large__square.root.rest"]?.textColor).toBe("status.neutral.on-fill");
+  // 3-part compound rest overrides `accent.fill` -> status.critical.fill while keeping 2-part `accent` for other roles.
+  expect(roleTable["button.primary__critical__large__pill.root.rest"]?.backgroundColor).toBe("status.critical.fill");
+  expect(roleTable["button.primary__critical__large__pill.root.rest"]?.textColor).toBe("status.neutral.on-fill");
+  expect(roleTable["button.primary__critical__large__pill.root.rest"]?.borderColor).toBe("status.neutral.text");
+  // Single-axis hover (`accent` -> status.critical) beats compound rest (`accent` -> status.neutral),
+  // and compound hover (`accent.fill` -> status.neutral.fill) beats single-axis hover.
+  expect(roleTable["button.primary__critical__small__square.root.hover"]?.backgroundColor).toBe("status.critical.fill");
+  expect(roleTable["button.primary__critical__large__square.root.hover"]?.backgroundColor).toBe("status.neutral.fill");
+  expect(roleTable["button.primary__critical__large__square.root.hover"]?.textColor).toBe("status.critical.on-fill");
+
+  // Extensions on compound overlays merge by name and compound overlays inherit through `extends`.
+  const parent = system(
+    {
+      "button.primary.root.rest": { backgroundColor: "accent.fill", extensions: { sheen: "accent.fill" } },
+      "button.tone:critical+size:large.root.rest": {
+        roles: { accent: "status.critical" },
+        extensions: { notch: "size.notch" },
+      },
+    },
+    "parent",
+  );
+  const child = system(
+    {
+      "button.tone:critical+size:large.root.rest": {
+        roles: { accent: "status.neutral" },
+      },
+    },
+    "child",
+    { extends: "parent" },
+  );
+  const inherited = resolveRecipes(child, options(twoAxes, { parent }))["button.primary__critical__large.root.rest"];
+  expect(inherited?.backgroundColor).toBe("status.neutral.fill");
+  expect(inherited?.extensions).toEqual({ notch: { value: 6, unit: "px" }, sheen: "status.neutral.fill" });
+});
+
+test("compound_overlay_with_an_undeclared_value_or_misordered_axes_is_rejected", () => {
+  const ctx3 = options(threeAxes);
+  // Undeclared axis or undeclared value -> unknown-name at `/recipes/<key>` (X.1).
+  for (const key of [
+    "button.tone:loud+size:large.root.rest",
+    "button.tone:critical+size:huge.root.rest",
+    "button.mood:critical+size:large.root.rest",
+    "button.tone:critical+mood:large.root.rest",
+    "button.tone:critical+size:large+shape:oval.root.rest",
+  ]) {
+    failure(validateDesignSystem(system({ [key]: { padding: "space.1" } }), ctx3), "unknown-name", `/recipes/${key}`);
+  }
+  // Compound key naming a second axis on a single-axis or axis-free kind -> unknown-name.
+  failure(
+    validateDesignSystem(
+      system({ "button.tone:critical+size:large.root.rest": { padding: "space.1" } }),
+      options(oneAxis),
+    ),
+    "unknown-name",
+    "/recipes/button.tone:critical+size:large.root.rest",
+  );
+  failure(
+    validateDesignSystem(
+      system({ "button.tone:critical+size:large.root.rest": { padding: "space.1" } }),
+      options(catalogWith(undefined, { tone, size })),
+    ),
+    "unknown-name",
+    "/recipes/button.tone:critical+size:large.root.rest",
+  );
+
+  // Duplicate axis or axes out of declared order -> invalid-document at `/recipes/<key>` (X.1).
+  for (const key of [
+    "button.size:large+tone:critical.root.rest",
+    "button.shape:pill+tone:critical.root.rest",
+    "button.tone:critical+shape:pill+size:large.root.rest",
+    "button.tone:critical+tone:neutral.root.rest",
+    "button.tone:critical+size:large+tone:neutral.root.rest",
+    "button.size:large+size:small.root.hover",
+  ]) {
+    failure(
+      validateDesignSystem(system({ [key]: { padding: "space.1" } }), ctx3),
+      "invalid-document",
+      `/recipes/${key}`,
+    );
+  }
+
+  // Syntax errors (4 parts, missing value, CSS injection) -> invalid-document at `/recipes/<key>`, no CSS emitted.
+  for (const key of [
+    "button.tone:critical+size:large+shape:pill+extra:x.root.rest",
+    "button.tone:critical+.root.rest",
+    "button.+size:large.root.rest",
+    "button.tone:critical+large.root.rest",
+    "button.primary+tone:critical.root.rest",
+    "button.*+tone:critical.root.rest",
+    "button.tone:critical+size:large;color:red.root.rest",
+    "button.tone:critical+size:large}.root.rest",
+    "button.tone:critical+url(x).root.rest",
+    "button.tone:critical+var(--x).root.rest",
+    "button.tone:critical+/*c*/size:large.root.rest",
+    "button.tone:critical+'size:large'.root.rest",
+  ]) {
+    const doc = system({ [key]: { padding: "space.1" } });
+    const escaped = key.replaceAll("~", "~0").replaceAll("/", "~1");
+    failure(validateDesignSystem(doc, ctx3), "invalid-document", `/recipes/${escaped}`);
+    expect(designSystemCss(doc, ctx3).ok).toBe(false);
+  }
+
+  // Compound overlay recipe body is still checked by checkRecipe (law 3: no literal colour).
+  failure(
+    validateDesignSystem(system({ "button.tone:critical+size:large.root.rest": { backgroundColor: "#ff0000" } }), ctx3),
+    "colour-outside-theme",
+    "/recipes/button.tone:critical+size:large.root.rest/backgroundColor",
+  );
+
+  // Bad rewritten role from an inherited compound overlay points into `/registry/<parent>`.
+  const partial = {
+    ...twoAxes,
+    vocabulary: { ...twoAxes.vocabulary, colourRoles: roles.filter((role) => role !== "status.critical.on-fill") },
+  } as Catalog;
+  const parent = system(
+    {
+      ...emphasis,
+      "button.tone:critical+size:large.root.rest": { roles: { accent: "status.critical" } },
+    },
+    "parent",
+  );
+  const child = system({}, "child", { extends: "parent" });
+  failure(
+    validateDesignSystem(child, options(partial, { parent })),
+    "unknown-name",
+    `/registry/parent${pointerOf("button.tone:critical+size:large.root.rest", "accent")}`,
+  );
+});
+
+test("a_system_without_compound_overlays_projects_the_same_bytes", () => {
+  const ds = system({
+    ...emphasis,
+    ...toneAliases,
+    "button.size:large.root.rest": { padding: "space.3" },
+    "button.tone:critical.root.hover": { backgroundColor: "status.critical.fill" },
+  });
+  const first = designSystemCss(ds, options(twoAxes));
+  const second = designSystemCss(ds, options(twoAxes));
+  expect(first.ok).toBe(true);
+  expect(second).toEqual(first);
+  if (first.ok) {
+    // Every resolved combination keeps its exact class and no `+` or `:` leaks into CSS selectors.
+    expect(first.value).not.toContain("+");
+    expect(first.value).toContain(`.${slotClass("button", "primary", "root", ["critical", "large"])}{`);
+  }
+});
+
+test("compound_overlay_adds_no_class", () => {
+  const withoutCompound = system({
+    ...emphasis,
+    ...toneAliases,
+    "button.size:large.root.rest": { padding: "space.3" },
+  });
+  const withCompound = system({
+    ...emphasis,
+    ...toneAliases,
+    "button.size:large.root.rest": { padding: "space.3" },
+    "button.tone:critical+size:large.root.rest": { padding: "space.5" },
+    "button.tone:critical+size:large.root.hover": {
+      backgroundColor: { role: "status.critical.fill", alpha: 0.12 },
+    },
+    "button.tone:critical+size:large+shape:pill.root.rest": { padding: "space.6" },
+  });
+  const tableBefore = resolveRecipes(withoutCompound, options(threeAxes));
+  const tableAfter = resolveRecipes(withCompound, options(threeAxes));
+  // Exact same resolved recipe keys — no combination added.
+  expect(Object.keys(tableAfter).sort()).toEqual(Object.keys(tableBefore).sort());
+
+  const cssBefore = designSystemCss(withoutCompound, options(threeAxes));
+  const cssAfter = designSystemCss(withCompound, options(threeAxes));
+  expect(cssBefore.ok).toBe(true);
+  expect(cssAfter.ok).toBe(true);
+  if (cssBefore.ok && cssAfter.ok) {
+    const classes = (css: string) => new Set(css.match(/\.lf_button_[A-Za-z0-9_-]+/g) ?? []);
+    expect(classes(cssAfter.value)).toEqual(classes(cssBefore.value));
+    // And the compound overlay's declaration actually lands on the existing combination class.
+    const pillClass = slotClass("button", "primary", "root", ["critical", "large", "pill"]);
+    expect(cssAfter.value).toContain(`.${pillClass}{`);
+    expect(cssAfter.value).toContain("color-mix(in oklab, var(--lf-c-status_critical_fill) 12%, transparent)");
+    expect(cssAfter.value).not.toContain("+");
+  }
 });

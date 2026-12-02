@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/compound-axis-misordered.json",
+    "catalog": "../common/compound-axes-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/recipes/button.intent:critical+emphasis:ghost.root.rest"
+      }
+    ]
+  }
+}

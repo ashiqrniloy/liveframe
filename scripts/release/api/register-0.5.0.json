@@ -1001,9 +1001,9 @@
     "subpath": "./schemas/*",
     "name": "design-system.json",
     "change": "widened",
-    "reason": "Adds optional `densities` (at most 3 non-default density overlays, each holding optional `values` and `recipes` referencing `#/properties/values` and `#/properties/recipes`) (LF-45). A recipe accepts optional `backgroundGradient`: `{ type: \"linear\", angle: 0–360, stops }` with 2–8 stops of `{ color, at: 0–100 }`, each `color` a theme role, `none` or `{ role, alpha }` (LF-51). Adds optional top-level `motions` (up to 16 named keyframe motions) and recipe property `animation` (LF-51).",
+    "reason": "Adds optional `densities` (at most 3 non-default density overlays, each holding optional `values` and `recipes` referencing `#/properties/values` and `#/properties/recipes`) (LF-45). A recipe accepts optional `backgroundGradient`: `{ type: \"linear\", angle: 0–360, stops }` with 2–8 stops of `{ color, at: 0–100 }`, each `color` a theme role, `none` or `{ role, alpha }` (LF-51). Adds optional top-level `motions` (up to 16 named keyframe motions) and recipe property `animation` (LF-51). Recipe keys also accept 2-part and 3-part compound axis overlays (`<kind>.<axis>:<value>+<axis>:<value>[+<axis>:<value>].<slot>.<state>`, `maxLength: 584`) (LF-51).",
     "hostAction": "None.",
-    "task": "048 T4, 048 T6, 048 T7"
+    "task": "048 T4, 048 T6, 048 T7, 048 T8"
   },
   {
     "subpath": ".",

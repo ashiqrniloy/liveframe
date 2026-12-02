@@ -2,7 +2,8 @@ import type { Result } from "../errors.ts";
 import { cascadeRecipes } from "../resolve.ts";
 import { bool, type Infer, num, obj, record, str } from "../schema.ts";
 import { at, documentChecks, isRecord } from "./capabilities.ts";
-import type { Catalog, Definition } from "./catalog.ts";
+import { checkAxisOverlay, recipeKeyMaxLength, recipeKeyPattern } from "./axes.ts";
+import type { Catalog } from "./catalog.ts";
 import { checkFormat } from "./check.ts";
 import {
   type ColourValue,
@@ -118,13 +119,12 @@ export type ResolvedRecipe = { readonly [P in Property]?: PropertyValue<P, numbe
   /** Colour extensions keep their role (or `none`); value extensions are resolved to literals. */
   readonly extensions?: Readonly<Record<string, string | ExtensionLiteral>>;
 };
-/** The state is a library state or one the catalog's vocabulary declares (spec §6.2). */
+/** `<kind>.<variant | * | axis:value[+axis:value...]>.<slot>.<state>`; the state is a library or app state (spec §6.2). */
 export type RecipeKey = `${string}.${string}.${string}.${string}`;
-const keyToken = "[a-z][A-Za-z0-9-]*";
-/** `<kind>.<variant | * | axis:value>.<slot>.<state>`; `:` is not a name character, so a key is unambiguous. */
+/** `<kind>.<variant | * | axis:value[+axis:value...]>.<slot>.<state>`; `:` and `+` are not name characters. */
 const keyName = str({
-  maxLength: 270,
-  pattern: `^${keyToken}\\.(?:${keyToken}(?::${keyToken})?|\\*)\\.${keyToken}\\.${keyToken}$`,
+  maxLength: recipeKeyMaxLength,
+  pattern: recipeKeyPattern,
 });
 const fields = obj(
   {
@@ -331,14 +331,6 @@ function roleFamilies(colours: ReadonlySet<string>): ReadonlySet<string> {
   return families;
 }
 
-/** Whether the definition declares the axis overlay named by a key's `axis:value` variant position. */
-function declaresAxisValue(definition: Definition, overlay: string): boolean {
-  const [axis = "", value = ""] = overlay.split(":");
-  const schema =
-    definition.axes && Object.hasOwn(definition.axes, axis) ? definition.props.properties[axis] : undefined;
-  return schema?.type === "string" && (schema.enum?.includes(value) ?? false);
-}
-
 /** Why a property may not appear in this slot's state recipe, or undefined when it may. */
 function placement(property: string, slot: string | undefined, state: string | undefined): string | undefined {
   // Container hover/active is not thumb hover/active, so native scrollbar colours are rest-only.
@@ -361,15 +353,14 @@ function checkRecipe(
   const [kind, variant, slot, state] = name.split(".");
   const definition = context.catalog.definitions.find((d) => d.kind === kind);
   const overlay = variant?.includes(":") ?? false;
-  if (
-    !definition ||
-    (overlay
-      ? !declaresAxisValue(definition, variant ?? "")
-      : variant !== "*" && !definition.variants.includes(variant ?? "")) ||
-    !definition.slots.includes(slot ?? "") ||
-    !isCatalogState(context.catalog.vocabulary, state ?? "")
-  )
+  if (!definition?.slots.includes(slot ?? "") || !isCatalogState(context.catalog.vocabulary, state ?? "")) {
     c.reject(path, "Unknown recipe kind, variant, slot or state", "unknown-name");
+  } else if (overlay) {
+    const checked = checkAxisOverlay(definition, variant ?? "");
+    if (!checked.ok) c.reject(path, checked.message, checked.kind);
+  } else if (variant !== "*" && !definition.variants.includes(variant ?? "")) {
+    c.reject(path, "Unknown recipe kind, variant, slot or state", "unknown-name");
+  }
   for (const [property, value] of Object.entries(entry)) {
     if (property === "extensions" || property === "roles") continue;
     const misplaced = placement(property, slot, state);

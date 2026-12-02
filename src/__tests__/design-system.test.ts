@@ -1225,3 +1225,73 @@ test("animation_with_preset_motion_on_root_rest_is_rejected", () => {
     ).ok,
   ).toBe(true);
 });
+
+test("compound_overlays_validate_against_schema_and_densities", async () => {
+  const { designSystemCss } = await import("../css/index.ts");
+  const schemaCheck = new Ajv2020({ strict: true, multipleOfPrecision: 8 }).compile(schemaDocument("design-system"));
+  const axisCatalog: Catalog = {
+    ...catalog,
+    vocabulary: { ...catalog.vocabulary, densities: ["comfortable", "compact"] },
+    definitions: catalog.definitions.map((def) =>
+      def.kind === "button"
+        ? {
+            ...def,
+            props: {
+              ...def.props,
+              properties: {
+                ...def.props.properties,
+                emphasis: { type: "string", maxLength: 12, enum: ["solid", "ghost"] },
+                intent: { type: "string", maxLength: 12, enum: ["neutral", "critical"] },
+                size: { type: "string", maxLength: 12, enum: ["small", "large"] },
+              },
+            },
+            axes: {
+              emphasis: { default: "solid" },
+              intent: { default: "neutral" },
+              size: { default: "small" },
+            },
+          }
+        : def,
+    ),
+  } as Catalog;
+  const ctx = { catalog: axisCatalog, registry: {} };
+  const doc = {
+    ...system,
+    recipes: {
+      ...system.recipes,
+      "button.emphasis:ghost+intent:critical.root.hover": { backgroundColor: { role: "focus", alpha: 0.12 } },
+      "button.emphasis:ghost+intent:critical+size:large.root.rest": { padding: { value: 12, unit: "px" } },
+    },
+    densities: {
+      compact: {
+        recipes: {
+          "button.emphasis:ghost+intent:critical.root.rest": { padding: { value: 2, unit: "px" } },
+        },
+      },
+    },
+  };
+  expect(schemaCheck(doc)).toBe(true);
+  expect(validateDesignSystem(doc, ctx).ok).toBe(true);
+  const css = designSystemCss(doc as DesignSystem, ctx);
+  expect(css.ok).toBe(true);
+  if (css.ok) {
+    expect(css.value).toContain('[data-lf-density="compact"]');
+    expect(css.value).toContain("padding:2px");
+    expect(css.value).toContain("padding:12px");
+  }
+  // 4-part compound key and CSS injection in key fail both JSON Schema and install validation.
+  for (const badKey of [
+    "button.emphasis:ghost+intent:critical+size:large+extra:x.root.rest",
+    "button.emphasis:ghost+intent:critical;color:red.root.rest",
+    "button.emphasis:ghost+intent:critical}.root.rest",
+  ]) {
+    const bad = { ...system, recipes: { ...system.recipes, [badKey]: { padding: "space.1" } } };
+    expect(schemaCheck(bad)).toBe(false);
+    const res = validateDesignSystem(bad, ctx);
+    expect(res.ok).toBe(false);
+    if (!res.ok)
+      expect(res.errors).toContainEqual(
+        expect.objectContaining({ kind: "invalid-document", pointer: `/recipes/${badKey}` }),
+      );
+  }
+});

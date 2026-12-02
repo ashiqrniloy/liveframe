@@ -10,6 +10,62 @@ export const maxCatalogCombinations = 512;
 /** The separator between a variant and its axis values in a resolved key and a slot class. */
 const separator = "__";
 
+const keyToken = "[a-z][A-Za-z0-9-]*";
+const axisPart = `${keyToken}:${keyToken}`;
+/** `<kind>.<variant | * | axis:value[+axis:value...]>.<slot>.<state>`; `:` and `+` are not name characters. */
+export const recipeKeyPattern = `^${keyToken}\\.(?:${keyToken}(?::${keyToken}(?:\\+${axisPart}){0,${maxAxes - 1}})?|\\*)\\.${keyToken}\\.${keyToken}$`;
+/** 9 64-character tokens (kind, 3 axis:value pairs, slot, state) plus 3 dots, 3 colons and 2 pluses. */
+export const recipeKeyMaxLength = 584;
+const axisOverlayRegex = new RegExp(`^${axisPart}(?:\\+${axisPart}){0,${maxAxes - 1}}$`);
+
+export type AxisPart = readonly [axis: string, value: string];
+export type AxisOverlayCheck =
+  | { readonly ok: true; readonly parts: readonly AxisPart[] }
+  | { readonly ok: false; readonly kind: "invalid-document" | "unknown-name"; readonly message: string };
+
+/** Parses `<axis>:<value>[+<axis>:<value>...]` (1 to `maxAxes` parts) by an anchored grammar. */
+export function parseAxisOverlay(variant: string): readonly AxisPart[] | undefined {
+  if (!axisOverlayRegex.test(variant)) return undefined;
+  return variant.split("+").map((part) => {
+    const colon = part.indexOf(":");
+    return [part.slice(0, colon), part.slice(colon + 1)] as const;
+  });
+}
+
+/** Checks a single or compound axis overlay against the definition's declared axes, values and order. */
+export function checkAxisOverlay(definition: Pick<Definition, "axes" | "props">, variant: string): AxisOverlayCheck {
+  const parts = parseAxisOverlay(variant);
+  if (!parts) return { ok: false, kind: "invalid-document", message: "Invalid axis overlay key" };
+  const declared = axisNames(definition);
+  const seen = new Set<string>();
+  let previous = -1;
+  for (const [axis, value] of parts) {
+    const index = declared.indexOf(axis);
+    if (index < 0 || !axisValues(definition, axis).includes(value))
+      return { ok: false, kind: "unknown-name", message: "Unknown recipe kind, variant, slot or state" };
+    if (seen.has(axis)) return { ok: false, kind: "invalid-document", message: `Duplicate axis in overlay: ${axis}` };
+    if (index < previous)
+      return { ok: false, kind: "invalid-document", message: "Overlay axes must follow declared order" };
+    seen.add(axis);
+    previous = index;
+  }
+  return { ok: true, parts };
+}
+
+/**
+ * Every axis overlay segment matching `(axes, values)` in cascade order (spec §6.2):
+ * single-axis in declared order, then two-part, then three-part, each in declared axis order.
+ */
+export function axisOverlays(axes: readonly string[], values: readonly string[]): string[] {
+  const singles = axes.map((axis, i) => `${axis}:${values[i]}`);
+  if (singles.length < 2) return singles;
+  const overlays = [...singles];
+  for (let i = 0; i < singles.length; i++)
+    for (let j = i + 1; j < singles.length; j++) overlays.push(`${singles[i]}+${singles[j]}`);
+  if (singles.length === 3) overlays.push(`${singles[0]}+${singles[1]}+${singles[2]}`);
+  return overlays;
+}
+
 type Axes = NonNullable<Definition["axes"]>;
 
 /** The axes of a definition in declared order, with the enum each one chooses from. */

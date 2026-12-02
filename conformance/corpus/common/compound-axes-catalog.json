@@ -1,0 +1,84 @@
+{
+  "format": "liveframe-catalog/1",
+  "catalogId": "corpus.compound-axes@1",
+  "description": "Corpus primitives with multiple variant axes for compound overlays.",
+  "vocabulary": {
+    "colourRoles": [
+      "ink",
+      "focus",
+      "accent.fill",
+      "accent.text",
+      "status.neutral.fill",
+      "status.neutral.text",
+      "status.critical.fill",
+      "status.critical.text"
+    ],
+    "typographyRoles": ["body"],
+    "surfaceTypography": "body",
+    "surfaceRoles": [],
+    "fillableRoles": [],
+    "tones": {},
+    "space": ["space.1", "space.2"],
+    "radius": [],
+    "size": [],
+    "breakpoints": []
+  },
+  "definitions": [
+    {
+      "kind": "button",
+      "description": "Runs an intent.",
+      "variants": ["default"],
+      "defaultVariant": "default",
+      "slots": ["root", "label"],
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "emphasis": {
+            "type": "string",
+            "maxLength": 12,
+            "enum": ["solid", "ghost"]
+          },
+          "intent": {
+            "type": "string",
+            "maxLength": 12,
+            "enum": ["neutral", "critical"]
+          },
+          "size": {
+            "type": "string",
+            "maxLength": 12,
+            "enum": ["small", "large"]
+          }
+        },
+        "required": ["label"],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onPress": {
+          "carries": "none",
+          "description": "Pressed."
+        }
+      },
+      "styleProps": [],
+      "a11y": {
+        "role": "button",
+        "name": "label"
+      },
+      "axes": {
+        "emphasis": {
+          "default": "solid"
+        },
+        "intent": {
+          "default": "neutral"
+        },
+        "size": {
+          "default": "small"
+        }
+      }
+    }
+  ]
+}

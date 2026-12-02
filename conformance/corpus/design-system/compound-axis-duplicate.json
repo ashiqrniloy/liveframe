@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/compound-axis-duplicate.json",
+    "catalog": "../common/compound-axes-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/recipes/button.emphasis:ghost+emphasis:solid.root.rest"
+      }
+    ]
+  }
+}

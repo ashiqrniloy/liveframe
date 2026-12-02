@@ -1,0 +1,10 @@
+{
+  "inputs": {
+    "doc": "docs/compound-axes.json",
+    "catalog": "../common/compound-axes-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}
