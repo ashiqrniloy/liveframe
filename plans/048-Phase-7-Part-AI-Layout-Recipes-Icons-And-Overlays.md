@@ -593,7 +593,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Verification: `build`, `gen:check`, `typecheck`, `lint`, `format:check` and `schemas --check` pass; the full suite ran 2,673 tests across 207 files with 2,661 passing; the 6 failures were all in `conformance-renderer-browser.test.tsx` (browser timeouts under load), which then passed 38/38 standalone.
     - Full-suite note: under host load average ~35, `conformance-dom-browser.test.ts` and `conformance-renderer-browser.test.tsx` hit browser timeouts ("Target page, context or browser has been closed") in the parallel run; both pass standalone.
 
-- [ ] Task 10: Ship the overlay lifecycle as framework-free helpers (LF-50)
+- [x] Task 10: Ship the overlay lifecycle as framework-free helpers (LF-50)
   - Acceptance Criteria:
     - Functional:
       - A helper (proposal: `openOverlay(content, options)` exported from `/dom`, per Task 1 question 2) gives an implementation: initial focus and a focus trap while modal, focus restoration to the opener or its nearest surviving sibling, scroll lock, an inert background (the portal's siblings, as the hand-written fixture does at `src/__tests__/fixtures/conformance-dom.ts:151-155`), dismissal by Escape and by outside press, a stack so only the top overlay dismisses, and a `close()` that marks the content `data-lf-exiting` and waits for its finite animations and transitions (`getAnimations({ subtree: true })`; infinite ones are excluded) before the caller unmounts. Under reduced motion `close()` resolves at once and still cleans up. The helper finds its root with `getRootNode()`, uses `tabbableNow` and `focusSnapshot`/`restoreFocus` from `src/dom/focus.ts`, writes the scroll lock through CSSOM, reference-counts locks and `inert`, and never inerts `[data-lf-live]` (design O.1–O.7).
@@ -633,6 +633,49 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `focus_returns_to_the_opener_or_its_nearest_sibling`: fails when the opener was removed by the revision that closed the overlay.
     - `close_resolves_after_exit_motion_and_at_once_under_reduced_motion`.
     - `scroll_lock_and_inertness_are_removed_when_the_surface_unmounts_with_an_open_overlay`: the leak test.
+  - Notes (executed 2026-12-02):
+    - `src/dom/overlay.ts` (new, exported from `/dom`): `openOverlay(content, options)` returns `{ close() }`, and `disposeOverlays(portal)` releases what is still open in a portal. `OverlayOptions` is `modal` (default true), `restoreFocus`, `initialFocus`, `dismiss: { escape, outsidePress }` and `onDismiss`.
+      - The design-note API has no `portal` option, and the plan's example had one. The helper takes the portal as `content.parentElement` and the wrapper as the portal's previous sibling, which is how both adapters draw them. `content` is the whole layer, backdrop included, so the exit wait covers the backdrop's animation.
+      - `close()` releases the trap, listeners, scroll lock and inertness at once. It restores focus in a microtask, after the commit that closed the overlay, which may also have removed the opener. Then it marks `data-lf-exiting`, waits a frame and awaits the finite animations. Under reduced motion it neither marks nor waits.
+      - The restore candidates exclude the exiting content.
+    - `src/dom/focus.ts`:
+      - exports `tabbableNow`, plus a new `tabbables(root)` built on the same selector and check;
+      - `focusSnapshot` takes an optional `focused`;
+      - the candidate loop of `restoreFocus` became the exported `focusNearest`, which checks success with `:focus` and not `document.activeElement`. Its behaviour is the same in the light DOM.
+    - Adapters: `/dom`'s `dispose()` calls `disposeOverlays(portal)` after disposing its nodes. `<Surface>` calls it in a layout-effect cleanup keyed on the portal.
+    - Fixtures:
+      - The DOM conformance dialog is rebuilt on the helper, and its `scope`, `no-lock` (now `modal: false`) and `instant-exit` mutants still fail their cases.
+      - The React fixture gains a `helper` subject (`HelperDialog`: `createPortal` into `portal`, kept mounted until `close()` resolves) beside the React Aria one.
+      - The shared `exitCss` matches `[data-exiting]` or `[data-lf-exiting]`.
+    - Tests:
+      - `helper_dialog_passes_the_overlay_conformance_cases_in_react` and `…_in_dom`.
+      - `src/__tests__/dom-overlay-browser.test.ts` (client `fixtures/dom-overlay-client.tsx`), which passes in Chromium, Firefox and WebKit:
+        - `tab_cycles_inside_a_modal_overlay`, which also checks inertness, the exempt live region and the scroll lock;
+        - `escape_dismisses_only_the_top_overlay`, which also checks outside press and nested reference counts;
+        - `focus_returns_to_the_opener_or_its_nearest_sibling`;
+        - `close_resolves_after_exit_motion_and_at_once_under_reduced_motion`, which has no wall-clock assertion: the exit animation's `playState` and a frame flag;
+        - `scroll_lock_and_inertness_are_removed_when_the_surface_unmounts_with_an_open_overlay`, which covers both adapters with an implementation that never closes. It fails if `disposeOverlays` does nothing.
+    - Performance: `bench/dom.bench.ts` records `dom.<engine>.overlay.pad{0,5000}.{openMs,closeMs}`. The rows are recorded, not gated. Development build, with agent-home behind the overlay:
+
+      | Engine | Open, 0 / 5,000 extra page elements | Close, 0 / 5,000 extra page elements |
+      | --- | --- | --- |
+      | Chromium | 3.75 / 3.80 ms | 0.10 / 0.10 ms |
+      | WebKit | 14 / 13 ms | ≈0 / ≈0 ms |
+      | Firefox | 10 / 7.5 ms | ≈0 / ≈0 ms |
+
+      The open cost is the style recalculation of the inerted surface and the initial focus, and it does not grow with the page.
+    - Docs and register:
+      - `docs/renderer.md` now says the helper pays the lifecycle, and that the implementation still owes the accessible name and the trigger's `aria-expanded`.
+      - `docs/spec.md` §11 gains a new `openOverlay` bullet beside the overlay scope bullet, which was split to stay under the paragraph limit. §13 gains the `/dom` table row and an overlay-cases bullet.
+      - `docs/adopters-0.5.md` LF-50 row, which Task 11 extends with the announcement queue.
+      - `CHANGELOG.md` Added.
+      - `register-0.5.0.json`: `openOverlay`, `disposeOverlays`, `OverlayOptions` and `OverlayHandle`, all `added`.
+    - The starter is unchanged and keeps `react-aria-components`.
+    - The `dom_export_surface` (`exports.test.ts`) and `dom_adapter_sets_no_inner_html_and_evaluates_nothing` (`dom.test.ts`) lists now include the new exports and file.
+    - Verification:
+      - The full `bun run check` ran 2,680 tests across 208 files, and 2,672 passed.
+      - Its only failures were those two lists, which then passed. `build`, `gen:check`, `typecheck`, `lint` and `format:check` pass.
+    - Finding for Task 11: the helper never inerts `[data-lf-live]`, so the live regions Task 11 draws as the portal's first children stay audible under a modal opened with the helper. The browser test checks this with a hand-placed region.
 
 - [ ] Task 11: Add a surface announcement queue, and size overlay content by the surface (LF-50)
   - Acceptance Criteria:

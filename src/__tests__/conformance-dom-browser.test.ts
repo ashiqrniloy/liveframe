@@ -104,6 +104,18 @@ test("both_adapters_pass_the_intent_cases: dom", async () => {
   for (const c of cases) await c.run();
 }, 120000);
 
+test("helper_dialog_passes_the_overlay_conformance_cases_in_dom", async () => {
+  // The fixture's dialog is built on `openOverlay` alone (plan 048 Task 10).
+  const rules = [
+    "overlay_keeps_surface_scope",
+    "overlay_exit_finishes_before_unmount",
+    "open_overlay_locks_scroll_and_makes_background_inert",
+  ];
+  const cases = suite().filter((c) => rules.includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual(rules);
+  for (const c of cases) await c.run();
+}, 120000);
+
 test("dom_overlay_keeps_surface_scope", async () => {
   const rule = "overlay_keeps_surface_scope";
   await suite()

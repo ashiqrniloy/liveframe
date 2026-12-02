@@ -1,6 +1,6 @@
 // DOM implementations of the conformance fixture catalog, written as an app would write them on `/dom`, and the
 // page options of `conformance-dom-client.ts`. Each `mode` is one broken subject a shared case must catch.
-import { type DomImplementation, type DomNode, implement, place } from "../../dom/index.ts";
+import { type DomImplementation, type DomNode, implement, openOverlay, place } from "../../dom/index.ts";
 import {
   type Definition,
   type IntentOrigin,
@@ -103,39 +103,24 @@ function button(node: Node, element: Element | undefined, mode: string): Element
   return root;
 }
 
-/** A modal dialog drawn into the surface's portal: scroll lock, inert background and an exit that plays out. */
-type Overlay = { open: boolean; seen: boolean; backdrop: HTMLElement | undefined; close(): void };
+/**
+ * A modal dialog drawn into the surface's portal on `openOverlay` alone: scroll lock, inert background, Escape and an
+ * exit that plays out. The mutants break one part each: `scope` draws outside the portal, `no-lock` opens it modeless
+ * and `instant-exit` removes it without waiting for the exit.
+ */
+type Overlay = { open: boolean; seen: boolean; close(): void };
 const overlays = new WeakMap<Element, Overlay>();
 function dialog(node: Node, element: Element | undefined, mode: string): Element {
   const root = (element as HTMLElement | undefined) ?? document.createElement("div");
   styled(root, node, mode);
-  let overlay = overlays.get(root);
-  if (!overlay) {
-    const state: Overlay = {
-      open: false,
-      seen: false,
-      backdrop: undefined,
-      close() {
-        const backdrop = state.backdrop;
-        state.open = false;
-        state.backdrop = undefined;
-        if (!backdrop) return;
-        document.documentElement.style.removeProperty("overflow");
-        for (const sibling of node.portal.parentElement?.children ?? []) sibling.removeAttribute("inert");
-        backdrop.setAttribute("data-exiting", "");
-        if (mode === "instant-exit" || !backdrop.getAnimations().length) backdrop.remove();
-        else backdrop.addEventListener("animationend", () => backdrop.remove(), { once: true });
-      },
-    };
-    overlay = state;
-    overlays.set(root, overlay);
-  }
+  const state = overlays.get(root) ?? { open: false, seen: false, close() {} };
+  overlays.set(root, state);
   // The `open` prop opens or closes it when it changes; Escape closes it locally.
   const open = Boolean(node.props.open);
-  if (open !== overlay.seen) {
-    overlay.seen = open;
-    if (open && !overlay.open) {
-      overlay.open = true;
+  if (open !== state.seen) {
+    state.seen = open;
+    if (open && !state.open) {
+      state.open = true;
       const backdrop = document.createElement("div");
       backdrop.className = node.slot("backdrop");
       const content = document.createElement("div");
@@ -143,19 +128,22 @@ function dialog(node: Node, element: Element | undefined, mode: string): Element
       content.tabIndex = -1;
       content.setAttribute("aria-label", String(node.props.label));
       content.append("Overlay content");
-      const close = overlay.close;
-      content.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") close();
-      });
       backdrop.append(content);
-      overlay.backdrop = backdrop;
       (mode === "scope" ? document.body : node.portal).append(backdrop);
-      if (mode !== "no-lock") {
-        document.documentElement.style.overflow = "hidden";
-        for (const sibling of node.portal.parentElement?.children ?? [])
-          if (sibling !== node.portal) sibling.setAttribute("inert", "");
-      }
-    } else if (!open && overlay.open) overlay.close();
+      const handle = openOverlay(backdrop, {
+        modal: mode !== "no-lock",
+        initialFocus: content,
+        onDismiss: () => state.close(),
+      });
+      state.close = () => {
+        state.open = false;
+        state.close = () => {};
+        if (mode === "instant-exit") {
+          void handle.close();
+          backdrop.remove();
+        } else void handle.close().then(() => backdrop.remove());
+      };
+    } else if (!open && state.open) state.close();
   }
   return root;
 }

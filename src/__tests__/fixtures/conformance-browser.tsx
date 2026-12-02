@@ -1,5 +1,6 @@
 import type { Page } from "playwright";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 import {
   type Definition,
@@ -9,6 +10,7 @@ import {
   validateDesignSystem,
   validateTheme,
 } from "../../index.ts";
+import { openOverlay } from "../../dom/index.ts";
 import { type ImplementationProps, implement } from "../../react/index.ts";
 import {
   allButT2,
@@ -35,6 +37,47 @@ function StaleChildren({ items }: { items: readonly { id: string; render(): Reac
   const seen = useRef(new Map<string, ReactNode>());
   for (const item of items) seen.current.set(item.id, item.render());
   return [...seen.current].map(([id, element]) => <div key={id}>{element}</div>);
+}
+/** The `helper` subject: a dialog on `openOverlay` and no behaviour library, kept mounted until its exit ends. */
+function HelperDialog({
+  input,
+  open,
+  setOpen,
+}: {
+  input: ImplementationProps & { readonly portal?: HTMLElement | undefined };
+  open: boolean;
+  setOpen(open: boolean): void;
+}) {
+  const layer = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const [exiting, setExiting] = useState(false);
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    setExiting(!open);
+  }
+  useLayoutEffect(() => {
+    if (!open || !input.portal || !layer.current) return;
+    const overlay = openOverlay(layer.current, {
+      initialFocus: dialog.current ?? undefined,
+      onDismiss: () => setOpen(false),
+    });
+    return () => void overlay.close().then(() => setExiting(false));
+  }, [open, setOpen, input.portal]);
+  return (
+    <div className={input.slot("root")} style={input.style}>
+      {(open || exiting) &&
+        input.portal &&
+        createPortal(
+          <div ref={layer} className={input.slot("backdrop")}>
+            <div ref={dialog} role="dialog" tabIndex={-1} aria-label={String(input.props.label)}>
+              Overlay content{input.children}
+            </div>
+          </div>,
+          input.portal,
+        )}
+    </div>
+  );
 }
 export function implementations(mode = "") {
   return conformanceCatalog(mode !== "no-rate").definitions.map((definition) => {
@@ -91,6 +134,8 @@ export function implementations(mode = "") {
             <div role="dialog">Overlay content</div>
           </div>
         );
+      if (definition.kind === "dialog" && mode === "helper")
+        return <HelperDialog input={input} open={open} setOpen={setOpen} />;
       if (definition.kind === "dialog")
         return (
           <div className={input.slot("root")} style={input.style}>
@@ -251,8 +296,10 @@ export const overlayFixtures = [
     exitCss: `
     .lf_dialog_default_backdrop { position: fixed; inset: 0; display: grid; place-items: center }
     @keyframes conformance-exit { from { opacity: 1 } to { opacity: 0 } }
-    .lf_dialog_default_backdrop[data-exiting] { animation: conformance-exit 400ms linear }
-    @media (prefers-reduced-motion: reduce) { .lf_dialog_default_backdrop[data-exiting] { animation: none } }
+    .lf_dialog_default_backdrop:is([data-exiting], [data-lf-exiting]) { animation: conformance-exit 400ms linear }
+    @media (prefers-reduced-motion: reduce) {
+      .lf_dialog_default_backdrop:is([data-exiting], [data-lf-exiting]) { animation: none }
+    }
   `,
   },
 ];

@@ -20,6 +20,7 @@ import { bootstrap, median, pairedRatios, verdict } from "./stats.ts";
 const production = Bun.argv.includes("--production");
 const MOUNT_RUNS = 12;
 const REVISIONS = 50;
+const OVERLAY_RUNS = 40;
 
 const fixture = proofWidgets.find((entry) => entry.name === "agent-home");
 assert(fixture, "agent-home fixture missing");
@@ -92,6 +93,21 @@ try {
           );
       }
       console.log(`${name} (${production ? "production" : "development"}), agent-home: ${line.join("; ")}`);
+      // `openOverlay` (plan 048 Task 10): inertness touches the portal's siblings only, so open and close cost the
+      // same on a page with 5,000 more elements outside the surface. Recorded, not gated.
+      const overlayLine: string[] = [];
+      for (const padding of [0, 5000]) {
+        const { mountMs: openMs, patchMs: closeMs } = await page.evaluate(
+          ([manifest, tree, runs, padding]) => window.domBench.overlay(manifest, tree, runs, padding),
+          [manifestJson, JSON.stringify(revisionTree(0)), OVERLAY_RUNS, padding] as const,
+        );
+        metric(`dom.${name}.overlay.pad${padding}.openMs`, median(openMs));
+        metric(`dom.${name}.overlay.pad${padding}.closeMs`, median(closeMs));
+        overlayLine.push(
+          `+${padding} elements: open ${median(openMs).toFixed(3)}, close ${median(closeMs).toFixed(3)}`,
+        );
+      }
+      console.log(`${name}, overlay ms: ${overlayLine.join("; ")}`);
     } finally {
       await browser.close();
     }

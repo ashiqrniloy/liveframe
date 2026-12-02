@@ -1060,5 +1060,37 @@
     "reason": "Accepts optional `density` (checked against the vocabulary name grammar, throwing `LiveframeFailure` when malformed) and returns optional `data-lf-density` when provided (LF-45).",
     "hostAction": "None.",
     "task": "048 T4"
+  },
+  {
+    "subpath": "./dom",
+    "name": "openOverlay",
+    "change": "added",
+    "reason": "Opens an element drawn into the surface's portal as an overlay: initial focus and a Tab trap while modal, focus restoration to the opener or its nearest surviving neighbour, a counted scroll lock and inert background (live regions excepted), Escape and outside-press dismissal of the top overlay through `onDismiss`, and a `close()` that resolves after the exit motion (LF-50).",
+    "hostAction": "None.",
+    "task": "048 T10"
+  },
+  {
+    "subpath": "./dom",
+    "name": "disposeOverlays",
+    "change": "added",
+    "reason": "Releases every overlay still open in a portal; both adapters call it when a surface unmounts (LF-50).",
+    "hostAction": "None.",
+    "task": "048 T10"
+  },
+  {
+    "subpath": "./dom",
+    "name": "OverlayOptions",
+    "change": "added",
+    "reason": "The options of `openOverlay`: `modal`, `restoreFocus`, `initialFocus`, `dismiss` and `onDismiss` (LF-50).",
+    "hostAction": "None.",
+    "task": "048 T10"
+  },
+  {
+    "subpath": "./dom",
+    "name": "OverlayHandle",
+    "change": "added",
+    "reason": "What `openOverlay` returns: `close()` (LF-50).",
+    "hostAction": "None.",
+    "task": "048 T10"
   }
 ]

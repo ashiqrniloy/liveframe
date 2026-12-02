@@ -22,7 +22,7 @@ const tabbableSelector =
 const FOLLOWING = 4;
 const PRECEDING = 2;
 
-function tabbableNow(element: HTMLElement): boolean {
+export function tabbableNow(element: HTMLElement): boolean {
   if (element.tabIndex < 0 || element.hasAttribute("disabled")) return false;
   if (element.getAttribute("type") === "hidden" || element.closest("[inert]")) return false;
   const style = element.ownerDocument.defaultView?.getComputedStyle(element);
@@ -32,6 +32,11 @@ function tabbableNow(element: HTMLElement): boolean {
     style.display !== "none" &&
     element.getClientRects().length > 0
   );
+}
+
+/** The elements inside `root` a Tab key may reach now, in document order. */
+export function tabbables(root: ParentNode): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(tabbableSelector)].filter(tabbableNow);
 }
 
 const isHTMLElement = (element: Element | null | undefined): element is HTMLElement =>
@@ -50,8 +55,10 @@ export type FocusSnapshot = {
  * One query over the wrapper and the portal container, with no style or layout read, so its cost does not depend
  * on the host page.
  */
-export function focusSnapshot(scope: FocusScope): FocusSnapshot | null {
-  const focused = scope.find(Boolean)?.ownerDocument.activeElement;
+export function focusSnapshot(
+  scope: FocusScope,
+  focused: Element | null | undefined = scope.find(Boolean)?.ownerDocument.activeElement,
+): FocusSnapshot | null {
   if (!isHTMLElement(focused)) return null;
   if (!scope.some((element) => element?.contains(focused))) return null;
   // The wrapper precedes the portal container, so concatenation keeps document order.
@@ -98,10 +105,15 @@ export function restoreFocus(snapshot: FocusSnapshot | null, wrapper: HTMLElemen
       }
     return;
   }
+  focusNearest(snapshot, wrapper);
+}
+
+/** Focuses the nearest tabbable successor of the snapshot's element, else its closest predecessor, else the wrapper. */
+export function focusNearest(snapshot: FocusSnapshot, wrapper: HTMLElement | null): void {
   for (const candidate of [...snapshot.after, ...snapshot.before.slice().reverse()]) {
     if (!candidate.isConnected || !tabbableNow(candidate)) continue;
     candidate.focus({ preventScroll: true });
-    if (document.activeElement === candidate) return;
+    if (candidate.matches(":focus")) return;
   }
   wrapper?.focus({ preventScroll: true });
 }

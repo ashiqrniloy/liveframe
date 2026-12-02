@@ -11,6 +11,7 @@ import { type CatalogBinding, checkRegistries, refusal, refusedCore, resolveDens
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
 import { type DomImplementation, type DomItem, domBinding } from "./implement.ts";
 import { createMotion, type Motion } from "./motion.ts";
+import { disposeOverlays } from "./overlay.ts";
 import { place } from "./place.ts";
 import { beginSwitch } from "./switching.ts";
 
@@ -385,6 +386,7 @@ export function createDomRenderer(
         unsubscribe();
         detach();
         clear();
+        disposeOverlays(portal);
         wrapper.remove();
         portal.remove();
       },

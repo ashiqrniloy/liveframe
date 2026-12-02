@@ -8,5 +8,6 @@ export {
   type DrawHooks,
   implement,
 } from "./implement.ts";
+export { disposeOverlays, type OverlayHandle, type OverlayOptions, openOverlay } from "./overlay.ts";
 export { place } from "./place.ts";
 export { createDomRenderer, type DomSurface, type MountOptions } from "./renderer.ts";

@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { domImplementations, PROPS_ATTRIBUTE } from "../src/__tests__/fixtures/dom-renderer.ts";
 import { catalog } from "../src/__tests__/fixtures/react-surface.tsx";
 import capabilities from "../src/__tests__/fixtures/widgets/capabilities.json" with { type: "json" };
-import { createDomRenderer } from "../src/dom/index.ts";
+import { createDomRenderer, openOverlay } from "../src/dom/index.ts";
 import { compileValidator, type UiTree } from "../src/index.ts";
 import { createRenderer, implement } from "../src/react/index.ts";
 
@@ -86,11 +86,53 @@ function measure(adapter: "react" | "dom", manifest: unknown, trees: readonly Ui
   return { mountMs, patchMs };
 }
 
+/**
+ * Opens and closes a modal overlay `runs` times in the portal of a `/dom` surface drawing `tree`, on a page with
+ * `padding` extra elements outside the surface. `closeMs` is the synchronous release; the exit wait is a frame.
+ */
+async function overlay(manifest: unknown, tree: UiTree, runs: number, padding: number): Promise<Timings> {
+  const validator = compileValidator({ catalog, capabilities, manifest });
+  const pad = document.createElement("div");
+  pad.append(...Array.from({ length: padding }, () => document.createElement("span")));
+  const host = document.createElement("div");
+  document.body.append(pad, host);
+  const surface = mount(host, {
+    validator,
+    theme: identity,
+    designSystem: identity,
+    onIntent: () => {},
+    fallback: () => document.createElement("p"),
+  });
+  surface.update(tree);
+  const portal = host.querySelector<HTMLElement>("[data-lf-portal]");
+  if (!portal) throw new Error("Missing portal");
+  const openMs: number[] = [];
+  const closeMs: number[] = [];
+  for (let run = 0; run < runs; run++) {
+    const content = document.createElement("div");
+    content.innerHTML = "<button>One</button><button>Two</button>";
+    portal.append(content);
+    let started = performance.now();
+    const handle = openOverlay(content);
+    openMs.push(performance.now() - started);
+    started = performance.now();
+    const closed = handle.close();
+    closeMs.push(performance.now() - started);
+    await closed;
+    content.remove();
+  }
+  surface.dispose();
+  host.remove();
+  pad.remove();
+  return { mountMs: openMs, patchMs: closeMs };
+}
+
 declare global {
   interface Window {
     domBench: {
       production: boolean;
       measure(adapter: "react" | "dom", manifestJson: string, treesJson: string, runs: number): Timings;
+      overlay(manifestJson: string, treeJson: string, runs: number, padding: number): Promise<Timings>;
     };
   }
 }
@@ -99,4 +141,6 @@ window.domBench = {
   production: process.env.NODE_ENV === "production",
   measure: (adapter, manifestJson, treesJson, runs) =>
     measure(adapter, JSON.parse(manifestJson), JSON.parse(treesJson), runs),
+  overlay: (manifestJson, treeJson, runs, padding) =>
+    overlay(JSON.parse(manifestJson), JSON.parse(treeJson), runs, padding),
 };

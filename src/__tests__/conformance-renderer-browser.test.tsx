@@ -383,6 +383,12 @@ test("overlay_and_text_cases_pass_on_reference_implementations", async () => {
   expect(cases).toHaveLength(4);
   for (const c of cases) await c.run();
 }, 120000);
+test("helper_dialog_passes_the_overlay_conformance_cases_in_react", async () => {
+  // The `helper` dialog uses `openOverlay` and no behaviour library (plan 048 Task 10).
+  const cases = lifecycleSuite("helper").filter((c) => c.name.includes("overlay"));
+  expect(cases).toHaveLength(3);
+  for (const c of cases) await c.run();
+}, 120000);
 async function fails(c: ReturnType<typeof lifecycleSuite>[number] | undefined, detail?: string) {
   if (!c) throw new Error("Missing lifecycle case");
   try {

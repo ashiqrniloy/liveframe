@@ -24,6 +24,7 @@ import {
 } from "../dom/focus.ts";
 import { randomIntentId } from "../dom/intent-id.ts";
 import { createMotion, type MotionPlan } from "../dom/motion.ts";
+import { disposeOverlays } from "../dom/overlay.ts";
 import { beginSwitch } from "../dom/switching.ts";
 import { platformTimers } from "../dom/timers.ts";
 import type { LiveframeError } from "../errors.ts";
@@ -382,6 +383,13 @@ export function createRenderer(
     const [, redraw] = useReducer((count: number) => count + 1, 0);
     useLayoutEffect(() => core.subscribe(redraw), [core]);
     const [portal, setPortal] = useState<HTMLDivElement | null>(null);
+    // An overlay its implementation never closed leaves no scroll lock or inertness behind the surface.
+    useLayoutEffect(
+      () => () => {
+        if (portal) disposeOverlays(portal);
+      },
+      [portal],
+    );
     // A surface that hydrated keeps drawing its tree, even in a render that runs before the portal's ref is set.
     const [hydrated] = useState(hydrating);
     const drawTree = hydrated || hydrating || portal !== null;

@@ -767,9 +767,39 @@ Your implementation owes the complete lifecycle: accessible naming, keyboard
 operation, focus management and restoration, scroll locking, an inert background
 while modal, exit motion and delayed unmounting until that motion finishes.
 Reduced motion must skip the animation and still complete cleanup. Entry styling
-from recipes does not implement exit handling. A behaviour library such as React
-Aria is recommended; verify these behaviours in a browser against your actual
-implementations.
+from recipes does not implement exit handling.
+
+`openOverlay` from `@arnilo/liveframe/dom` pays most of it, with no behaviour
+library and no React. Draw the overlay layer (backdrop and content) into
+`portal`, then open it:
+
+```ts
+import { openOverlay } from "@arnilo/liveframe/dom";
+
+const overlay = openOverlay(layer, { initialFocus: dialog, onDismiss: () => emit("onClose") });
+// When the overlay should go:
+await overlay.close(); // resolves after the exit motion; then remove `layer`
+```
+
+It moves focus in (the first `[autofocus]`, else the first tabbable element,
+else the layer) and traps Tab while modal. It locks page scroll and makes the
+portal's siblings and other children inert, except live regions. Escape and a
+press outside the layer call `onDismiss` for the top overlay only. It never
+closes or emits by itself. `close()` releases the lock, inertness and listeners
+at once, returns focus to the opener or, if the closing revision removed it,
+its nearest surviving neighbour, marks the layer `data-lf-exiting`, and
+resolves when its finite animations and transitions end, or at once under
+reduced motion. Pass `modal: false` for a popover, `restoreFocus` to name the
+element focus returns to, and `dismiss: { escape, outsidePress }` to turn a
+gesture off. Locks and inertness are counted, so overlays nest, and both
+adapters release any overlay still open when the surface unmounts. It finds its
+root with `getRootNode()`. It never calls `showModal()`; a `<dialog>` inside the
+layer is fine.
+
+Your implementation still owes the accessible name and role of the overlay and
+the trigger's `aria-expanded`. A behaviour library such as React Aria remains a
+good choice; the starter keeps it. Either way, verify the lifecycle in a browser
+with the renderer conformance suite.
 
 ## Text input bounds count code points
 

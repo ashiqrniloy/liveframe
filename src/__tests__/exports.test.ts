@@ -106,7 +106,14 @@ test("react_export_surface", () => {
 });
 
 test("dom_export_surface", () => {
-  expect(Object.keys(dom).sort()).toEqual(["RendererError", "createDomRenderer", "implement", "place"]);
+  expect(Object.keys(dom).sort()).toEqual([
+    "RendererError",
+    "createDomRenderer",
+    "disposeOverlays",
+    "implement",
+    "openOverlay",
+    "place",
+  ]);
   // One error class: a DOM host catches what a React host catches.
   expect(dom.RendererError).toBe(react.RendererError);
 });
