@@ -772,6 +772,16 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Chosen Approach: profile one take per push over the agent-home document. Then remove repeated work across takes, for example re-measuring shells whose bytes have not changed since the last take.
   - Test Cases to Write:
     - The existing stream contract tests above must still pass. Add a test only if the change adds a cache, and make it fail when a cached measure goes stale (a shell that grows between two takes).
+  - Notes (investigation 2026-12-04; not ticked):
+    - **Workstation timings** (agent-home, 64-character chunks, 400 runs each, load average about 4): `renderElements` 2.18 ms; push only 5.66 ms; one take 5.08 ms; a take per push 6.65 ms, which is 3.05×.
+    - **CPU profile** (`bun --cpu-prof`, 3,000 take-per-push streams):
+      - `push` is 77.8% inclusive and `take` 17.8% (`snapshot` 13.4%, `streamPatch` 4.0%).
+      - Inside push, the costs `renderElements` also pays: `whole` (17.0%), `openNode` (7.1%) and the converters (about 11%).
+      - The costs only the stream pays come from reading JSON text, about 30%: `JSON.parse` of non-element containers 8.4%, `feed` 6.7%, `setMember` 5.1%, `scanRaw` 4.8%, `scanString` 1.3%.
+      - The bench gives `renderElements` an already parsed document. Its own floor line, `JSON.parse` + `renderElements`, reads about 1.17× `renderElements`.
+    - **Take-side waste is small.** `snapshot`'s own time (4.2%, the `shown.slice()` copies and count updates) and `shell`'s own time (2.5%) are the parts a take repeats. A shell's `checkNode` (2.2%) and byte walk (2.1%) already run once per node. Removing all of it saves at most about 7%, short of the 13% needed for 2.7×.
+    - **A shortcut that was considered and rejected:** parsing an element object natively when it closes in the same chunk would cut the reader's cost at 64-character chunks. A model's stream arrives in a few characters per chunk, though, so it would only move the bench, not the product.
+    - **Finding for the owner:** the 3× budget compares a stream that reads text with a render that does not. Most of the 2.15–3.09× spread across hosts is the cost of reading JSON in JavaScript against native parsing, which varies by CPU. Task 10a cannot reach 2.7× without changing what the budget measures or what it allows.
     - `bun run check` after the harness fix (2026-12-04, host loaded): build, gen check, typecheck, lint and format pass. Tests: 2,709 pass, 6 skip, 1 fail of 2,716. The failure, `dialog_exit_animates_then_unmounts_and_reduced_motion_skips_exit` in `proof/tests/renderer-browser.test.tsx`, was a navigation timeout; this task does not touch the file. Rerun alone, it passed 15 of 15.
 
 - [ ] Task 11: Run the agent acceptance test on the 0.5.0 paths
