@@ -2,9 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CAP_ROWS, queueNodes, queueTree, queueValidator, slowStore } from "../../bench/fixtures/scale.ts";
 import { budget } from "../../bench/metrics.ts";
-import { verdict } from "../../scripts/bench-quiet.ts";
 import { excluded, runStages, select, stages } from "../../scripts/bench.ts";
+import { verdict } from "../../scripts/bench-quiet.ts";
+import { memoryStore } from "../store/index.ts";
+import { DEFAULT_LIMITS } from "../validate/tree.ts";
 
 // Plan 049 Task 2: the stage runner and the two-class budget rule (decision 2026-12-03).
 const root = new URL("../../", import.meta.url).pathname;
@@ -132,4 +135,43 @@ test("host_bench_gates_every_budgeted_row", () => {
   expect(bench).toMatch(
     /for \(const \[name, measured, limit\] of pipelineRows\) \{\s+budget\(measured <= limit,[^;]+"cpu"\)/,
   );
+});
+
+test("scale_tree_is_deterministic_and_valid_at_the_cap", () => {
+  const nodes = queueNodes(CAP_ROWS);
+  expect(nodes).toBeLessThanOrEqual(DEFAULT_LIMITS.nodes);
+  expect(nodes).toBeGreaterThan(DEFAULT_LIMITS.nodes - 100);
+  const result = queueValidator().validateTree(queueTree(CAP_ROWS));
+  expect(result.ok).toBe(true);
+  expect(JSON.stringify(queueTree(CAP_ROWS))).toBe(JSON.stringify(queueTree(CAP_ROWS)));
+  const count = (node: { children?: readonly unknown[] }): number =>
+    1 + (node.children ?? []).reduce<number>((n, child) => n + count(child as never), 0);
+  expect(count(queueTree(CAP_ROWS).root)).toBe(nodes);
+});
+
+test("scale_tree_one_over_the_cap_is_refused", () => {
+  expect(queueNodes(CAP_ROWS + 1)).toBe(DEFAULT_LIMITS.nodes + 1);
+  const result = queueValidator().validateTree(queueTree(CAP_ROWS + 1));
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.errors.map((error) => error.kind)).toContain("limit-exceeded");
+});
+
+test("slow_store_counts_every_call", async () => {
+  const inner = memoryStore();
+  const methods = Object.keys(inner).filter((name) => typeof inner[name as keyof typeof inner] === "function");
+  // Every Store method the reference store has, optional ones included (plan 045's `load`, `claimIntent`, …).
+  expect(methods).toEqual(expect.arrayContaining(["load", "claimIntent", "putStateIf", "getPlacement"]));
+  const slow = slowStore(inner, 0);
+  for (const name of methods) expect(slow[name as keyof typeof slow]).not.toBe(inner[name as keyof typeof inner]);
+  // Called together, every method is counted, and the overlapping calls share one round.
+  await Promise.allSettled(
+    methods.map((name) => (slow[name as keyof typeof slow] as (...args: unknown[]) => Promise<unknown>)()),
+  );
+  expect(slow.calls()).toBe(methods.length);
+  expect(slow.rounds()).toBe(1);
+  // Called in sequence, each call is its own round.
+  slow.reset();
+  await slow.getPlacement("a");
+  await slow.getPlacement("b");
+  expect([slow.calls(), slow.rounds()]).toEqual([2, 2]);
 });

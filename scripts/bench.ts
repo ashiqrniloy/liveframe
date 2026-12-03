@@ -35,6 +35,8 @@ export const stages: readonly Stage[] = [
   { file: "bench/store-load.bench.ts" },
   { file: "bench/format-install.bench.ts" },
   { file: "bench/authoring.bench.ts" },
+  // Added by plan 049 Task 4: the server-side rows at adopter scale.
+  { file: "bench/scale.bench.ts" },
 ];
 
 /** Bench files that are not stages, with the reason. */

@@ -17,7 +17,7 @@ Classification rules: a budget is classed by how its figure is measured, not by 
 
 ### Budgets: 76 calls in 18 files
 
-Totals: 23 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`. Plan 049 Task 3 folded four single `host` calls into one table-driven call that gates 20 rows, so the `cpu` class holds 42 gated figures.
+Totals: 23 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`. Plan 049 Task 3 folded four single `host` calls into one table-driven call that gates 20 rows, so the `cpu` class holds 42 gated figures. Plan 049 Task 4 adds `bench/scale.bench.ts`: one table-driven call that gates 20 rows, each with its own class (8 `cpu`, 8 `count`, 4 `wall`), listed in § "Scale rows".
 
 | Call | Condition | Class |
 |---|---|---|
@@ -64,6 +64,7 @@ Totals: 23 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`. Plan 049 Task 3 folded four 
 | `bench/runner.bench.ts:199` | `get("quickjsPackage.smallest").median <= 4` | wall |
 | `bench/runner.bench.ts:204` | `coldStart <= 60` | wall |
 | `bench/runner.bench.ts:205` | `recovery <= 300` | wall |
+| `bench/scale.bench.ts:370` | `measured <= limit` over `gates`: the 20 rows of § "Scale rows" (plan 049 Task 4) | per row: cpu, count or wall |
 | `bench/selection.bench.ts:45` | `liveFilterMedianMs <= 4` | wall |
 | `bench/selection.bench.ts:56` | `emptyRowMedianMs <= 4` | wall |
 | `bench/store-load.bench.ts:62` | `!cached \|\| verifications === 1` | count |
@@ -122,6 +123,7 @@ Each of the other `assert` and `throw` calls in `bench/` checks correctness, not
   - `bench/store-load.bench.ts` (about 1 s): verified-cache reuse over 100 placements; its one-verification check is now a `count` budget.
   - `bench/format-install.bench.ts` (about 10 s): install-validator medians, recorded only.
   - `bench/authoring.bench.ts` (about 1 s): RSS growth when a 9 MiB inline draft is refused, a `count` budget.
+- **Plan 049 Task 4** appends a 22nd stage, `bench/scale.bench.ts` (about 17 s), below.
 - **Excluded:** `bench/css-csp.bench.ts`, plan 048 Task 12's strict-CSP evaluation prototype (`plans/evidence/048-strict-csp-evaluation.md`). It gates nothing and drives three browsers.
 - **Run time:** the first full run of `bun run bench` on 2026-12-03 (Ryzen 9 PRO 7940HS, 16 logical CPUs, load average about 20 from the owner's other workloads) took 582 s. The longest stages were validator (102 s), css (92 s), dom (81 s) and motion (67 s). All 21 stages ran, and four exited 1 (below).
 
@@ -166,3 +168,55 @@ The first gated run, `bun run bench --only host`, took 85 s at load average 18.6
 | `code_split_diff_trees_ms` | 2.5 | 2.181 | 0.500 / 0.531 | pass |
 
 The same run also missed `reviveServed` (12.122 ms against 12, gated before Task 3) and pipeline overhead (0.409 ms against 0.2). Every row read about 2.5–4× its quiet figure. That matches Task 2's A/B finding that load on this host inflates CPU time too. So the three table misses most likely come from load, not from a regression. They are reported to the owner and no budget was moved. Task 10's recorded run, or the CI check of Task 2, settles them.
+
+## Scale rows (plan 049 Task 4, 2026-12-03)
+
+`bench/scale.bench.ts` is the 22nd stage. It measures the server side at the sizes an adopter runs. The rows are stress rows under roadmap §1, so they sit beside the realistic 679-node rows of the other stages and do not replace them. The fixture is `bench/fixtures/scale.ts`:
+
+- `queueTree(rows)` is the proof's queue (`src/__tests__/fixtures/validator.ts`) at any number of rows, with `3 + 7 × rows` nodes. The row count is the parameter, not the node count, because the plan's sketch `queueTree(nodes)` cannot hit every count with 7-node rows.
+- `CAP_ROWS` is 713 rows, 4,994 nodes: the largest queue within `DEFAULT_LIMITS.nodes` (5,000). One more row is 5,001 nodes, and `validateTree` refuses it with `limit-exceeded` (tested).
+- `queueWidget` is the same queue as widget code. The bench asserts that its `render()` output equals `queueTree`.
+- `queueValidator()` is the `synthetic-queue` manifest of `src/__tests__/fixtures/render-workloads.ts`, with its row source widened to 1,000 items.
+- `slowStore(inner, ms)` wraps every function-valued property of a `Store` or `ServedStore`. Each call is delayed and counted. Calls that overlap share a round, so `rounds()` is the round trips a request waits for in sequence.
+
+Heap figures use `heapStats()` from `bun:jsc` (`heapSize + extraMemorySize`) after `Bun.gc(true)`, which collects synchronously (Context7 `/oven-sh/bun/bun-v1.4.2`, `docs/project/benchmarking.mdx`).
+
+### Measurements and budgets
+
+These are four runs on 2026-12-03: three direct runs and one through `bun run bench --only scale`. The host is a Ryzen 9 PRO 7940HS with 16 logical CPUs, at load average 2.6–4.5. Budgets follow rule 1: about 2× the measured figure for `cpu` and `wall` rows, the measured round trips exactly, and some headroom for bytes and heap. The owner confirmed them on 2026-12-03.
+
+| Row | Measured | Budget | Class |
+|---|---:|---:|---|
+| Cap tree `validateTree`, 4,994 nodes | 6.46–7.24 ms (1.29–1.45 µs/node) | 15 ms | cpu |
+| Cap tree `render()` (widget, input checks, tree, validation) | 15.36–15.81 ms (3.08–3.17 µs/node) | 32 ms | cpu |
+| Cap tree `renderKey` (713 rows of data) | 0.72–0.89 ms | 2 ms | cpu |
+| Burst: 200 chained one-row patches, `applyPatch` per patch | 0.53–0.75 ms | 1.5 ms | cpu |
+| Burst: `validatePatched` per patch (LF-35) | 0.26–0.34 ms | 0.7 ms | cpu |
+| Burst: largest patch | 216 B | 256 B | count |
+| Re-sort: `diffTrees` cap → reversed rows | 3.30–3.49 ms | 7 ms | cpu |
+| Re-sort: patch operations | 712 | 713 | count |
+| Re-sort: patch bytes (tree: 599,445 B) | 36,916 B | 40,000 B | count |
+| Re-sort: `applyPatch` of that patch | 4.08–4.56 ms | 9 ms | cpu |
+| 1,000 viewers: `renderPlacement` CPU per viewer (8.4–8.9 s in total) | 8.39–8.93 ms | 18 ms | cpu |
+| 1,000 viewers: retained heap per `Served` (679 nodes) | 398.0–398.7 KiB | 512 KiB | count |
+| Latency 5 ms: one placement, rounds (one `Store.load`) | 1 | 1 | count |
+| Latency 5 ms: page of twelve via `renderPlacements`, rounds | 1 | 1 | count |
+| Latency 5 ms: `setState` path (own state, separate reads), rounds | 2 | 2 | count |
+| Latency 5 ms: changed session render, rounds | 4 | 4 | count |
+| Latency 5 ms: one placement, wall | 8.1–9.1 ms | 20 ms | wall |
+| Latency 5 ms: page of twelve, wall | 82.4–95.3 ms | 180 ms | wall |
+| Latency 5 ms: `setState` path, wall | 13.2–14.2 ms | 30 ms | wall |
+| Latency 5 ms: changed session render, wall | 37.2–43.3 ms | 90 ms | wall |
+
+Rows not gated, recorded for comparison (per node, cap tree against the same queue at 96 rows / 675 nodes, the agent-home size): `validateTree` 1.17–1.30×, `render()` 1.32–1.38×, `renderKey` 1.16–1.37×. None exceeds the 1.5× that the plan treats as a finding. The session's CPU split, without the delay, is a changed render at 15.9–18.1 ms, a skipped render at 9.5–9.8 ms, and `reviveServed` at 4.4–4.7 ms.
+
+### Reading the rows
+
+- **The request's audit figures (LF-41) were reproduced, not trusted:**
+  - LF-35: 7.9 ms to accept a one-row patch at 4,903 nodes. Now `validatePatched` is 0.26–0.34 ms at 4,994 nodes, and `patched.accept4900` (with the surface core) has its own < 1 ms gate.
+  - LF-38: 6 ms for 200 operations on 5,000 rows. A full re-sort is now 712 moves in 3.3–3.5 ms of `diffTrees`.
+  - LF-29: 7.1 ms per verified render. This bench reads 8.4–8.9 ms per viewer for a first render in a fresh scope.
+- **1,000 viewers (LF-29 baseline).** No render is shared: equal inputs give one render key (asserted), and each viewer still pays the full render. Plan 050's shared render cache tightens this row; its budget is per viewer. Law 4 is asserted in the same section: a viewer whose resolver answers different data gets a different tree. A future cache keyed without the data cannot pass that assertion. Each retained `Served` holds about 399 KiB of heap for a 679-node tree, its frozen copy and its index. The validator and the manifest are shared by reference.
+- **Round trips.** One placement is one `Store.load` call. A page of twelve through `renderPlacements` is also one call. The `setState` path brings its own state, so it reads separately in two rounds: `getPlacement`, then `getPackage`. A changed session render takes four rounds: the served-store `get`, the `getPackage` of `reviveServed`, the `Store.load` of the render, and the served-store `put`. A skipped session render writes nothing (`src/host/session.ts`, N.2 step 3), so the plan's "one `put`" holds only for a render that changed. The bench therefore alternates two data sets, so that every measured render changes.
+- **Plan 045's Further Action "A host-owned revive cache": not added.** Revive is 26–30% of a changed session render's CPU and 45–49% of a skipped one's, so it dominates neither row. Under the rule the plan set, the cache is not added. The skipped render is close to half, so the row should be re-read when plan 050 changes the render path.
+- **Finding: chained `applyPatch` costs about twice `validatePatched` at the cap** (0.53–0.75 ms against 0.26–0.34 ms per patch). `applyIndexed` copies the base's index on every patch (`src/validate/patch.ts:81`), but only `validatePatched` keeps the result's index (`src/validate/patched.ts:44,50`). So a chain of plain `applyPatch` calls also walks the whole tree again each time. Clients accept patches through `validatePatched`, so no adopter path pays this, and both rows are inside their budgets. The per-patch index copy is O(nodes), and it is the floor of both rows at the cap.

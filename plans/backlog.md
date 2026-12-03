@@ -1258,6 +1258,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Section: Host pipeline (spec §7.7)
 - Priority: P3
 - Status: scheduled in [plan 049](049-Phase-7-Part-AJ-Release-0-5-0.md): its latency bench's session row decides it.
+- Status (2026-12-03, plan 049 Task 4): closed, no cache. In `bench/scale.bench.ts`, `reviveServed` is 4.4–4.7 ms CPU: 26–30% of a changed session render (15.9–18.1 ms) and 45–49% of a skipped one (9.5–9.8 ms). It dominates neither row, so under the plan's rule the cache is not added. At 5 ms of store latency, a changed session render takes four rounds and 37–43 ms of wall time ([record](evidence/049-scale-baseline.md#scale-rows-plan-049-task-4-2026-12-03)). The skipped render is close to half, so re-read the row when plan 050 changes the render path.
 - Source: plans/045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md Task 3 and Task 11 (Further Actions)
 - What: `reviveServed` costs 7.6–9.1 ms on the 679-node agent-home tree (budget 12 ms), and a skipped `createSession` render 14.6–14.9 ms, mostly the package read, the validator compile and the record's JSON copy, which an in-process `previous` never pays. A cache the host creates and passes in, keyed by the install object and the package hash as `verifiedPackages()` is, would leave one tree validation. Spec §7.7 Rule 1 allows it only as a host-created object.
 - Why: every request of a host with no in-process `Served` pays the compile; whether that matters depends on the latency the database store adds.
