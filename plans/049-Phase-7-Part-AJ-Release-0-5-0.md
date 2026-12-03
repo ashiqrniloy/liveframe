@@ -550,7 +550,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
         - move the `no_doc_presents_a_later_release_item_as_shipped` pattern from `0.(5|6).0` to the next releases, because "in 0.5.0" becomes true at release
         - list the `cross-spawn` dev advisory
 
-- [ ] Task 9: Prove every acceptance criterion of plans 043–048 against the checkout
+- [x] Task 9: Prove every acceptance criterion of plans 043–048 against the checkout
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/049-acceptance.md` is generated with one row per acceptance bullet of plans 043–048, joined through `plans/evidence/049-acceptance-map.json`. This plan's own bench bullets (Tasks 2–5) are rows too.
@@ -583,6 +583,79 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Test Cases to Write:
     - `acceptance_map_covers_every_bullet_of_plans_043_to_049`: the real plans against the real map, without running the proofs; fails on an unmapped bullet or a stale key.
     - `a_declined_row_names_an_existing_decision_log`: fails when the cited file is missing.
+  - Notes (executed 2026-12-04):
+    - **The log.** `plans/evidence/049-acceptance.md` is generated from `plans/evidence/049-acceptance-map.json` by the command in the API Notes. It has 727 rows over plans 043–049: 593 `pass`, 102 `pending`, 32 `n/a`, 0 `declined`, 0 `fail`, 0 `unmapped`. The generator exits 0. The run named 466 tests, found all 466 in the JUnit report, and needed no second run. All 35 distinct commands pass, including `demo:test` and `guide:test`.
+    - **Pending rows.** There are 102, and each waits on a later task of this plan:
+      - The bench rows of every plan wait on Task 10's `plans/evidence/049-bench.md`: 043 (4), 044 (4), 045 (5), 046 (15), 047 (7) and 048 (10), plus this plan's bench rows.
+      - The rest are this plan's Tasks 9a and 10–14, mapped with `due` and the record each task writes.
+      - No row names a follow-up task other than Task 9a (below).
+    - **Generator additions** (`scripts/release/acceptance.ts`):
+      - A `declined` proof (a decision-log path) gives the row the status `declined`. A missing log is a failure.
+      - A map-level `carried` block lists the rows of an earlier log that are still `pending`. The run fails when a pending row there is not listed, or a listed id is not in that log. Its status is read from that log, so the list stays true after Task 10 regenerates it.
+      - The summary gains a `declined` column.
+    - **Tests:**
+      - `acceptance_map_covers_every_bullet_of_plans_043_to_049`
+      - `a_declined_row_names_an_existing_decision_log`
+      - `carried_rows_list_every_pending_row_of_the_earlier_log`
+    - **No row is `declined`.** Every item in the decision logs of plans 043–048 was approved. The two moves are already in the plan text:
+      - Plan 046's 1.5× bound: the criteria were rewritten to the 2.5× gate, and the bound moved to plan 050 by `2026-11-29-0216`.
+      - Its every-change 500 ms row: 046 Task 7's criterion was amended to gate only the per-frame row.
+      Each row proves the amended text, with a note.
+    - **The 28 pending rows of `plans/evidence/040-acceptance.md`** are listed in the log's "Rows carried from" table, each with the Task 10 stage that settles it. (`grep -c "| pending |"` gives 29, because the summary header also contains the word.)
+    - **Finding, which adds Task 9a.** Two budgets are evaluated only under `--production`, and `scripts/bench.ts` runs both stages without it, so the quiet-host record would show the stage as `pass` without checking the budget:
+      - `bench/motion.bench.ts` (plan 048's keyframe commit and plan 038's motion budget; `:123-133`)
+      - `bench/dom.bench.ts` (the `/dom` vs `/react` ratio; `:89-94`)
+      Task 9a adds the two stages. Rows `048.T7.P1`, `049.EO.5`, `049.T10.P1` and the carried `038.T3.P1` and `038.T5.P1` cite the `--production` needles.
+    - **Findings recorded in the map's notes, for Task 13's readiness review and Task 14:**
+      - **046 Task 7.** The recorded every-change row at 1,003 nodes grows faster than linearly: 7.4× and 12.5× for four times the document. That cost moved to plan 050 by the owner's choice, recorded in plan notes, with no decision log.
+      - **048 Task 4.** `browserSwitch.starterDensity.maxMs` was once 17.4 ms under load, against a 16.67 ms budget. Task 10 settles it.
+      - **047.** The 2% budget was never measured on a quiet host (F13). Task 10 settles it.
+      - **Bullets whose wording differs from what shipped.** Each was already recorded in its plan's notes or design:
+        - 044 Task 3 mints 22 characters from 22 bytes, not "16 bytes base64url".
+        - 048 Task 6 reports a literal gradient stop as `colour-outside-theme`.
+        - 048 Task 8 reports an undeclared compound axis as `unknown-name`.
+        - 048 Task 11's server draws an empty portal element. It draws no portal content.
+        - 043 Task 2's "ten tags" is four release tags, because candidates are skipped.
+        - 045 Task 10's single `applyPatch` became `validatePatched` in plan 046.
+      - **Partial proofs:**
+        - The demo host still skips two `hostSuite()` cases (044 F7, in the backlog).
+        - 046 Task 10b's Firefox and WebKit passes are recorded only in its notes, because the generator runs Chromium.
+        - 048 Task 4's "density adds no combination" and Task 9's "one closure per vocabulary" have no direct test. Those rows rest on spec text.
+      - **Untracked files.** Needles into the untracked plans 050, 052 and 054 were dropped, so the map holds on a clean checkout.
+    - **A command timeout, not a defect.** On the first full run, `044.T10` (four browser conformance files) hit its 600 s `timeout` twice. Rerun alone, the four files passed 99 of 99 in 804 s at load average about 6, so the command's timeout is now 1,500 s. The second full run passed every command on the first try.
+    - `bun run check` (2026-12-04): build, gen check, typecheck, lint and format pass. Tests: 2,707 pass, 6 skip, 0 fail across 212 files.
+
+- [ ] Task 9a: Run the motion and `/dom` stages on the production build (found by Task 9)
+  - Acceptance Criteria:
+    - Functional:
+      - `scripts/bench.ts` stages gain `bench/motion.bench.ts --production` and `bench/dom.bench.ts --production`, next to `bench/streaming.bench.ts --production`. The development stages stay, because they record the development rows.
+      - Running either new stage on Chromium evaluates its budget:
+        - motion: `motion adds … ms to the commit` and `keyframe motion adds …`, each at most 2 ms (wall)
+        - dom: `/dom … is slower than /react's` (ratio)
+        Both are wall or ratio budgets, so under Task 1's rule they are enforced on a qualifying run and recorded otherwise.
+      - `plans/evidence/040-acceptance-map.json` rows `038.T3.P1` and `038.T5.P1` cite the `--production` stage needles, so that Task 10's regeneration of the 040 log proves the gated budget.
+    - Performance: adds two browser stages to `bun run bench` and the quiet-host run. Record their times in the notes.
+    - Code Quality: two stage entries; no new harness.
+    - Security: n/a.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution`
+      - `surgical-patch`
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - Task 9's notes, and the budget lines named above: `bench/motion.bench.ts:123-133` and `bench/dom.bench.ts:89-94`, both inside `if (name === "chromium" && production)`.
+    - Options Considered:
+      - Drop the production guard so that the development stage gates — rejected: the budgets were set against the production build (plans 038 and 048), and the development build includes Profiler instrumentation.
+    - Chosen Approach:
+      - Add the stages, as Task 5 did for streaming.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `scripts/bench.ts`
+      - `src/__tests__/bench-harness.test.ts`
+      - `plans/evidence/040-acceptance-map.json`
+  - Test Cases to Write:
+    - `every_production_gated_budget_has_a_production_stage`. It reads each `bench/*.bench.ts` that calls `budget(` inside a `production` guard, and fails when `stages` has no `--production` entry for that file.
 
 - [ ] Task 10: Run the whole suite under the decided rule and record a clean pass (LF-41; backlog "Re-run the full benchmark suite on a quiet host")
   - Acceptance Criteria:

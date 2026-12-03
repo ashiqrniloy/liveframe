@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { generate, isNotApplicable, listBullets, titleMatches } from "../../scripts/release/acceptance.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { generate, isNotApplicable, listBullets, type Proof, titleMatches } from "../../scripts/release/acceptance.ts";
 
 const fixture = `# Plan
 
@@ -105,6 +108,67 @@ test("acceptance_map_covers_every_bullet_of_plans_041_to_042", () => {
   expect(counts.unmapped).toBe(0);
   expect(counts.fail).toBe(0);
 }, 20000);
+
+test("acceptance_map_covers_every_bullet_of_plans_043_to_049", () => {
+  // Plan 049 maps its own later tasks with `due`, and the bench rows wait on Task 10's record.
+  const { counts, problems } = generate({
+    plans: "043-049",
+    map: "plans/evidence/049-acceptance-map.json",
+    plansDir: "plans",
+    benchRecord: "plans/evidence/049-bench.md",
+    skipRuns: true,
+  });
+  expect(problems).toEqual([]);
+  expect(counts.unmapped).toBe(0);
+  expect(counts.fail).toBe(0);
+}, 20000);
+
+test("a_declined_row_names_an_existing_decision_log", () => {
+  const dir = mkdtempSync(join(tmpdir(), "acceptance-"));
+  const run = (declined: string) => {
+    const map = join(dir, "map.json");
+    writeFileSync(join(dir, "999-plan.md"), fixture);
+    const rows = Object.fromEntries(
+      listBullets(fixture, "999").map((r) => [r.id, { docs: ["package.json"] }] as [string, Proof]),
+    );
+    rows["999.T1.F1"] = { declined };
+    writeFileSync(map, JSON.stringify({ commands: {}, rows }));
+    return generate({ plans: "999", map, plansDir: dir, benchRecord: join(dir, "bench.md"), skipRuns: true });
+  };
+  const kept = run("decision-logs/2026-11-24-2209-release-0-5-0-scope.md");
+  expect(kept.problems).toEqual([]);
+  expect(kept.counts.declined).toBe(1);
+  expect(kept.markdown).toContain("| declined |");
+
+  const missing = run("decision-logs/no-such-decision.md");
+  expect(missing.ok).toBe(false);
+  expect(missing.counts.declined).toBe(0);
+  expect(missing.problems.join("\n")).toContain("no-such-decision.md");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("carried_rows_list_every_pending_row_of_the_earlier_log", () => {
+  const dir = mkdtempSync(join(tmpdir(), "acceptance-"));
+  writeFileSync(join(dir, "999-plan.md"), fixture);
+  const log = join(dir, "earlier.md");
+  writeFileSync(
+    log,
+    "| 900.T1.P1 | a | b | pending |\n| 900.T1.P2 | a | b | pending |\n| 900.T1.F1 | a | b | pass |\n",
+  );
+  const run = (carried: Record<string, string>) => {
+    const map = join(dir, "map.json");
+    const rows = Object.fromEntries(listBullets(fixture, "999").map((r) => [r.id, { docs: ["package.json"] }]));
+    writeFileSync(map, JSON.stringify({ commands: {}, rows, carried: { log, rows: carried } }));
+    return generate({ plans: "999", map, plansDir: dir, benchRecord: join(dir, "bench.md"), skipRuns: true });
+  };
+  const all = run({ "900.T1.P1": "bench/host.bench.ts", "900.T1.P2": "bench/render.bench.ts" });
+  expect(all.problems).toEqual([]);
+  expect(all.markdown).toContain("| 900.T1.P1 | bench/host.bench.ts | pending |");
+  expect(run({ "900.T1.P1": "bench/host.bench.ts" }).problems).toEqual([
+    `${log}: pending row 900.T1.P2 is not carried`,
+  ]);
+  rmSync(dir, { recursive: true, force: true });
+});
 
 test("acceptance_test_titles_match_their_parameterized_cases", () => {
   expect(titleMatches("fan_out (10 components)", "fan_out")).toBe(true);
