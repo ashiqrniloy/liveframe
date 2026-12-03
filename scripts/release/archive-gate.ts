@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { assertSelfContained } from "./bundle-check.ts";
 import { archiveProblems, archiveRules, packageDirs, readManifest, root } from "./packages.ts";
 import { assertExportsPacked, stagePackage } from "./publish-manifest.ts";
@@ -102,9 +102,12 @@ try {
   }
   if (target) {
     const at = performance.now();
-    const manifest = JSON.parse(run(["tar", "-xOf", target, "package/package.json"], root));
+    // A relative archive name from its own directory: GNU tar (Git Bash on Windows) reads `C:\…` as a remote host.
+    const archive = basename(target);
+    const folder = dirname(resolve(root, target));
+    const manifest = JSON.parse(run(["tar", "-xOf", archive, "package/package.json"], folder));
     const files = new Set(
-      run(["tar", "-tzf", target], root)
+      run(["tar", "-tzf", archive], folder)
         .trim()
         .split("\n")
         .map((file) => file.replace(/^package\//, "")),
