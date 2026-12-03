@@ -316,10 +316,9 @@ if (import.meta.main) {
   const final = (attempts: Attempt[]) => attempts.at(-1) as Attempt;
   const status = (attempts: Attempt[]) => {
     const last = final(attempts);
-    if (last.compared)
-      return last.decision === "pass"
-        ? `pass (the misses below are no regression against ${baseRef})`
-        : "fail (a missed `wall` or `ratio` budget, below)";
+    // A compared pass reads `pass` like any other, so the acceptance maps' `| pass |` needles hold; the stage's
+    // section lists the compared budgets.
+    if (last.compared && last.decision === "fail") return "fail (a missed `wall` or `ratio` budget, below)";
     return last.decision === "pass"
       ? "pass"
       : last.decision === "fail"

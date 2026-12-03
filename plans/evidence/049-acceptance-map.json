@@ -5403,6 +5403,37 @@
       ],
       "due": "049 T10"
     },
+    "049.T10a.F1": {
+      "bench": [
+        "| `bench/stream-elements.bench.ts` | pass |"
+      ],
+      "due": "049 T10a"
+    },
+    "049.T10a.F2": {
+      "tests": [
+        "taken_trees_fit_the_byte_budget",
+        "stream_end_equals_renderElements"
+      ],
+      "due": "049 T10a"
+    },
+    "049.T10a.P1": {
+      "docs": [
+        "plans/049-Phase-7-Part-AJ-Release-0-5-0.md :: Task 10a A/B"
+      ],
+      "due": "049 T10a"
+    },
+    "049.T10a.Q1": {
+      "docs": [
+        "src/sdk/stream.ts :: export function streamElements("
+      ],
+      "due": "049 T10a"
+    },
+    "049.T10a.S1": {
+      "tests": [
+        "taken_trees_fit_the_byte_budget"
+      ],
+      "due": "049 T10a"
+    },
     "049.T11.F1": {
       "docs": [
         "plans/evidence/049-agent-acceptance.md"
