@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { CAP_ROWS, queueNodes, queueTree, queueValidator, slowStore } from "../../bench/fixtures/scale.ts";
 import { budget } from "../../bench/metrics.ts";
 import { excluded, runStages, select, stageName, stages } from "../../scripts/bench.ts";
-import { verdict } from "../../scripts/bench-quiet.ts";
+import { foreignCores, verdict } from "../../scripts/bench-quiet.ts";
 import { memoryStore } from "../store/index.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
 
@@ -97,6 +97,16 @@ test("every_production_gated_budget_has_a_production_stage", () => {
       stages.some((stage) => stage.file === file && stage.args?.includes("--production")),
       `${file} gates a budget under --production but no stage passes it`,
     ).toBe(true);
+});
+
+// Plan 049 Task 10: on the hosted runner, `store-load` and `authoring` ended before the first tree read, so their
+// own CPU counted as foreign and they could never qualify.
+test("a_stage_shorter_than_one_tree_read_counts_its_own_cpu", () => {
+  const child = { cpuTime: { user: 150_000, system: 50_000 } }; // 0.2 s of the stage's own CPU = 20 ticks
+  expect(foreignCores(22, 0, child, 0.2)).toBeCloseTo(0.1);
+  expect(foreignCores(22, 0, undefined, 0.2)).toBeCloseTo(1.1);
+  expect(foreignCores(22, 0, { cpuTime: { user: 150_000n, system: 50_000n } }, 0.2)).toBeCloseTo(0.1); // Bun's runtime type
+  expect(foreignCores(400, 300, child, 2)).toBeCloseTo(0.5); // a longer tree read wins over the child alone
 });
 
 test("a_run_that_does_not_qualify_is_retried_only_for_load_sensitive_misses", () => {

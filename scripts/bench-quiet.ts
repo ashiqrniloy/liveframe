@@ -109,6 +109,20 @@ function treeTracker(root: number) {
   return { read, ticks: () => [...seen.values()].reduce((a, b) => a + b, 0) };
 }
 
+/**
+ * Cores used outside the stage's tree over the stage. The tree's CPU is at least the direct child's own, from the
+ * kernel at exit: a stage that ends before the first 250 ms read would otherwise count its own CPU as foreign.
+ */
+export function foreignCores(
+  hostTicks: number,
+  treeTicks: number,
+  child: { cpuTime: { user: number | bigint; system: number | bigint } } | undefined,
+  seconds: number,
+): number {
+  const childTicks = child ? ((Number(child.cpuTime.user) + Number(child.cpuTime.system)) / 1e6) * HZ : 0;
+  return Math.max(0, (hostTicks - Math.max(treeTicks, childTicks)) / HZ / seconds);
+}
+
 type Attempt = {
   exit: number;
   seconds: number;
@@ -146,7 +160,7 @@ async function runStage(stage: Stage, maxForeign: number, intervalMs: number): P
   const exit = await proc.exited;
   clearInterval(poll);
   const seconds = (performance.now() - start) / 1000;
-  const foreign = Math.max(0, (hostTimes().busy - host0.busy - tree.ticks()) / HZ / seconds);
+  const foreign = foreignCores(hostTimes().busy - host0.busy, tree.ticks(), proc.resourceUsage(), seconds);
   const qualifies = foreign <= maxForeign;
   const output = (stdout + stderr).trimEnd();
   return { exit, seconds, foreign, peakForeign, qualifies, output, decision: verdict({ exit, qualifies, output }) };

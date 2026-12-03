@@ -5,12 +5,20 @@ name: Bench record
 # uploaded as an artifact and committed as `plans/evidence/<plan>-bench.md`.
 on:
   workflow_dispatch:
+    inputs:
+      ab_base:
+        description: "Instead of the record: a git ref to A/B against with bench/ab.ts (same runner, both sides)"
+        default: ""
+      ab_files:
+        description: "Bench files for the A/B, space-separated"
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
   record:
+    if: inputs.ab_base == ''
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -28,3 +36,34 @@ jobs:
         with:
           name: bench-record
           path: ${{ runner.temp }}/bench.md
+
+  # A miss on the hosted runner is told apart from a regression by the same figures for an earlier ref on the same
+  # runner. The A/B reports; the verdict is the owner's, so each file's exit code is printed, not enforced.
+  ab:
+    if: inputs.ab_base != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: A/B against ${{ inputs.ab_base }}
+        env:
+          BASE: ${{ inputs.ab_base }}
+          FILES: ${{ inputs.ab_files }}
+        run: |
+          for file in $FILES; do
+            code=0
+            timeout 3000 bun bench/ab.ts "$BASE" "$file" --runs 5 2>&1 | tee -a "$RUNNER_TEMP/ab.txt" || code=$?
+            echo "ab $file: exit $code" | tee -a "$RUNNER_TEMP/ab.txt"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bench-ab
+          path: ${{ runner.temp }}/ab.txt
