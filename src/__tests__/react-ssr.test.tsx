@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { Writable } from "node:stream";
 import { type ReactNode, Suspense } from "react";
-import { renderToPipeableStream, renderToString } from "react-dom/server";
+import { renderToString } from "react-dom/server";
+import { renderToPipeableStream } from "react-dom/server.node";
 import type { UiTree } from "../index.ts";
 import agentHome from "./fixtures/proof/agent-home.tree.json" with { type: "json" };
 import { hydrationTree, renderer, surfaceProps } from "./fixtures/react-surface.tsx";
