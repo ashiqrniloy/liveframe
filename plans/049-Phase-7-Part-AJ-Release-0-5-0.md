@@ -703,6 +703,28 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/040-acceptance.md` (regenerated); `plans/backlog.md`; `plans/025-Phase-7-Part-L-Release-0-2-3-Simplification-And-Release.md` (Task 8 note).
   - Test Cases to Write:
     - n/a — measurement task.
+  - Notes (in progress 2026-12-04; not ticked, no clean pass yet):
+    - **Host.** On 2026-12-04 the workstation had 4–5 busy cores from the owner's other work, and the owner said a quiet host is never possible. [Decision 2026-12-04](../decision-logs/2026-12-04-0150-recorded-benchmark-run-on-a-github-hosted-runner.md) moves the recorded run to a GitHub-hosted runner: `.github/workflows/bench.yml`, dispatched by hand, with the record uploaded as an artifact. Task 1's rule is otherwise unchanged. Test: `the_recorded_run_is_dispatched_on_a_hosted_runner`.
+    - **The runner is quiet.** Every stage that ran longer than one tree read measured 0.00–0.34 other cores, against the 1.0 limit.
+    - **Attempt 1** ([record](evidence/049-bench-attempt-1.md), run 47193691607, `883838c`, Intel Xeon Platinum 8573C, 4 CPUs). Four stages failed on qualifying runs:
+      - validator `agent-home`: 1.655 µs/node against 1.5 (`wall`).
+      - render `agent-home elements`: 3.203 µs/node against 3 (`wall`).
+      - `streamElements`, a take per push: 3.04× against 3× (`ratio`).
+      - `quickjs none agent-home`: 113.5 ms against 110 (`wall`).
+      - Separately, `store-load` and `authoring` never qualified (1.4–2.3 "other" cores).
+    - **Harness fix (prerequisite).** `store-load` and `authoring` end in about 0.2 s, before the first 250 ms tree read, so their own CPU counted as foreign. `scripts/bench-quiet.ts` `foreignCores()` now floors the tree's CPU at the direct child's own CPU from `resourceUsage()` at exit. Bun returns those figures as `bigint` at runtime. Test: `a_stage_shorter_than_one_tree_read_counts_its_own_cpu`. Locally both stages now count their own CPU (4.25 other cores on the loaded host, matching its load).
+    - **Attempt 2** ([record](evidence/049-bench-attempt-2.md), run 47195949338, `ea8f736`, AMD EPYC 9V74, 4 CPUs). 25 of 26 stages passed on qualifying runs, including the four that missed in attempt 1 and both short stages. `pack-libraries` failed on a qualifying run: rendering with libraries was 7.5% above bundled, against a 5% limit (`ratio`). Its seven per-process ratios spread from 1.007 to 1.094. In attempt 1, on unchanged code, it read 4.9% (1.029–1.081) and passed. Under the rule, this miss is final.
+    - **The hosted runner's hardware changes between dispatches** (Xeon 8573C, then EPYC 9V74). The decision log's revisit condition holds: on unchanged code, figures moved by more than some budgets' margins.
+    - **A/B against `v0.4.1` on one runner** ([output](evidence/049-bench-ab-v0-4-1.md), run 47195954888). The new `ab` job of `bench.yml` takes `ab_base` and `ab_files`. Results:
+      - Attempt 1's validator and render misses are hardware, not regressions. On that runner, `v0.4.1` itself read `agent-home.compiledUsPerNode` 1.764 (head 1.770, head/base 1.003 [0.967, 1.039]) and `agent-home-elements.usPerNode` 3.500 (head 3.503), both over their budgets.
+      - `stream-elements` exited 1 on every side on the runner, and the QuickJS rows were not emitted, so those two are not settled by the A/B. Locally, with the same flags, `stream-elements` runs and reads 3.00× at load 4–13.
+    - **Plan 047's 2% budget, A/B against `09cd978`** ([output](evidence/049-bench-ab-09cd978.md), run 47195963864):
+      - Document rows: head/base medians 0.984–1.025. Every gated `compiledCpuMs` row is inconclusive: its interval straddles 1.02, and none lies wholly above it.
+      - `parents.withUsPerNode` 1.023 [1.009, 1.073], with control 1.016 [1.004, 1.172].
+      - **Finding:** `validateCatalog.cpuMs` fails at 1.218 [1.155, 1.963]. It is catalog validation, not a document that uses none of plan 047's additions. Plan 048's catalog additions are the likely cause; unconfirmed.
+      - `bench/selection.bench.ts` emitted no rows under `ab.ts`, so `localToggle.256.medianMs` is not settled.
+    - **Status.** No clean pass. Under the rule, `pack-libraries`' qualifying miss stops the task, so the owner decides how to proceed. Not done yet: the closures, the 040 log regeneration, Task 9's log regeneration and the backlog lines.
+    - `bun run check` after the harness fix (2026-12-04, host loaded): build, gen check, typecheck, lint and format pass. Tests: 2,709 pass, 6 skip, 1 fail of 2,716. The failure, `dialog_exit_animates_then_unmounts_and_reduced_motion_skips_exit` in `proof/tests/renderer-browser.test.tsx`, was a navigation timeout; this task does not touch the file. Rerun alone, it passed 15 of 15.
 
 - [ ] Task 11: Run the agent acceptance test on the 0.5.0 paths
   - Acceptance Criteria:
