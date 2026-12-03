@@ -1,0 +1,604 @@
+# Phase 7 Part AJ: Release 0.5.0
+
+Depends on: plans [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md)–[048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) complete (the 0.5.0 scope decision, the `0.4.1*.json` baselines and `register-0.5.0*.json` come from plan 043). Followed by plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md). Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md) LF-41 and four backlog items it raises: "Re-run the full benchmark suite on a quiet host", "Gate the remaining request-time pipeline budgets in `bench/host.bench.ts`", G29 in "Later-phase gaps from the Phase 0 reports", and "Run the new packages on macOS and Windows".
+
+## Objectives
+
+- Decide, with the owner, a benchmark gate rule that can pass, and which budgets CI enforces.
+- Run every bench stage independently and make a missed budget fail CI.
+- Gate the request-time pipeline rows that `bench/host.bench.ts` measures but does not enforce.
+- Add benches at the sizes an adopter runs: a tree at the 5,000-node cap, a burst of patches and a full re-sort, twelve surfaces on one page, 1,000 viewers of one placement, a store with simulated latency, a stream end to end and a production hydration. Each has a budget.
+- Run the companion packages on macOS and Windows, then claim the platforms or document what fails.
+- Run the native forced-colours and assistive-technology audit (G29), or record the owner's decision not to.
+- Document 0.5.0, prove every acceptance criterion of plans 043–048, record one clean benchmark pass, run the agent acceptance test, publish `0.5.0-rc.1` under `next`, then `0.5.0` under `latest`, and verify both from the registry.
+
+## Expected Outcome
+
+- `decision-logs/<date>-benchmark-gate-rule-and-0-5-0-release-gates.md` records the gate rule, the CI enforcement, the G29 disposition and the platform claim, approved by the owner.
+- `bun run bench` runs every stage and reports each exit code. CI's bench step has no `continue-on-error` for the budgets the decision makes enforceable.
+- `bench/host.bench.ts` gates every row that `plans/evidence/034-baseline.md` budgets.
+- `bench/scale.bench.ts` and `bench/page.bench.ts` exist, are stages of `bun run bench`, and carry owner-confirmed budgets recorded in `plans/evidence/049-scale-baseline.md`.
+- `plans/evidence/049-bench.md` is one clean pass under the decided rule. The backlog entry "Re-run the full benchmark suite on a quiet host" is closed, or stays open under a new owner decision log.
+- CI has a macOS job and a Windows job for the three companion packages; the READMEs claim what passed.
+- `plans/evidence/049-g29-audit.md` holds filled results, or the decision log says who owns the gap.
+- `CHANGELOG.md` § 0.5.0, `docs/compatibility.md` § 0.5.0, `docs/migration-0.5.md` and `docs/adopters-0.5.md` are complete.
+- `plans/evidence/049-acceptance.md` lists every acceptance bullet of plans 043–048 with its proof.
+- All four packages are on npm at `0.5.0` with provenance; `latest` and `next` point at `0.5.0`; `scripts/release/api/` holds the `0.5.0*.json` baselines and empty `register-0.5.1*.json` files.
+
+This plan implements the release step of roadmap Phase 7's 0.5.0 and the benchmark request LF-41. It changes no format, export or spec meaning: benches, CI and documents only. A defect that a bench or an acceptance row finds reopens the owning plan's task, or becomes a numbered follow-up here before the release candidate. Not shipped here: the shared render cache (LF-29) and the runner throughput work (LF-32), which are plan 050; this plan records their baselines. Spec sections touched: none in meaning; §13 (release automation and benchmarks) is the section the work serves. Publishing needs the owner's explicit go: Task 12 for the candidate and Task 13 for the release. Pushing `main` or a tag also needs the owner's go.
+
+## Rules for every task
+
+1. **A budget comes from a measurement.** A new budget is the measured figure under the decided rule plus stated headroom, confirmed by the owner in the task notes, as plan 034 Task 1 did. No existing threshold moves without a decision log.
+2. **Wall-clock assertions stay out of `bun run check`** (plan 033 G1). Benches live in `bench/` and run through `bun run bench`.
+3. **Realistic sizes first** (roadmap §1, "Budgets on realistic sizes"). The cap-size rows are stress rows with their own limits. They do not replace the 679-node rows.
+4. **Benches read public exports.** A bench that needs an API from plans 043–048 uses it as shipped. If the shape differs from what this plan assumes, amend the task before it starts.
+5. **No bench rewrites a tracked file.** A bench writes its record only to a path given with `--out` (backlog "Stop `bench/streaming.bench.ts` rewriting a tracked evidence file" shows the cost).
+
+## Handoffs from sibling plans
+
+The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
+
+- **Run plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md)'s gates**: `scripts/release/corpus-replay.ts` with its exceptions file, and `liveframe check` on the demo host's and the guide's documents.
+- **One migration heading for the starter catalog.** Plans 043 (`image.src`), [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) (parent kinds) and [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) (icon set) share one decision made in plan 043 Task 1. **Decided 2026-11-24** ([decision](../decision-logs/2026-11-24-2209-release-0-5-0-scope.md)): `starter.ui@2` ships beside an unchanged `starter.ui@1`; the heading explains moving a design system, implementations and stored trees to `@2` when the adopter chooses.
+- **Two behaviour-only breaks need regression evidence, not a register entry**: overlay responsive values following the surface (plan 048) and emits sent one at a time (plan [044](044-Phase-7-Part-AE-Intent-Boundary.md)).
+- **The acceptance map covers** plan 044's `conformance-host.test.ts` and `demo_host_passes_host_suite`, plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md)'s `servedSuite` and two-process test, and plan 043's replay test.
+- **Bench ownership.** Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) owns the end-to-end stream gate in `bench/stream-e2e.bench.ts` (plan [042](042-Phase-7-Part-AC-Release-0-4-1.md)'s `bench/stream-loop.bench.ts` stays as the 0.4.1 loop's record) and the hydration draw count, gated in every run of `bench/streaming.bench.ts`. Plan 045 adds three host rows. Plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md) tightens Task 4's 1,000-viewer row and adds no second bench.
+- **Plan 048's impact analysis (2026-12-03, [record](evidence/048-impact-analysis.md)) hands over three points.** Task 10 records plan 048's rows on the decided host: `bench/validator.bench.ts` (`icons.*`, and the absolute `agent-home` and `bindings` gates that missed on its base `f8226cc` and head alike at load 7–19), `bench/css.bench.ts` (`browserSwitch.*`, including `starterDensity`, whose maxima rose in two of three loaded head runs and matched the base in the quietest), `bench/motion.bench.ts` (the `keyframe*` rows) and `bench/dom.bench.ts` (`overlay.*`). Task 8's `docs/security.md` review covers plan 048's additions: gradients and named motions as role-only, generated CSS, the declared icon set, announcements as bounded text that is never an intent, the overlay helpers (dismissal never emits), and the strict-CSP finding that only server-rendered `style` attributes need `style-src-attr 'unsafe-inline'`. `starter.ui@1` gained additive props in plan 048 Task 5 (the pinned column), so describe it as keeping every prop type, not as unchanged.
+- **Plan [056](056-Phase-7-Part-AQ-Release-0-6-0.md) reuses** this plan's gate rule, its independent stage runner, the `declined` acceptance status, `plans/evidence/049-acceptance.md` and the `0.5.0*.json` baselines. Keep those names.
+
+## Tasks
+
+- [x] Task 1: Decide the benchmark gate rule and the 0.5.0 release gates (LF-41; backlog "Re-run the full benchmark suite on a quiet host")
+  - Acceptance Criteria:
+    - Functional:
+      - A decision log, approved by the owner, records:
+        1. **The gate rule.** One of the options below, or the owner's own. The rule must be one that a named host can pass: the log names the host and why the rule fits it.
+        2. **CI enforcement.** Which budget classes fail CI on every push, and which are judged only in the recorded release run.
+        3. **G29.** The owner runs the audit (machine, OS, browser and assistive technology named), names someone who will, or declines it again. A decline names who owns the gap.
+        4. **Platforms.** Whether a failing macOS or Windows job blocks the release, or is documented as a limitation.
+        5. **Open items.** Any LF item of plans 043–048 that was declined or moved, with its decision log, so Task 9 and Task 13 do not count it as missing.
+      - The proposal put to the owner for item 1 is the two-class rule: budgets on process CPU time or on a count are enforced everywhere; budgets on wall time or on a thin ratio are enforced only when the other processes on the host use less than a stated number of cores during the stage.
+      - `plans/backlog.md` gets a status line on each of the four entries this plan carries, naming this plan.
+    - Performance: n/a — decision. The log restates that no budget is relaxed by the rule change.
+    - Code Quality: one decision log. It supersedes the quiet definition of `decision-logs/2026-11-09-2106-close-plan-032-task-3-on-partial-quiet-host-proof.md` only if the owner changes it, and says so.
+    - Security: n/a — no runtime path. A bench gate that can pass is what protects the validation budget of law 2 from silent regression.
+  - Approach:
+    - Skills to Use:
+      - `create-decision-log` — a gate rule and a release gate are project decisions that need explicit approval.
+      - `liveframe-execution` — authority order and the roadmap's state rules.
+    - Library Documentation to Check Before Implementation:
+      - none. Read `scripts/bench-quiet.ts:1-22` (the rule and exit codes) and `:118-165` (per-stage CPU and the `foreign` figure).
+    - Documentation Reviewed:
+      - `plans/evidence/040-bench-attempt-best.md`: three attempts; peak whole-host CPU 53.6%; the validator stage read 1.520 and 1.751 µs/node against 1.5 at 13.1% host CPU. `plans/evidence/040-bench-task-8-rerun.md`: all 15 stages exit 0, peak 29.3%.
+      - `decision-logs/2026-11-09-2106-close-plan-032-task-3-on-partial-quiet-host-proof.md`: on the 16-CPU host one stage uses about 7.5% and the idle desktop about 3%, so the 10% rule leaves almost no margin. The alternative "quiet as host CPU excluding the benchmark" was offered and not chosen.
+      - `decision-logs/2026-11-21-2218-close-plan-040-task-5-on-partial-benchmark-evidence.md` and `decision-logs/2026-11-22-0347-go-on-0-4-0.md`: 28 acceptance rows of plan 040 are still pending.
+      - `.github/workflows/ci.yml:58-60`: `bun run bench` runs with `continue-on-error: true`, so no budget fails CI today.
+      - `bench/metrics.ts:22-35`: `timed()` already returns process CPU time, and `budget()` throws unless `--json` is given.
+    - Options Considered:
+      - Keep the 10% whole-host rule and wait for an idle host — rejected as the proposal: it has not passed in three releases, and on a 4-CPU CI runner one bench thread alone is 25% of the host, so it can never pass there.
+      - Quiet means other processes' CPU below a threshold, the benchmark excluded — part of the proposal, for wall-clock rows only. `bench-quiet.ts` already measures it as "Other processes (cores)".
+      - Gate everything on paired ratios against the last tag with `bench/ab.ts` — rejected as the only rule: its control was unusable at load 6–28 (backlog "Let `bench/ab.ts` decide 2% on a host that is never idle"), and an absolute budget is what an adopter plans on.
+      - A dedicated bare-metal runner — left to the owner: it costs money and upkeep, and the two-class rule does not need it.
+    - Chosen Approach:
+      - Put the two-class rule to the owner with the evidence above, and write the tasks below to that rule. If the decision differs, amend Tasks 2, 3 and 10 before they start.
+    - API Notes and Examples:
+      ```sh
+      bun scripts/bench-quiet.ts --max-foreign 1.0 --out plans/evidence/049-bench.md   # Task 2's flag; 1.0 core decided in the notes below
+      ```
+    - Files to Create/Edit:
+      - `decision-logs/<date>-benchmark-gate-rule-and-0-5-0-release-gates.md`: new, after approval.
+      - `plans/backlog.md`: status lines on the four carried entries.
+      - This plan: amended tasks if the decision differs (tentative).
+  - Test Cases to Write:
+    - n/a — decision task.
+  - Notes (executed 2026-12-03):
+    - [Decision log](../decision-logs/2026-12-03-1257-benchmark-gate-rule-and-0-5-0-release-gates.md), approved by the owner on 2026-12-03 through four explicit choices:
+      1. **Gate rule.** Two-class. `cpu` and `count` budgets are always enforced. `wall` and `ratio` budgets are enforced only in a stage where processes outside the stage's own process tree used ≤ 1.0 core; browsers and other children count as the stage's own. The host is the owner's workstation: Ryzen 9 PRO 7940HS, 16 logical CPUs, Linux. A non-qualifying stage is re-run on its own, up to three times. A miss on a qualifying run is final. A clean pass is one qualifying exit-0 run per stage. The rule supersedes the 10% whole-host definition of the plan 032 log, and it also defines the "clean quiet-host benchmark pass" in the 0.5.0 scope decision's 1.0 criteria. No budget is relaxed.
+      2. **CI.** `cpu` and `count` budgets fail CI on every push. `wall` and `ratio` budgets are judged only in Task 10's recorded run. Task 2 first checks one CI run. A `cpu` budget that misses only because of CI hardware is reported, not loosened, and becomes release-run-only.
+      3. **G29.** Declined again for 0.5.0. The owner wrote: "For now, ignore windows. Record for later support". The owner owns the gap. The backlog entry stays open at P2, and the gap is a known limitation in `CHANGELOG.md` 0.5.0.
+      4. **Platforms.** A red macOS or Windows job does not block the release. It is documented as a known limitation, and only green platforms are claimed.
+      5. **Open items.** No whole LF item of plans 043–048 was declined or moved. Two parts are excluded by decision: LF-36's 1.5× bound (moved to plan 050, decision 2026-11-29) and LF-43's "larger events" (declined, decision 2026-11-30, option 7).
+    - The 0.5-core draft threshold was dropped because the idle desktop alone uses 0.4–0.5 cores.
+    - Finding for Task 2: the browser stages (`css`, `dom`, `motion`) read 1.2–3.3 "other process" cores in both plan 040 records, while the other stages read 0.35–1.9. This is consistent with `proc.resourceUsage()` not counting the stage's Chromium processes. Unconfirmed: Task 2 must measure the whole process tree, or no browser stage can qualify.
+    - Finding for Task 2: some gates bypass `budget()`. `bench/starter-content.bench.ts`, `css-csp.bench.ts`, `format-install.bench.ts` and `stream-loop.bench.ts` call none, but contain `assert` or `throw` gates. Four bench files are not in the `bench` script: `authoring`, `css-csp`, `format-install` and `store-load`. The task text named only two.
+    - `plans/backlog.md`: status lines dated 2026-12-03 on the four carried entries ("Re-run the full benchmark suite on a quiet host", "Gate the remaining request-time pipeline budgets", G29, "Run the new packages on macOS and Windows").
+    - Tasks 2, 7 and 10 amended below to the decided rule.
+
+- [ ] Task 2: Run every bench stage independently and let CI enforce the budgets (LF-41)
+  - Acceptance Criteria:
+    - Functional:
+      - `bun run bench` runs every stage even when an earlier one fails, prints one line per stage with its exit code, and exits non-zero if any stage did. Today the `&&` chain in `package.json:179` stops at the first failure.
+      - `budget()` takes a class. Under the two-class rule a `cpu` or `count` budget always throws when missed. A `wall` or `ratio` budget throws only when the stage is told the host qualifies; otherwise it prints the figure and a `not enforced` line.
+      - `scripts/bench-quiet.ts` reads its stage list from the same source as `bun run bench`, applies Task 1's rule, and keeps its four exit codes. Its record header no longer says "Plan 032 Task 3". Under Task 1's decision:
+        - `--max-cpu` is replaced by `--max-foreign 1.0`, in cores.
+        - "Other processes" excludes the stage's whole process tree, including the browsers it launches, not only the direct child's `resourceUsage()`.
+        - A non-qualifying stage is re-run on its own, up to three times.
+        - A missed budget on a qualifying run is final.
+      - Every existing `budget(` call is classified (about 60 calls in 14 files). The class of each is listed in `plans/evidence/049-scale-baseline.md`. So are the timing gates written as bare `assert` or `throw` (for example in `starter-content`, `css-csp`, `format-install` and `stream-loop`): each becomes a classified `budget()`, or is recorded as a correctness check that is not a budget.
+      - `bench/store-load.bench.ts`, `bench/format-install.bench.ts`, `bench/authoring.bench.ts` and `bench/css-csp.bench.ts` are not in the `bench` script today. Each is added as a stage or deleted, with the reason in the task notes.
+      - CI's bench step drops `continue-on-error` and enforces `cpu` and `count`, never `wall` or `ratio`. Before it drops the flag, one CI run checks the `cpu` budgets. A `cpu` budget that misses only on CI hardware is reported to the owner, not loosened, and is marked release-run-only in the notes. LF-41 acceptance: CI fails on a regression of any budget the decision makes enforceable; the rest fail the recorded release run of Task 10.
+    - Performance: the harness adds no work inside a timed region. The stage list and total run time are recorded before and after.
+    - Code Quality: one stage list (an array in `scripts/bench.ts`), read by the runner and by `bench-quiet.ts`. No second budget helper.
+    - Security: n/a — bench tooling. No law test is weakened: `bun run check` is unchanged.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — Bun is the only tool runner; benches stay out of `bun run check`.
+      - `safe-refactor` — the classification changes no measured figure.
+    - Library Documentation to Check Before Implementation:
+      - GitHub Actions (`continue-on-error`, step exit status): the executor's first step, with `find-docs`; pin the answer in the notes. Not looked up while drafting.
+    - Documentation Reviewed:
+      - `package.json:179` (the chain); `scripts/bench-quiet.ts:66-73` (stages parsed from the `bench` script by splitting on `&&`); `bench/metrics.ts:32-35`.
+      - Backlog "Decide the validator gate's headroom and run bench stages independently": `core-queue.full` reads 1.47–1.62 µs/node against 1.5 on unchanged code. This task delivers its second half. Its first half (the headroom) is a threshold and stays the owner's, raised at Task 1 if they wish.
+    - Options Considered:
+      - Replace `&&` with `;` in the script — rejected: the exit status is then the last stage's only.
+      - Convert every wall budget to a CPU budget — rejected: browser frame times and `µs/node` medians are wall figures by nature, and a silent conversion would change what a published budget means.
+    - Chosen Approach:
+      - A small runner script and a class argument on `budget()`. Classes are declared at the call site, so a reader sees which rule protects a figure.
+    - API Notes and Examples:
+      ```ts
+      // bench/metrics.ts
+      export type BudgetClass = "cpu" | "count" | "wall" | "ratio";
+      export function budget(ok: boolean, message: string, kind: BudgetClass = "wall"): void;
+      // enforced when kind is cpu or count, or when LIVEFRAME_BENCH_ENFORCE_WALL=1 (set by bench-quiet.ts for a qualifying stage)
+      ```
+    - Files to Create/Edit:
+      - `scripts/bench.ts`: new; the stage list and the independent runner.
+      - `package.json`: `bench` becomes `bun scripts/bench.ts`.
+      - `bench/metrics.ts`: the class argument.
+      - `bench/*.bench.ts`: classify each `budget(` call.
+      - `scripts/bench-quiet.ts`: shared stage list, Task 1's rule, a neutral header.
+      - `.github/workflows/ci.yml`: the bench step.
+      - `src/__tests__/bench-harness.test.ts`: new.
+      - `plans/evidence/049-scale-baseline.md`: new; the class table.
+      - `plans/backlog.md`: a status line on "Decide the validator gate's headroom and run bench stages independently".
+  - Test Cases to Write:
+    - `bench_runner_runs_every_stage_after_a_failure`: two fixture stages, the first exits 1; fails if the second does not run or the exit status is 0.
+    - `cpu_and_count_budgets_always_throw`: fails if a missed `cpu` budget is only printed.
+    - `wall_budgets_are_reported_unless_the_host_qualifies`: fails if a missed `wall` budget throws without the flag, or does not throw with it.
+    - `every_bench_file_is_a_stage_or_listed_as_excluded`: reads `bench/*.bench.ts` against the stage list; fails when a new bench file is not run.
+
+- [ ] Task 3: Gate the remaining request-time pipeline budgets (backlog "Gate the remaining request-time pipeline budgets in `bench/host.bench.ts`")
+  - Acceptance Criteria:
+    - Functional:
+      - Each of the 20 rows budgeted in `plans/evidence/034-baseline.md` §4 has a `budget()` call in `bench/host.bench.ts`. Five have one today (`bench/host.bench.ts:561-574`); the other fifteen are emitted as metrics only (`:540-560`).
+      - The budgets are the confirmed figures of that table, for example `code_render_verified_ms` ≤ 20, `code_skipped_ms` ≤ 8, `code_split_render_key_ms` ≤ 1, `code_split_runner_ms` ≤ 5. All are process CPU medians, so their class is `cpu`.
+      - A row that fails on first run is not loosened. It is reported to the owner with the figure, and the owning plan's task is reopened or the budget is re-confirmed in the notes.
+      - If plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) (LF-30) changed the load path, the split rows still name the steps of spec §7.7 they measure.
+    - Performance: this task is the gate. The bench's run time grows by no more than 10%.
+    - Code Quality: the budgets sit next to the metrics they gate, in one table-driven loop; no figure is written twice.
+    - Security: the validate-tree row (`code_split_validate_tree_ms`) is the host's law 2 check; gating it means a slower validator cannot ship unnoticed.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md` for the host pipeline.
+      - `surgical-patch` — gates only; no measurement changes.
+    - Library Documentation to Check Before Implementation:
+      - none; read `bench/host.bench.ts:391-402` (`timeCode`, the median CPU sampler) and `:500-575`.
+    - Documentation Reviewed:
+      - `plans/evidence/034-baseline.md:47-79` (the 20 rows and their budgets); `plans/evidence/034-impact-analysis.md` F5; the backlog entry.
+    - Options Considered:
+      - Gate through `bench/ab.ts` ratios against `v0.4.1` — rejected: the table already holds owner-confirmed absolute CPU budgets.
+    - Chosen Approach:
+      - One `[metric, value, limit]` table that both records the metric and asserts the budget.
+    - API Notes and Examples:
+      ```ts
+      for (const [name, value, limit] of rows) {
+        metric(name, value);
+        budget(value <= limit, `${name} ${value.toFixed(3)} ms exceeds the ${limit} ms budget`, "cpu");
+      }
+      ```
+    - Files to Create/Edit:
+      - `bench/host.bench.ts`: the table and the fifteen gates.
+      - `plans/backlog.md`: close the entry with a pointer to the run.
+  - Test Cases to Write:
+    - `host_bench_gates_every_budgeted_row`: parses the metric keys of `plans/evidence/034-baseline.md` §4 and the bench's table; fails when a budgeted row has no gate.
+
+- [ ] Task 4: Add the server-side benches at adopter scale (LF-41)
+  - Acceptance Criteria:
+    - Functional:
+      - `bench/scale.bench.ts` is a stage. A generator builds deterministic trees of a requested node count from the proof catalog's queue rows, including one within 100 nodes of `DEFAULT_LIMITS.nodes` (`src/validate/tree.ts:30`). It measures and budgets:
+        1. **A tree at the cap:** `validateTree`, `render()` and `renderKey` on the cap tree, in µs per node and in ms.
+        2. **A burst of patches:** 200 one-row patches applied in sequence to the cap tree (`applyPatch`, and the incremental validation of plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md), LF-35), plus the patch bytes.
+        3. **A full re-sort:** `diffTrees` between the cap tree and the same rows in reverse order, the patch's operation count and bytes, and `applyPatch` of it.
+        4. **1,000 viewers of one placement:** `renderPlacement` for 1,000 viewer scopes with equal inputs, as total CPU and per viewer, and the retained heap per `Served` record.
+        5. **A store with simulated latency:** a bench-local wrapper that delays every `Store` call by a fixed time and counts calls. It reports round trips and wall time for one placement and for a twelve-placement page, through the batch calls of plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) (LF-30) where they exist (`Store.load`, `renderPlacements`). It also counts the `setState` path, which reads separately in two rounds because it brings its own state, and a `createSession` render over a `ServedStore` wrapped with the same delay, which pays one `get`, one revive (package read, validator compile, tree validation), the record's JSON copy and one `put`. The session row decides plan 045's Further Action "A host-owned revive cache": add the cache only if revive dominates that row.
+      - Each row has a budget in `plans/evidence/049-scale-baseline.md`, set under rule 1 and confirmed by the owner. Round-trip counts are `count` budgets.
+      - The 1,000-viewer row is a baseline for 0.5.0: it shows the cost before the shared render cache of plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md) (LF-29). Its budget is per viewer.
+      - A row that measures an API a plan declined is removed with a note, not faked.
+    - Performance: the stage finishes in under 60 s. The cap rows are stress rows under roadmap §1; the per-node figures are compared with the 679-node rows in the record, and a per-node cost more than 1.5× the realistic row is reported as a finding.
+    - Code Quality: one bench file and one fixture module under `bench/`; the latency wrapper is bench code, not a new export. Samplers reuse `timed()` and the median-of-batches pattern of `bench/host.bench.ts:391-402`.
+    - Security: the 1,000-viewer row asserts that two viewers with different resolved data get different trees (law 4), so the baseline cannot later be "improved" by sharing across data.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md` and `references/formats.md`.
+      - `investigate-first` — when a cap row is far from linear.
+    - Library Documentation to Check Before Implementation:
+      - Bun 1.4.2, heap measurement (`bun:jsc` `heapStats`, `Bun.gc(true)`): the executor's first step with `find-docs`; record the exact calls. Not looked up while drafting.
+    - Documentation Reviewed:
+      - LF-41's Problem list; `bench/validator.bench.ts:169-178` (`applyPatch` ≤ 0.5 ms and `diffTrees` ≤ 1.5 ms on 679 nodes); `bench/host.bench.ts:213-219` (pipeline overhead, `dependents` over 1,000 placements).
+      - The request's audit figures, to be reproduced, not trusted: 7.9 ms to accept a one-row patch at 4,903 nodes (LF-35); 6 ms for 200 operations on 5,000 rows (LF-38); 7.1 ms per verified render (LF-29).
+      - `src/store/index.ts` (`Store`), `src/host/render.ts` (`renderPlacement`, `Served`).
+    - Options Considered:
+      - Extend `validator.bench.ts` and `host.bench.ts` with cap rows — rejected: both are already long, and a separate stage keeps the realistic rows' run time and gates unchanged.
+      - Simulate latency with a real database — rejected: a host dependency in a bench, and the question is round trips, which a counting wrapper answers exactly.
+    - Chosen Approach:
+      - One scale stage built on public exports, with a deterministic generator so the cap tree is the same on every host.
+    - API Notes and Examples:
+      ```ts
+      // bench/fixtures/scale.ts
+      export function queueTree(nodes: number, revision?: number): UiTree;      // deterministic, validated by the caller
+      export function slowStore(inner: Store, ms: number): Store & { readonly calls: () => number };
+      ```
+    - Files to Create/Edit:
+      - `bench/scale.bench.ts`, `bench/fixtures/scale.ts`: new.
+      - `scripts/bench.ts`: the new stage.
+      - `plans/evidence/049-scale-baseline.md`: measured figures, proposed and confirmed budgets.
+      - `src/__tests__/bench-harness.test.ts`: the generator tests below.
+  - Test Cases to Write:
+    - `scale_tree_is_deterministic_and_valid_at_the_cap`: the generator's cap tree validates with default limits and is byte-identical on two calls; fails if the generator drifts or exceeds the cap.
+    - `scale_tree_one_over_the_cap_is_refused`: `limit-exceeded` at one node over; fails if the fixture and the limit disagree.
+    - `slow_store_counts_every_call`: fails if a `Store` method added by plan 045 bypasses the wrapper.
+
+- [ ] Task 5: Add the browser-side benches at adopter scale (LF-41)
+  - Acceptance Criteria:
+    - Functional:
+      - `bench/page.bench.ts` is a stage that runs in Chromium on the production React build. It measures and budgets:
+        1. **Twelve surfaces on one page:** mount of twelve `<Surface>`s, and a one-row patch to one of them while the other eleven stay untouched (their implementations render zero times, a `count` budget).
+        2. **The cap tree in the browser:** arrival validation plus commit for the cap tree, a burst of 100 one-row patches at ten a second and faster, and the full re-sort patch.
+        3. **A production hydration:** `hydrateRoot` of the 679-node tree and of the cap tree, with the render count per node. Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) (LF-39) sets the count: the node count plus one redraw per node whose implementation declares `{ portal: true }` (`plans/evidence/046-hydration.md`); this bench gates it on the production build.
+      - **A stream end to end** is a stage. Plan 046 (LF-36) owns that bench, `bench/stream-e2e.bench.ts`, and its budgets: on the per-frame row (one take per 1,024 characters) a 4,003-node stream under 500 ms in total and patch bytes under 2.5 times the document. The every-change row is recorded, not gated, and the 1.5 times bound moved to plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md)'s multi-node insert (decision 2026-11-29). This task only confirms it is in the stage list and classified; if it is missing, that is a finding against plan 046, not new work here.
+      - `bun run bench` runs `bench/streaming.bench.ts` with `--production` as a stage. Today the suite runs the development build only, though the flag exists (`bench/streaming.bench.ts:27`, gates at `:368-390`).
+      - Each row has a budget in `plans/evidence/049-scale-baseline.md`, confirmed by the owner. Frame-time rows use p95 against 16.67 ms, as `bench/streaming.bench.ts:484` does.
+    - Performance: the stage finishes in under 120 s. No existing browser row's figure changes.
+    - Code Quality: the client reuses `browserHost` and the sample types of `bench/streaming.bench.ts:154-171`; one client file. No test-only export is added to `src/`.
+    - Security: the twelve-surface row asserts that a patch for one surface id is refused by the other eleven (law 2, `stale-patch` or a surface mismatch), so isolation is measured, not assumed.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`.
+      - `find-docs` — React and Playwright, below.
+    - Library Documentation to Check Before Implementation:
+      - React 19.3 (`hydrateRoot`, `flushSync`, the Profiler in production builds) and Playwright 1.64 (`page.evaluate`, CPU throttling through a CDP session): the executor's first step; record version and API. Not looked up while drafting.
+    - Documentation Reviewed:
+      - `bench/streaming.bench.ts:329-390` (mount summary; since plan 046 Task 8, `createRoot` draws each node once and `hydrateRoot` once plus one redraw per portal-declaring node, gated in every run); `plans/evidence/035-browser-baseline.md`.
+      - `bench/dom.bench.ts`, `bench/motion.bench.ts` (the `/dom` and motion clients, same host helper).
+      - LF-41's Problem says "Hydration is measured on the development build only". That holds for `bun run bench`, not for the bench file, which already has a production mode. So this task adds a stage and cap-size rows, not a new measurement method.
+    - Options Considered:
+      - Add the rows to `streaming.bench.ts` — rejected: it is 500 lines and writes its own report format; a second stage keeps both readable.
+      - Measure twelve surfaces under jsdom — rejected: frame time and style recalculation are what a page with twelve surfaces pays.
+    - Chosen Approach:
+      - One page stage on the production build, reusing the existing browser host.
+    - API Notes and Examples:
+      ```sh
+      bun --conditions liveframe:source bench/page.bench.ts --out /tmp/page.md
+      ```
+    - Files to Create/Edit:
+      - `bench/page.bench.ts`, `bench/page-client.tsx`: new.
+      - `scripts/bench.ts`: the page stage and the `--production` streaming stage.
+      - `plans/evidence/049-scale-baseline.md`: figures and budgets.
+  - Test Cases to Write:
+    - `every_bench_file_is_a_stage_or_listed_as_excluded` (Task 2) covers the new file.
+    - The bench's own assertions: `untouched_surfaces_render_zero_times`, `a_patch_for_another_surface_is_refused`, `hydration_renders_each_node_once_in_production` (once, plus one redraw per portal-declaring node). Each is a `count` budget and fails on any host.
+
+- [ ] Task 6: Run the companion packages on macOS and Windows (backlog "Run the new packages on macOS and Windows")
+  - Acceptance Criteria:
+    - Functional:
+      - CI has a `platforms` job with a matrix of `macos-latest` and `windows-latest`. It installs with Bun, builds, and runs the tests and the archive gate of `@arnilo/liveframe-runner-quickjs`, `@arnilo/liveframe-starter` and `@arnilo/liveframe-a2ui`.
+      - Each failure is fixed in the package, or documented with the failing case and its cause. The runner paths to check first: `Bun.spawn([process.execPath, …])` and IPC (`packages/runner-quickjs/src/index.ts:87`), `proc.kill("SIGKILL")` (`:77`, `:148`), and the wasm and kit paths through `import.meta.resolve` (`packages/runner-quickjs/src/child.ts:12-14`).
+      - `packages/runner-quickjs/README.md:42` ("Only Linux has been measured") and the starter and A2UI READMEs say what passed on each platform, with the CI run id. A platform is claimed only if its job is green.
+      - Per Task 1 (decided 2026-12-03), a red job does not block the release. It is listed in `CHANGELOG.md` as a known limitation.
+    - Performance: the Linux runner budgets (`bench/runner.bench.ts:179-200`) are not run on the new platforms; the READMEs keep saying the timings are Linux figures.
+    - Code Quality: no platform branch in `src/` unless a failure needs one; a branch has a test on the platform that needs it.
+    - Security: the isolation cases of `runnerSuite()` (kill on timeout, recovery on a fresh child) must pass on a platform before the README calls the runner an isolation boundary there. A platform where the kill does not hold is documented as not isolated.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — Bun only; no Node-only tool in the new job.
+      - `investigate-first` — a platform failure is diagnosed before it is patched.
+    - Library Documentation to Check Before Implementation:
+      - Bun 1.4.2, `docs/runtime/child-process.mdx` (`/oven-sh/bun/bun-v1.4.2`, checked 2026-11-22 via Context7): `Bun.spawn` takes `ipc`, `killSignal`, `windowsHide` and `windowsVerbatimArguments`; `proc.kill()` takes a signal name or number. The page does not say how `SIGKILL` maps on Windows. Confirm that on the Windows job before relying on it.
+      - `oven-sh/setup-bun` on Windows and macOS runners, and Playwright browser install on both: the executor's first step with `find-docs`.
+    - Documentation Reviewed:
+      - The backlog entry (031 F6); `.github/workflows/ci.yml:11-23` (one `ubuntu-latest` job, Bun 1.4.2).
+      - `scripts/release/archive-gate.ts:51-77` (spawns `bun` and uses `tmpdir()`; no shell). Core tests do spawn the `timeout` binary (`src/__tests__/docs-links.test.ts`), which is why this job runs the packages' tests, not `bun run check`.
+    - Options Considered:
+      - Run the whole `bun run check` on three platforms — rejected for this plan: it triples a 75-minute job and the core's portability is covered by the host-API-free scan; the backlog entry asks for the packages.
+      - Claim the platforms from local runs — rejected: a claim an adopter relies on needs a job that keeps it true.
+    - Chosen Approach:
+      - A small matrix job for the three packages, then READMEs that say exactly what it proves.
+    - API Notes and Examples:
+      ```yaml
+      platforms:
+        strategy: { fail-fast: false, matrix: { os: [macos-latest, windows-latest] } }
+        runs-on: ${{ matrix.os }}
+      ```
+    - Files to Create/Edit:
+      - `.github/workflows/ci.yml`: the `platforms` job.
+      - `packages/runner-quickjs/README.md`, `packages/starter/README.md`, `packages/a2ui/README.md`: platform statements.
+      - `packages/*/src/**` (tentative — only where a platform failure is a defect).
+      - `plans/backlog.md`: close or update the entry.
+  - Test Cases to Write:
+    - `ci_runs_the_companion_packages_on_three_platforms`: reads `ci.yml`; fails if the matrix loses a platform or a package.
+    - A regression test per platform defect fixed, named in the notes.
+
+- [ ] Task 7: Run the native forced-colours and assistive-technology audit (backlog G29, in "Later-phase gaps from the Phase 0 reports")
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/049-g29-audit.md` extends the 61-row definition of `plans/evidence/020-g29-audit.md` with rows for what shipped since 0.2.0: recipe motion under reduced motion, the `/dom` adapter, the starter's controls and table, and from 0.5.0 the overlay helpers and announcement queue of plan [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) (LF-50) and its new layout props (LF-45).
+      - Under Task 1's disposition, one of:
+        - the audit is run on native Windows with forced colours and at least one screen reader, the machine, OS, browser and assistive-technology versions are recorded, and every row has a result; each fail is fixed before the candidate or deferred with the owner's approval;
+        - the owner declines again: the decision log names who owns the gap, `CHANGELOG.md` 0.5.0 lists it as a known limitation, and the backlog entry stays open at P2.
+      - **Decided 2026-12-03** ([decision](../decision-logs/2026-12-03-1257-benchmark-gate-rule-and-0-5-0-release-gates.md)): the decline path. The owner owns the gap, and G29 stays open at P2 as later Windows support. This task writes the extended definition with empty result cells and the `CHANGELOG.md` known-limitation line.
+      - The agent cannot run Windows or a screen reader from this host. It prepares the pages, the checklist and the automated baseline, and never fills a result cell it did not observe.
+    - Performance: n/a — manual audit.
+    - Code Quality: one record; the automated baseline table is extended, not copied.
+    - Security: n/a — no authority path. Law 3 is the related one: forced colours must override theme colours, which the automated baseline already proves in Chromium and Firefox.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/styling.md` for the forced-colours rules.
+      - `run` — the demo host and the starter pages the auditor opens.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - Plan 020 Task 2 and `plans/evidence/020-g29-audit.md` (written 2026-10-29; run waived by the owner, verbatim "I don't care about windows").
+      - The backlog entry; the request document's backlog table (G29 raised to P2 because an adopter's accessibility acceptance needs forced colours and screen-reader behaviour).
+    - Options Considered:
+      - Close G29 on the Chromium `forced-colors` emulation alone — rejected: emulation does not show the OS palette, native control geometry or a screen reader's output, which is the gap.
+    - Chosen Approach:
+      - Extend the definition, then run it or record the decline. Either outcome settles the item for the adoption gate.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `plans/evidence/049-g29-audit.md`: new.
+      - `plans/backlog.md`: the G29 bullet.
+      - `CHANGELOG.md`: a known-limitation line if declined (carried into Task 8).
+  - Test Cases to Write:
+    - n/a — manual audit. A defect it finds gets a regression test in the owning suite where automation can reach it.
+
+- [ ] Task 8: Make the release gates green and write the release documentation
+  - Acceptance Criteria:
+    - Functional:
+      - With the owner's go to push `main`, CI is green on the pushed commit: Chromium, WebKit, Firefox, the archive gate for all four packages, peer floors, demo, guide, the enforced bench classes and the `platforms` job (or its Task 1 disposition). The run id is in the notes.
+      - `CHANGELOG.md` has `## 0.5.0 — unreleased` with a line for every `register-0.5.0*.json` entry, and `Changed` (action needed) entries that link each break's heading in `docs/migration-0.5.md`.
+      - `docs/migration-0.5.md` has, for every `removed` or `changed` register entry, a before, an after, a sample that CI parses and an adopter checklist. A `widened` union that breaks narrowing code gets an "Other changes to check" bullet (plan 047 Task 9a wrote the one for `TreeIntent`, `EventMeta.type` and `Events<D>` gaining `navigate`). `docs/adopters-0.5.md` has one row per LF item of plans 043–048 (the problem in general terms, the shipped API, the spec section, the limitation) and a "Not delivered" table with every declined or moved item.
+      - `docs/compatibility.md` gains `## 0.5.0`: what breaks, what is additive, four packages at one version, companions peering on `~0.5.0` (`~0.5.0-0` for the candidate), and the 0.5.x promise (patches compare against the `0.5.0*.json` baselines through `register-0.5.1*.json`, additive only).
+      - `README.md`, `SECURITY.md` and the package READMEs are current. `docs/security.md` is reviewed against what 0.5.0 shipped: placement hash pins and `admit`, URL host rules, confirmed intents and intent identity, the persisted served record, the client transport helper, URL-bound state and the navigation intent, and plan 048's additions (see its handoff above).
+      - `docs-wording`, `docs-links` and `docs-spec-structure` pass. No doc calls a shipped API "planned".
+    - Performance: n/a — documentation and gates. Published figures cite Task 10's record only.
+    - Code Quality: docs only; every migration sample is tested; no retry wrapper is added to make a gate pass.
+    - Security: the `docs/security.md` review above, against the four laws; no law-enforcing test is skipped or loosened to get CI green.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — docs are for outsiders; the spec wins on conflict.
+      - `investigate-first` — a red gate is diagnosed as load or defect before any edit.
+    - Library Documentation to Check Before Implementation:
+      - none. Local: `register-0.5.0*.json`, `docs/migration-0.4.md` and `docs/adopters-0.4.md` (the row and heading formats).
+    - Documentation Reviewed:
+      - Plan 040 Tasks 2 and 3 and their notes (the gate fixes and the documentation pattern); `docs/compatibility.md` "The 0.3.0 gate" (what a break entry needs) and "Release process".
+      - `src/__tests__/migration-guide.test.ts`, `src/__tests__/docs-wording.test.ts` (the checks 0.4.0 added).
+    - Options Considered:
+      - Leave the migration guide to each plan's tasks and skip a release-level pass — rejected: plans 043–048 add their headings, but only this pass can check that every register entry has one and that the adopter notes cover every LF item.
+    - Chosen Approach:
+      - The 0.4.0 pattern: reproduce and fix or record each red gate, then one documentation pass driven by the registers.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `CHANGELOG.md`; `docs/compatibility.md`; `docs/migration-0.5.md`; `docs/adopters-0.5.md`; `README.md`; `SECURITY.md`; `docs/security.md`; `packages/*/README.md`.
+      - `src/__tests__/migration-guide.test.ts`; `src/__tests__/docs-wording.test.ts`.
+  - Test Cases to Write:
+    - `every_0_5_migration_sample_compiles`: fails on a sample that imports a name the checkout does not export.
+    - `every_0_5_break_has_a_migration_heading_and_a_changelog_line`: reads the registers; fails on a `removed` or `changed` entry with neither.
+    - `adopter_notes_0_5_name_every_request_item_of_plans_043_to_048`: fails when an LF id held by those plans is absent from both tables.
+
+- [ ] Task 9: Prove every acceptance criterion of plans 043–048 against the checkout
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/049-acceptance.md` is generated with one row per acceptance bullet of plans 043–048, joined through `plans/evidence/049-acceptance-map.json`. This plan's own bench bullets (Tasks 2–5) are rows too.
+      - Every row is `pass`, `n/a`, `pending` (a bench row waiting on Task 10), `declined` with its decision log, or names a follow-up task added above Task 12 and executed before the candidate.
+      - The 28 rows of `plans/evidence/040-acceptance.md` that are still `pending` are listed with the stage that will settle each in Task 10.
+    - Performance: bench rows cite `plans/evidence/049-bench.md`.
+    - Code Quality: the same generator and map format as plans 032 and 040; a `declined` status is the only addition, and only if the generator lacks one.
+    - Security: every row that enforces a law cites a test that fails when the law is broken, for example a swapped package under a pinned hash runs no code, an off-list URL is `invalid-prop`, an unconfirmed irreversible intent is refused before `authorize`, and a duplicate intent dispatches once.
+  - Approach:
+    - Skills to Use:
+      - `verify-and-stop` — proof only, no scope growth.
+      - `liveframe-execution`.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - Plan 040 Task 4 notes (440 rows; map rules; re-run on miss); `scripts/release/acceptance.ts:439-451` (`--plans`, `--map`, `--bench`, `--out`, `--skip-runs`).
+    - Options Considered:
+      - A manual checklist — rejected for the reason plans 032 and 040 give: a script can be re-run.
+    - Chosen Approach:
+      - The generated acceptance log.
+    - API Notes and Examples:
+      ```sh
+      bun scripts/release/acceptance.ts --plans 043-049 --map plans/evidence/049-acceptance-map.json \
+        --bench plans/evidence/049-bench.md --out plans/evidence/049-acceptance.md
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/049-acceptance-map.json` (new); `plans/evidence/049-acceptance.md` (generated).
+      - `scripts/release/acceptance.ts` (tentative — only for the `declined` status).
+      - `src/__tests__/acceptance-script.test.ts`.
+  - Test Cases to Write:
+    - `acceptance_map_covers_every_bullet_of_plans_043_to_049`: the real plans against the real map, without running the proofs; fails on an unmapped bullet or a stale key.
+    - `a_declined_row_names_an_existing_decision_log`: fails when the cited file is missing.
+
+- [ ] Task 10: Run the whole suite under the decided rule and record a clean pass (LF-41; backlog "Re-run the full benchmark suite on a quiet host")
+  - Acceptance Criteria:
+    - Functional:
+      - `bun scripts/bench-quiet.ts --out plans/evidence/049-bench.md` runs every stage, including the scale, page, stream and production-hydration stages. LF-41 acceptance: the record is a clean pass under Task 1's rule, with the host named.
+      - A budget that fails on a qualifying host stops the task: the owning plan's task is reopened. No threshold changes without an owner decision log.
+      - On a clean pass these close with a pointer to the record: the backlog entries "Re-run the full benchmark suite on a quiet host" and "Re-measure the browser renderer's wall times on a quiet host and make the focus gate load-resistant"; plan 025 Task 8; 036 F12; 037 F5; the 28 pending rows of plan 040, by regenerating `plans/evidence/040-acceptance.md` against the new record.
+      - If no clean pass is obtained after the attempts Task 1 allows (three runs per stage that does not qualify), the best record goes to Task 13's readiness review and the entries stay open under a new decision log. A release note then claims no performance proof.
+      - Task 9's log is regenerated so its `pending` rows turn `pass`.
+      - Plan 047's 2% budget for documents that use none of its additions is settled here, paired against `09cd978` (plan 047's base): `bench/validator.bench.ts` (and its `parents` row) and `bench/selection.bench.ts` (and its `localToggle.256.medianMs` row). Plan 047 Task 9's A/B is in `plans/evidence/047-impact-analysis.md`.
+    - Performance: this task is the proof. The record lists every budget, its class, the figure and the limit.
+    - Code Quality: the existing sampler; no new harness beyond Task 2.
+    - Security: n/a.
+  - Approach:
+    - Skills to Use:
+      - `verify-and-stop`.
+      - `investigate-first` — if a budget fails on a qualifying host.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - Plan 032 Task 3 and plan 040 Task 5 notes: load average is not usable; spin the governor up before the first stage; `pack-libraries` and `template` are thin-margin ratio gates; `core-queue.full` sits at its limit on unchanged code.
+      - `plans/evidence/040-bench-attempt-best.md`, `plans/evidence/040-bench-task-8-rerun.md`.
+    - Options Considered:
+      - Release with the proof open a fourth time — only by an explicit owner decision log; the request's adoption gate asks for the pass.
+    - Chosen Approach:
+      - One recorded run under the rule Task 1 chose so that it can pass.
+    - API Notes and Examples:
+      ```sh
+      bun scripts/bench-quiet.ts --out plans/evidence/049-bench.md
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/049-bench.md`, or `049-bench-attempt-*.md` if not clean.
+      - `plans/evidence/040-acceptance.md` (regenerated); `plans/backlog.md`; `plans/025-Phase-7-Part-L-Release-0-2-3-Simplification-And-Release.md` (Task 8 note).
+  - Test Cases to Write:
+    - n/a — measurement task.
+
+- [ ] Task 11: Run the agent acceptance test on the 0.5.0 paths
+  - Acceptance Criteria:
+    - Functional:
+      - A fresh agent works from only the packed archives' READMEs and docs, the `liveframe mcp` tools and a demo-shaped host built by `scripts/agent-acceptance/prepare.ts`. Using the APIs as plans 043–048 shipped them, it:
+        1. starts authoring with an explicit runner (LF-26) and writes a widget that uses an array in local state with a bulk selection (LF-43), a layout prop new in 0.5.0 (LF-45), a declared icon name (LF-51) and a navigation intent (LF-48), then validates, renders and captures it;
+        2. runs `liveframe check` on a directory of documents with one deliberate failure and fixes it from the reported migration heading (LF-63);
+        3. installs the widget, places it with a pinned hash (LF-19), and sees a swapped package refused;
+        4. builds the browser side with the client transport helper (LF-62) on a session-backed host (LF-28), fires two fast emits and sees both take effect (LF-42), and sees an irreversible action refused without confirmation and dispatched once with it (LF-22, LF-23).
+      - A step whose LF item was declined is dropped with a note. The transcript, tool calls and outcome are in `plans/evidence/049-agent-acceptance.md`.
+    - Performance: n/a.
+    - Code Quality: scripted parts extend `scripts/agent-acceptance/` (`prepare.ts`, `mcp-session.ts`, `digest-run.ts`); nothing is copied.
+    - Security: law 4 — the transcript shows that no MCP tool dispatched an action, that the swapped package ran no code, and that the unconfirmed intent never reached `dispatch`.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution`.
+      - `run` — the demo-shaped host.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - Plan 040 Task 6 and `plans/evidence/040-agent-acceptance.md` (the four-path pattern and its two host-guide discrepancies).
+    - Options Considered:
+      - Rely on the per-plan tests — rejected: they prove the code, not that an outsider can use it from the docs.
+    - Chosen Approach:
+      - The established fresh-agent pattern on the 0.5.0 paths. A capability gap is a finding; the owner decides whether it is fixed before the candidate.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `plans/evidence/049-agent-acceptance.md`.
+      - `scripts/agent-acceptance/prepare.ts` and `scripts/agent-acceptance/fixtures/*` (extended for the paths above).
+  - Test Cases to Write:
+    - n/a — acceptance run.
+
+- [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
+  - Acceptance Criteria:
+    - Functional:
+      - Prerequisite, before the tag: all four packages' trusted publishers still allow `npm publish` and `npm dist-tag`.
+      - One commit: all four packages at `0.5.0-rc.1`, companions peering on `~0.5.0-0`; `src/__tests__/workspace.test.ts`, the companion READMEs and `bun.lock` updated; baselines `0.5.0.json`, `0.5.0-runner-quickjs.json`, `0.5.0-starter.json` and `0.5.0-a2ui.json` generated from the checkout; empty `register-0.5.1*.json`; `api-stability.test.ts` switched to the 0.5.0 baselines with the earlier baselines and registers kept as history.
+      - `release:versions --tag v0.5.0-rc.1` passes. With the owner's go, the tag is pushed and the protected workflow publishes all four packages under `next` with provenance.
+      - From a fresh directory: each package's archive gate against the registry; the installed API against the baselines; `getting-started-test.ts --registry` and `demo-test.ts --registry`; `npm audit signatures --include-attestations` with an empty cache; `npm view <pkg> dist-tags` for all four reads `next` = `0.5.0-rc.1`.
+      - `plans/evidence/049-release-candidate.md` records the commands and outputs.
+    - Performance: n/a.
+    - Code Quality: CI publishes; no manual publish.
+    - Security: every package has provenance attestations at `0.5.0-rc.1`.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution`.
+      - `verify-and-stop`.
+    - Library Documentation to Check Before Implementation:
+      - npm trusted publishing and `npm dist-tag` (`find-docs`, the npm CLI version `publish.yml` pins): re-check at execution, as plan 040 Task 7 did with npm 12.2.1.
+    - Documentation Reviewed:
+      - Plan 040 Task 7 and its notes; `plans/evidence/040-release-candidate.md`; `.github/workflows/publish.yml`; `docs/compatibility.md` "Release process"; `scripts/release/versions.ts` (the exact companion peer range rule).
+    - Options Considered:
+      - Generate the baselines after the final tag — rejected for the reason plan 040 gives: baselines in the bump commit pin the API before anything can drift.
+    - Chosen Approach:
+      - The established release-candidate pattern.
+    - API Notes and Examples:
+      ```sh
+      bun run build && bun scripts/release/api-surface.ts . --out scripts/release/api/0.5.0.json --from "v0.5.0-rc.1 checkout"
+      git tag v0.5.0-rc.1 && git push origin main v0.5.0-rc.1   # owner's go
+      ```
+    - Files to Create/Edit:
+      - `package.json` and `packages/*/package.json`; `packages/*/README.md`; `bun.lock`; `src/__tests__/workspace.test.ts`.
+      - `scripts/release/api/0.5.0*.json` (×4); `scripts/release/api/register-0.5.1*.json`.
+      - `src/__tests__/api-stability.test.ts`; `docs/compatibility.md`; `plans/evidence/049-release-candidate.md`.
+  - Test Cases to Write:
+    - `baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register`, one per package.
+    - `register_0_5_1_holds_only_additive_entries`.
+
+      Each breaks on an unregistered declaration change.
+
+- [ ] Task 13: Review readiness with the owner, then publish `0.5.0` and verify it from the registry
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/049-release-readiness-review.md` lists every item as `fixed` with evidence, `declined` with its decision log, or `deferred` with the owner's approval: every LF item and backlog item that plans 043–049 hold; every open backlog P1; every impact finding of plans 043–048; Task 10's budget table; Task 7's audit result; Task 6's platform result; Task 12's registry verification; the four laws reviewed against those rows. The owner answers go or no-go, recorded verbatim. A deferral past 0.5.0 gets a decision log.
+      - After the go: all four packages at `0.5.0`, peers `~0.5.0`, `CHANGELOG.md` dated; baselines regenerated only if a declaration changed since the candidate; `release:versions --tag v0.5.0`, `bun run check`, `release:gate`, peer floors and `demo:test` pass on the commit; the tag is pushed, CI publishes under `latest`, and `next` moves to `0.5.0`.
+      - Task 12's registry verification is repeated and recorded in `plans/evidence/049-release.md`. `roadmap.md` §3 records Phase 7's 0.5.0 as published.
+    - Performance: cites Task 10.
+    - Code Quality: CI only.
+    - Security: provenance verified for each package; the four laws reviewed in the readiness document.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution`.
+      - `verify-and-stop`.
+      - `create-decision-log` — for the go and for deferrals.
+    - Library Documentation to Check Before Implementation:
+      - none beyond Task 12.
+    - Documentation Reviewed:
+      - `plans/evidence/040-release-readiness-review.md` (sections: owner go, release scope, open P1 backlog, impact findings, budget evidence, registry verification, four laws); `plans/evidence/040-release.md`; `decision-logs/2026-11-22-0347-go-on-0-4-0.md`.
+    - Options Considered:
+      - Separate review and publish tasks — merged, as plan 040 did: the publish is mechanical once the go is given, and the go stays a hard stop inside the task.
+    - Chosen Approach:
+      - The established readiness review and final-release pattern.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `plans/evidence/049-release-readiness-review.md`; `plans/evidence/049-release.md`.
+      - `package.json` (×4); `packages/*/README.md`; `bun.lock`; `src/__tests__/workspace.test.ts`; `CHANGELOG.md`; `docs/compatibility.md`.
+      - `scripts/release/api/0.5.0*.json` (only if changed); `roadmap.md`; `decision-logs/<date>-go-on-0-5-0.md`.
+  - Test Cases to Write:
+    - n/a — release verification. Task 12's API tests re-run on the final commit.
+
+- [ ] Task 14: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional:
+      - The twelve impact areas are swept against the whole 0.5.0 release (plans 043–049, the four published packages, the registry archives and the outsider docs) and recorded in `plans/evidence/049-impact-analysis.md`, each area filled or `None — <reason>`.
+      - Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to `plans/backlog.md` and Further Actions.
+      - `plans/README.md` and `roadmap.md` §3 record plan 049's actual status.
+    - Performance: the sweep lists every budget added in Tasks 3–5 with its figure in Task 10's record, and every baseline that plan 050 inherits (1,000 viewers, runner throughput).
+    - Code Quality: findings cite `file:line`; the sweep checks that every register entry has a migration or changelog line.
+    - Security: the four laws reviewed across every 0.5.0 surface, each with the rejection test that holds it.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis" and the backlog handoff.
+      - `liveframe-execution`.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; the impact analyses of plans 043–048; `plans/evidence/040-impact-analysis.md` (the release-level pattern).
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One release-level sweep after Task 13.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `plans/evidence/049-impact-analysis.md`; `plans/backlog.md`; `roadmap.md`; `plans/README.md`; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `timeout 1500 bun run check`
+- `LIVEFRAME_BROWSER=webkit timeout 1500 bun run test` and `LIVEFRAME_BROWSER=firefox timeout 1500 bun run test`
+- `timeout 2400 bun scripts/release/peer-floors.ts`
+- `timeout 900 bun run release:gate`, `timeout 900 bun run demo:test`, `timeout 900 bun run guide:test`
+- `timeout 1800 bun run bench` (every stage runs; enforced classes fail the run)
+- `bun scripts/bench-quiet.ts --out plans/evidence/049-bench.md`
+- `bun scripts/release/acceptance.ts --plans 043-049 --map plans/evidence/049-acceptance-map.json --bench plans/evidence/049-bench.md --out plans/evidence/049-acceptance.md`
+- `timeout 120 bun scripts/release/versions.ts --tag v0.5.0`
+- `timeout 900 bun scripts/getting-started-test.ts --registry` and `timeout 900 bun scripts/demo-test.ts --registry`
+- `npm view @arnilo/liveframe dist-tags`, and the same for `-runner-quickjs`, `-starter` and `-a2ui`
+- The CI run on the tagged commit, including the `platforms` job
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.
