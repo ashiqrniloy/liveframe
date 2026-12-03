@@ -751,6 +751,27 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - On that runner both versions are above the 5% limit.
     - **Across four runner CPUs**, `streamElements, a take per push` read 3.04× (Xeon 8573C), under 3× (EPYC 9V74 and Xeon 8370C), 3.09× (Xeon 6975P-C), and 3.00× on the workstation. It is a 0.5.0 budget with no margin on some hardware.
     - **Status.** No clean pass. Two budgets fail on fixed limits the base cannot reach, so the owner decides. Not done yet: the closures, the 040 log regeneration, Task 9's log regeneration and the backlog lines.
+    - **[Decision 2026-12-04, 03:53](../decision-logs/2026-12-04-0353-judge-budgets-newer-than-the-base-by-the-head-majority.md).** A missed budget the base never reaches fails when most of the head's three re-runs miss it. `judge()` applies it. Test cases were added to `a_missed_wall_budget_fails_only_when_the_head_misses_it_more_often_than_the_base`.
+      - Under this rule, attempt 4's `dom-production` miss passes (0 of 3).
+      - `streamElements, a take per push` still fails (3 of 3), so plan 046 Task 5 is reopened as Task 10a below. Task 10 records again after Task 10a.
+
+- [ ] Task 10a: Make `streamElements` with a take per push hold its 3× budget on every runner (found by Task 10; reopens plan 046 Task 5)
+  - Acceptance Criteria:
+    - Functional:
+      - `bench/stream-elements.bench.ts`, `streamElements, a take per push`, reads at most 3× `renderElements` with margin: at most 2.7× on the workstation and on the hosted runner. The budget does not move.
+      - The pull stream's contract (spec §7.2) is unchanged:
+        - every taken tree is valid and fits `limits.bytes` (`taken_trees_fit_the_byte_budget`);
+        - `end()` equals `renderElements` (`stream_end_equals_renderElements`);
+        - tree-rule parity holds (`tree-rule-parity.test.ts`).
+    - Performance: `bench/ab.ts 60100ee bench/stream-elements.bench.ts --gate stream.agentHome.streamCpuMs` shows head/base below 1, or the wall ratio row drops below 2.7×. The `renderElements` rows do not regress.
+    - Code Quality: the change stays in `src/sdk/stream.ts`'s stream build. No new export.
+    - Security: law 2. Every taken tree still passes the byte budget and the compiled validator.
+  - Approach:
+    - Skills to Use: `liveframe-execution` (`references/sdk.md`); `investigate-first` (find where take per push spends its time before changing anything).
+    - Documentation Reviewed: plan 046 Task 5 notes. The byte-budget fix (`shell()` measuring each drawn shell's bytes with `walkJson`) moved the ratio from 2.75× to 2.90×, "so its 3 times budget has a thin margin". Evidence: `plans/evidence/049-bench-attempt-1.md` (3.04×), `049-bench-attempt-4.md` (3.09×).
+    - Chosen Approach: profile one take per push over the agent-home document. Then remove repeated work across takes, for example re-measuring shells whose bytes have not changed since the last take.
+  - Test Cases to Write:
+    - The existing stream contract tests above must still pass. Add a test only if the change adds a cache, and make it fail when a cached measure goes stale (a shell that grows between two takes).
     - `bun run check` after the harness fix (2026-12-04, host loaded): build, gen check, typecheck, lint and format pass. Tests: 2,709 pass, 6 skip, 1 fail of 2,716. The failure, `dialog_exit_animates_then_unmounts_and_reduced_motion_skips_exit` in `proof/tests/renderer-browser.test.tsx`, was a navigation timeout; this task does not touch the file. Rerun alone, it passed 15 of 15.
 
 - [ ] Task 11: Run the agent acceptance test on the 0.5.0 paths

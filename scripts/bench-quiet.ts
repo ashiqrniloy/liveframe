@@ -13,7 +13,8 @@
  * not. A run that does not qualify is otherwise repeated, up to `--retries` more times. A qualifying run with no
  * `wall` or `ratio` miss passes. A qualifying run with one is compared against `--base` on the same host: the stage
  * runs three more times on the head and three on the base, interleaved, and a missed budget fails only if the head
- * misses it more often than the base. Without `--base`, or when the base cannot run the stage, a miss fails. A clean
+ * misses it more often than the base. When the base does not reach the budget (it is newer than the base), the head's
+ * own runs decide: it fails if most of them miss it. Without `--base`, a miss fails. A clean
  * pass is one passing run per stage.
  *
  *   bun scripts/bench-quiet.ts --out plans/evidence/049-bench.md
@@ -68,7 +69,7 @@ export type Compared = { key: string; head: number; base: number | undefined; re
 /**
  * Decision 2026-12-04: each missed budget is a regression when the head runs missed it more often than the base
  * runs did. When a base run did not reach the budget (the base cannot run that part of the stage), the base count is
- * undefined and the fixed limit stands.
+ * undefined and the head's runs alone decide: a regression when most of them missed it (decision 2026-12-04, 03:53).
  */
 export function judge(keys: readonly string[], head: readonly string[], base: readonly string[]): Compared[] {
   const count = (outputs: readonly string[], key: string) => outputs.filter((o) => softMisses(o).includes(key)).length;
@@ -76,7 +77,7 @@ export function judge(keys: readonly string[], head: readonly string[], base: re
   return keys.map((key) => {
     const h = count(head, key);
     const b = base.length > 0 && base.every((o) => reached(o, key)) ? count(base, key) : undefined;
-    return { key, head: h, base: b, regression: b === undefined || h > b };
+    return { key, head: h, base: b, regression: b === undefined ? h * 2 > head.length : h > b };
   });
 }
 

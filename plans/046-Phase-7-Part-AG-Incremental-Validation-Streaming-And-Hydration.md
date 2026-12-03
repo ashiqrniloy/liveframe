@@ -415,6 +415,8 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - **Measured (indicative, load 16 to 17).** `bench/stream-elements.bench.ts`: a take per push 2.36 times `renderElements`, one take at the end 2.10 times (both gated at 3 times, new metric `stream.agentHome.takeOnceRatio`); with expressions, 1.94 times. `bench/stream-loop.bench.ts`, coalesced loop at 4,003 nodes: 303 ms, 7 updates, 1.96 times the document's bytes. Plan 042's baseline is 2.47 times, and the gap is the final whole tree, now a patch (design S.7). The per-change row is unchanged at 4.33 times.
     - **Check.** `bun run check` at load 16 to 19: build, gen, typecheck, lint and format passed. Tests: 2,477 pass, 6 skip, 1 fail. The failure was `acceptance_map_covers_every_bullet_of_plans_041_to_042`, because plan 042's acceptance map (`plans/evidence/042-acceptance-map.json`, `042.T4.S1`) quoted the guide sentence "Every tree `push` returns has passed the compiled validator". The map now quotes "Every tree `take` returns…", as plan 043 T5 did for its own reworded sentence. That test, `sdk-guide`, `migration-guide` and `api-stability` then pass (36 pass), and so does `format:check`. The whole suite was not run again (27 minutes), since the fix touched only that JSON map.
 
+    - **Reopened by plan 049 Task 10 (2026-12-04).** On GitHub-hosted runners, `streamElements, a take per push` read 3.04× (Intel Xeon Platinum 8573C) and 3.09× (Intel Xeon 6975P-C) against its 3× budget ([attempt 4](evidence/049-bench-attempt-4.md)). The follow-up is plan 049 Task 10a.
+
 - [x] Task 6: Let the stream write its own patch (LF-36)
   - Acceptance Criteria:
     - Functional:

@@ -124,13 +124,17 @@ test("a_missed_wall_budget_fails_only_when_the_head_misses_it_more_often_than_th
   const met = "budget met (wall): agent-home: 1.4 µs/node exceeds 1.5 µs/node";
   expect(judge(keys, [miss("1.6"), "", miss("1.7")], [miss("1.6"), miss("1.7"), met])[0]?.regression).toBe(false);
   expect(judge(keys, [miss("1.6"), miss("1.7"), ""], [miss("1.6"), met, met])[0]?.regression).toBe(true);
-  // A base run that never reached the budget (it stopped earlier, or the row is newer than the base): the limit stands.
+  // A base run that never reached the budget (it stopped earlier, or the row is newer than the base): the head's own
+  // runs decide, and most of them must miss it.
   expect(judge(keys, [miss("1.6"), "", ""], [met, met, "TypeError"])[0]).toEqual({
     key: key as string,
     head: 1,
     base: undefined,
-    regression: true,
+    regression: false,
   });
+  expect(judge(keys, [miss("1.6"), miss("1.7"), ""], ["TypeError"])[0]?.regression).toBe(true);
+  // Without a base, the one recorded run decides: a miss fails.
+  expect(judge(keys, [miss("1.6")], [])[0]?.regression).toBe(true);
   expect(judge(keys, [miss("1.6"), "", ""], [met, miss("1.6"), met])[0]?.regression).toBe(false);
 });
 
