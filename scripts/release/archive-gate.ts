@@ -180,7 +180,13 @@ try {
       throw new Error(`packed ${name} has ${packed.size} JSON files, expected ${source.size}`);
   };
 
-  const installedFiles = () => new Set(new Bun.Glob("**/*").scanSync({ cwd: installedDir, onlyFiles: true }));
+  // `/`-separated, as the exports map writes them: on Windows the glob yields `\\`.
+  const installedFiles = () =>
+    new Set(
+      [...new Bun.Glob("**/*").scanSync({ cwd: installedDir, onlyFiles: true })].map((file) =>
+        file.replaceAll("\\", "/"),
+      ),
+    );
   const installedTargets: [string, () => void] = [
     "every installed exports target exists, installed archive rules hold",
     () => {
