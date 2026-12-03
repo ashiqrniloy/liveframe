@@ -101,11 +101,37 @@ async function checkSamples(guide: URL, minimum: number): Promise<void> {
 test("every_migration_sample_compiles", () => checkSamples(guide03, 11), 30000);
 test("every_0_4_migration_sample_compiles", () => checkSamples(guide04, 1), 30000);
 
-test("migration_0_5_guide_is_structured", async () => {
-  const registers = [register050, starterRegister050, runnerRegister050, a2uiRegister050].flat() as Entry[];
-  await checkBreaks(guide05, registers);
-  await checkSamples(guide05, 0);
-}, 30000);
+const registers050 = [register050, starterRegister050, runnerRegister050, a2uiRegister050].flat() as (Entry & {
+  name: string;
+})[];
+
+test("migration_0_5_guide_is_structured", () => checkBreaks(guide05, registers050));
+test("every_0_5_migration_sample_compiles", () => checkSamples(guide05, 14), 30000);
+
+/** GitHub's anchor for a heading: lower case, punctuation dropped, spaces as hyphens. */
+const anchor = (heading: string): string =>
+  heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s/g, "-");
+
+test("every_0_5_break_has_a_migration_heading_and_a_changelog_line", async () => {
+  const changelog = await Bun.file(new URL("CHANGELOG.md", new URL("../../", import.meta.url))).text();
+  const section = changelog.split("\n## 0.5.0 ")[1]?.split("\n## ")[0] ?? "";
+  const changed = section.split("\nChanged:\n")[1]?.split(/\n[A-Z][a-z ]+:\n/)[0] ?? "";
+  expect(changed).not.toBe("");
+  const missing: string[] = [];
+  for (const entry of registers050) {
+    // A member reference such as `HostWiring.admit` names its declaration too.
+    if (![`\`${entry.name}\``, `\`${entry.name}.`].some((form) => section.includes(form))) missing.push(entry.name);
+    if (entry.change !== "changed" && entry.change !== "removed") continue;
+    // Its heading exists (migration_0_5_guide_is_structured) and a Changed line links it.
+    const link = `docs/migration-0.5.md#${anchor(entry.migration ?? "")}`;
+    if (!changed.includes(link)) missing.push(`${entry.name}: no Changed line links ${link}`);
+  }
+  expect(missing).toEqual([]);
+});
 
 /** One exported function of the fixture, exactly as the guide prints it. */
 async function sample(name: string): Promise<string> {

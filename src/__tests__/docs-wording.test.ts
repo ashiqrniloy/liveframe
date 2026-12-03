@@ -90,9 +90,27 @@ test("changelog_0_4_1_has_a_line_for_every_register_entry", async () => {
   expect(missing).toEqual([]);
 });
 
+test("adopter_notes_0_5_name_every_request_item_of_plans_043_to_048", async () => {
+  // The items the 0.5.0 scope decision gave plans 043–048, from its "Items" table.
+  const scope = await Bun.file(new URL("decision-logs/2026-11-24-2209-release-0-5-0-scope.md", root)).text();
+  const held = new Set<string>();
+  for (const [, id, plan] of scope.matchAll(/^\| (LF-\d+)[^|]*\| \[?(\d{3})\]?[^|]*\|/gm))
+    if (Number(plan) >= 43 && Number(plan) <= 48) held.add(id as string);
+  expect(held.size).toBeGreaterThanOrEqual(20);
+
+  // Each is a row of the notes, or named in the first cell of the "Not delivered" table.
+  const notes = await Bun.file(new URL("docs/adopters-0.5.md", root)).text();
+  const [shipped = "", notDelivered = ""] = notes.split("\n## Not delivered\n");
+  const rows = new Set([...shipped.matchAll(/^\| (LF-\d+) \|/gm)].map((match) => match[1]));
+  const declined = [...notDelivered.matchAll(/^\| ([^|]*)\|/gm)].map((match) => match[1] as string).join(" ");
+  const absent = [...held].filter((id) => !rows.has(id) && !new RegExp(`\\b${id}\\b`).test(declined));
+  expect(absent).toEqual([]);
+});
+
 /** Drops the text where a later release may be named: the adopter notes' "Not delivered" table and the checklist's request column. */
 function shippedText(file: string, markdown: string): string {
-  if (file === "docs/adopters-0.4.md") return markdown.replace(/\n## Not delivered\n[\s\S]*?(?=\n## |$)/, "\n");
+  if (file === "docs/adopters-0.4.md" || file === "docs/adopters-0.5.md")
+    return markdown.replace(/\n## Not delivered\n[\s\S]*?(?=\n## |$)/, "\n");
   if (file === "docs/security-checklist.md") return markdown.replace(/^(\|.*\|)[^|\n]*\|[ \t]*$/gm, "$1");
   return markdown;
 }

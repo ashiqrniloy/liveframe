@@ -33,7 +33,7 @@ for (const migration of recordMigrations) {
 
 ## Breaking changes
 
-Each 0.5.0 task that makes a break adds its heading here.
+Each break registered against the 0.4.1 baselines has a heading below. Plain additions are listed in the [changelog](../CHANGELOG.md).
 
 ### Capture blocks requests off the preview page's origin
 
@@ -460,7 +460,7 @@ These are not registered breaks, but code that relied on the old behaviour notic
 - **`starter.ui@2` declares its icon names.** Its `icon.name`, `button.icon` and `menuItem.icon` take only the
   eleven names its glyphs draw (`vocabulary.icons`: `check`, `close`, `plus`, `minus`, `alert`, `info`, `search`,
   `chevron-down`, `chevron-right`, `arrow-right`, `refresh`); any other name is `invalid-prop` at the prop, where
-  `starter.ui@1`, which is unchanged, draws a `◇` placeholder. An app that drew its own names through the starter
+  `starter.ui@1`, which keeps every prop type it had, draws a `◇` placeholder. An app that drew its own names through the starter
   and moves to `@2` builds its own catalog from `catalog.v2.json` with its own `catalogId`, lists its names in
   `vocabulary.icons`, binds its icon registry in the `icon`, `button` and `menuItem` implementations, and
   regenerates `ui.gen.ts` ([icon strings](spec.md#5-component-definitions)).
@@ -480,3 +480,11 @@ These are not registered breaks, but code that relied on the old behaviour notic
   `intent.type === "setLocal" ? … : intent.key`, no longer compiles: rule out `"navigate"` too. `EventMeta.type`
   and `Events<D>` gain `"navigate"` in the same way, and every event prop of a generated `ui.gen.ts`, the starter's
   `./ui` included, accepts `navigate(to)`. `Intent`, the type `onIntent` and the host receive, is unchanged.
+- **`SurfaceEvent` gains `intent-failed`.** When the host's `onIntent` throws or its promise rejects, `onEvent`
+  receives `{ type: "intent-failed", nodeId, event }`, which carries neither the intent nor the error. A `switch`
+  over `event.type` that ends in an exhaustive `never` check no longer compiles: add a case for it. The
+  `emit-rejected` reason gains `no-confirm` ([a confirm-required action needs `confirm`](#a-confirm-required-action-needs-confirm)).
+- **`alternate` is a library state.** It styles even rows (`:nth-child(even)` on the kind's root) and sits directly
+  after `rest`. A catalog whose `vocabulary.states` lists its own `alternate` is now `invalid-document`: rename
+  that state, and the recipe keys that name it, before upgrading, then run `liveframe check` on the stored catalogs
+  and design systems ([styling](styling.md)).

@@ -235,10 +235,12 @@ The client starts the server itself. The [MCP guide](docs/mcp.md) covers the nin
 - [Compatibility](docs/compatibility.md) — what a version bump may change
 - [Migrating to 0.3.0](docs/migration-0.3.md) — each break with before, after and a checklist
 - [What 0.3.0 gives adopters](docs/adopters-0.3.md) — each adopter request, its shipped API and its limit
+- [Migrating to 0.5.0](docs/migration-0.5.md) — each break with before, after and a checklist, and how to check stored documents
+- [What 0.5.0 gives adopters](docs/adopters-0.5.md) — each adopter request, its API and its limit
 
 ## Status
 
-Liveframe is pre-1.0. The latest published release is `0.4.1` (2026-11-24), a security patch of 0.4.0. See the [release notes](CHANGELOG.md), [migration guide](docs/migration-0.4.md), [adopter notes](docs/adopters-0.4.md) and [what 0.4.1 changes](docs/compatibility.md#041). The [compatibility policy](docs/compatibility.md) covers the public API, formats and on-disk `fileStore` layout.
+Liveframe is pre-1.0. The latest published release is `0.4.1` (2026-11-24), a security patch of 0.4.0. See the [release notes](CHANGELOG.md), [migration guide](docs/migration-0.4.md), [adopter notes](docs/adopters-0.4.md) and [what 0.4.1 changes](docs/compatibility.md#041). 0.5.0 is being prepared: see its [migration guide](docs/migration-0.5.md), [adopter notes](docs/adopters-0.5.md) and [what it changes](docs/compatibility.md#050). The [compatibility policy](docs/compatibility.md) covers the public API, formats and on-disk `fileStore` layout.
 
 ## Development
 
