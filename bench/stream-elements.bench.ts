@@ -11,10 +11,11 @@ import { streamElements } from "../src/sdk/stream.ts";
 import { budget, metric, timed } from "./metrics.ts";
 
 // streamElements (plan 028 Task 7): the total work over a whole stream of the agent-home element document
-// (679 nodes) in 64-byte chunks, against one renderElements of the same document. Budget: ≤ 3×, both with a
-// `take()` after every push (the trees the 0.4 `push` built) and with one `take()` at the end (plan 046 Task 5).
+// (679 nodes) in 64-byte chunks, against one JSON.parse of the same text and one renderElements of it, which is
+// what a host that waits for the whole text pays (decision 2026-12-04, plan 049 Task 10a; before, the stream was
+// measured against renderElements alone, which reads no text). Budget: ≤ 3×, both with a `take()` after every
+// push (the trees the 0.4 `push` built) and with one `take()` at the end (plan 046 Task 5).
 const CHUNK = 64;
-const BATCHES = 5;
 const BATCH_MS = 50;
 /** One batch's mean wall and CPU milliseconds per run, grown until it covers `BATCH_MS`. */
 function batch(run: () => void): { wallMs: number; cpuMs: number } {
@@ -26,10 +27,6 @@ function batch(run: () => void): { wallMs: number; cpuMs: number } {
   }
 }
 const middle = (values: number[]) => values.toSorted((a, b) => a - b)[values.length >> 1] as number;
-function measure(run: () => void): number {
-  for (let i = 0; i < 50; i++) run();
-  return middle(Array.from({ length: BATCHES }, () => batch(run).wallMs));
-}
 
 const [workload] = renderWorkloads();
 const entry = cases[0];
@@ -80,19 +77,21 @@ for (let i = 0; i < 50; i++) {
 const PAIRS = 9;
 const timedPairs = Array.from({ length: PAIRS }, () => ({
   render: batch(renderOnce),
+  parsed: batch(parseOnly),
   stream: batch(streamed),
   once: batch(takenOnce),
 }));
 const pairs = timedPairs
-  .map(({ render, stream }) => ({ render: render.wallMs, stream: stream.wallMs, ratio: stream.wallMs / render.wallMs }))
+  .map(({ parsed, stream }) => ({ parsed: parsed.wallMs, stream: stream.wallMs, ratio: stream.wallMs / parsed.wallMs }))
   .sort((a, b) => a.ratio - b.ratio);
-const { render: renderMs, stream: streamMs, ratio } = pairs[PAIRS >> 1] as (typeof pairs)[number];
-const takeOnceRatio = middle(timedPairs.map((pair) => pair.once.wallMs / pair.render.wallMs));
+const { parsed: parseMs, stream: streamMs, ratio } = pairs[PAIRS >> 1] as (typeof pairs)[number];
+const renderMs = middle(timedPairs.map((pair) => pair.render.wallMs));
+const takeOnceRatio = middle(timedPairs.map((pair) => pair.once.wallMs / pair.parsed.wallMs));
 const renderCpuMs = middle(timedPairs.map((pair) => pair.render.cpuMs));
 const streamCpuMs = middle(timedPairs.map((pair) => pair.stream.cpuMs));
-const parseMs = measure(parseOnly);
 
 metric("stream.agentHome.renderMs", renderMs);
+metric("stream.agentHome.parseRenderMs", parseMs);
 metric("stream.agentHome.streamMs", streamMs);
 metric("stream.agentHome.ratio", ratio);
 metric("stream.agentHome.takeOnceRatio", takeOnceRatio);
@@ -104,17 +103,17 @@ console.log(
 );
 console.log(
   `renderElements ${renderMs.toFixed(3)} ms (${((renderMs * 1000) / nodes).toFixed(2)} µs/node); JSON.parse + renderElements ${parseMs.toFixed(3)} ms; ` +
-    `streamElements with a take per push ${streamMs.toFixed(3)} ms = ${ratio.toFixed(2)}× renderElements, ` +
+    `streamElements with a take per push ${streamMs.toFixed(3)} ms = ${ratio.toFixed(2)}× JSON.parse + renderElements, ` +
     `with one take ${takeOnceRatio.toFixed(2)}× (budget 3× each)`,
 );
 budget(
   ratio <= 3,
-  `streamElements, a take per push: ${ratio.toFixed(2)}× renderElements exceeds the 3× budget`,
+  `streamElements, a take per push: ${ratio.toFixed(2)}× JSON.parse + renderElements exceeds the 3× budget`,
   "ratio",
 );
 budget(
   takeOnceRatio <= 3,
-  `streamElements, one take: ${takeOnceRatio.toFixed(2)}× renderElements exceeds the 3× budget`,
+  `streamElements, one take: ${takeOnceRatio.toFixed(2)}× JSON.parse + renderElements exceeds the 3× budget`,
   "ratio",
 );
 

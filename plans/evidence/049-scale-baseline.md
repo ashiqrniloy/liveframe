@@ -71,10 +71,10 @@ Totals: 23 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`. Plan 049 Task 3 folded four 
 | `bench/store-load.bench.ts:62` | `!cached \|\| verifications === 1` | count |
 | `bench/stream-e2e.bench.ts:129` | `ms < BUDGET_MS` | wall |
 | `bench/stream-e2e.bench.ts:130` | `ratio < BYTES_BUDGET` | count |
-| `bench/stream-elements.bench.ts:110` | `ratio <= 3` | ratio |
-| `bench/stream-elements.bench.ts:115` | `takeOnceRatio <= 3` | ratio |
-| `bench/stream-elements.bench.ts:192` | `exprRatio <= 1.3` | ratio |
-| `bench/stream-elements.bench.ts:197` | `exprStreamRatio <= 3` | ratio |
+| `bench/stream-elements.bench.ts:109` | `ratio <= 3`: the stream over `JSON.parse` + `renderElements` (decision 2026-12-04, 04:27) | ratio |
+| `bench/stream-elements.bench.ts:114` | `takeOnceRatio <= 3`: the same denominator | ratio |
+| `bench/stream-elements.bench.ts:191` | `exprRatio <= 1.3` | ratio |
+| `bench/stream-elements.bench.ts:196` | `exprStreamRatio <= 3` | ratio |
 | `bench/streaming.bench.ts:168` | `windowPatchOps <= 42` | count |
 | `bench/streaming.bench.ts:169` | `windowPatchBytes <= windowTreeBytes * 0.25` | count |
 | `bench/streaming.bench.ts:379` | `created.renders === nodes && created.pass2Renders === 0` | count |

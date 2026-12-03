@@ -755,16 +755,16 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - Under this rule, attempt 4's `dom-production` miss passes (0 of 3).
       - `streamElements, a take per push` still fails (3 of 3), so plan 046 Task 5 is reopened as Task 10a below. Task 10 records again after Task 10a.
 
-- [ ] Task 10a: Make `streamElements` with a take per push hold its 3× budget on every runner (found by Task 10; reopens plan 046 Task 5)
+- [x] Task 10a: Make `streamElements` with a take per push hold its 3× budget on every runner (found by Task 10; reopens plan 046 Task 5)
   - Acceptance Criteria:
     - Functional:
-      - `bench/stream-elements.bench.ts`, `streamElements, a take per push`, reads at most 3× `renderElements` with margin: at most 2.7× on the workstation and on the hosted runner. The budget does not move.
+      - `bench/stream-elements.bench.ts`, `streamElements, a take per push`, reads at most 3× `JSON.parse` + `renderElements` with margin: at most 2.7× on the workstation and on the hosted runner. The limit does not move; the denominator is now what a host that waits for the whole text pays (amended 2026-12-04 by [decision](../decision-logs/2026-12-04-0427-measure-the-element-stream-against-parse-and-render.md), after the investigation below; it read `renderElements` before).
       - The pull stream's contract (spec §7.2) is unchanged:
         - every taken tree is valid and fits `limits.bytes` (`taken_trees_fit_the_byte_budget`);
         - `end()` equals `renderElements` (`stream_end_equals_renderElements`);
         - tree-rule parity holds (`tree-rule-parity.test.ts`).
     - Performance: `bench/ab.ts 60100ee bench/stream-elements.bench.ts --gate stream.agentHome.streamCpuMs` shows head/base below 1, or the wall ratio row drops below 2.7×. The `renderElements` rows do not regress.
-    - Code Quality: the change stays in `src/sdk/stream.ts`'s stream build. No new export.
+    - Code Quality: the change stays in `src/sdk/stream.ts`'s stream build, or, under the amended criterion, in the bench. No new export.
     - Security: law 2. Every taken tree still passes the byte budget and the compiled validator.
   - Approach:
     - Skills to Use: `liveframe-execution` (`references/sdk.md`); `investigate-first` (find where take per push spends its time before changing anything).
@@ -782,6 +782,15 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - **Take-side waste is small.** `snapshot`'s own time (4.2%, the `shown.slice()` copies and count updates) and `shell`'s own time (2.5%) are the parts a take repeats. A shell's `checkNode` (2.2%) and byte walk (2.1%) already run once per node. Removing all of it saves at most about 7%, short of the 13% needed for 2.7×.
     - **A shortcut that was considered and rejected:** parsing an element object natively when it closes in the same chunk would cut the reader's cost at 64-character chunks. A model's stream arrives in a few characters per chunk, though, so it would only move the bench, not the product.
     - **Finding for the owner:** the 3× budget compares a stream that reads text with a render that does not. Most of the 2.15–3.09× spread across hosts is the cost of reading JSON in JavaScript against native parsing, which varies by CPU. Task 10a cannot reach 2.7× without changing what the budget measures or what it allows.
+  - Notes (executed 2026-12-04):
+    - **[Decision 2026-12-04, 04:27](../decision-logs/2026-12-04-0427-measure-the-element-stream-against-parse-and-render.md).** The owner chose to compare the stream with `JSON.parse` + `renderElements`. The limit stays 3×.
+    - **Bench.** `bench/stream-elements.bench.ts` times `JSON.parse` + `renderElements` in each batch, next to the stream.
+      - Both stream budgets (a take per push, one take) divide by it.
+      - `renderElements` alone is still printed and recorded as `stream.agentHome.renderMs`; the new metric is `stream.agentHome.parseRenderMs`.
+      - The unused `measure()` helper was removed.
+      - The expression row is unchanged.
+    - **Task 10a ratio** (workstation, load average about 4): a take per push 2.48× and one take 1.83× `JSON.parse` + `renderElements`. On the same host before the change they read 3.05× and 2.15× `renderElements`. The hosted-runner figure is in Task 10's record.
+    - The stream code is unchanged, so `taken_trees_fit_the_byte_budget`, `stream_end_equals_renderElements` and tree-rule parity are untouched. `plans/evidence/049-scale-baseline.md`'s class table names the new denominator and the shifted line numbers.
     - `bun run check` after the harness fix (2026-12-04, host loaded): build, gen check, typecheck, lint and format pass. Tests: 2,709 pass, 6 skip, 1 fail of 2,716. The failure, `dialog_exit_animates_then_unmounts_and_reduced_motion_skips_exit` in `proof/tests/renderer-browser.test.tsx`, was a navigation timeout; this task does not touch the file. Rerun alone, it passed 15 of 15.
 
 - [ ] Task 11: Run the agent acceptance test on the 0.5.0 paths
