@@ -723,7 +723,34 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `parents.withUsPerNode` 1.023 [1.009, 1.073], with control 1.016 [1.004, 1.172].
       - **Finding:** `validateCatalog.cpuMs` fails at 1.218 [1.155, 1.963]. It is catalog validation, not a document that uses none of plan 047's additions. Plan 048's catalog additions are the likely cause; unconfirmed.
       - `bench/selection.bench.ts` emitted no rows under `ab.ts`, so `localToggle.256.medianMs` is not settled.
-    - **Status.** No clean pass. Under the rule, `pack-libraries`' qualifying miss stops the task, so the owner decides how to proceed. Not done yet: the closures, the 040 log regeneration, Task 9's log regeneration and the backlog lines.
+    - **Status after attempt 2.** No clean pass. Under the rule, `pack-libraries`' qualifying miss stopped the task, and the owner chose to judge `wall` and `ratio` budgets against the last release.
+    - **[Decision 2026-12-04, 03:00](../decision-logs/2026-12-04-0300-judge-wall-and-ratio-budgets-against-the-last-release.md).**
+      - `cpu` and `count` budgets stay fixed limits.
+      - A qualifying run that misses a `wall` or `ratio` budget is compared against `--base v0.4.1` on the same runner: three head runs and three base runs, interleaved. The budget fails only if the head misses it more often.
+      - When a base run never reaches the budget, the fixed limit stands.
+    - **What changed in the code:**
+      - `bench/metrics.ts`: `wall` and `ratio` misses only print, so a stage reaches every budget. `LIVEFRAME_BENCH_ENFORCE_WALL` is gone. Under `--json` a met budget prints `budget met (…)`, so a run shows which budgets it reached.
+      - `scripts/bench-quiet.ts`: `verdict()` returns `compare`. `softMisses()` masks figures to `#`, so one budget matches across runs and sides. `judge()` applies the counting rule.
+      - The base is a worktree of `--base` with its install, its build (the QuickJS child loads a built bundle) and the head's `bench/`.
+      - The record lists each compared budget with both counts.
+      - `bench.yml` passes `--base` (input, default `v0.4.1`) with full history.
+      - Tests: `wall_and_ratio_budgets_are_reported_not_thrown`, `a_missed_wall_budget_fails_only_when_the_head_misses_it_more_often_than_the_base`, and the updated verdict and workflow cases. In `049-acceptance-map.json`, `049.T2.F2` now cites the renamed test.
+      - Local smoke run (`--only validator --base v0.4.1`, 5.5 other cores): the comparison ran and the worktree was removed afterwards.
+    - **Attempt 3** ([record](evidence/049-bench-attempt-3.md), run 47204076095, `63724f7`, Intel Xeon Platinum 8370C):
+      - The validator and render misses were all matched by `v0.4.1` on the same runner (3 of 3 against 3 of 3, and 2 against 3), so they pass.
+      - `pack-libraries` read 5.7%; the head missed it 3 times, the base 2, so it failed.
+      - The QuickJS rows were "not reached by the base", because the base was not built. That is now fixed.
+    - **Attempt 4** ([record](evidence/049-bench-attempt-4.md), run 47207130153, `60100ee`, Intel Xeon 6975P-C):
+      - The validator, render and QuickJS stages pass.
+      - `pack-libraries` passes: 7.8%, missed twice by each side.
+      - Two budgets the base cannot reach fail on their fixed limits:
+        - `streamElements, a take per push` read 3.09× against 3×. The head missed it in 3 of 3 re-runs. At `v0.4.1` the bench stops at `stream.take is not a function`: the pull stream is plan 046's.
+        - `dom-production`: `/dom` mount ×1.04 (95% 1.01–1.08) against `/react`, a `verdict(ratio, 1)` budget. The head missed it in 0 of 3 re-runs. At `v0.4.1` the bench cannot import `openOverlay` (plan 048).
+    - **`pack-libraries` A/B against `v0.4.1`** ([output](evidence/049-bench-ab-v0-4-1-pack-libraries.md), run 47207137354): `render_libraries_ratio` reads 1.057 (base) against 1.071 (head), head/base 1.021 [1.009, 1.026], control 1.002 [0.971, 1.033].
+      - The ratio rose by about 1.4 points since `v0.4.1`.
+      - On that runner both versions are above the 5% limit.
+    - **Across four runner CPUs**, `streamElements, a take per push` read 3.04× (Xeon 8573C), under 3× (EPYC 9V74 and Xeon 8370C), 3.09× (Xeon 6975P-C), and 3.00× on the workstation. It is a 0.5.0 budget with no margin on some hardware.
+    - **Status.** No clean pass. Two budgets fail on fixed limits the base cannot reach, so the owner decides. Not done yet: the closures, the 040 log regeneration, Task 9's log regeneration and the backlog lines.
     - `bun run check` after the harness fix (2026-12-04, host loaded): build, gen check, typecheck, lint and format pass. Tests: 2,709 pass, 6 skip, 1 fail of 2,716. The failure, `dialog_exit_animates_then_unmounts_and_reduced_motion_skips_exit` in `proof/tests/renderer-browser.test.tsx`, was a navigation timeout; this task does not touch the file. Rerun alone, it passed 15 of 15.
 
 - [ ] Task 11: Run the agent acceptance test on the 0.5.0 paths
