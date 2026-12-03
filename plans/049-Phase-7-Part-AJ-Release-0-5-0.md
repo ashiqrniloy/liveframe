@@ -183,7 +183,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `bun run check` (2026-12-03, load about 20): build, gen check, typecheck, lint and format pass; 2,701 of 2,702 tests pass. The one failure, `stream_patch_matches_diff_trees_in_effect` (7.1 s), is a timeout under load in a file this task does not touch. Its file re-run alone passes 26/26.
     - Prerequisite fix: Task 1 replaced the line "Status: scheduled in [plan 049](…) as part of LF-41." in "Re-run the full benchmark suite on a quiet host". Plan 042's acceptance map quotes that line, so `acceptance_map_covers_every_bullet_of_plans_041_to_042` failed from Task 1's commit on. The line is restored above Task 1's dated status line, the same way the other three carried entries keep both.
 
-- [ ] Task 3: Gate the remaining request-time pipeline budgets (backlog "Gate the remaining request-time pipeline budgets in `bench/host.bench.ts`")
+- [x] Task 3: Gate the remaining request-time pipeline budgets (backlog "Gate the remaining request-time pipeline budgets in `bench/host.bench.ts`")
   - Acceptance Criteria:
     - Functional:
       - Each of the 20 rows budgeted in `plans/evidence/034-baseline.md` §4 has a `budget()` call in `bench/host.bench.ts`. Five have one today (`bench/host.bench.ts:561-574`); the other fifteen are emitted as metrics only (`:540-560`).
@@ -217,6 +217,20 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/backlog.md`: close the entry with a pointer to the run.
   - Test Cases to Write:
     - `host_bench_gates_every_budgeted_row`: parses the metric keys of `plans/evidence/034-baseline.md` §4 and the bench's table; fails when a budgeted row has no gate.
+  - Notes (executed 2026-12-03):
+    - **Gates.** `bench/host.bench.ts` has one `pipelineRows` table of `[metric, value, limit]` for the 20 rows of `plans/evidence/034-baseline.md` §4, at the confirmed limits. It replaces the 20 `metric()` lines and the four single gates on `homeLoadVerified`, `homeFileLoadVerified`, `homeVerifyVerified` and `homeEquality`. All 20 rows are `cpu`. All metrics are recorded before the first gate, because a `cpu` miss throws and would otherwise hide the rows after it. No measurement changed. The fifth gate the plan counted, template `load <= 0.8`, is not a §4 row and stays as it was. So do the plan 045 gates (`reviveServed`, session render).
+    - **Spec §7.7 naming.** Plan 045 added the revive and session rows beside the split, but it did not change what the split measures, so the §4 table still names the steps.
+    - **Test.** `host_bench_gates_every_budgeted_row` in `src/__tests__/bench-harness.test.ts` reads each `code_*` key and bold `≤` limit from §4. It checks that the bench's table holds the same 20 pairs, in order, and that the loop gates them as `cpu`.
+    - **First run: three rows miss under heavy load. Reported to the owner, not loosened.** `bun run bench --only host` took 85 s at load average 18.6. It exited 1 at the known pipeline-overhead miss of Task 2 (0.223 ms against 0.2) before the table. A `--json` run at load average 34.6 read every row:
+      - `code_render_verified_ms` 25.17 ms against 20 (quiet record 6.6–7.1).
+      - `code_split_runner_ms` 5.95 against 5 (quiet 2.1–2.3).
+      - `code_load_verified_ms` 6.57 against 5, a row that was gated before this task (quiet 1.7–2.1).
+      - `reviveServed`, which is not a §4 row, read 12.12 against 12.
+      - The other 17 rows pass.
+      - Every row read 2.5–4× its quiet figure. This matches Task 2's A/B finding that load inflates CPU time on this host, so a regression is unlikely. No owning task is reopened yet. The owner re-confirms these budgets, or Task 10's recorded run (or Task 2's CI check) shows a real miss and reopens the owning task. The full table is in [`plans/evidence/049-scale-baseline.md`](evidence/049-scale-baseline.md) § "Request-time pipeline gates".
+    - **Run time.** The gates add no timed work: the stage runs the same samplers, plus 20 comparisons after them. The 10% limit holds by construction. Stage wall time was 85 s at load 18.6.
+    - `plans/backlog.md`: "Gate the remaining request-time pipeline budgets in `bench/host.bench.ts`" is closed with a pointer to the run. The class table in the evidence file now shows the table-driven call.
+    - `bun run check` (2026-12-03, load average 14–35): build, gen check, typecheck, lint and format pass. 2,679 of 2,697 tests pass. The 18 failures are in `src/__tests__/conformance-renderer-browser.test.tsx` (17) and `proof/tests/preview-browser.test.ts` (1). The first failure was a 30 s timeout, and after it every case read "Target page, context or browser has been closed". This task touches neither file. Re-run alone, the two files pass 46/46.
 
 - [ ] Task 4: Add the server-side benches at adopter scale (LF-41)
   - Acceptance Criteria:

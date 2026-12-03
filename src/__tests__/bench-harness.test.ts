@@ -95,3 +95,27 @@ test("ci_enforces_the_bench_step", () => {
   expect(step.split(/\n\s+- /)[0]).not.toContain("continue-on-error");
   expect(ci).not.toMatch(/LIVEFRAME_BENCH_ENFORCE_WALL/);
 });
+
+// Plan 049 Task 3: every row budgeted in plan 034's baseline §4 is gated in `bench/host.bench.ts` at its confirmed limit.
+test("host_bench_gates_every_budgeted_row", () => {
+  const baseline = readFileSync(join(root, "plans/evidence/034-baseline.md"), "utf8");
+  const section = baseline.slice(baseline.indexOf("## 4."), baseline.indexOf("## 5."));
+  const budgeted = [...section.matchAll(/\| `(code_[a-z_]+)` \|.*\*\*≤ ([\d.]+) ms\*\*/g)].map(([, name, limit]) => [
+    name,
+    Number(limit),
+  ]);
+  const bench = readFileSync(join(root, "bench/host.bench.ts"), "utf8");
+  const table = bench.slice(
+    bench.indexOf("const pipelineRows"),
+    bench.indexOf("];", bench.indexOf("const pipelineRows")),
+  );
+  const gated = [...table.matchAll(/\["(code_[a-z_]+)", \w+, ([\d.]+)\]/g)].map(([, name, limit]) => [
+    name,
+    Number(limit),
+  ]);
+  expect(budgeted).toHaveLength(20);
+  expect(gated).toEqual(budgeted);
+  expect(bench).toMatch(
+    /for \(const \[name, measured, limit\] of pipelineRows\) \{\s+budget\(measured <= limit,[^;]+"cpu"\)/,
+  );
+});

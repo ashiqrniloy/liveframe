@@ -656,50 +656,37 @@ try {
       session: { skippedRenderMs: homeSessionMs },
     }),
   );
-  metric("code_render_uncached_ms", homeRenderUncached);
-  metric("code_render_verified_ms", homeRenderVerified);
-  metric("code_skipped_ms", homeSkipped);
-  metric("code_load_uncached_ms", homeLoadUncached);
-  metric("code_load_verified_ms", homeLoadVerified);
-  metric("code_file_render_uncached_ms", homeFileRenderUncached);
-  metric("code_file_render_verified_ms", homeFileRenderVerified);
-  metric("code_file_skipped_ms", homeFileSkipped);
-  metric("code_file_load_uncached_ms", homeFileLoadUncached);
-  metric("code_file_load_verified_ms", homeFileLoadVerified);
-  metric("code_split_store_read_ms", homeStoreRead);
-  metric("code_split_file_store_read_ms", homeFileStoreRead);
-  metric("code_split_verify_uncached_ms", homeVerifyUncached);
-  metric("code_split_verify_verified_ms", homeVerifyVerified);
-  metric("code_split_equality_ms", homeEquality);
-  metric("code_split_bind_and_fit_ms", homeBindAndFit);
-  metric("code_split_render_key_ms", homeKey);
-  metric("code_split_runner_ms", homeRunnerMs);
-  metric("code_split_validate_tree_ms", homeValidate);
-  metric("code_split_diff_trees_ms", homeDiff);
+  // Plan 034 baseline §4: the 20 confirmed CPU budgets, each gated next to the metric it records.
+  const pipelineRows: readonly (readonly [string, number, number])[] = [
+    ["code_render_uncached_ms", homeRenderUncached, 60],
+    ["code_render_verified_ms", homeRenderVerified, 20],
+    ["code_skipped_ms", homeSkipped, 8],
+    ["code_load_uncached_ms", homeLoadUncached, 30],
+    ["code_load_verified_ms", homeLoadVerified, 5],
+    ["code_file_render_uncached_ms", homeFileRenderUncached, 60],
+    ["code_file_render_verified_ms", homeFileRenderVerified, 20],
+    ["code_file_skipped_ms", homeFileSkipped, 8],
+    ["code_file_load_uncached_ms", homeFileLoadUncached, 30],
+    ["code_file_load_verified_ms", homeFileLoadVerified, 5],
+    ["code_split_store_read_ms", homeStoreRead, 3.5],
+    ["code_split_file_store_read_ms", homeFileStoreRead, 3],
+    ["code_split_verify_uncached_ms", homeVerifyUncached, 25],
+    ["code_split_verify_verified_ms", homeVerifyVerified, 2],
+    ["code_split_equality_ms", homeEquality, 1.5],
+    ["code_split_bind_and_fit_ms", homeBindAndFit, 1.5],
+    ["code_split_render_key_ms", homeKey, 1],
+    ["code_split_runner_ms", homeRunnerMs, 5],
+    ["code_split_validate_tree_ms", homeValidate, 5],
+    ["code_split_diff_trees_ms", homeDiff, 2.5],
+  ];
+  for (const [name, measured] of pipelineRows) metric(name, measured);
   metric("code_revive_ms", homeRevive);
   metric("code_revive_compile_validator_ms", homeCompile);
   metric("code_session_render_ms", homeSessionMs);
   budget(load <= 0.8, `template verified loadPlacement ${load.toFixed(3)} ms exceeds the 0.8 ms budget`, "cpu");
-  budget(
-    homeLoadVerified <= 5,
-    `agent-home memoryStore verified loadPlacement ${homeLoadVerified.toFixed(3)} ms exceeds the 5 ms budget`,
-    "cpu",
-  );
-  budget(
-    homeFileLoadVerified <= 5,
-    `agent-home fileStore verified loadPlacement ${homeFileLoadVerified.toFixed(3)} ms exceeds the 5 ms budget`,
-    "cpu",
-  );
-  budget(
-    homeVerifyVerified <= 2,
-    `agent-home verified package check ${homeVerifyVerified.toFixed(3)} ms exceeds the 2 ms budget`,
-    "cpu",
-  );
-  budget(
-    homeEquality <= 1.5,
-    `agent-home package sameJson ${homeEquality.toFixed(3)} ms exceeds the 1.5 ms budget`,
-    "cpu",
-  );
+  for (const [name, measured, limit] of pipelineRows) {
+    budget(measured <= limit, `agent-home ${name} ${measured.toFixed(3)} ms exceeds the ${limit} ms budget`, "cpu");
+  }
   // Set from the first measurement (5.9–7.0 ms at load ~11): store read, verified-cache hit, compile, one validation.
   budget(homeRevive <= 12, `agent-home reviveServed ${homeRevive.toFixed(3)} ms exceeds the 12 ms budget`, "cpu");
   budget(

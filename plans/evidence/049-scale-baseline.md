@@ -15,9 +15,9 @@ A missed budget prints `budget missed (<class>[, not enforced]): <message>` befo
 
 Classification rules: a budget is classed by how its figure is measured, not by its name. CPU-time medians are `cpu` even when the name ends in `Ms`. A ratio of two CPU times is still `ratio`, because a thin margin moves with cache and clock effects that CPU time does not remove. The patch-bytes ratio of `bench/stream-e2e.bench.ts` is `count`, because both sides are byte counts.
 
-### Budgets: 79 calls in 18 files
+### Budgets: 76 calls in 18 files
 
-Totals: 26 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`.
+Totals: 23 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`. Plan 049 Task 3 folded four single `host` calls into one table-driven call that gates 20 rows, so the `cpu` class holds 42 gated figures.
 
 | Call | Condition | Class |
 |---|---|---|
@@ -44,13 +44,10 @@ Totals: 26 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`.
 | `bench/host.bench.ts:301` | `intentOverhead <= 0.2` | cpu |
 | `bench/host.bench.ts:307` | `scanned <= 20` | cpu |
 | `bench/host.bench.ts:388` | `httpAvgCpuMs <= 50` | cpu |
-| `bench/host.bench.ts:682` | `load <= 0.8` | cpu |
-| `bench/host.bench.ts:683` | `homeLoadVerified <= 5` | cpu |
-| `bench/host.bench.ts:688` | `homeFileLoadVerified <= 5` | cpu |
-| `bench/host.bench.ts:693` | `homeVerifyVerified <= 2` | cpu |
-| `bench/host.bench.ts:698` | `homeEquality <= 1.5` | cpu |
-| `bench/host.bench.ts:704` | `homeRevive <= 12` | cpu |
-| `bench/host.bench.ts:705` | `homeSessionMs <= 27` | cpu |
+| `bench/host.bench.ts:686` | `load <= 0.8` | cpu |
+| `bench/host.bench.ts:688` | `measured <= limit` over `pipelineRows`: the 20 rows of `plans/evidence/034-baseline.md` §4 (plan 049 Task 3) | cpu |
+| `bench/host.bench.ts:691` | `homeRevive <= 12` | cpu |
+| `bench/host.bench.ts:692` | `homeSessionMs <= 27` | cpu |
 | `bench/motion.bench.ts:124` | `commitAdded <= MAX_ADDED_MS` | wall |
 | `bench/motion.bench.ts:129` | `keyframeCommitAdded <= MAX_ADDED_MS` | wall |
 | `bench/pack-libraries.bench.ts:113` | `librariesMs <= bundledMs` | ratio |
@@ -138,3 +135,34 @@ The harness worked as intended. Every stage ran after the first failure, and the
 | `template` | worst operator ≤ 25 ns/step | 33.85 | 29.36 | 9.38–9.76 (plan 041) |
 | `host` | `renderPlacement` pipeline overhead ≤ 0.2 ms | 0.205 | 0.230 | 0.085–0.197 (plans 030–045) |
 | `hash` | `verifyPackage` agent-home CPU ≤ 20 ms | 23.944 | 24.038 | 9.9–10.5 (plan 040), 18.8 (plan 034) |
+
+### Request-time pipeline gates (plan 049 Task 3, 2026-12-03)
+
+`bench/host.bench.ts` now gates all 20 rows of `plans/evidence/034-baseline.md` §4 at their confirmed budgets, as `cpu` budgets, from one `pipelineRows` table. Every row's metric is recorded before any row is gated, so one miss does not hide the rest. Five of the 20 were gated before. `host_bench_gates_every_budgeted_row` in `src/__tests__/bench-harness.test.ts` checks that the table matches the baseline's keys and limits.
+
+The first gated run, `bun run bench --only host`, took 85 s at load average 18.6. It exited 1 at the known pipeline-overhead miss (0.223 ms against 0.2 ms, above) before it reached the table. A second run, `bun --conditions liveframe:source bench/host.bench.ts --json <file>`, at load average 34.6 reports misses without throwing. It read every row:
+
+| Row | Budget (ms) | 2026-12-03, load 34.6 | Quiet record (plan 040 Task 8 re-run / best attempt) | Result |
+|---|---:|---:|---:|---|
+| `code_render_uncached_ms` | 60 | 54.467 | 21.870 / 21.658 | pass |
+| `code_render_verified_ms` | 20 | **25.168** | 6.630 / 7.075 | **miss** (new gate) |
+| `code_skipped_ms` | 8 | 6.725 | 2.218 / 2.366 | pass |
+| `code_load_uncached_ms` | 30 | 23.358 | 8.897 / 9.612 | pass |
+| `code_load_verified_ms` | 5 | **6.570** | 2.131 / 1.704 | **miss** (gated before Task 3) |
+| `code_file_render_uncached_ms` | 60 | 44.232 | 17.945 / 18.872 | pass |
+| `code_file_render_verified_ms` | 20 | 16.193 | 7.691 / 9.706 | pass |
+| `code_file_skipped_ms` | 8 | 4.457 | 1.271 / 1.769 | pass |
+| `code_file_load_uncached_ms` | 30 | 16.257 | 7.001 / 8.401 | pass |
+| `code_file_load_verified_ms` | 5 | 2.461 | 0.763 / 0.873 | pass |
+| `code_split_store_read_ms` | 3.5 | 2.059 | 0.825 / 0.857 | pass |
+| `code_split_file_store_read_ms` | 3 | 1.193 | 0.380 / 0.444 | pass |
+| `code_split_verify_uncached_ms` | 25 | 18.584 | 6.844 / 7.377 | pass |
+| `code_split_verify_verified_ms` | 2 | 0.921 | 0.252 / 0.257 | pass |
+| `code_split_equality_ms` | 1.5 | 0.626 | 0.169 / 0.176 | pass |
+| `code_split_bind_and_fit_ms` | 1.5 | 0.544 | 0.183 / 0.187 | pass |
+| `code_split_render_key_ms` | 1 | 0.705 | 0.287 / 0.326 | pass |
+| `code_split_runner_ms` | 5 | **5.950** | 2.062 / 2.259 | **miss** (new gate) |
+| `code_split_validate_tree_ms` | 5 | 3.205 | 1.172 / 1.116 | pass |
+| `code_split_diff_trees_ms` | 2.5 | 2.181 | 0.500 / 0.531 | pass |
+
+The same run also missed `reviveServed` (12.122 ms against 12, gated before Task 3) and pipeline overhead (0.409 ms against 0.2). Every row read about 2.5–4× its quiet figure. That matches Task 2's A/B finding that load on this host inflates CPU time too. So the three table misses most likely come from load, not from a regression. They are reported to the owner and no budget was moved. Task 10's recorded run, or the CI check of Task 2, settles them.
