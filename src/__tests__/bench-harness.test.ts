@@ -118,6 +118,15 @@ test("ci_enforces_the_bench_step", () => {
   expect(ci).not.toMatch(/LIVEFRAME_BENCH_ENFORCE_WALL/);
 });
 
+// Decision 2026-12-04: the recorded run happens on a GitHub-hosted runner, dispatched by hand.
+test("the_recorded_run_is_dispatched_on_a_hosted_runner", () => {
+  const bench = readFileSync(join(root, ".github/workflows/bench.yml"), "utf8");
+  expect(bench).toMatch(/on:\n\s+workflow_dispatch:/);
+  expect(bench).toMatch(/runs-on: ubuntu-latest/);
+  expect(bench).toMatch(/run: bun scripts\/bench-quiet\.ts --out /);
+  expect(bench).not.toContain("continue-on-error");
+});
+
 // Plan 049 Task 6: the `platforms` job keeps macOS and Windows and runs each companion package's tests and gate.
 test("ci_runs_the_companion_packages_on_three_platforms", () => {
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");

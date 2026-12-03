@@ -670,7 +670,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
 - [ ] Task 10: Run the whole suite under the decided rule and record a clean pass (LF-41; backlog "Re-run the full benchmark suite on a quiet host")
   - Acceptance Criteria:
     - Functional:
-      - `bun scripts/bench-quiet.ts --out plans/evidence/049-bench.md` runs every stage, including the scale, page, stream and production-hydration stages. LF-41 acceptance: the record is a clean pass under Task 1's rule, with the host named.
+      - `bun scripts/bench-quiet.ts` runs every stage, including the scale, page, stream and production-hydration stages, on a GitHub-hosted runner through `.github/workflows/bench.yml` (amended 2026-12-04 by [decision](../decision-logs/2026-12-04-0150-recorded-benchmark-run-on-a-github-hosted-runner.md): the owner's workstation is never quiet). The uploaded record is committed as `plans/evidence/049-bench.md`. LF-41 acceptance: the record is a clean pass under Task 1's rule, with the host named.
       - A budget that fails on a qualifying host stops the task: the owning plan's task is reopened. No threshold changes without an owner decision log.
       - On a clean pass these close with a pointer to the record: the backlog entries "Re-run the full benchmark suite on a quiet host" and "Re-measure the browser renderer's wall times on a quiet host and make the focus gate load-resistant"; plan 025 Task 8; 036 F12; 037 F5; the 28 pending rows of plan 040, by regenerating `plans/evidence/040-acceptance.md` against the new record.
       - If no clean pass is obtained after the attempts Task 1 allows (three runs per stage that does not qualify), the best record goes to Task 13's readiness review and the entries stay open under a new decision log. A release note then claims no performance proof.
@@ -694,9 +694,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - One recorded run under the rule Task 1 chose so that it can pass.
     - API Notes and Examples:
       ```sh
-      bun scripts/bench-quiet.ts --out plans/evidence/049-bench.md
+      gh workflow run bench.yml --ref main          # on the release commit, after the push
+      gh run download <run-id> -n bench-record     # then commit bench.md as plans/evidence/049-bench.md
       ```
     - Files to Create/Edit:
+      - `.github/workflows/bench.yml`: new, the dispatched recorded run.
       - `plans/evidence/049-bench.md`, or `049-bench-attempt-*.md` if not clean.
       - `plans/evidence/040-acceptance.md` (regenerated); `plans/backlog.md`; `plans/025-Phase-7-Part-L-Release-0-2-3-Simplification-And-Release.md` (Task 8 note).
   - Test Cases to Write:
