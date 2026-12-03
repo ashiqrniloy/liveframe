@@ -139,9 +139,10 @@ try {
   await cp(join(root, "scripts/release/fixtures"), fixtures, { recursive: true });
   await cp(join(root, "src/__tests__/fixtures/proof/catalog.json"), join(fixtures, "catalog.json"));
   await cp(join(root, "src/__tests__/fixtures/widgets/capabilities.json"), join(fixtures, "capabilities.json"));
+  // The gate's drafts are its own fixtures, so they run in `workerRunner()` (`trustDrafts`, LF-26).
   await writeFile(
     join(dir, "liveframe.config.ts"),
-    `import catalog from "./fixtures/catalog.json" with { type: "json" };\nimport capabilities from "./fixtures/capabilities.json" with { type: "json" };\n\nexport default { catalog, capabilities };\n`,
+    `import catalog from "./fixtures/catalog.json" with { type: "json" };\nimport capabilities from "./fixtures/capabilities.json" with { type: "json" };\n\nexport default { catalog, capabilities, trustDrafts: true };\n`,
   );
   const installedDir = join(dir, "node_modules", pkg.name);
   const installed = (await Bun.file(join(installedDir, "package.json")).json()) as {
