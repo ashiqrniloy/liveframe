@@ -65,3 +65,32 @@ jobs:
       # printed with "not enforced" here and judged only in the recorded run (`scripts/bench-quiet.ts`).
       - name: Bench (cpu and count budgets enforced)
         run: bun run bench
+
+  # Plan 049 Task 6: the companion packages on macOS and Windows (Linux is the `check` job). The READMEs claim a
+  # platform only while its job is green; a red job does not block a release (decision 2026-12-03).
+  platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install chromium
+      - run: bun run build
+      - name: Package tests
+        run: bun test --conditions liveframe:source packages/runner-quickjs packages/starter packages/a2ui
+      - name: Archive gate (runner-quickjs)
+        run: bun scripts/release/archive-gate.ts --dir packages/runner-quickjs
+      - name: Archive gate (starter)
+        run: bun scripts/release/archive-gate.ts --dir packages/starter
+      - name: Archive gate (a2ui)
+        run: bun scripts/release/archive-gate.ts --dir packages/a2ui

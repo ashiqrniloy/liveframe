@@ -96,6 +96,20 @@ test("ci_enforces_the_bench_step", () => {
   expect(ci).not.toMatch(/LIVEFRAME_BENCH_ENFORCE_WALL/);
 });
 
+// Plan 049 Task 6: the `platforms` job keeps macOS and Windows and runs each companion package's tests and gate.
+test("ci_runs_the_companion_packages_on_three_platforms", () => {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  expect(ci).toMatch(/runs-on: ubuntu-latest/);
+  const job = ci.slice(ci.indexOf("\n  platforms:"));
+  expect(job).toMatch(/os: \[macos-latest, windows-latest\]/);
+  expect(job).toMatch(/runs-on: \$\{\{ matrix\.os \}\}/);
+  expect(job).not.toContain("continue-on-error");
+  for (const name of ["runner-quickjs", "starter", "a2ui"]) {
+    expect(job).toMatch(new RegExp(`bun test [^\\n]*packages/${name}\\b`));
+    expect(job).toContain(`archive-gate.ts --dir packages/${name}\n`);
+  }
+});
+
 // Plan 049 Task 3: every row budgeted in plan 034's baseline §4 is gated in `bench/host.bench.ts` at its confirmed limit.
 test("host_bench_gates_every_budgeted_row", () => {
   const baseline = readFileSync(join(root, "plans/evidence/034-baseline.md"), "utf8");
