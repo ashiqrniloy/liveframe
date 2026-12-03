@@ -84,7 +84,7 @@ if (runsFlag < 0) {
     });
     metric(`${name}ThemeValidate.cpuMs`, cpuMs);
     console.log(`validateTheme (${name}): ${cpuMs.toFixed(3)} ms CPU (<= 2 ms)`);
-    budget(cpuMs <= 2, `validateTheme (${name}) CPU ${cpuMs.toFixed(3)} ms exceeds 2 ms`);
+    budget(cpuMs <= 2, `validateTheme (${name}) CPU ${cpuMs.toFixed(3)} ms exceeds 2 ms`, "cpu");
   }
 
   const rackDoc = await Bun.file(new URL("../src/__tests__/fixtures/rack.design-system.json", import.meta.url)).json();
@@ -106,7 +106,7 @@ if (runsFlag < 0) {
   );
   metric("rackDesignSystemValidateResolve.cpuMs", rackCpuMs);
   console.log(`validateDesignSystem + resolveRecipes (rack): ${rackCpuMs.toFixed(3)} ms CPU (<= 50 ms)`);
-  budget(rackCpuMs <= 50, `rack validate+resolve CPU ${rackCpuMs.toFixed(3)} ms exceeds 50 ms`);
+  budget(rackCpuMs <= 50, `rack validate+resolve CPU ${rackCpuMs.toFixed(3)} ms exceeds 50 ms`, "cpu");
 
   // Plan 033 T9: 16.67 ms (60 Hz frame) browser switch budgets moved out of bun run check.
   const runSwitchTest = async (args: string[]): Promise<string> => {
@@ -127,7 +127,7 @@ if (runsFlag < 0) {
   for (const [, name, maxStr] of proofMatches) {
     const max = Number(maxStr);
     metric(`browserSwitch.${name}.maxMs`, max);
-    budget(max <= 16.67, `${name} CSS switch max ${max.toFixed(2)} ms exceeds 16.67 ms`);
+    budget(max <= 16.67, `${name} CSS switch max ${max.toFixed(2)} ms exceeds 16.67 ms`, "wall");
   }
 
   const scopeOut = await runSwitchTest([
@@ -145,7 +145,7 @@ if (runsFlag < 0) {
     const max = Math.max(...parsed.samples.map((s) => s.library));
     assert(Number.isFinite(max), scopeOut);
     metric(`browserSwitch.${key}.maxMs`, max);
-    budget(max <= 16.67, `${label} max ${max.toFixed(2)} ms exceeds 16.67 ms`);
+    budget(max <= 16.67, `${label} max ${max.toFixed(2)} ms exceeds 16.67 ms`, "wall");
   }
 
   const reactOut = await runSwitchTest([
@@ -160,19 +160,23 @@ if (runsFlag < 0) {
   );
   assert(Number.isFinite(reactMax), reactOut);
   metric("browserSwitch.surfaceBlur.maxMs", reactMax);
-  budget(reactMax <= 16.67, `Surface two-surface switch with blur max ${reactMax.toFixed(2)} ms exceeds 16.67 ms`);
+  budget(
+    reactMax <= 16.67,
+    `Surface two-surface switch with blur max ${reactMax.toFixed(2)} ms exceeds 16.67 ms`,
+    "wall",
+  );
 
   const starterOut = await runSwitchTest(["packages/starter/src/__tests__/switch.test.tsx"]);
   const starterMatch = starterOut.match(/Starter switch \(\d+ elements\): cold [\d.]+ ms, warm max ([\d.]+) ms/);
   assert(starterMatch?.[1], starterOut);
   const starterMax = Number(starterMatch[1]);
   metric("browserSwitch.starter.maxMs", starterMax);
-  budget(starterMax <= 16.67, `Starter switch warm max ${starterMax.toFixed(2)} ms exceeds 16.67 ms`);
+  budget(starterMax <= 16.67, `Starter switch warm max ${starterMax.toFixed(2)} ms exceeds 16.67 ms`, "wall");
   const densityMatch = starterOut.match(
     /Starter density switch \(\d+ elements\): cold [\d.]+ ms, warm max ([\d.]+) ms/,
   );
   assert(densityMatch?.[1], starterOut);
   const densityMax = Number(densityMatch[1]);
   metric("browserSwitch.starterDensity.maxMs", densityMax);
-  budget(densityMax <= 16.67, `Starter density switch warm max ${densityMax.toFixed(2)} ms exceeds 16.67 ms`);
+  budget(densityMax <= 16.67, `Starter density switch warm max ${densityMax.toFixed(2)} ms exceeds 16.67 ms`, "wall");
 }

@@ -113,6 +113,7 @@ if (!child) {
   budget(
     librariesMs <= bundledMs,
     `packing with libraries (${librariesMs.toFixed(2)} ms) costs more than bundling (${bundledMs.toFixed(2)} ms)`,
+    "ratio",
   );
 
   type Figures = { bundledMs: number; linkedMs: number };
@@ -144,6 +145,7 @@ if (!child) {
   budget(
     ratio <= 1.05,
     `rendering with libraries is ${((ratio - 1) * 100).toFixed(1)}% above bundled (median ratio of ${RENDER_PROCESSES} processes: ${ratios.map((r) => r.toFixed(3)).join(", ")}); the limit is 5%`,
+    "ratio",
   );
 } else {
   // Render: both packages are loaded and warm; the library one also resolves two library modules.

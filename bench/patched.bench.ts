@@ -70,4 +70,4 @@ console.log(
 );
 metric("patched.accept4900.cpuMs", cpuMs);
 metric("patched.accept4900.wallMs", wallMs);
-budget(cpuMs < BUDGET_MS, `patched.accept4900 CPU ${cpuMs.toFixed(3)} ms exceeds ${BUDGET_MS} ms`);
+budget(cpuMs < BUDGET_MS, `patched.accept4900 CPU ${cpuMs.toFixed(3)} ms exceeds ${BUDGET_MS} ms`, "cpu");

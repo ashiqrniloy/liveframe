@@ -107,10 +107,15 @@ console.log(
     `streamElements with a take per push ${streamMs.toFixed(3)} ms = ${ratio.toFixed(2)}× renderElements, ` +
     `with one take ${takeOnceRatio.toFixed(2)}× (budget 3× each)`,
 );
-budget(ratio <= 3, `streamElements, a take per push: ${ratio.toFixed(2)}× renderElements exceeds the 3× budget`);
+budget(
+  ratio <= 3,
+  `streamElements, a take per push: ${ratio.toFixed(2)}× renderElements exceeds the 3× budget`,
+  "ratio",
+);
 budget(
   takeOnceRatio <= 3,
   `streamElements, one take: ${takeOnceRatio.toFixed(2)}× renderElements exceeds the 3× budget`,
+  "ratio",
 );
 
 // Expressions (plan 039 Task 2): the same document with a filter field bound to `local.q` and a `when` on
@@ -184,6 +189,14 @@ if (accepted) {
     `agent-home with a filter and a when on each row: renderElements ${exprRenderMs.toFixed(3)} ms = ${exprRatio.toFixed(2)}× the plain document (budget 1.3×); ` +
       `streamElements ${exprStreamRatio.toFixed(2)}× its renderElements (budget 3×)`,
   );
-  budget(exprRatio <= 1.3, `renderElements with expressions: ${exprRatio.toFixed(2)}× exceeds the 1.3× budget`);
-  budget(exprStreamRatio <= 3, `streamElements with expressions: ${exprStreamRatio.toFixed(2)}× exceeds the 3× budget`);
+  budget(
+    exprRatio <= 1.3,
+    `renderElements with expressions: ${exprRatio.toFixed(2)}× exceeds the 1.3× budget`,
+    "ratio",
+  );
+  budget(
+    exprStreamRatio <= 3,
+    `streamElements with expressions: ${exprStreamRatio.toFixed(2)}× exceeds the 3× budget`,
+    "ratio",
+  );
 }

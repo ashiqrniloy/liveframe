@@ -47,7 +47,6 @@ console.log(
 console.log(
   "Budgets: total ≤ 3 µs/node; reserved validation ≤ 1.5 / other ≤ 1.5 µs/node; agent-home/core-queue medium…full ≤ 2 ms.",
 );
-let failed = false;
 const workloads = renderWorkloads();
 assert.deepEqual(
   workloads.map(({ name }) => name),
@@ -104,10 +103,8 @@ for (const workload of workloads) {
   );
   const wallGate =
     workload.name === "agent-home" || (workload.name.startsWith("core-queue.") && workload.name !== "core-queue.small");
-  if (total > 3 || (wallGate && renderMs > 2)) {
-    console.error(`${workload.name}: failed render budget`);
-    failed = true;
-  }
+  budget(total <= 3, `${workload.name}: render ${total.toFixed(3)} µs/node exceeds 3 µs/node`, "wall");
+  if (wallGate) budget(renderMs <= 2, `${workload.name}: render ${renderMs.toFixed(4)} ms exceeds 2 ms`, "wall");
 }
 const agent = workloads.find((workload) => workload.name === "agent-home");
 assert(agent, "agent-home workload missing");
@@ -125,10 +122,7 @@ metric("agent-home-elements.renderCpuMs", elementsCpuMs);
 console.log(
   `agent-home elements: ${agentNodes} nodes; renderElements ${elementsMs.toFixed(4)} ms, ${elementsPerNode.toFixed(3)} µs/node`,
 );
-if (elementsPerNode > 3) {
-  console.error("agent-home elements: failed render budget");
-  failed = true;
-}
+budget(elementsPerNode <= 3, `agent-home elements: ${elementsPerNode.toFixed(3)} µs/node exceeds 3 µs/node`, "wall");
 // Informational: the re-run cache key (spec §8) over the agent-home render's real inputs.
 const home = proofWidgets.find((widget) => widget.name === "agent-home");
 assert(home, "agent-home widget missing");
@@ -278,7 +272,7 @@ console.log(
 budget(
   composedRatio <= 1.1,
   `composed-6-layers ratio ${composedRatio.toFixed(3)}× exceeds 1.100× (direct ${directCpuMs.toFixed(4)} ms vs 6 layers ${layeredCpuMs.toFixed(4)} ms)`,
+  "ratio",
 );
 
 console.log(`Load average at end: ${loadavg().join(", ")}`);
-if (failed) process.exitCode = 1;

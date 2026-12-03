@@ -179,22 +179,27 @@ const get = (key: string) => figures[key] as { median: number };
 budget(
   inProcessOverhead <= 0.1,
   `inProcess warm median CPU overhead ${inProcessOverhead.toFixed(4)} ms exceeds 0.1 ms`,
+  "cpu",
 );
 budget(
   get("quickjsNone.agent-home").median <= 110,
   `quickjs none agent-home ${get("quickjsNone.agent-home").median.toFixed(1)} ms exceeds 110 ms`,
+  "wall",
 );
 budget(
   get("quickjsNone.smallest").median <= 60,
   `quickjs none smallest ${get("quickjsNone.smallest").median.toFixed(1)} ms exceeds 60 ms`,
+  "wall",
 );
 budget(
   get("quickjsPackage.agent-home").median <= 50,
   `quickjs package agent-home ${get("quickjsPackage.agent-home").median.toFixed(1)} ms exceeds 50 ms`,
+  "wall",
 );
 budget(
   get("quickjsPackage.smallest").median <= 4,
   `quickjs package smallest ${get("quickjsPackage.smallest").median.toFixed(1)} ms exceeds 4 ms`,
+  "wall",
 );
-budget(coldStart <= 60, `quickjs child cold start ${coldStart.toFixed(1)} ms exceeds 60 ms`);
-budget(recovery <= 300, `quickjs recovery ${recovery.toFixed(1)} ms exceeds 300 ms`);
+budget(coldStart <= 60, `quickjs child cold start ${coldStart.toFixed(1)} ms exceeds 60 ms`, "wall");
+budget(recovery <= 300, `quickjs recovery ${recovery.toFixed(1)} ms exceeds 300 ms`, "wall");

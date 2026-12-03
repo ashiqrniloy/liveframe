@@ -80,7 +80,7 @@ const pkg1MiB = {
 const hash1MiBCpuMs = medianCpu(() => packageHash(pkg1MiB), 9);
 metric("packageHash.1MiB.cpuMs", hash1MiBCpuMs);
 console.log(`packageHash (1 MiB code): ${hash1MiBCpuMs.toFixed(3)} ms CPU (<= 50 ms)`);
-budget(hash1MiBCpuMs <= 50, `packageHash 1 MiB CPU time ${hash1MiBCpuMs.toFixed(3)} ms exceeds 50 ms`);
+budget(hash1MiBCpuMs <= 50, `packageHash 1 MiB CPU time ${hash1MiBCpuMs.toFixed(3)} ms exceeds 50 ms`, "cpu");
 
 const catalog = unwrap(validateCatalog(catalogDoc));
 const capabilities = unwrap(validateCapabilities(capabilitiesDoc));
@@ -145,10 +145,12 @@ console.log(
 budget(
   packageAgentHomeCpuMs <= 5,
   `packageHash agent-home CPU time ${packageAgentHomeCpuMs.toFixed(3)} ms exceeds 5 ms`,
+  "cpu",
 );
 budget(
   packageAgentHomeSpeedup >= 2,
   `packageHash agent-home speedup ${packageAgentHomeSpeedup.toFixed(2)}× is below 2×`,
+  "ratio",
 );
 
 // Plan 034 T4: 1,000-row synthetic renderKey input (~109 KB of canonical JSON).
@@ -181,15 +183,15 @@ metric("renderKey.109KiB.speedup", renderKeySpeedup);
 console.log(
   `renderKey (1,000 rows, ${canonicalJson(renderKeyFull).length} B): ${renderKeyMs.toFixed(3)} ms wall, ${renderKeyCpuMs.toFixed(3)} ms CPU (<= 3 ms), ${renderKeySpeedup.toFixed(2)}× vs 2-pass (>= 2×)`,
 );
-budget(renderKeyCpuMs <= 3, `renderKey 109 KiB CPU time ${renderKeyCpuMs.toFixed(3)} ms exceeds 3 ms`);
-budget(renderKeySpeedup >= 2, `renderKey 109 KiB speedup ${renderKeySpeedup.toFixed(2)}× is below 2×`);
+budget(renderKeyCpuMs <= 3, `renderKey 109 KiB CPU time ${renderKeyCpuMs.toFixed(3)} ms exceeds 3 ms`, "cpu");
+budget(renderKeySpeedup >= 2, `renderKey 109 KiB speedup ${renderKeySpeedup.toFixed(2)}× is below 2×`, "ratio");
 
 const verifyCpuMs = medianCpu(() => unwrap(verifyPackage(packedAgentHome, options)), 9, 5);
 metric("verifyPackage.agentHome.cpuMs", verifyCpuMs);
 console.log(`verifyPackage (agent-home): ${verifyCpuMs.toFixed(3)} ms CPU (<= 20 ms)`);
-budget(verifyCpuMs <= 20, `verifyPackage agent-home CPU time ${verifyCpuMs.toFixed(3)} ms exceeds 20 ms`);
+budget(verifyCpuMs <= 20, `verifyPackage agent-home CPU time ${verifyCpuMs.toFixed(3)} ms exceeds 20 ms`, "cpu");
 
 const bundleCpuMs = medianCpu(() => unwrap(bundle({ files, entry: "agent-home/queue.tsx" })), 9, 5);
 metric("bundle.agentHome.cpuMs", bundleCpuMs);
 console.log(`bundle (agent-home): ${bundleCpuMs.toFixed(3)} ms CPU (<= 100 ms)`);
-budget(bundleCpuMs <= 100, `bundle agent-home CPU time ${bundleCpuMs.toFixed(3)} ms exceeds 100 ms`);
+budget(bundleCpuMs <= 100, `bundle agent-home CPU time ${bundleCpuMs.toFixed(3)} ms exceeds 100 ms`, "cpu");

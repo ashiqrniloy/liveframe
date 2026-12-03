@@ -59,7 +59,6 @@ console.log(
   `Load average (1/5/15 min): ${loadavg().join(", ")}; 200 warm-ups, then the median of 5 batches of 200 runs per implementation`,
 );
 console.log("Generic baseline: checkValue on props only (includes its schema validation); compile/load excluded.");
-let failed = false;
 for (const { name, nodes, tree, validateTree } of fixtures) {
   for (const checks of [interpreted, compiled]) {
     assert(props(tree.root, checks), `${name}: props checker rejected valid fixture`);
@@ -85,10 +84,9 @@ for (const { name, nodes, tree, validateTree } of fixtures) {
   console.log(
     `  Equal-work props check: compiled ${compiledPropsMs.toFixed(4)} ms; ${propsSpeedup.toFixed(2)}× over checkValue`,
   );
-  if (perNode > 1.5 || (name === "agent-home" && propsSpeedup < 2)) {
-    console.error(`${name}: failed ≤ 1.5 µs/node or agent-home equal-work props ≥ 2× gate`);
-    failed = true;
-  }
+  budget(perNode <= 1.5, `${name}: ${perNode.toFixed(3)} µs/node exceeds 1.5 µs/node`, "wall");
+  if (name === "agent-home")
+    budget(propsSpeedup >= 2, `agent-home equal-work props check ${propsSpeedup.toFixed(2)}× is below 2×`, "ratio");
 }
 
 console.log(`Load average at end: ${loadavg().join(", ")}`);
@@ -178,7 +176,7 @@ metric("applyPatch.medianMs", median);
 console.log(
   `applyPatch: 679 nodes, 50 rows, one row status per revision; 200 warm-ups, 1000 samples; median ${median.toFixed(4)} ms (<= 0.5 ms)`,
 );
-budget(median <= 0.5, "applyPatch exceeded 0.5 ms median");
+budget(median <= 0.5, "applyPatch exceeded 0.5 ms median", "wall");
 
 diffSamples.sort((a, b) => a - b);
 const diffMedian = diffSamples[Math.floor(diffSamples.length / 2)];
@@ -187,7 +185,7 @@ metric("diffTrees.medianMs", diffMedian);
 console.log(
   `diffTrees: 679 nodes, 50 rows, one row status per revision; 200 warm-ups, 1000 samples; median ${diffMedian.toFixed(4)} ms (<= 1.5 ms)`,
 );
-budget(diffMedian <= 1.5, "diffTrees exceeded 1.5 ms median");
+budget(diffMedian <= 1.5, "diffTrees exceeded 1.5 ms median", "wall");
 
 // Plan 022 Task 4: catalog-level work is reused across manifests; a first compile stays the cost.
 const catalogDocument = (await Bun.file(
@@ -232,10 +230,7 @@ console.log(
   `compileValidator: same catalog and capabilities, different manifest; 200 warm-ups, 1000 samples; median ${hitMedian.toFixed(4)} ms (<= 0.25 ms)`,
 );
 console.log(`compileValidator: first compile of an unseen catalog; 20 samples; median ${coldMedian.toFixed(4)} ms`);
-if (hitMedian > 0.25) {
-  console.error("compileValidator: reused-catalog call exceeded 0.25 ms median");
-  failed = true;
-}
+budget(hitMedian <= 0.25, "compileValidator: reused-catalog call exceeded 0.25 ms median", "wall");
 
 // Plan 041 Task 11 (LF-34): 64 pairs compiled in turn all stay cached; record a hit and a miss at a full cache.
 {
@@ -308,10 +303,7 @@ if (hitMedian > 0.25) {
     `bindings: ${subject.nodes} nodes, 50 distinct when; without ${((withoutMs * 1_000) / subject.nodes).toFixed(3)} µs/node, with ${perNode.toFixed(3)} µs/node (<= 1.75)`,
   );
   // Design P3 asked for 1.5; the measured split (JSON walk of the expressions, then analysis) is in plan 029 Task 3.
-  if (perNode > 1.75) {
-    console.error("bindings: 50 when expressions exceeded 1.75 µs/node");
-    failed = true;
-  }
+  budget(perNode <= 1.75, "bindings: 50 when expressions exceeded 1.75 µs/node", "wall");
 }
 // Plan 047 Task 8: a 500-row table whose rows and cells declare their parents (`starter.ui@2`) against the
 // same tree under `starter.ui@1`, which declares none: one set lookup per parented node.
@@ -402,7 +394,7 @@ if (hitMedian > 0.25) {
   const setUs = (measure(() => declared.validateTree(v2Tree).ok) * 1_000) / nodes;
   metric("icons.patternUsPerNode", patternUs);
   metric("icons.setUsPerNode", setUs);
-  budget(setUs <= 1.5, "icons: a declared icon set exceeded 1.5 µs/node");
+  budget(setUs <= 1.5, "icons: a declared icon set exceeded 1.5 µs/node", "wall");
   console.log(
     `icons: ${nodes} nodes; starter.ui@1 (pattern) ${patternUs.toFixed(3)} µs/node, starter.ui@2 (declared set) ${setUs.toFixed(3)} µs/node`,
   );
@@ -454,11 +446,11 @@ if (hitMedian > 0.25) {
   budget(
     firstCompileCpuMs <= 20,
     `compileValidator first compile CPU ${firstCompileCpuMs.toFixed(3)} ms exceeds 20 ms`,
+    "cpu",
   );
-  budget(catalogCpuMs <= 5, `validateCatalog CPU ${catalogCpuMs.toFixed(3)} ms exceeds 5 ms`);
-  budget(vocabularyCpuMs <= 1, `validateVocabulary CPU ${vocabularyCpuMs.toFixed(3)} ms exceeds 1 ms`);
-  budget(manifestCpuMs <= 2, `validateManifest CPU ${manifestCpuMs.toFixed(3)} ms exceeds 2 ms`);
+  budget(catalogCpuMs <= 5, `validateCatalog CPU ${catalogCpuMs.toFixed(3)} ms exceeds 5 ms`, "cpu");
+  budget(vocabularyCpuMs <= 1, `validateVocabulary CPU ${vocabularyCpuMs.toFixed(3)} ms exceeds 1 ms`, "cpu");
+  budget(manifestCpuMs <= 2, `validateManifest CPU ${manifestCpuMs.toFixed(3)} ms exceeds 2 ms`, "cpu");
 }
 
 console.log(`Load average at end: ${loadavg().join(", ")}`);
-if (failed) process.exitCode = 1;

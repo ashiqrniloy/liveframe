@@ -105,7 +105,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `plans/backlog.md`: status lines dated 2026-12-03 on the four carried entries ("Re-run the full benchmark suite on a quiet host", "Gate the remaining request-time pipeline budgets", G29, "Run the new packages on macOS and Windows").
     - Tasks 2, 7 and 10 amended below to the decided rule.
 
-- [ ] Task 2: Run every bench stage independently and let CI enforce the budgets (LF-41)
+- [x] Task 2: Run every bench stage independently and let CI enforce the budgets (LF-41)
   - Acceptance Criteria:
     - Functional:
       - `bun run bench` runs every stage even when an earlier one fails, prints one line per stage with its exit code, and exits non-zero if any stage did. Today the `&&` chain in `package.json:179` stops at the first failure.
@@ -157,6 +157,31 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `cpu_and_count_budgets_always_throw`: fails if a missed `cpu` budget is only printed.
     - `wall_budgets_are_reported_unless_the_host_qualifies`: fails if a missed `wall` budget throws without the flag, or does not throw with it.
     - `every_bench_file_is_a_stage_or_listed_as_excluded`: reads `bench/*.bench.ts` against the stage list; fails when a new bench file is not run.
+  - Notes (executed 2026-12-03):
+    - **Runner.** `scripts/bench.ts` holds the one stage list (`stages`, plus `excluded` with reasons) and the runner. `bun run bench` is now `bun scripts/bench.ts [--only a,b]`. It runs each stage in its own process, prints `ok`/`FAIL`, the exit code and the seconds for each stage, and exits 1 if any stage failed. An unknown `--only` name is refused.
+    - **Budget classes.** `budget(ok, message, kind)` in `bench/metrics.ts` takes a required `BudgetClass`, `"cpu" | "count" | "wall" | "ratio"`. The plan's sketch had a default of `"wall"`; making the class required means the typechecker rejects an unclassified budget. `cpu` and `count` misses always throw. `wall` and `ratio` misses throw only under `LIVEFRAME_BENCH_ENFORCE_WALL=1`; otherwise they print `budget missed (<class>, not enforced): …`. Every miss first prints `budget missed (<class>)`, which `bench-quiet.ts` parses. `--json` (`bench/ab.ts`) still only reports.
+    - **Classification.** 79 `budget()` calls in 18 files: 26 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`. The table and the rules are in [`plans/evidence/049-scale-baseline.md`](evidence/049-scale-baseline.md). Eight timing gates that bypassed `budget()` are now classified budgets: five in `validator` and `render` through a `failed` flag, and the `store-load` one-verification `throw`. Each remaining `assert` or `throw` is a correctness check. `starter-content`, `stream-loop` and `format-install` record figures and gate none. No measurement changed.
+    - **The four unlisted bench files.** `store-load` (verified-cache reuse; its check is now a `count` budget), `format-install` (install-validator medians, recorded) and `authoring` (RSS growth on a refused 9 MiB draft, `count`) are stages, appended after the existing 18 so those keep their order. Together they add about 11 s. `css-csp` is excluded: it is plan 048 Task 12's evaluation prototype, gates nothing and drives three browsers.
+    - **`scripts/bench-quiet.ts`** now applies Task 1's rule:
+      - It reads `stages` from `scripts/bench.ts` and has a neutral `# Benchmark record` header.
+      - `--max-foreign 1.0` (cores) replaces `--max-cpu`, and `--retries 3` is added.
+      - Each stage runs with `LIVEFRAME_BENCH_ENFORCE_WALL=1`. "Other cores" is host busy time minus the CPU of the stage's whole process tree, browsers included. The tree is read from `/proc/<pid>/stat` every 250 ms; it is no longer the direct child's `resourceUsage()`.
+      - A qualifying run is final. A run that does not qualify is repeated, up to three times, unless it failed for a reason load cannot cause: a `cpu` or `count` miss, or a correctness check (`verdict()`, tested).
+      - The four exit codes keep their meaning: 0 clean, 1 failed, 2 host never qualified, 3 some stage never qualified.
+      - Smoke runs on 2026-12-03 at about 8.7 busy cores: the default limit exits 2 ("8.67 cores busy, needs ≤ 1"). With `--max-foreign 64`, `css` qualified, and its `wall` miss (starter switch 16.80 ms against 16.67 ms) was a final fail. The browser stage read 8.69 other cores, the same as the host's background load. This confirms Task 1's finding that the old figure left out the stage's Chromium processes.
+    - **CI.** The bench step is renamed "Bench (cpu and count budgets enforced)" and has no `continue-on-error`. GitHub Actions docs (Context7 `/websites/github_en_actions`, `jobs.<job_id>.steps[*].continue-on-error`): the flag "prevents a job from failing when a step fails", so without it a non-zero exit fails the job.
+    - **Not done: the CI run of the `cpu` budgets.** It needs a push, and pushing needs the owner's go. Until a CI run checks them, the `cpu` budgets' behaviour on CI hardware is unconfirmed. A `cpu` budget that misses only on CI is to be reported to the owner and marked release-run-only, not loosened.
+    - **Finding: four `cpu` budgets miss on this host under the current load.** The first full `bun run bench` took 582 s at load average about 20, from the owner's other workloads (`rustfs`, `clay-server`, `msedge`, `openfga`, kube). All 21 stages ran, and four exited 1 on `cpu` budgets. The same four missed again in an `--only` re-run at load 18.7. Figures are in the evidence file:
+      - `patched.accept4900`: 1.07–1.32 ms against < 1 ms; earlier 0.61 ms.
+      - template worst operator: 29–34 ns/step against 25; earlier 9.4–9.8.
+      - `renderPlacement` pipeline overhead: 0.205–0.230 ms against 0.2.
+      - `verifyPackage` agent-home: 24.0 ms against 20; earlier 9.9–10.5.
+    - What the A/B showed: `bench/ab.ts v0.4.1 bench/template.bench.ts --runs 3` read `v0.4.1` itself at 19.5 ns/step at this load, against 9.4 quiet. So most of the rise is load: SMT and clock sharing inflate CPU time too. Head/base was 1.14 [1.008, 1.436], inconclusive. These figures would also fail CI if a CI runner behaved like this host. Task 10's recorded run, or the CI check above, must settle whether any of the four is a regression; the owner decides any reclassification. No threshold was moved.
+    - Stage list and run time before and after: before, 18 stages in a `&&` chain; after, 21 stages, 582 s on the loaded host. Details are in the evidence file.
+    - Tests: `src/__tests__/bench-harness.test.ts` has the four named cases and three more: `bench_script_exits_non_zero_when_a_stage_fails` (refused `--only`, and the `bench` script), `a_run_that_does_not_qualify_is_retried_only_for_load_sensitive_misses` and `ci_enforces_the_bench_step`.
+    - `plans/backlog.md`: status line on "Decide the validator gate's headroom and run bench stages independently". The second half is done; the headroom stays the owner's.
+    - `bun run check` (2026-12-03, load about 20): build, gen check, typecheck, lint and format pass; 2,701 of 2,702 tests pass. The one failure, `stream_patch_matches_diff_trees_in_effect` (7.1 s), is a timeout under load in a file this task does not touch. Its file re-run alone passes 26/26.
+    - Prerequisite fix: Task 1 replaced the line "Status: scheduled in [plan 049](…) as part of LF-41." in "Re-run the full benchmark suite on a quiet host". Plan 042's acceptance map quotes that line, so `acceptance_map_covers_every_bullet_of_plans_041_to_042` failed from Task 1's commit on. The line is restored above Task 1's dated status line, the same way the other three carried entries keep both.
 
 - [ ] Task 3: Gate the remaining request-time pipeline budgets (backlog "Gate the remaining request-time pipeline budgets in `bench/host.bench.ts`")
   - Acceptance Criteria:

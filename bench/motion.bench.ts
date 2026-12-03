@@ -124,10 +124,12 @@ try {
         budget(
           commitAdded <= MAX_ADDED_MS,
           `motion adds ${commitAdded.toFixed(3)} ms to the commit (budget ${MAX_ADDED_MS} ms)`,
+          "wall",
         );
         budget(
           keyframeCommitAdded <= MAX_ADDED_MS,
           `keyframe motion adds ${keyframeCommitAdded.toFixed(3)} ms to the commit (budget ${MAX_ADDED_MS} ms)`,
+          "wall",
         );
       }
     } finally {

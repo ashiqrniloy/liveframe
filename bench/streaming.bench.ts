@@ -165,10 +165,11 @@ const windowPatches = windowTrees.slice(1).map((tree, index) => {
 const windowTreeBytes = Buffer.byteLength(JSON.stringify(windowTrees[0]));
 const windowPatchOps = Math.max(...windowPatches.map((patch) => patch.ops.length));
 const windowPatchBytes = Math.max(...windowPatches.map((patch) => Buffer.byteLength(JSON.stringify(patch))));
-budget(windowPatchOps <= 42, `a 20-row range change produced ${windowPatchOps} ops (budget 42)`);
+budget(windowPatchOps <= 42, `a 20-row range change produced ${windowPatchOps} ops (budget 42)`, "count");
 budget(
   windowPatchBytes <= windowTreeBytes * 0.25,
   `a 20-row range change produced ${windowPatchBytes} patch bytes for a ${windowTreeBytes}-byte tree (budget 25%)`,
+  "count",
 );
 
 const server = await browserHost(new URL("./streaming-client.tsx", import.meta.url).pathname, proofSheets, production);
@@ -378,10 +379,12 @@ try {
     budget(
       created.renders === nodes && created.pass2Renders === 0,
       `createRoot mount rendered ${created.renders} implementations (${created.pass2Renders} redrawn) for ${nodes} nodes`,
+      "count",
     );
     budget(
       hydrated.renders === nodes + declared && hydrated.pass2Renders === hydrated.declaredRedraws,
       `hydrateRoot rendered ${hydrated.renders} implementations (${hydrated.pass2Renders} redrawn, ${hydrated.declaredRedraws} of them declared nodes given the portal) for ${nodes} nodes and ${declared} portal-declaring nodes`,
+      "count",
     );
   }
 
@@ -402,6 +405,7 @@ try {
         budget(
           diffMs < 0.5,
           `focus continuity at ${hostCount} host elements costs ${diffMs.toFixed(3)} ms (budget 0.5 ms)`,
+          "wall",
         );
 
   const windowMedian = median(windowSamples);
@@ -415,6 +419,7 @@ try {
     budget(
       windowP95 < FRAME_MS,
       `a 20-row range change commits in ${windowP95.toFixed(3)} ms at p95 (budget one frame, ${FRAME_MS} ms)`,
+      "wall",
     );
 
   const reactMeasure = production

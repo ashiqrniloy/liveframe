@@ -77,6 +77,6 @@ for (const { name, messages } of cases) {
   metric(`a2ui.${name}.wallMs`, ms);
   metric(`a2ui.${name}.rssGrowthBytes`, rss);
   console.log(`fromA2ui ${name}: median ${ms.toFixed(3)} ms, ${rss} bytes RSS growth`);
-  budget(ms < 10, `${name}: ${ms.toFixed(3)} ms exceeds the 10 ms budget`);
-  budget(rss < 1024 * 1024, `${name}: ${rss} bytes of RSS growth exceeds the 1 MiB budget`);
+  budget(ms < 10, `${name}: ${ms.toFixed(3)} ms exceeds the 10 ms budget`, "wall");
+  budget(rss < 1024 * 1024, `${name}: ${rss} bytes of RSS growth exceeds the 1 MiB budget`, "count");
 }

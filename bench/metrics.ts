@@ -28,10 +28,24 @@ export function timed(run: (i: number) => unknown, iterations: number): { wallMs
   return { wallMs: wallMs / iterations, cpuMs: (used.user + used.system) / 1_000 / iterations };
 }
 
-/** A hard budget: throws normally, and only reports under `--json` so `bench/ab.ts` still gets every figure. */
-export function budget(ok: boolean, message: string): void {
-  if (jsonMode && !ok) console.error(message);
-  else assert(ok, message);
+/**
+ * What a budget's figure is, which decides when a miss fails the stage (decision 2026-12-03, the two-class rule):
+ * - `cpu`: process CPU time; `count`: a count, a byte size or memory growth. Both are enforced on every host.
+ * - `wall`: wall time, including browser frame times; `ratio`: a ratio of two timings with a thin margin. Both are
+ *   enforced only when `LIVEFRAME_BENCH_ENFORCE_WALL=1`, which `scripts/bench-quiet.ts` sets for the recorded run;
+ *   elsewhere a miss is printed with `not enforced`.
+ */
+export type BudgetClass = "cpu" | "count" | "wall" | "ratio";
+
+/** The line a missed budget prints first; `scripts/bench-quiet.ts` reads the class from it. */
+export const missPrefix = "budget missed";
+
+/** A budget: a miss throws when its class is enforced, and only reports under `--json` so `bench/ab.ts` still gets every figure. */
+export function budget(ok: boolean, message: string, kind: BudgetClass): void {
+  if (ok) return;
+  const enforced = kind === "cpu" || kind === "count" || process.env.LIVEFRAME_BENCH_ENFORCE_WALL === "1";
+  console.error(`${missPrefix} (${kind}${enforced ? "" : ", not enforced"}): ${message}`);
+  if (enforced && !jsonMode) assert.fail(message);
 }
 
 // A synchronous exit handler writes the file even when a later gate throws.

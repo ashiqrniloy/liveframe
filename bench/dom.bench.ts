@@ -90,6 +90,7 @@ try {
           budget(
             verdict(ratio, 1) !== "fail",
             `/dom ${measure} is slower than /react's: ×${ratio.median.toFixed(2)} (95% ${ratio.low.toFixed(2)}–${ratio.high.toFixed(2)})`,
+            "ratio",
           );
       }
       console.log(`${name} (${production ? "production" : "development"}), agent-home: ${line.join("; ")}`);

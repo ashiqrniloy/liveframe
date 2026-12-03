@@ -179,7 +179,7 @@ const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length 
   }
   metric("template.operator.worstNsPerStep", worst);
   console.log(`template worst operator per step: ${worst.toFixed(2)} ns/step (budget 25)`);
-  budget(worst <= 25, `template worst operator per step: ${worst.toFixed(2)} ns/step exceeds the 25 ns budget`);
+  budget(worst <= 25, `template worst operator per step: ${worst.toFixed(2)} ns/step exceeds the 25 ns budget`, "cpu");
 }
 
 for (let i = 0; i < 200; i++) treeAt(i);
@@ -194,7 +194,7 @@ metric("template.agentHome.renderCpuMs", renderCpuMs);
 console.log(
   `agent-home template: ${outputNodes.toFixed(1)} mean nodes; renderTemplate ${renderMs.toFixed(4)} ms, ${perNode.toFixed(3)} µs/node (budget 3)`,
 );
-budget(perNode <= 3, `agent-home template: ${perNode.toFixed(3)} µs/node exceeds the 3 µs budget`);
+budget(perNode <= 3, `agent-home template: ${perNode.toFixed(3)} µs/node exceeds the 3 µs budget`, "wall");
 
 // templateRunner (plan 028 Task 5): it adds the hash check (cached for a frozen package), a validator lookup,
 // a clock read and a promise to renderTemplate. Budget: ≤ 5% over it on the same template and inputs.
@@ -236,7 +236,11 @@ for (let round = 0; round < 7; round++) {
 const overhead = middle(viaRunner) / middle(direct) - 1;
 metric("template.runner.overhead", overhead);
 console.log(`templateRunner: ${(overhead * 100).toFixed(2)}% over renderTemplate (budget 5%)`);
-budget(overhead <= 0.05, `templateRunner adds ${(overhead * 100).toFixed(2)}% over renderTemplate, over the 5% budget`);
+budget(
+  overhead <= 0.05,
+  `templateRunner adds ${(overhead * 100).toFixed(2)}% over renderTemplate, over the 5% budget`,
+  "ratio",
+);
 
 // Plan 033 T9: validateTemplate CPU-time budget moved from template-document.test.ts (<= 5 ms).
 {
@@ -254,7 +258,7 @@ budget(overhead <= 0.05, `templateRunner adds ${(overhead * 100).toFixed(2)}% ov
   const validateCpuMs = samples[Math.floor(samples.length / 2)] as number;
   metric("validateTemplate.agentHome.cpuMs", validateCpuMs);
   console.log(`validateTemplate (agent-home, warm): ${validateCpuMs.toFixed(3)} ms CPU (<= 5 ms)`);
-  budget(validateCpuMs <= 5, `validateTemplate agent-home CPU time ${validateCpuMs.toFixed(3)} ms exceeds 5 ms`);
+  budget(validateCpuMs <= 5, `validateTemplate agent-home CPU time ${validateCpuMs.toFixed(3)} ms exceeds 5 ms`, "cpu");
 }
 
 // Plan 041 T5: run the same inputs and templates as the corpus and bounded-render test.
@@ -295,11 +299,11 @@ budget(overhead <= 0.05, `templateRunner adds ${(overhead * 100).toFixed(2)}% ov
     metric(`template.hostile.${name}.maxRssGrowthBytes`, Math.max(...rssGrowth));
     console.log(`template hostile ${name}: median ${ms.toFixed(3)} ms, ${(rssBytes / mib).toFixed(3)} MiB RSS growth`);
     if (fanOut) {
-      budget(ms < 5, `${name}: ${ms.toFixed(3)} ms exceeds the 5 ms budget`);
-      budget(rssBytes < mib, `${name}: ${rssBytes} bytes of RSS growth exceeds the 1 MiB budget`);
+      budget(ms < 5, `${name}: ${ms.toFixed(3)} ms exceeds the 5 ms budget`, "wall");
+      budget(rssBytes < mib, `${name}: ${rssBytes} bytes of RSS growth exceeds the 1 MiB budget`, "count");
     }
   }
   metric("template.hostile.worstWallMs", worstMs);
   console.log(`template hostile worst median: ${worstMs.toFixed(3)} ms (budget 50 ms)`);
-  budget(worstMs <= 50, `template hostile worst: ${worstMs.toFixed(3)} ms exceeds the 50 ms budget`);
+  budget(worstMs <= 50, `template hostile worst: ${worstMs.toFixed(3)} ms exceeds the 50 ms budget`, "wall");
 }

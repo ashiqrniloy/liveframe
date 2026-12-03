@@ -126,7 +126,7 @@ for (const size of sizes) {
         `sent ${ratio.toFixed(2)}× the document`,
     );
     if (nodes !== GATED || name !== "perFrame") continue;
-    budget(ms < BUDGET_MS, `streamE2e perFrame at ${nodes} nodes: ${ms.toFixed(1)} ms exceeds ${BUDGET_MS} ms`);
-    budget(ratio < BYTES_BUDGET, `streamE2e perFrame bytes ${ratio.toFixed(2)}× exceed ${BYTES_BUDGET}×`);
+    budget(ms < BUDGET_MS, `streamE2e perFrame at ${nodes} nodes: ${ms.toFixed(1)} ms exceeds ${BUDGET_MS} ms`, "wall");
+    budget(ratio < BYTES_BUDGET, `streamE2e perFrame bytes ${ratio.toFixed(2)}× exceed ${BYTES_BUDGET}×`, "count");
   }
 }

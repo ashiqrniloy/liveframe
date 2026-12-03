@@ -1,0 +1,97 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { budget } from "../../bench/metrics.ts";
+import { verdict } from "../../scripts/bench-quiet.ts";
+import { excluded, runStages, select, stages } from "../../scripts/bench.ts";
+
+// Plan 049 Task 2: the stage runner and the two-class budget rule (decision 2026-12-03).
+const root = new URL("../../", import.meta.url).pathname;
+const flag = process.env.LIVEFRAME_BENCH_ENFORCE_WALL;
+afterEach(() => {
+  if (flag === undefined) delete process.env.LIVEFRAME_BENCH_ENFORCE_WALL;
+  else process.env.LIVEFRAME_BENCH_ENFORCE_WALL = flag;
+});
+
+test("bench_runner_runs_every_stage_after_a_failure", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lf-bench-runner-"));
+  try {
+    const marker = join(dir, "second-ran");
+    writeFileSync(join(dir, "first.bench.ts"), "process.exit(1);\n");
+    writeFileSync(join(dir, "second.bench.ts"), `await Bun.write(${JSON.stringify(marker)}, "yes");\n`);
+    const results = await runStages(
+      [{ file: join(dir, "first.bench.ts") }, { file: join(dir, "second.bench.ts") }],
+      (stage) => Bun.spawn([process.execPath, stage.file], { stdout: "ignore", stderr: "ignore" }).exited,
+    );
+    expect(results.map((result) => result.exit)).toEqual([1, 0]);
+    expect(readFileSync(marker, "utf8")).toBe("yes");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("bench_script_exits_non_zero_when_a_stage_fails", () => {
+  // `--only` with an unknown name is refused before any stage runs, so this checks the exit path cheaply.
+  const run = Bun.spawnSync([process.execPath, "scripts/bench.ts", "--only", "no-such-stage"], {
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(run.exitCode).not.toBe(0);
+  expect(run.stderr.toString()).toContain("no bench stage named no-such-stage");
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
+  expect(pkg.scripts.bench).toBe("bun scripts/bench.ts");
+});
+
+test("cpu_and_count_budgets_always_throw", () => {
+  delete process.env.LIVEFRAME_BENCH_ENFORCE_WALL;
+  expect(() => budget(false, "cpu figure over its limit", "cpu")).toThrow("cpu figure over its limit");
+  expect(() => budget(false, "count over its limit", "count")).toThrow("count over its limit");
+  expect(() => budget(true, "met", "cpu")).not.toThrow();
+});
+
+test("wall_budgets_are_reported_unless_the_host_qualifies", () => {
+  delete process.env.LIVEFRAME_BENCH_ENFORCE_WALL;
+  expect(() => budget(false, "wall figure over its limit", "wall")).not.toThrow();
+  expect(() => budget(false, "ratio over its limit", "ratio")).not.toThrow();
+  process.env.LIVEFRAME_BENCH_ENFORCE_WALL = "1";
+  expect(() => budget(false, "wall figure over its limit", "wall")).toThrow("wall figure over its limit");
+  expect(() => budget(false, "ratio over its limit", "ratio")).toThrow("ratio over its limit");
+});
+
+test("every_bench_file_is_a_stage_or_listed_as_excluded", () => {
+  const files = readdirSync(join(root, "bench"))
+    .filter((name) => name.endsWith(".bench.ts"))
+    .map((name) => `bench/${name}`)
+    .sort();
+  const staged = stages.map((stage) => stage.file);
+  expect(new Set(staged).size).toBe(staged.length);
+  for (const file of files) {
+    expect(staged.includes(file) !== file in excluded, `${file} must be a stage or excluded, not both`).toBe(true);
+  }
+  expect([...staged, ...Object.keys(excluded)].sort()).toEqual(files);
+  expect(select(["validator", "host"]).map((stage) => stage.file)).toEqual([
+    "bench/validator.bench.ts",
+    "bench/host.bench.ts",
+  ]);
+});
+
+test("a_run_that_does_not_qualify_is_retried_only_for_load_sensitive_misses", () => {
+  const wallMiss = "budget missed (wall): frame over 16.67 ms";
+  const cpuMiss = "budget missed (cpu): render over 20 ms";
+  expect(verdict({ exit: 0, qualifies: true, output: "" })).toBe("pass");
+  expect(verdict({ exit: 1, qualifies: true, output: wallMiss })).toBe("fail");
+  expect(verdict({ exit: 0, qualifies: false, output: "" })).toBe("retry");
+  expect(verdict({ exit: 1, qualifies: false, output: wallMiss })).toBe("retry");
+  expect(verdict({ exit: 1, qualifies: false, output: cpuMiss })).toBe("fail");
+  // A failed correctness check prints no miss line: load cannot cause it.
+  expect(verdict({ exit: 1, qualifies: false, output: "AssertionError: the patch must be accepted" })).toBe("fail");
+});
+
+test("ci_enforces_the_bench_step", () => {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const step = ci.slice(ci.indexOf("run: bun run bench"));
+  expect(step.split(/\n\s+- /)[0]).not.toContain("continue-on-error");
+  expect(ci).not.toMatch(/LIVEFRAME_BENCH_ENFORCE_WALL/);
+});

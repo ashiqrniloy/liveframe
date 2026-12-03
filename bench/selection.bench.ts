@@ -45,6 +45,7 @@ metric("liveFilter.medianMs", liveFilterMedianMs);
 budget(
   liveFilterMedianMs <= 4,
   `live_filter_50_rows_no_round_trip median ${liveFilterMedianMs.toFixed(3)} ms exceeds 4 ms`,
+  "wall",
 );
 
 const emptyRowMatch = (out + err).match(/keystroke flipping 9 of 50 rows beside an empty row median ([\d.]+) ms/);
@@ -55,6 +56,7 @@ metric("liveFilter.emptyRow.medianMs", emptyRowMedianMs);
 budget(
   emptyRowMedianMs <= 4,
   `live_filter_50_rows_no_round_trip with an empty row median ${emptyRowMedianMs.toFixed(3)} ms exceeds 4 ms`,
+  "wall",
 );
 
 // A membership write on a 256-member local array (plan 047 Task 3): one array copy and one rebuild of its readers.

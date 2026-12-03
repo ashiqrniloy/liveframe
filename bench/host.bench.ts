@@ -292,17 +292,19 @@ metric("host_page_of_twelve_ms", pageMs);
 budget(
   pageMs <= twelveMs * 1.1,
   `renderPlacements page of twelve ${pageMs.toFixed(3)} ms exceeds twelve renderPlacement calls ${twelveMs.toFixed(3)} ms`,
+  "ratio",
 );
 metric("host_intent_pipeline_ms", intentOverhead);
 metric("host_intent_claim_ms", claimMs);
 metric("host_intent_idempotency_key_ms", idempotencyMs);
-budget(overhead <= 0.2, `renderPlacement pipeline overhead ${overhead.toFixed(3)} ms exceeds the 0.2 ms budget`);
+budget(overhead <= 0.2, `renderPlacement pipeline overhead ${overhead.toFixed(3)} ms exceeds the 0.2 ms budget`, "cpu");
 budget(
   intentOverhead <= 0.2,
   `handleIntent pipeline overhead ${intentOverhead.toFixed(3)} ms exceeds the 0.2 ms budget`,
+  "cpu",
 );
 
-budget(scanned <= 20, `dependents over 1,000 placements ${scanned.toFixed(3)} ms exceeds the 20 ms budget`);
+budget(scanned <= 20, `dependents over 1,000 placements ${scanned.toFixed(3)} ms exceeds the 20 ms budget`, "cpu");
 
 // Plan 033 T9: warm HTTP `setState` round-trip CPU time over 30 local requests (budget <= 50 ms/req).
 const stateBtns = [
@@ -383,7 +385,11 @@ try {
 }
 console.log(JSON.stringify({ httpSetStateCpuMs: httpAvgCpuMs }));
 metric("host_http_set_state_cpu_ms", httpAvgCpuMs);
-budget(httpAvgCpuMs <= 50, `warm HTTP setState round-trip ${httpAvgCpuMs.toFixed(3)} ms exceeds the 50 ms budget`);
+budget(
+  httpAvgCpuMs <= 50,
+  `warm HTTP setState round-trip ${httpAvgCpuMs.toFixed(3)} ms exceeds the 50 ms budget`,
+  "cpu",
+);
 
 // Plan 030 T6: `checkPackages` over 1,000 distinct template packages (verify + render every scenario), CPU time per package.
 const packageCount = smokeRuns ?? 1000;
@@ -673,25 +679,33 @@ try {
   metric("code_revive_ms", homeRevive);
   metric("code_revive_compile_validator_ms", homeCompile);
   metric("code_session_render_ms", homeSessionMs);
-  budget(load <= 0.8, `template verified loadPlacement ${load.toFixed(3)} ms exceeds the 0.8 ms budget`);
+  budget(load <= 0.8, `template verified loadPlacement ${load.toFixed(3)} ms exceeds the 0.8 ms budget`, "cpu");
   budget(
     homeLoadVerified <= 5,
     `agent-home memoryStore verified loadPlacement ${homeLoadVerified.toFixed(3)} ms exceeds the 5 ms budget`,
+    "cpu",
   );
   budget(
     homeFileLoadVerified <= 5,
     `agent-home fileStore verified loadPlacement ${homeFileLoadVerified.toFixed(3)} ms exceeds the 5 ms budget`,
+    "cpu",
   );
   budget(
     homeVerifyVerified <= 2,
     `agent-home verified package check ${homeVerifyVerified.toFixed(3)} ms exceeds the 2 ms budget`,
+    "cpu",
   );
-  budget(homeEquality <= 1.5, `agent-home package sameJson ${homeEquality.toFixed(3)} ms exceeds the 1.5 ms budget`);
+  budget(
+    homeEquality <= 1.5,
+    `agent-home package sameJson ${homeEquality.toFixed(3)} ms exceeds the 1.5 ms budget`,
+    "cpu",
+  );
   // Set from the first measurement (5.9–7.0 ms at load ~11): store read, verified-cache hit, compile, one validation.
-  budget(homeRevive <= 12, `agent-home reviveServed ${homeRevive.toFixed(3)} ms exceeds the 12 ms budget`);
+  budget(homeRevive <= 12, `agent-home reviveServed ${homeRevive.toFixed(3)} ms exceeds the 12 ms budget`, "cpu");
   budget(
     homeSessionMs <= 27,
     `agent-home skipped session render ${homeSessionMs.toFixed(3)} ms exceeds the 27 ms budget`,
+    "cpu",
   );
 } finally {
   await rm(homeDir, { recursive: true, force: true });

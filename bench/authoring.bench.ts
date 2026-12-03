@@ -19,7 +19,7 @@ try {
   const rss = growth.sort((a, b) => a - b)[4]!;
   metric("authoring.refuse9MiB.rssGrowthBytes", rss);
   console.log(`Authoring: refused a 9 MiB inline draft, ${rss} bytes median RSS growth`);
-  budget(rss < mib, `Inline draft refusal grew RSS by ${rss} bytes, over the 1 MiB budget`);
+  budget(rss < mib, `Inline draft refusal grew RSS by ${rss} bytes, over the 1 MiB budget`, "count");
 } finally {
   await authoring.close();
 }
