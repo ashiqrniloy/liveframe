@@ -85,6 +85,20 @@ test("every_bench_file_is_a_stage_or_listed_as_excluded", () => {
   ]);
 });
 
+// Plan 049 Task 9a: a budget evaluated only under `--production` gates nothing unless a stage passes the flag.
+test("every_production_gated_budget_has_a_production_stage", () => {
+  const guarded = readdirSync(join(root, "bench"))
+    .filter((name) => name.endsWith(".bench.ts"))
+    .map((name) => `bench/${name}`)
+    .filter((file) => /if \([^)]*\bproduction\b[^)]*\)\s*\{?\s*budget\(/.test(readFileSync(join(root, file), "utf8")));
+  expect(guarded.sort()).toEqual(["bench/dom.bench.ts", "bench/motion.bench.ts", "bench/streaming.bench.ts"]);
+  for (const file of guarded)
+    expect(
+      stages.some((stage) => stage.file === file && stage.args?.includes("--production")),
+      `${file} gates a budget under --production but no stage passes it`,
+    ).toBe(true);
+});
+
 test("a_run_that_does_not_qualify_is_retried_only_for_load_sensitive_misses", () => {
   const wallMiss = "budget missed (wall): frame over 16.67 ms";
   const cpuMiss = "budget missed (cpu): render over 20 ms";

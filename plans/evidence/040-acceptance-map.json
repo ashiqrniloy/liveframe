@@ -2689,7 +2689,8 @@
         "docs/spec.md :: fade-move"
       ],
       "bench": [
-        "| `bench/motion.bench.ts` | pass |"
+        "| `bench/motion.bench.ts` | pass |",
+        "| `bench/motion.bench.ts --production` | pass |"
       ]
     },
     "038.T3.Q1": {
@@ -2839,7 +2840,8 @@
         "docs/spec.md :: /dom"
       ],
       "bench": [
-        "| `bench/dom.bench.ts` | pass |"
+        "| `bench/dom.bench.ts` | pass |",
+        "| `bench/dom.bench.ts --production` | pass |"
       ]
     },
     "038.T5.Q1": {

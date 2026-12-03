@@ -5558,14 +5558,15 @@
       "due": "049 T14"
     },
     "049.T9a.F1": {
-      "due": "049 T9a",
+      "tests": [
+        "every_production_gated_budget_has_a_production_stage"
+      ],
       "docs": [
         "scripts/bench.ts :: { file: \"bench/motion.bench.ts\", args: [\"--production\"]",
         "scripts/bench.ts :: { file: \"bench/dom.bench.ts\", args: [\"--production\"]"
       ]
     },
     "049.T9a.F2": {
-      "due": "049 T9a",
       "docs": [
         "scripts/bench.ts :: { file: \"bench/motion.bench.ts\", args: [\"--production\"]"
       ],
@@ -5575,19 +5576,16 @@
       ]
     },
     "049.T9a.F3": {
-      "due": "049 T9a",
       "docs": [
         "plans/evidence/040-acceptance-map.json :: | `bench/motion.bench.ts --production` | pass |"
       ]
     },
     "049.T9a.P1": {
-      "due": "049 T9a",
       "docs": [
-        "plans/049-Phase-7-Part-AJ-Release-0-5-0.md :: Task 9a notes"
+        "plans/049-Phase-7-Part-AJ-Release-0-5-0.md :: Task 9a stage times"
       ]
     },
     "049.T9a.Q1": {
-      "due": "049 T9a",
       "docs": [
         "scripts/bench.ts :: { file: \"bench/dom.bench.ts\", args: [\"--production\"]"
       ]
