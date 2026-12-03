@@ -39,7 +39,7 @@ It is a `Runner` (spec §7.5): use it wherever the app passes one, for example `
 - **CPU side channels and timing.**
 - **Memory pressure** on the host up to `memoryBytes` per runtime, plus the wasm instance and the child's baseline. With `reuse: "package"`, up to `maxRuntimes` runtimes at once. Measured (Linux, plan 031 Task 8): the child holds about 52 MiB resident at start, 74 MiB steady with `reuse: "none"` and about 90 MiB with `reuse: "package"` over five packages, with no growth across 500 and 1000 renders. The host parses at most what the heap allows, and a tree beyond the validator's limits is `invalid-prop` (a 14 MiB text node was).
 - **Renders run one at a time.** The runner owns one child, so a render waits for the one before it. A hostile widget that holds its render costs every render queued behind it up to `timeoutMs` + 100 ms plus about 250 ms to replace the child (measured: hold, kill, recover and next render 246 ms). Give untrusted authors their own runner, or keep their `timeoutMs` low.
-- **Only Linux has been measured.** macOS and Windows are expected to work (WebAssembly and `Bun.spawn`) and are not claimed.
+- **Linux, macOS and Windows pass; only Linux is measured.** CI runs this package's tests, including every isolation case of `runnerSuite()` (a stuck child is killed and the next render gets a fresh one), and its installed-archive gate on `ubuntu-latest`, `macos-latest` (macOS 26.7) and `windows-latest` (Windows Server 2025) with Bun 1.4.2, first green in [run 47104284949](https://github.com/ashiqrniloy/liveframe/actions/runs/47104284949). The memory and timing figures on this page are Linux measurements.
 
 ## Cost
 

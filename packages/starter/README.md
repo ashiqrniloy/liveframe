@@ -4,6 +4,8 @@ A starting point for a [Liveframe](https://github.com/ashiqrniloy/liveframe) hos
 
 Requires Bun ≥ 1.4.2, `@arnilo/liveframe` `~0.4.1`, React 19, `react-aria-components` and `@internationalized/date` (for `dateField`).
 
+Tested on Linux, macOS and Windows: CI runs the package's tests (the browser suites in Chromium) and its installed-archive gate on all three with Bun 1.4.2, first green on macOS and Windows in [run 47104284949](https://github.com/ashiqrniloy/liveframe/actions/runs/47104284949). WebKit and Firefox run on Linux only.
+
 ```sh
 bun add @arnilo/liveframe @arnilo/liveframe-starter react react-dom react-aria-components @internationalized/date
 ```
