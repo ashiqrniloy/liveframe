@@ -28,7 +28,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, platform, release } from "node:os";
 import { missPrefix } from "../bench/metrics.ts";
-import { command, type Stage, select } from "./bench.ts";
+import { command, type Stage, select, stageLabel } from "./bench.ts";
 
 /** Clock ticks per second of `/proc/stat` and `/proc/<pid>/stat` (USER_HZ, 100 on Linux). */
 const HZ = 100;
@@ -193,7 +193,7 @@ if (import.meta.main) {
   for (const stage of list) {
     const attempts: Attempt[] = [];
     do {
-      console.error(`[bench-quiet] ${stage.file}, run ${attempts.length + 1}`);
+      console.error(`[bench-quiet] ${stageLabel(stage)}, run ${attempts.length + 1}`);
       const attempt = await runStage(stage, maxForeign, intervalMs);
       attempts.push(attempt);
       console.error(
@@ -230,13 +230,13 @@ if (import.meta.main) {
     "|---|---|---:|---:|---:|---:|",
     ...results.map(({ stage, attempts }) => {
       const last = final(attempts);
-      return `| \`${stage.file}\` | ${status(attempts)} | ${attempts.length} | ${last.seconds.toFixed(0)} | ${attempts.map((a) => a.foreign.toFixed(2)).join(", ")} | ${last.peakForeign.toFixed(2)} |`;
+      return `| \`${stageLabel(stage)}\` | ${status(attempts)} | ${attempts.length} | ${last.seconds.toFixed(0)} | ${attempts.map((a) => a.foreign.toFixed(2)).join(", ")} | ${last.peakForeign.toFixed(2)} |`;
     }),
     "",
   ];
   for (const { stage, attempts } of results) {
     const last = final(attempts);
-    lines.push(`### ${stage.file}: ${status(attempts)}`, "", `\`bun ${command(stage).slice(1).join(" ")}\``, "");
+    lines.push(`### ${stageLabel(stage)}: ${status(attempts)}`, "", `\`bun ${command(stage).slice(1).join(" ")}\``, "");
     for (const [i, a] of attempts.slice(0, -1).entries())
       lines.push(`- Run ${i + 1}: exit ${a.exit}, ${a.foreign.toFixed(2)} other cores, ${a.decision}.`);
     lines.push("", "```text", last.output, "```", "");

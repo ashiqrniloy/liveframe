@@ -9,8 +9,8 @@
  * Which budgets fail a stage is decided in `bench/metrics.ts` (`budget()` and its class).
  */
 
-/** One stage: a bench file and the arguments it runs with. */
-export type Stage = { readonly file: string; readonly args?: readonly string[] };
+/** One stage: a bench file and the arguments it runs with; `name` tells apart two stages of one file. */
+export type Stage = { readonly file: string; readonly args?: readonly string[]; readonly name?: string };
 
 export const stages: readonly Stage[] = [
   { file: "bench/validator.bench.ts" },
@@ -37,6 +37,9 @@ export const stages: readonly Stage[] = [
   { file: "bench/authoring.bench.ts" },
   // Added by plan 049 Task 4: the server-side rows at adopter scale.
   { file: "bench/scale.bench.ts" },
+  // Added by plan 049 Task 5: the browser side at adopter scale, and hydration on the production build.
+  { file: "bench/page.bench.ts" },
+  { file: "bench/streaming.bench.ts", args: ["--production"], name: "streaming-production" },
 ];
 
 /** Bench files that are not stages, with the reason. */
@@ -55,7 +58,11 @@ export const command = (stage: Stage): string[] => [
 ];
 
 /** A stage's name for `--only`: the file name without `.bench.ts`. */
-export const stageName = (stage: Stage): string => stage.file.replace(/^.*\//, "").replace(/\.bench\.ts$/, "");
+export const stageName = (stage: Stage): string =>
+  stage.name ?? stage.file.replace(/^.*\//, "").replace(/\.bench\.ts$/, "");
+
+/** A stage as a record names it: the file and its arguments. */
+export const stageLabel = (stage: Stage): string => [stage.file, ...(stage.args ?? [])].join(" ");
 
 /** The stages `--only a,b` selects; all of them without it. A name that matches no stage is an error. */
 export function select(only: readonly string[], from: readonly Stage[] = stages): Stage[] {
@@ -73,7 +80,7 @@ export async function runStages(
   const results: { stage: Stage; exit: number; seconds: number }[] = [];
   for (const stage of list) {
     const start = performance.now();
-    console.error(`[bench] ${stage.file}`);
+    console.error(`[bench] ${stageLabel(stage)}`);
     const exit = await run(stage);
     results.push({ stage, exit, seconds: (performance.now() - start) / 1000 });
   }
@@ -87,7 +94,7 @@ if (import.meta.main) {
   console.error("\n[bench] stage exit codes");
   for (const { stage, exit, seconds } of results)
     console.error(
-      `[bench] ${exit === 0 ? "ok  " : "FAIL"} exit ${exit}  ${seconds.toFixed(0).padStart(4)} s  ${stage.file}`,
+      `[bench] ${exit === 0 ? "ok  " : "FAIL"} exit ${exit}  ${seconds.toFixed(0).padStart(4)} s  ${stageLabel(stage)}`,
     );
   const failed = results.filter((result) => result.exit !== 0).length;
   console.error(`[bench] ${failed === 0 ? "every stage passed" : `${failed} of ${results.length} stages failed`}`);

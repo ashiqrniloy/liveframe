@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CAP_ROWS, queueNodes, queueTree, queueValidator, slowStore } from "../../bench/fixtures/scale.ts";
 import { budget } from "../../bench/metrics.ts";
-import { excluded, runStages, select, stages } from "../../scripts/bench.ts";
+import { excluded, runStages, select, stageName, stages } from "../../scripts/bench.ts";
 import { verdict } from "../../scripts/bench-quiet.ts";
 import { memoryStore } from "../store/index.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
@@ -68,12 +68,17 @@ test("every_bench_file_is_a_stage_or_listed_as_excluded", () => {
     .filter((name) => name.endsWith(".bench.ts"))
     .map((name) => `bench/${name}`)
     .sort();
-  const staged = stages.map((stage) => stage.file);
-  expect(new Set(staged).size).toBe(staged.length);
+  // A file may run as more than one stage (streaming, also with `--production`); each stage has its own name.
+  const staged = [...new Set(stages.map((stage) => stage.file))];
+  const names = stages.map(stageName);
+  expect(new Set(names).size).toBe(names.length);
   for (const file of files) {
     expect(staged.includes(file) !== file in excluded, `${file} must be a stage or excluded, not both`).toBe(true);
   }
   expect([...staged, ...Object.keys(excluded)].sort()).toEqual(files);
+  expect(select(["streaming-production"])).toEqual([
+    { file: "bench/streaming.bench.ts", args: ["--production"], name: "streaming-production" },
+  ]);
   expect(select(["validator", "host"]).map((stage) => stage.file)).toEqual([
     "bench/validator.bench.ts",
     "bench/host.bench.ts",

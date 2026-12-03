@@ -296,7 +296,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - **Audit figures reproduced:** LF-35's 7.9 ms accept is now 0.26–0.34 ms with `validatePatched`. LF-38's 6 ms for 200 operations compares with a 712-move re-sort in 3.3–3.5 ms. LF-29's 7.1 ms per verified render reads 8.4–8.9 ms per first render in a fresh scope.
     - Tests: `scale_tree_is_deterministic_and_valid_at_the_cap`, `scale_tree_one_over_the_cap_is_refused` and `slow_store_counts_every_call` in `src/__tests__/bench-harness.test.ts`. The last one calls every function of `memoryStore()` at once, including `load`, `claimIntent` and `putStateIf`, and checks that each call is counted and that they share one round.
 
-- [ ] Task 5: Add the browser-side benches at adopter scale (LF-41)
+- [x] Task 5: Add the browser-side benches at adopter scale (LF-41)
   - Acceptance Criteria:
     - Functional:
       - `bench/page.bench.ts` is a stage that runs in Chromium on the production React build. It measures and budgets:
@@ -335,6 +335,28 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Test Cases to Write:
     - `every_bench_file_is_a_stage_or_listed_as_excluded` (Task 2) covers the new file.
     - The bench's own assertions: `untouched_surfaces_render_zero_times`, `a_patch_for_another_surface_is_refused`, `hydration_renders_each_node_once_in_production` (once, plus one redraw per portal-declaring node). Each is a `count` budget and fails on any host.
+  - Notes (executed 2026-12-03):
+    - **Stages.** `bench/page.bench.ts` (client `bench/page-client.tsx`) is the 23rd stage. `bench/streaming.bench.ts --production` is the 24th, named `streaming-production`. One file now runs as two stages, so `Stage` takes an optional `name`, and `every_bench_file_is_a_stage_or_listed_as_excluded` checks that stage names are unique instead of files. It also checks that `--only streaming-production` selects the production stage. `scripts/bench.ts` and `scripts/bench-quiet.ts` label a stage by its file and arguments (`stageLabel`), so a record tells the two streaming stages apart. Each new stage takes about 20 s, under the 120 s limit.
+    - **The page bench** runs on the production build through `browserHost(…, true)` and the proof sheets. It reuses the trees of `bench/fixtures/scale.ts`, and its sample shapes follow `bench/streaming-client.tsx`. No export was added to `src/`. Rows:
+      - **Twelve surfaces:** twelve 96-row queues (675 nodes each) in one React root, each with its own renderer so renders are counted per surface. 20 one-row patches go to one surface. Each patch is first offered to the other eleven, which must refuse it.
+      - **The cap tree:** arrival; a burst of 100 one-row patches at 10/s and unpaced; and a re-sort chain.
+      - **Hydration:** `hydrateRoot` of agent-home and of the cap tree, each with one open dialog (681 and 4,996 nodes).
+      - Every metric is recorded before one table-driven `budget()` call gates the 12 rows: 4 `count` and 8 `wall`.
+    - **Budgets, confirmed by the owner on 2026-12-03.** Wall rows are about 2× the highest measured median: mount 400 ms, arrival 220, re-sort 40, hydration 35 and 300. The patch rows are p95 against one frame, 16.67 ms. Counts are exact. Measured over five runs at load average 4.1–6.8:
+      - Twelve-surface mount: 108–204 ms.
+      - Patch among twelve: p95 1.6–5.8 ms.
+      - Cap arrival: 67–108 ms.
+      - Cap burst p95: 1.8–2.7 ms at 10/s, 1.7–3.2 ms unpaced.
+      - Re-sort: 11.5–18.3 ms.
+      - Hydration: 5.5–17.1 ms and 62–149 ms.
+      - The table is in [`plans/evidence/049-scale-baseline.md`](evidence/049-scale-baseline.md) § "Page rows". The final run, with `LIVEFRAME_BENCH_ENFORCE_WALL=1`, exited 0.
+    - **Law 2 isolation, measured.** The other eleven surfaces rendered 0 implementations over 20 patches. All 220 offers were refused, every one with `stale-patch` (the patch names another surface).
+    - **Hydration count on the production build:** 682 = 681 + 1 and 4,997 = 4,996 + 1, the count plan 046 Task 8 set, with no recoverable errors.
+    - **Stream end to end:** `bench/stream-e2e.bench.ts` was already a stage and classified (`wall` total time, `count` bytes ratio). No finding against plan 046.
+    - **Library docs.** React (Context7 `/reactjs/react.dev`): `hydrateRoot`'s `onRecoverableError` reports recoverable (mismatch) errors, which the bench turns into a failure. React 19.3.1 is installed. Playwright 1.64.1: only `page.evaluate` is used. CPU throttling through CDP was not needed, because the rows measure the host as it is, so it was not looked up.
+    - **Finding, not gated by this task:** in the `streaming-production` stage, the existing focus-continuity row at 5,000 host elements read exactly 0.500 ms against `< 0.5`. That is a `wall` miss, printed `not enforced`, at Chromium's 0.1 ms timer resolution. Task 10's qualifying run judges it. No threshold moved.
+    - Tests: `bench-harness.test.ts` passes (11 tests). The three named assertions are the bench's `count` rows, so they fail on any host.
+    - `bun run check` (2026-12-03): build, gen check, typecheck, lint and format pass; 2,706 tests across 212 files, 0 fail.
 
 - [x] Task 6: Run the companion packages on macOS and Windows (backlog "Run the new packages on macOS and Windows")
   - Acceptance Criteria:

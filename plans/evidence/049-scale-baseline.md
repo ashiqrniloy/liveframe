@@ -17,7 +17,7 @@ Classification rules: a budget is classed by how its figure is measured, not by 
 
 ### Budgets: 76 calls in 18 files
 
-Totals: 23 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`. Plan 049 Task 3 folded four single `host` calls into one table-driven call that gates 20 rows, so the `cpu` class holds 42 gated figures. Plan 049 Task 4 adds `bench/scale.bench.ts`: one table-driven call that gates 20 rows, each with its own class (8 `cpu`, 8 `count`, 4 `wall`), listed in § "Scale rows".
+Totals: 23 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`. Plan 049 Task 3 folded four single `host` calls into one table-driven call that gates 20 rows, so the `cpu` class holds 42 gated figures. Plan 049 Task 4 adds `bench/scale.bench.ts`: one table-driven call that gates 20 rows, each with its own class (8 `cpu`, 8 `count`, 4 `wall`), listed in § "Scale rows". Plan 049 Task 5 adds `bench/page.bench.ts`: one table-driven call that gates 12 rows (4 `count`, 8 `wall`), listed in § "Page rows".
 
 | Call | Condition | Class |
 |---|---|---|
@@ -57,6 +57,7 @@ Totals: 23 `cpu`, 9 `count`, 31 `wall`, 13 `ratio`. Plan 049 Task 3 folded four 
 | `bench/render.bench.ts:107` | `renderMs <= 2` | wall |
 | `bench/render.bench.ts:125` | `elementsPerNode <= 3` | wall |
 | `bench/render.bench.ts:272` | `composedRatio <= 1.1` | ratio |
+| `bench/page.bench.ts:317` | `ok` over `rows`: the 12 rows of § "Page rows" (plan 049 Task 5) | per row: count or wall |
 | `bench/runner.bench.ts:179` | `inProcessOverhead <= 0.1` | cpu |
 | `bench/runner.bench.ts:184` | `get("quickjsNone.agent-home").median <= 110` | wall |
 | `bench/runner.bench.ts:189` | `get("quickjsNone.smallest").median <= 60` | wall |
@@ -124,6 +125,7 @@ Each of the other `assert` and `throw` calls in `bench/` checks correctness, not
   - `bench/format-install.bench.ts` (about 10 s): install-validator medians, recorded only.
   - `bench/authoring.bench.ts` (about 1 s): RSS growth when a 9 MiB inline draft is refused, a `count` budget.
 - **Plan 049 Task 4** appends a 22nd stage, `bench/scale.bench.ts` (about 17 s), below.
+- **Plan 049 Task 5** appends two more, 24 in all: `bench/page.bench.ts` (about 20 s, § "Page rows") and `bench/streaming.bench.ts --production` (about 20 s), named `streaming-production` because one file now runs as two stages. A `Stage` takes an optional `name`; `stageName` must be unique, and records label a stage by its file and arguments.
 - **Excluded:** `bench/css-csp.bench.ts`, plan 048 Task 12's strict-CSP evaluation prototype (`plans/evidence/048-strict-csp-evaluation.md`). It gates nothing and drives three browsers.
 - **Run time:** the first full run of `bun run bench` on 2026-12-03 (Ryzen 9 PRO 7940HS, 16 logical CPUs, load average about 20 from the owner's other workloads) took 582 s. The longest stages were validator (102 s), css (92 s), dom (81 s) and motion (67 s). All 21 stages ran, and four exited 1 (below).
 
@@ -220,3 +222,41 @@ Rows not gated, recorded for comparison (per node, cap tree against the same que
 - **Round trips.** One placement is one `Store.load` call. A page of twelve through `renderPlacements` is also one call. The `setState` path brings its own state, so it reads separately in two rounds: `getPlacement`, then `getPackage`. A changed session render takes four rounds: the served-store `get`, the `getPackage` of `reviveServed`, the `Store.load` of the render, and the served-store `put`. A skipped session render writes nothing (`src/host/session.ts`, N.2 step 3), so the plan's "one `put`" holds only for a render that changed. The bench therefore alternates two data sets, so that every measured render changes.
 - **Plan 045's Further Action "A host-owned revive cache": not added.** Revive is 26–30% of a changed session render's CPU and 45–49% of a skipped one's, so it dominates neither row. Under the rule the plan set, the cache is not added. The skipped render is close to half, so the row should be re-read when plan 050 changes the render path.
 - **Finding: chained `applyPatch` costs about twice `validatePatched` at the cap** (0.53–0.75 ms against 0.26–0.34 ms per patch). `applyIndexed` copies the base's index on every patch (`src/validate/patch.ts:81`), but only `validatePatched` keeps the result's index (`src/validate/patched.ts:44,50`). So a chain of plain `applyPatch` calls also walks the whole tree again each time. Clients accept patches through `validatePatched`, so no adopter path pays this, and both rows are inside their budgets. The per-patch index copy is O(nodes), and it is the floor of both rows at the cap.
+
+## Page rows (plan 049 Task 5, 2026-12-03)
+
+`bench/page.bench.ts` is the 23rd stage, with its client `bench/page-client.tsx`. It runs in headless Chromium on React's production build (`browserHost(…, production = true)`, the host of `bench/streaming.bench.ts`), so no Profiler runs and every span is wall time around `flushSync`. The trees come from `bench/fixtures/scale.ts`. The record goes only to `--out <file>`.
+
+- **Twelve surfaces on one page:** twelve queues of 96 rows (675 nodes each, 8,100 in all), surface ids `s0`–`s11`, as twelve `<Surface>`s in one React root. Each surface has its own renderer, so the bench can count implementation renders per surface. Twenty chained one-row patches go to `s5`. Each patch is first offered to the other eleven through `validatePatched`, and each of them must refuse it.
+- **The cap tree** (713 rows, 4,994 nodes): arrival is parse, arrival validation and the first commit into a fresh root. The burst is 100 chained one-row patches through `validatePatched` and `flushSync`, from a fresh mount, at 10/s and unpaced (the next patch on the next animation frame), after one untimed unpaced warm-up of 20 patches. The re-sort is a chain that alternates the rows forward and reversed, 712 moves per patch.
+- **Hydration:** `renderToString` of the agent-home tree (679 nodes) and of the cap tree, each with one open dialog appended (681 and 4,996 nodes). The dialog is the one kind the fixture renderer declares with `{ portal: true }`. `hydrateRoot` throws on any recoverable (mismatch) error (React docs, Context7 `/reactjs/react.dev`, `hydrateRoot` `onRecoverableError`).
+- `bench/stream-e2e.bench.ts` (plan 046, LF-36) was already a stage and classified: `ms < BUDGET_MS` is `wall` and the bytes ratio is `count`. No work here.
+- `bun run bench` now also runs `bench/streaming.bench.ts --production`. Its production-only gates (focus continuity and the windowed list, both `wall`) and the hydration count (`count`) now run in the suite.
+
+### Measurements and budgets
+
+These are five runs on 2026-12-03: three direct runs, one through `bun run bench --only page,streaming-production`, and one with `LIVEFRAME_BENCH_ENFORCE_WALL=1` under the final budgets (exit 0). The host is the Ryzen 9 PRO 7940HS at load average 4.1–6.8, with Chromium 156.0.8078.4, React 19.3.1, Playwright 1.64.1 and Bun 1.4.5. Budgets follow rule 1: about 2× the highest measured median, one frame (16.67 ms) at p95 for the patch rows as the task sets, and exact counts. The owner confirmed them on 2026-12-03. Chromium reports times at 0.1 ms resolution.
+
+| Row | Measured | Budget | Class |
+|---|---:|---:|---|
+| Twelve surfaces: mount, median | 108–204 ms | 400 ms | wall |
+| Twelve surfaces: one-row patch to one, p95 | 1.6–5.8 ms | 16.67 ms | wall |
+| Twelve surfaces: implementation renders of the other eleven (`untouched_surfaces_render_zero_times`) | 0 | 0 | count |
+| Twelve surfaces: patches refused by the other eleven (`a_patch_for_another_surface_is_refused`) | 220 of 220, `stale-patch` | all, `stale-patch` only | count |
+| Cap tree: arrival (parse, arrival validation, first commit), median | 67–108 ms | 220 ms | wall |
+| Cap tree: one-row patch at 10/s, p95 | 1.8–2.7 ms | 16.67 ms | wall |
+| Cap tree: one-row patch unpaced, p95 | 1.7–3.2 ms | 16.67 ms | wall |
+| Cap tree: full re-sort patch, median | 11.5–18.3 ms | 40 ms | wall |
+| `hydrateRoot` renders, agent-home + dialog (`hydration_renders_each_node_once_in_production`) | 682 = 681 + 1 | nodes + 1 | count |
+| `hydrateRoot` renders, cap + dialog | 4,997 = 4,996 + 1 | nodes + 1 | count |
+| `hydrateRoot`, agent-home + dialog (681 nodes), median | 5.5–17.1 ms | 35 ms | wall |
+| `hydrateRoot`, cap + dialog (4,996 nodes), median | 62–149 ms | 300 ms | wall |
+
+Recorded, not gated: cap arrival validation alone 7.5–12.3 ms median; `validatePatched` of a one-row patch on the cap tree 0.4–0.7 ms median; `validatePatched` of the re-sort patch 1.7–2.8 ms median; 80 implementation renders of the target surface over 20 patches (4 per patch); the largest one-row patch 216 bytes. The stage takes 18–23 s, under the 120 s limit.
+
+### Reading the rows
+
+- **Isolation is measured.** The other eleven surfaces render nothing when one surface takes a patch. The `<Surface>` memo on `snapshot.root` keeps their elements, though the parent re-renders all twelve. Each of them refuses the patch with `stale-patch`, because the patch names another surface (`src/validate/patch.ts:76`).
+- **Hydration on the production build** draws each node once, plus one redraw for the declared dialog, at both sizes. This is the same count plan 046 Task 8 gates on the development build in `bench/streaming.bench.ts`.
+- **A patch at the cap fits a frame with room to spare.** Even unpaced, a one-row patch commits in at most 3.2 ms at p95. The full re-sort takes about one frame (11.5–18.3 ms median). The cap tree's first arrival and its hydration take several frames (62–149 ms). Mounting twelve 675-node surfaces at once takes 108–204 ms. These are stress rows: an adopter page that mounts 8,100 nodes at once pays that once.
+- **`streaming-production` on this host:** exit 0 in the suite run. Its 5,000-host-element focus row read exactly 0.500 ms against `< 0.5`, a `wall` miss printed `not enforced` at Chromium's 0.1 ms resolution. Task 10's qualifying run judges it. No threshold moved.
