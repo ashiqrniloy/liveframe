@@ -1,21 +1,16 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CAP_ROWS, queueNodes, queueTree, queueValidator, slowStore } from "../../bench/fixtures/scale.ts";
 import { budget } from "../../bench/metrics.ts";
 import { excluded, runStages, select, stageName, stages } from "../../scripts/bench.ts";
-import { foreignCores, verdict } from "../../scripts/bench-quiet.ts";
+import { foreignCores, judge, softMisses, verdict } from "../../scripts/bench-quiet.ts";
 import { memoryStore } from "../store/index.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
 
 // Plan 049 Task 2: the stage runner and the two-class budget rule (decision 2026-12-03).
 const root = new URL("../../", import.meta.url).pathname;
-const flag = process.env.LIVEFRAME_BENCH_ENFORCE_WALL;
-afterEach(() => {
-  if (flag === undefined) delete process.env.LIVEFRAME_BENCH_ENFORCE_WALL;
-  else process.env.LIVEFRAME_BENCH_ENFORCE_WALL = flag;
-});
 
 test("bench_runner_runs_every_stage_after_a_failure", async () => {
   const dir = mkdtempSync(join(tmpdir(), "lf-bench-runner-"));
@@ -48,19 +43,15 @@ test("bench_script_exits_non_zero_when_a_stage_fails", () => {
 });
 
 test("cpu_and_count_budgets_always_throw", () => {
-  delete process.env.LIVEFRAME_BENCH_ENFORCE_WALL;
   expect(() => budget(false, "cpu figure over its limit", "cpu")).toThrow("cpu figure over its limit");
   expect(() => budget(false, "count over its limit", "count")).toThrow("count over its limit");
   expect(() => budget(true, "met", "cpu")).not.toThrow();
 });
 
-test("wall_budgets_are_reported_unless_the_host_qualifies", () => {
-  delete process.env.LIVEFRAME_BENCH_ENFORCE_WALL;
+// Decision 2026-12-04: a stage reaches every budget; the recorded run judges `wall` and `ratio` misses.
+test("wall_and_ratio_budgets_are_reported_not_thrown", () => {
   expect(() => budget(false, "wall figure over its limit", "wall")).not.toThrow();
   expect(() => budget(false, "ratio over its limit", "ratio")).not.toThrow();
-  process.env.LIVEFRAME_BENCH_ENFORCE_WALL = "1";
-  expect(() => budget(false, "wall figure over its limit", "wall")).toThrow("wall figure over its limit");
-  expect(() => budget(false, "ratio over its limit", "ratio")).toThrow("ratio over its limit");
 });
 
 test("every_bench_file_is_a_stage_or_listed_as_excluded", () => {
@@ -110,15 +101,37 @@ test("a_stage_shorter_than_one_tree_read_counts_its_own_cpu", () => {
 });
 
 test("a_run_that_does_not_qualify_is_retried_only_for_load_sensitive_misses", () => {
-  const wallMiss = "budget missed (wall): frame over 16.67 ms";
+  const wallMiss = "budget missed (wall): frame 17.20 ms over 16.67 ms";
   const cpuMiss = "budget missed (cpu): render over 20 ms";
   expect(verdict({ exit: 0, qualifies: true, output: "" })).toBe("pass");
-  expect(verdict({ exit: 1, qualifies: true, output: wallMiss })).toBe("fail");
+  // Decision 2026-12-04: a wall miss no longer exits non-zero; a qualifying run with one is compared.
+  expect(verdict({ exit: 0, qualifies: true, output: wallMiss })).toBe("compare");
   expect(verdict({ exit: 0, qualifies: false, output: "" })).toBe("retry");
-  expect(verdict({ exit: 1, qualifies: false, output: wallMiss })).toBe("retry");
+  expect(verdict({ exit: 0, qualifies: false, output: wallMiss })).toBe("retry");
   expect(verdict({ exit: 1, qualifies: false, output: cpuMiss })).toBe("fail");
   // A failed correctness check prints no miss line: load cannot cause it.
   expect(verdict({ exit: 1, qualifies: false, output: "AssertionError: the patch must be accepted" })).toBe("fail");
+});
+
+// Decision 2026-12-04: a missed wall or ratio budget fails only when the head misses it more often than the base.
+test("a_missed_wall_budget_fails_only_when_the_head_misses_it_more_often_than_the_base", () => {
+  const miss = (ms: string) => `budget missed (wall): agent-home: ${ms} µs/node exceeds 1.5 µs/node`;
+  const [key] = softMisses(miss("1.655"));
+  expect(key).toBe("agent-home: # µs/node exceeds # µs/node");
+  expect(softMisses(`${miss("1.7")}\nbudget missed (cpu): over 2 ms\n${miss("1.8")}`)).toEqual([key as string]);
+  const keys = [key as string];
+  // Under `--json` a met budget prints a line too, which is how a base run shows it reached the budget.
+  const met = "budget met (wall): agent-home: 1.4 µs/node exceeds 1.5 µs/node";
+  expect(judge(keys, [miss("1.6"), "", miss("1.7")], [miss("1.6"), miss("1.7"), met])[0]?.regression).toBe(false);
+  expect(judge(keys, [miss("1.6"), miss("1.7"), ""], [miss("1.6"), met, met])[0]?.regression).toBe(true);
+  // A base run that never reached the budget (it stopped earlier, or the row is newer than the base): the limit stands.
+  expect(judge(keys, [miss("1.6"), "", ""], [met, met, "TypeError"])[0]).toEqual({
+    key: key as string,
+    head: 1,
+    base: undefined,
+    regression: true,
+  });
+  expect(judge(keys, [miss("1.6"), "", ""], [met, miss("1.6"), met])[0]?.regression).toBe(false);
 });
 
 test("ci_enforces_the_bench_step", () => {
@@ -133,7 +146,8 @@ test("the_recorded_run_is_dispatched_on_a_hosted_runner", () => {
   const bench = readFileSync(join(root, ".github/workflows/bench.yml"), "utf8");
   expect(bench).toMatch(/on:\n\s+workflow_dispatch:/);
   expect(bench).toMatch(/runs-on: ubuntu-latest/);
-  expect(bench).toMatch(/run: bun scripts\/bench-quiet\.ts --out /);
+  expect(bench).toMatch(/run: bun scripts\/bench-quiet\.ts --base "\$BASE" --out /);
+  expect(bench).toMatch(/default: "v0\.4\.1"/);
   expect(bench).not.toContain("continue-on-error");
 });
 

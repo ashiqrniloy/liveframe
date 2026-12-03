@@ -4813,12 +4813,12 @@
     "049.T2.F2": {
       "tests": [
         "cpu_and_count_budgets_always_throw",
-        "wall_budgets_are_reported_unless_the_host_qualifies"
+        "wall_and_ratio_budgets_are_reported_not_thrown"
       ],
       "docs": [
         "bench/metrics.ts :: export type BudgetClass = \"cpu\" | \"count\" | \"wall\" | \"ratio\";"
       ],
-      "note": "The class is a required argument, not a default of `wall`, so the typechecker rejects an unclassified budget."
+      "note": "The class is a required argument, not a default of `wall`, so the typechecker rejects an unclassified budget. Decision 2026-12-04 (Task 10) made `wall` and `ratio` misses report-only in every process; the recorded run judges them."
     },
     "049.T2.F3": {
       "tests": [

@@ -1,18 +1,20 @@
 #!/usr/bin/env bun
 /**
- * The recorded benchmark run (decision 2026-12-03, "Benchmark gate rule and 0.5.0 release gates").
+ * The recorded benchmark run (decisions 2026-12-03, the two-class rule, and 2026-12-04, a hosted runner judged
+ * against the last release).
  *
- * Runs every stage of `scripts/bench.ts` in its own process under the two-class rule. `cpu` and `count` budgets are
- * enforced in every run. `wall` and `ratio` budgets are enforced too (`LIVEFRAME_BENCH_ENFORCE_WALL=1`), but a run
- * only counts when it qualifies: the processes outside the stage's own process tree used at most `--max-foreign`
- * cores on average over the stage. The tree is the stage's process and every descendant, browsers included, read
+ * Runs every stage of `scripts/bench.ts` in its own process. `cpu` and `count` budgets fail the stage in every run.
+ * `wall` and `ratio` misses are printed by the stage and judged here, and only on a run that qualifies: the
+ * processes outside the stage's own process tree used at most `--max-foreign` cores on average over the stage. The tree is the stage's process and every descendant, browsers included, read
  * from `/proc` every 250 ms; a descendant that starts and exits between two reads counts as outside, which can only
  * make a run harder to qualify.
  *
- * A run that qualifies is final: exit 0 passes, any other exit fails. A run that does not qualify is final only when
- * it failed for a reason load cannot cause (a `cpu` or `count` miss, or a failed check that is not a budget);
- * otherwise the stage is run again on its own, up to `--retries` more times. A clean pass is one qualifying exit-0
- * run per stage.
+ * A non-zero exit (a `cpu` or `count` miss, or a failed check that is not a budget) fails the stage, qualifying or
+ * not. A run that does not qualify is otherwise repeated, up to `--retries` more times. A qualifying run with no
+ * `wall` or `ratio` miss passes. A qualifying run with one is compared against `--base` on the same host: the stage
+ * runs three more times on the head and three on the base, interleaved, and a missed budget fails only if the head
+ * misses it more often than the base. Without `--base`, or when the base cannot run the stage, a miss fails. A clean
+ * pass is one passing run per stage.
  *
  *   bun scripts/bench-quiet.ts --out plans/evidence/049-bench.md
  *     --max-foreign 1.0   cores the other processes may use during a stage (default 1.0)
@@ -20,35 +22,62 @@
  *     --interval 5        seconds between periodic samples (default 5)
  *     --wait 600          seconds to wait for the host to qualify before the first stage (default 600)
  *     --only a,b          run only these stages (names without `.bench.ts`), for a smoke test
+ *     --base v0.4.1       the last release, checked out once into a worktree when a miss needs it (default: none)
  *
  * Linux only: it reads `/proc`. Exit status: 0 when every stage passed on a qualifying run; 1 when a stage failed
  * (final); 2 when the host never qualified before the first stage; 3 when no stage failed but some stage never
  * qualified (the record proves nothing for it).
  */
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { cpus, platform, release } from "node:os";
-import { missPrefix } from "../bench/metrics.ts";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpus, platform, release, tmpdir } from "node:os";
+import { join } from "node:path";
+import { metPrefix, missPrefix } from "../bench/metrics.ts";
 import { command, type Stage, select, stageLabel } from "./bench.ts";
 
 /** Clock ticks per second of `/proc/stat` and `/proc/<pid>/stat` (USER_HZ, 100 on Linux). */
 const HZ = 100;
 
-/** The budget classes a stage's output reports as missed, from `budget()`'s first line. */
-export function misses(output: string): string[] {
-  const pattern = new RegExp(`^${missPrefix} \\((cpu|count|wall|ratio)`, "gm");
-  return [...output.matchAll(pattern)].map((match) => match[1] as string);
+/**
+ * The `wall` and `ratio` budgets a stage's output reports as missed (or, with `met`, as met: printed under `--json`
+ * only). Figures are masked, so one budget reads the same in every run and on both sides of a comparison, which run
+ * the same bench code.
+ */
+export function softMisses(output: string, prefix: string = missPrefix): string[] {
+  const pattern = new RegExp(`^${prefix} \\((?:wall|ratio)\\): (.*)$`, "gm");
+  return [
+    ...new Set([...output.matchAll(pattern)].map((match) => (match[1] as string).replace(/\d+(?:\.\d+)?/g, "#"))),
+  ];
 }
 
 /**
  * What one run of a stage decides: `pass` and `fail` are final; `retry` means the run did not qualify and proves
- * nothing either way.
+ * nothing either way; `compare` means a qualifying run missed a `wall` or `ratio` budget.
  */
-export function verdict(run: { exit: number; qualifies: boolean; output: string }): "pass" | "fail" | "retry" {
-  if (run.qualifies) return run.exit === 0 ? "pass" : "fail";
-  if (run.exit === 0) return "retry";
-  const missed = misses(run.output);
-  const loadCanCause = missed.length > 0 && missed.every((kind) => kind === "wall" || kind === "ratio");
-  return loadCanCause ? "retry" : "fail";
+export function verdict(run: {
+  exit: number;
+  qualifies: boolean;
+  output: string;
+}): "pass" | "fail" | "retry" | "compare" {
+  if (run.exit !== 0) return "fail";
+  if (!run.qualifies) return "retry";
+  return softMisses(run.output).length > 0 ? "compare" : "pass";
+}
+
+export type Compared = { key: string; head: number; base: number | undefined; regression: boolean };
+
+/**
+ * Decision 2026-12-04: each missed budget is a regression when the head runs missed it more often than the base
+ * runs did. When a base run did not reach the budget (the base cannot run that part of the stage), the base count is
+ * undefined and the fixed limit stands.
+ */
+export function judge(keys: readonly string[], head: readonly string[], base: readonly string[]): Compared[] {
+  const count = (outputs: readonly string[], key: string) => outputs.filter((o) => softMisses(o).includes(key)).length;
+  const reached = (o: string, key: string) => softMisses(o).includes(key) || softMisses(o, metPrefix).includes(key);
+  return keys.map((key) => {
+    const h = count(head, key);
+    const b = base.length > 0 && base.every((o) => reached(o, key)) ? count(base, key) : undefined;
+    return { key, head: h, base: b, regression: b === undefined || h > b };
+  });
 }
 
 /** Busy and total jiffies of the whole host (busy: everything but idle and iowait). */
@@ -132,17 +161,15 @@ type Attempt = {
   peakForeign: number;
   qualifies: boolean;
   output: string;
-  decision: "pass" | "fail" | "retry";
+  decision: "pass" | "fail" | "retry" | "compare";
+  /** Set when a `compare` run was judged against the base; the decision is then `pass` or `fail`. */
+  compared?: Compared[];
 };
 
 async function runStage(stage: Stage, maxForeign: number, intervalMs: number): Promise<Attempt> {
   const start = performance.now();
   const host0 = hostTimes();
-  const proc = Bun.spawn(command(stage), {
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, LIVEFRAME_BENCH_ENFORCE_WALL: "1" },
-  });
+  const proc = Bun.spawn(command(stage), { stdout: "pipe", stderr: "pipe" });
   const tree = treeTracker(proc.pid);
   tree.read();
   let mark = { at: performance.now(), host: host0.busy, tree: tree.ticks() };
@@ -166,6 +193,56 @@ async function runStage(stage: Stage, maxForeign: number, intervalMs: number): P
   return { exit, seconds, foreign, peakForeign, qualifies, output, decision: verdict({ exit, qualifies, output }) };
 }
 
+async function run(cmd: string[], cwd: string): Promise<{ exit: number; output: string }> {
+  const proc = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
+  const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  return { exit: await proc.exited, output: stdout + stderr };
+}
+
+/** A worktree of `ref` with its dependencies and the head's `bench/`, so only the library code differs. */
+async function checkoutBase(ref: string): Promise<{ dir: string; remove: () => void }> {
+  const scratch = mkdtempSync(join(tmpdir(), "lf-bench-base-"));
+  const dir = join(scratch, "base");
+  for (const [cmd, cwd] of [
+    [["git", "worktree", "add", "--detach", dir, ref], process.cwd()],
+    [["bun", "install", "--frozen-lockfile"], dir],
+  ] as const) {
+    const done = await run([...cmd], cwd);
+    if (done.exit !== 0) throw new Error(`${cmd.join(" ")} exited ${done.exit}:\n${done.output}`);
+  }
+  cpSync("bench", join(dir, "bench"), { recursive: true });
+  return {
+    dir,
+    remove: () => {
+      Bun.spawnSync(["git", "worktree", "remove", "--force", dir]);
+      rmSync(scratch, { recursive: true, force: true });
+    },
+  };
+}
+
+/**
+ * Three interleaved runs of the stage on each side. `--json` makes every budget report instead of throw, so a run
+ * reaches all its budgets; `--out` keeps a stage from rewriting tracked evidence.
+ */
+async function compare(stage: Stage, keys: readonly string[], base: string): Promise<Compared[]> {
+  const scratch = mkdtempSync(join(tmpdir(), "lf-bench-pair-"));
+  const outputs = { head: [] as string[], base: [] as string[] };
+  try {
+    for (let i = 0; i < 3; i++)
+      for (const side of i % 2 ? (["head", "base"] as const) : (["base", "head"] as const)) {
+        const json = join(scratch, `${side}-${i}.json`);
+        const done = await run(
+          [...command(stage), "--json", json, "--out", `${json}.md`],
+          side === "base" ? base : process.cwd(),
+        );
+        outputs[side].push(done.output);
+      }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  return judge(keys, outputs.head, outputs.base);
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const arg = (name: string, fallback: string) => {
@@ -178,6 +255,8 @@ if (import.meta.main) {
   const waitMs = Number(arg("wait", "600")) * 1000;
   const out = arg("out", "");
   const list = select(arg("only", "").split(",").filter(Boolean));
+  const baseRef = arg("base", "");
+  let base: Awaited<ReturnType<typeof checkoutBase>> | undefined;
   const git = (cmd: string[]) => Bun.spawnSync(cmd, { stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
 
   // Before the first stage there is no stage tree: the whole host but this process must stay under the limit
@@ -214,12 +293,28 @@ if (import.meta.main) {
         `[bench-quiet]   exit ${attempt.exit}, ${attempt.foreign.toFixed(2)} other cores, ${attempt.decision}`,
       );
     } while (attempts.at(-1)?.decision === "retry" && attempts.length <= retries);
+    const last = attempts.at(-1) as Attempt;
+    if (last.decision === "compare") {
+      const keys = softMisses(last.output);
+      if (baseRef) {
+        console.error(`[bench-quiet]   ${keys.length} wall or ratio miss(es); comparing against ${baseRef}`);
+        base ??= await checkoutBase(baseRef);
+        last.compared = await compare(stage, keys, base.dir);
+      } else last.compared = judge(keys, [last.output], []);
+      last.decision = last.compared.some((c) => c.regression) ? "fail" : "pass";
+      console.error(`[bench-quiet]   ${last.decision}`);
+    }
     results.push({ stage, attempts });
   }
+  base?.remove();
 
   const final = (attempts: Attempt[]) => attempts.at(-1) as Attempt;
   const status = (attempts: Attempt[]) => {
     const last = final(attempts);
+    if (last.compared)
+      return last.decision === "pass"
+        ? `pass (the misses below are no regression against ${baseRef})`
+        : "fail (a missed `wall` or `ratio` budget, below)";
     return last.decision === "pass"
       ? "pass"
       : last.decision === "fail"
@@ -235,7 +330,7 @@ if (import.meta.main) {
     "",
     `- Commit: ${git(["git", "rev-parse", "--short", "HEAD"])}${git(["git", "status", "--porcelain"]) ? " (dirty tree)" : ""}`,
     `- Host: Bun ${Bun.version}; ${platform()} ${release()}; ${cpus()[0]?.model}; ${cpus().length} logical CPUs`,
-    `- Rule (decision 2026-12-03): \`cpu\` and \`count\` budgets are always enforced; \`wall\` and \`ratio\` budgets count only in a run where the processes outside the stage's own process tree, browsers included in the tree, used ≤ ${maxForeign} cores on average. A run that does not qualify is repeated, up to ${retries} more times, unless it failed for a reason load cannot cause.`,
+    `- Rule (decisions 2026-12-03 and 2026-12-04): \`cpu\` and \`count\` budgets are always enforced; \`wall\` and \`ratio\` budgets are judged only in a run where the processes outside the stage's own process tree, browsers included in the tree, used ≤ ${maxForeign} cores on average. A run that does not qualify is repeated, up to ${retries} more times, unless it exited non-zero. ${baseRef ? `A missed \`wall\` or \`ratio\` budget fails only if three head runs miss it more often than three runs of ${baseRef}, interleaved on this host.` : "No base was given, so a missed `wall` or `ratio` budget fails."}`,
     `- Verdict: **${clean ? "clean pass: every stage passed on a qualifying run" : failed ? "FAILED: a stage failed" : "NOT a clean pass: some stage never qualified"}**.`,
     '- "Other cores" is host busy time (`/proc/stat`) minus the CPU of the stage\'s process tree (`/proc/<pid>/stat`, read every 250 ms), over the stage; the peak is the highest periodic reading over ' +
       `${intervalMs / 1000} s.`,
@@ -253,6 +348,18 @@ if (import.meta.main) {
     lines.push(`### ${stageLabel(stage)}: ${status(attempts)}`, "", `\`bun ${command(stage).slice(1).join(" ")}\``, "");
     for (const [i, a] of attempts.slice(0, -1).entries())
       lines.push(`- Run ${i + 1}: exit ${a.exit}, ${a.foreign.toFixed(2)} other cores, ${a.decision}.`);
+    if (last.compared) {
+      lines.push(
+        "",
+        `Missed \`wall\` or \`ratio\` budgets, figures masked as \`#\`, with the misses in the comparison runs:`,
+        "",
+      );
+      lines.push("| Budget | Head misses of 3 | Base misses of 3 | Regression |", "|---|---:|---:|---|");
+      for (const c of last.compared)
+        lines.push(
+          `| ${c.key.replaceAll("|", "\\|")} | ${baseRef ? c.head : "—"} | ${c.base ?? (baseRef ? "not reached by the base" : "no base")} | ${c.regression ? "yes" : "no"} |`,
+        );
+    }
     lines.push("", "```text", last.output, "```", "");
   }
   const text = lines.join("\n");

@@ -31,21 +31,29 @@ export function timed(run: (i: number) => unknown, iterations: number): { wallMs
 /**
  * What a budget's figure is, which decides when a miss fails the stage (decision 2026-12-03, the two-class rule):
  * - `cpu`: process CPU time; `count`: a count, a byte size or memory growth. Both are enforced on every host.
- * - `wall`: wall time, including browser frame times; `ratio`: a ratio of two timings with a thin margin. Both are
- *   enforced only when `LIVEFRAME_BENCH_ENFORCE_WALL=1`, which `scripts/bench-quiet.ts` sets for the recorded run;
- *   elsewhere a miss is printed with `not enforced`.
+ * - `wall`: wall time, including browser frame times; `ratio`: a ratio of two timings with a thin margin. A miss is
+ *   only printed: `scripts/bench-quiet.ts` judges it in the recorded run, against the last release on the same host
+ *   (decision 2026-12-04).
  */
 export type BudgetClass = "cpu" | "count" | "wall" | "ratio";
 
 /** The line a missed budget prints first; `scripts/bench-quiet.ts` reads the class from it. */
 export const missPrefix = "budget missed";
 
-/** A budget: a miss throws when its class is enforced, and only reports under `--json` so `bench/ab.ts` still gets every figure. */
+/** Under `--json`, the line a met budget prints, so the recorded run's comparison sees which budgets a run reached. */
+export const metPrefix = "budget met";
+
+/**
+ * A budget: a `cpu` or `count` miss throws; a `wall` or `ratio` miss is printed and the stage goes on. Under `--json`
+ * every miss only reports, so `bench/ab.ts` and the recorded run's comparison still get every figure.
+ */
 export function budget(ok: boolean, message: string, kind: BudgetClass): void {
-  if (ok) return;
-  const enforced = kind === "cpu" || kind === "count" || process.env.LIVEFRAME_BENCH_ENFORCE_WALL === "1";
-  console.error(`${missPrefix} (${kind}${enforced ? "" : ", not enforced"}): ${message}`);
-  if (enforced && !jsonMode) assert.fail(message);
+  if (ok) {
+    if (jsonMode) console.error(`${metPrefix} (${kind}): ${message}`);
+    return;
+  }
+  console.error(`${missPrefix} (${kind}): ${message}`);
+  if ((kind === "cpu" || kind === "count") && !jsonMode) assert.fail(message);
 }
 
 // A synchronous exit handler writes the file even when a later gate throws.

@@ -1,11 +1,15 @@
 name: Bench record
 
-# Decision 2026-12-04: the recorded benchmark run (`scripts/bench-quiet.ts`) happens here, on a GitHub-hosted
-# runner, because the owner's workstation is never quiet. Dispatched by hand on a release commit; the record is
-# uploaded as an artifact and committed as `plans/evidence/<plan>-bench.md`.
+# Decisions 2026-12-04: the recorded benchmark run (`scripts/bench-quiet.ts`) happens here, on a GitHub-hosted
+# runner, because the owner's workstation is never quiet. The runner's CPU changes between dispatches, so a missed
+# `wall` or `ratio` budget is judged against the last release (`base`) on the same runner. Dispatched by hand on a
+# release commit; the record is uploaded as an artifact and committed as `plans/evidence/<plan>-bench.md`.
 on:
   workflow_dispatch:
     inputs:
+      base:
+        description: "The last release: a missed wall or ratio budget fails only if the head misses it more often"
+        default: "v0.4.1"
       ab_base:
         description: "Instead of the record: a git ref to A/B against with bench/ab.ts (same runner, both sides)"
         default: ""
@@ -23,14 +27,19 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium webkit firefox
       - run: bun run build
-      - name: Recorded run (two-class rule, wall and ratio budgets enforced on a qualifying stage)
-        run: bun scripts/bench-quiet.ts --out "$RUNNER_TEMP/bench.md"
+      - name: Recorded run (two-class rule; a wall or ratio miss judged against the base)
+        env:
+          BASE: ${{ inputs.base }}
+        run: bun scripts/bench-quiet.ts --base "$BASE" --out "$RUNNER_TEMP/bench.md"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

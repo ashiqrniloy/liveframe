@@ -61,8 +61,8 @@ jobs:
       - run: bun run demo:test
       - name: Getting-started guide (executed from docs/getting-started.md)
         run: bun run guide:test
-      # Decision 2026-12-03: `cpu` and `count` budgets fail CI on every push; `wall` and `ratio` budgets are
-      # printed with "not enforced" here and judged only in the recorded run (`scripts/bench-quiet.ts`).
+      # Decision 2026-12-03: `cpu` and `count` budgets fail CI on every push; `wall` and `ratio` misses are only
+      # printed here and judged in the recorded run (`.github/workflows/bench.yml`, decisions 2026-12-04).
       - name: Bench (cpu and count budgets enforced)
         run: bun run bench
 
