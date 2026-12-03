@@ -199,13 +199,17 @@ async function run(cmd: string[], cwd: string): Promise<{ exit: number; output: 
   return { exit: await proc.exited, output: stdout + stderr };
 }
 
-/** A worktree of `ref` with its dependencies and the head's `bench/`, so only the library code differs. */
+/**
+ * A worktree of `ref` with its dependencies, its build (the QuickJS child loads a built bundle) and the head's
+ * `bench/`, so only the library code differs.
+ */
 async function checkoutBase(ref: string): Promise<{ dir: string; remove: () => void }> {
   const scratch = mkdtempSync(join(tmpdir(), "lf-bench-base-"));
   const dir = join(scratch, "base");
   for (const [cmd, cwd] of [
     [["git", "worktree", "add", "--detach", dir, ref], process.cwd()],
     [["bun", "install", "--frozen-lockfile"], dir],
+    [["bun", "run", "build"], dir],
   ] as const) {
     const done = await run([...cmd], cwd);
     if (done.exit !== 0) throw new Error(`${cmd.join(" ")} exited ${done.exit}:\n${done.output}`);
