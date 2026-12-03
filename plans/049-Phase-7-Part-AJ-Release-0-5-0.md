@@ -457,7 +457,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Task 13's readiness review should list G29 as `declined`, citing this record and the Task 1 decision log.
     - `bun run check` (2026-12-03): build, gen check, typecheck, lint and format pass. Tests: 2,700 pass, 6 skip, 1 fail across 212 files. The failure was `mcp_pack_draft_template_inline` (`src/__tests__/cli-mcp.test.ts`). Rerun alone, the file failed a different case, `render_all_matches_session_check`. In both, the in-process session check reported `invalid-children` ("one SDK element from the widget") at load average about 8, while another session was editing and building bench files in the same checkout. This task changes only Markdown, so it cannot cause the failure. Recheck the file on a quiet checkout before Task 8.
 
-- [ ] Task 8: Make the release gates green and write the release documentation
+- [x] Task 8: Make the release gates green and write the release documentation
   - Acceptance Criteria:
     - Functional:
       - With the owner's go to push `main`, CI is green on the pushed commit: Chromium, WebKit, Firefox, the archive gate for all four packages, peer floors, demo, guide, the enforced bench classes and the `platforms` job (or its Task 1 disposition). The run id is in the notes.
@@ -490,6 +490,65 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `every_0_5_migration_sample_compiles`: fails on a sample that imports a name the checkout does not export.
     - `every_0_5_break_has_a_migration_heading_and_a_changelog_line`: reads the registers; fails on a `removed` or `changed` entry with neither.
     - `adopter_notes_0_5_name_every_request_item_of_plans_043_to_048`: fails when an LF id held by those plans is absent from both tables.
+  - Notes (executed 2026-12-03):
+    - **CI is green: [run 47142096410](https://github.com/ashiqrniloy/liveframe/actions/runs/47142096410) at `5a92ab6`**, on draft PR #2 (branch `plan-049-t8-release-gates`). `main` was not pushed: the owner chose a draft PR branch, as in Task 6. Task 13 runs the gates again on the pushed `main` commit.
+      - `check` (job 144380088064, 1 h 9 min):
+        - `bun run check`: 2,704 pass, 0 fail.
+        - The production audit passes.
+        - The WebKit and Firefox browser suites pass.
+        - The archive gate passes for all four packages.
+        - Peer floors pass:
+          - React 19.0.0: 194 pass.
+          - Playwright 1.49.0: 24 pass.
+          - `@modelcontextprotocol/server` 2.0.0: 97 pass.
+        - `demo:test` and the getting-started guide pass.
+        - In the bench step, every stage passes its `cpu` and `count` budgets, scale and page stages included.
+      - `platforms (macos-latest)` and `platforms (windows-latest)` pass: package tests and three archive gates on each.
+      - The run's one error annotation is the informational `bun audit` step (`continue-on-error`). It is a dev-only, transitive advisory: `cross-spawn@7.0.6` through `@modelcontextprotocol/client`, GHSA-ghv9-86vm-4v8m, critical, Windows batch files. It is not shipped code, so it is not fixed here. Task 13's readiness review lists it, and `bun audit fix` within ranges is the likely fix.
+    - **The React floor fix (plan 046 Task 9 finding, closed).** `src/__tests__/react-ssr.test.tsx` now imports `renderToPipeableStream` from `react-dom/server.node`. React 19.0.0's `server.bun.js` lacks it, and `server.node` exists at the floor and at the current version. The React peer floor stays `^19.0.0`, and no test was loosened. This was committed alone (`3586b22`).
+    - **The release documentation (`5a92ab6`):**
+      - **`CHANGELOG.md`**
+        - `## Unreleased` became `## 0.5.0 — unreleased`, with an intro paragraph that names the LF items. It says no stored document breaks, and links the migration guide, the adopter notes and `docs/compatibility.md#050`.
+        - "`Store` lists in pages and deletes packages (LF-33)" moved from Added to Changed.
+        - A generated `### API register entries` block covers all 242 entries:
+          - core: 134 (52 added, 63 widened, 19 changed)
+          - starter: 108 (72 added, 36 widened)
+          - runner and A2UI: none
+          Entries that share a subpath, change and reason are grouped, and each changed entry links its migration heading. The G29 known-limitation line from Task 7 stays.
+      - **`docs/migration-0.5.md`**
+        - Its intro says every registered break has a heading. It has 12 break headings and 14 tested samples.
+        - "Other changes to check" gains two bullets: `SurfaceEvent` gaining `intent-failed` and the `no-confirm` reason, and `alternate` becoming a library state (a catalog listing it in `vocabulary.states` is now `invalid-document`).
+      - **`docs/adopters-0.5.md`**
+        - The LF-41 row is filled in.
+        - A new `## Not delivered` table lists:
+          - LF-36's 1.5× bound, moved to plan 050 (decision 2026-11-29).
+          - LF-43's larger events, declined (2026-11-30).
+          - G29, declined (2026-12-03).
+          - The items the scope decision gave to 0.6.0.
+      - **`docs/compatibility.md`** has `## 0.5.0`: the breaks, no stored-document break, four packages at one version with peers on `~0.5.0` (`~0.5.0-0` for the candidate), and the 0.5.x promise.
+      - **`README.md`** lists both 0.5 guides and says 0.5.0 is being prepared. The starter README covers the `@2` parent kinds and its eleven declared icons.
+      - **`docs/security.md`** has a `## 0.5.0 audit` section covering pins and `admit`, URL hosts, the authoring boundary, confirmed intents and intent identity, the served record, the transport, URL state and navigation, and plan 048's gradients, motions, icons, announcements and overlays. It also has the strict-CSP `style-src-attr` note. Each item cites a test by file and name, checked by `docs-links`.
+      - `SECURITY.md` is current: 0.5.0 is unpublished, so "currently 0.4.x" still holds.
+    - **New tests:**
+      - In `src/__tests__/migration-guide.test.ts`:
+        - `every_0_5_migration_sample_compiles` requires at least 14 samples.
+        - `every_0_5_break_has_a_migration_heading_and_a_changelog_line` requires every register name to appear in § 0.5.0, and every changed or removed entry to have a Changed line linking `docs/migration-0.5.md#<anchor>`.
+        - `migration_0_5_guide_is_structured` now checks the breaks only. Samples moved to the new test.
+      - In `src/__tests__/docs-wording.test.ts`:
+        - `adopter_notes_0_5_name_every_request_item_of_plans_043_to_048` reads the scope decision's Items table (at least 20 ids for plans 043–048). It requires each id as a row or in the first cell of the Not delivered table.
+        - `shippedText` also drops that table from the later-release check.
+      - Mutation check: deleting an adopter row, or breaking a Changed link, failed the matching test.
+    - `bun run check` (2026-12-03, load average 45–51 from other work on the host): build, gen check, typecheck, lint and format pass.
+      - Tests: 2,696 pass, 6 skip, 8 fail.
+      - All 8 failures were in `conformance-renderer-browser.test.tsx`, `dom-browser.test.ts` and `react-browser.test.tsx` ("Target page, context or browser has been closed" and timeouts). Rerun alone, the three files passed 119 of 119. CI's run above passed all of them.
+      - `cli-mcp.test.ts`, which Task 7 asked to recheck, passed.
+    - **Tasks 4 and 5** were ticked but uncommitted, and are now committed separately as `7b2a606` and `73fa9c0`.
+    - **Findings for later tasks:**
+      - Task 12 changes the package READMEs' `~0.4.1` peer lines, as it already says.
+      - Task 13 (amended below) must:
+        - move `SECURITY.md`'s supported line to 0.5.x
+        - move the `no_doc_presents_a_later_release_item_as_shipped` pattern from `0.(5|6).0` to the next releases, because "in 0.5.0" becomes true at release
+        - list the `cross-spawn` dev advisory
 
 - [ ] Task 9: Prove every acceptance criterion of plans 043–048 against the checkout
   - Acceptance Criteria:
@@ -634,6 +693,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Functional:
       - `plans/evidence/049-release-readiness-review.md` lists every item as `fixed` with evidence, `declined` with its decision log, or `deferred` with the owner's approval: every LF item and backlog item that plans 043–049 hold; every open backlog P1; every impact finding of plans 043–048; Task 10's budget table; Task 7's audit result; Task 6's platform result; Task 12's registry verification; the four laws reviewed against those rows. The owner answers go or no-go, recorded verbatim. A deferral past 0.5.0 gets a decision log.
       - After the go: all four packages at `0.5.0`, peers `~0.5.0`, `CHANGELOG.md` dated; baselines regenerated only if a declaration changed since the candidate; `release:versions --tag v0.5.0`, `bun run check`, `release:gate`, peer floors and `demo:test` pass on the commit; the tag is pushed, CI publishes under `latest`, and `next` moves to `0.5.0`.
+      - In the release commit (found in Task 8): `SECURITY.md` names 0.5.x as supported, and `no_doc_presents_a_later_release_item_as_shipped` checks the releases after 0.5.0. The readiness review lists the `cross-spawn` dev advisory (GHSA-ghv9-86vm-4v8m) as fixed or deferred.
       - Task 12's registry verification is repeated and recorded in `plans/evidence/049-release.md`. `roadmap.md` §3 records Phase 7's 0.5.0 as published.
     - Performance: cites Task 10.
     - Code Quality: CI only.
