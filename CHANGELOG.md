@@ -98,6 +98,10 @@ Fixed:
 
 - **A streamed tree stays within `limits.bytes` and the expression bound.** `streamElements` counted a node's bytes and expression nodes only when its object closed, so a tree it drew could pass the budget by as much as its open shells held: at a 200-byte budget, a 1 KB tree. Its framing was counted for the first revision only, so a later tree, and the one `end()` returned, could be a byte or two over even at a budget `renderElements` accepts. A taken tree now counts its open shells, its closing bracket and its revision's digits, and `take()` returns `undefined` when the tree would not fit; `end()` counts the final revision's digits as `renderElements` does. A client that validates each update under the same limits already rejected such trees; the stream no longer offers them.
 
+Known limitations:
+
+- **No native Windows forced-colours and assistive-technology audit.** G29 was declined again for 0.5.0. Its definition now has 110 rows, adding recipe motion under reduced motion, the `/dom` adapter, the starter's controls and table, the overlay helpers, the announcement queue and the layout props ([`plans/evidence/049-g29-audit.md`](plans/evidence/049-g29-audit.md)). It has not been run. Chromium and Firefox automation proves the projection and the adapters' DOM. It cannot show the Windows palette, native control geometry or a screen reader's speech.
+
 ## 0.4.1 — 2026-11-24
 
 0.4.1 is a security patch for 0.4.0. A host upgrading from 0.4.0 changes no code, and upgrades the four packages together: every addition is optional, and an outcome changes only where 0.4.0 accepted or leaked something it should have refused or kept back. See the [compatibility notes](docs/compatibility.md#041) and [adopter notes](docs/adopters-0.4.md#041--security-hardening).
