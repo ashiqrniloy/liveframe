@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { compileValidator } from "@arnilo/liveframe";
 import { rendererBrowserSuite } from "@arnilo/liveframe/conformance/react";
 import { createRenderer } from "@arnilo/liveframe/react";
@@ -17,7 +18,7 @@ let browser: Browser;
 beforeAll(async () => {
   // The app bundles and serves its own page entry; the kit only drives it. Development React: its Profiler counts renders.
   const build = await Bun.build({
-    entrypoints: [new URL("./client.tsx", import.meta.url).pathname],
+    entrypoints: [fileURLToPath(new URL("./client.tsx", import.meta.url))],
     target: "browser",
     conditions: ["liveframe:source"],
     define: { "process.env.NODE_ENV": JSON.stringify("development") },

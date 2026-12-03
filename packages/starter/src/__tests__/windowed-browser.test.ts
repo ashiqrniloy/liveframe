@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import type { Intent } from "@arnilo/liveframe";
 import type { Browser, Page } from "playwright";
 import { browserName, launchBrowser } from "../../../../src/__tests__/fixtures/browser.ts";
@@ -13,7 +14,7 @@ let browser: Browser;
 let page: Page;
 beforeAll(async () => {
   const build = await Bun.build({
-    entrypoints: [new URL("./windowed-client.tsx", import.meta.url).pathname],
+    entrypoints: [fileURLToPath(new URL("./windowed-client.tsx", import.meta.url))],
     target: "browser",
     conditions: ["liveframe:source"],
     define: { "process.env.NODE_ENV": JSON.stringify("development") },

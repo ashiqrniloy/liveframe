@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { compileValidator, type UiNode } from "@arnilo/liveframe";
 import { createRenderer } from "@arnilo/liveframe/react";
 import { createElement } from "react";
@@ -196,7 +197,7 @@ test("chart_marks_paint_current_colour_under_their_series_slot", () => {
 });
 
 test("starter_source_has_no_inner_html", () => {
-  const root = new URL("..", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("..", import.meta.url));
   const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
     // Every source and test file but this one, which names the properties it looks for.
     (file) => /\.(ts|tsx)$/.test(file) && !file.endsWith("rich-text.test.ts"),
