@@ -128,10 +128,29 @@ HTTP 422 with `not-found`. The library's own surface is its gallery scenarios, s
 if you want to see them.
 
 Do not send intents during this exercise unless the operator asks you to; they dispatch actions.
-`POST /placements/<id>/intents` takes `{ "intent": …, "origin": { surfaceId, revision, nodeId, event } }`
-copied from the tree you just read and answers with a stream of JSON lines (`application/x-ndjson`),
-one frame per line. Read the widget's pending and final action states from the
-rendered tree updates. The frame's `actions` field records dispatches. The stream
-can also update other placements that read a source the action changed. A stale origin is HTTP 409; a forged or
-unoffered intent is 400. The demo stores the package,
-placement and state in its local `fileStore`; restarting the host preserves them.
+`POST /placements/<id>/intents` takes
+`{ "intent": …, "origin": { surfaceId, revision, nodeId, event, intentId } }`.
+Copy `intent` and the first four origin fields from the newest tree you hold: every
+frame can raise the revision, a refused one too, and an origin at an older revision
+is HTTP 409. `intentId` is yours to make: 16 to 64 characters of `A-Z`, `a-z`,
+`0-9`, `_` and `-`, new for each press. Send the same one again only to retry that
+press; the action then still runs once. Add `"confirmed": true` to the origin only
+for an action the tree offers with `confirm`, and only after the operator approves
+it. An optional `"accepted": { "<placement id>": <revision> }` beside `intent` names
+a tree you already hold, so the host may answer with a patch to it.
+
+The answer is a stream of JSON lines (`application/x-ndjson`), one frame per line.
+Without `accepted` the first frame carries the whole tree, and each later frame a
+patch to the one before. Read the widget's pending and final action states from the
+rendered tree updates. The frame's `actions` field lists the actions the demo has
+dispatched for this placement. The stream can also update other placements that read
+a source the action changed.
+
+The status says whether the post was well formed, not whether the action ran. A stale
+origin is HTTP 409, and a malformed, forged or unoffered intent is 400 with `errors`.
+The host also refuses some well-formed posts without dispatching and still answers
+200: an action without `intentId`, a confirm-required action without `confirmed`, or
+a repeated `intentId`. Compare `actions` to know whether the action ran.
+
+The demo keeps packages, placements, state and served surfaces under `.data/`;
+restarting the host preserves them.

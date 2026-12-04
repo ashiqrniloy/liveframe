@@ -5524,6 +5524,23 @@
         "docs/packages.md :: a valid empty capabilities file"
       ]
     },
+    "049.T11e.F1": {
+      "docs": [
+        "examples/demo-host/tests/intents.test.ts :: the_agent_walkthrough_intent_body_and_statuses_hold",
+        "docs/demo-agent.md :: surfaceId, revision, nodeId, event, intentId",
+        "docs/demo-agent.md :: The status says whether the post was well formed"
+      ]
+    },
+    "049.T11e.Q1": {
+      "docs": [
+        "examples/demo-host/tests/intents.test.ts :: the_agent_walkthrough_intent_body_and_statuses_hold"
+      ]
+    },
+    "049.T11e.S1": {
+      "docs": [
+        "docs/demo-agent.md :: only after the operator approves"
+      ]
+    },
     "049.T12.F1": {
       "docs": [
         "plans/evidence/049-release-candidate.md"

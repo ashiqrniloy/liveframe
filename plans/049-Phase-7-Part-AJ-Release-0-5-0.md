@@ -934,6 +934,23 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Writing the doc found a gap: without the flags, a style record passes on its own fields with its body unchecked, while a bare theme fails. The doc now says so, and the test pins it. Task 13 decides whether 0.5.x should fail such a record instead (finding F4 in `plans/evidence/049-agent-acceptance.md`).
     - `bun run check`: 2,713 pass, 6 skip, 0 fail. An earlier run at load 27 timed out `starter_overlays_open_in_the_surface_portal_after_hydration` (5 s); its file passed 26 of 26 twice alone.
 
+- [x] Task 11e: Bring `docs/demo-agent.md`'s intent step up to 0.5 (Task 11 finding F5)
+  - Acceptance Criteria:
+    - Functional: the walkthrough's intent body carries `intentId`, says when to add `confirmed` and what `accepted` does, and says what each status means: 409 stale, 400 malformed, forged or unoffered, and 200 for a well-formed post the host refuses without dispatching.
+    - Performance: n/a.
+    - Code Quality: no demo or library change. A demo test holds each claim.
+    - Security: law 4 unchanged. The doc still tells the agent not to send intents unless the operator asks, and to send `confirmed` only after the operator approves.
+  - Approach:
+    - Skills to Use: `liveframe-execution`; `surgical-patch`.
+    - Cause: the intent step predates 0.5. Its body had no `intentId`, so the demo host refuses it, and it said a refused intent is 400.
+    - Chosen Approach: rewrite the step from what the demo answers, probed first. The runner paragraph stays: the demo's own `mcp.config.ts` does use `workerRunner()`, and the doc already says to run only trusted drafts (F6 covers the MCP guide).
+  - Test Cases to Write:
+    - `the_agent_walkthrough_intent_body_and_statuses_hold` (`examples/demo-host/tests/intents.test.ts`).
+  - Notes (executed 2026-12-04):
+    - The probe found two facts the old step missed. A refused post still raises the revision, so the agent must copy the origin from the newest frame. Within one answer the first frame is a whole tree and each later one a patch, with or without `accepted`. Both are now in the doc and the test.
+    - The closing line now names `.data/` and served surfaces, which persist since Task 11a.
+    - `bun run check`: 2,712 pass, 6 skip, 1 fail: `authoring_results_match_mcp_json` hit its 100 ms render timeout at load 22. That test is untouched here and passed 3 of 3 alone. Task 11f's full check covers these files unchanged.
+
 - [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:
     - Functional:

@@ -146,7 +146,7 @@ Task 13's readiness review disposes of each finding.
 - **F4, docs: `liveframe check` needs catalog and capabilities files.** It needs them even to check a theme. No doc
   says how to write the file when the catalog is built in code. **Documented in Task 11d.** Open for Task 13: without
   the flags, a style record passes on its own fields and its theme body goes unchecked, while a bare theme fails.
-- **F5, docs: `docs/demo-agent.md` is out of date for 0.5.**
+- **F5, docs: `docs/demo-agent.md` is out of date for 0.5. Fixed in Task 11e.**
   - It names `workerRunner`.
   - Its intent body has no `intentId`, `confirmed` or `accepted`, so the host now refuses it.
   - It says a forged or unoffered intent is 400. Refusals recorded as `intent-refused` answer 200 with a frame.

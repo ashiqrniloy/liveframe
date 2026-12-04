@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { startHost } from "../server.ts";
-import { cleanup, client, find, type Host, hello, last, offeredIntent, tempDir } from "./host.ts";
+import { cleanup, client, find, frames, type Host, hello, last, offeredIntent, tempDir } from "./host.ts";
 
 let dir: string;
 let host: Host;
@@ -120,6 +120,60 @@ test("one_emit_runs_its_operation_once_across_revisions", async () => {
 
     await notify("demo-next-emit-0000001");
     expect(fresh.actions).toHaveLength(2);
+  } finally {
+    await fresh.stop();
+    await cleanup(data);
+  }
+});
+
+/** `docs/demo-agent.md`: the intent body an agent sends, and what each answer's status means. */
+test("the_agent_walkthrough_intent_body_and_statuses_hold", async () => {
+  const data = await tempDir();
+  const fresh = await startHost({ dataDir: data, port: 0 });
+  try {
+    const api = client(fresh);
+    await api.install(await hello());
+    await api.place("home", { name: "Ada" });
+    const post = async (origin: (shown: Awaited<ReturnType<typeof api.surface>>) => object) => {
+      const shown = await api.surface("home");
+      const response = await fetch(new URL("/placements/home/intents", fresh.url), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intent: offeredIntent(shown, "root/notify", "onPress"), origin: origin(shown) }),
+      });
+      return { status: response.status, shown, frames: response.ok ? await frames(response) : [] };
+    };
+    const copied = ({ tree }: Awaited<ReturnType<typeof api.surface>>) => ({
+      surfaceId: tree.surfaceId,
+      revision: tree.revision,
+      nodeId: "root/notify",
+      event: "onPress",
+    });
+
+    // Well formed but without `intentId`: 200, a frame, nothing dispatched, and the revision moves on.
+    const unnamed = await post(copied);
+    expect(unnamed.status).toBe(200);
+    expect(unnamed.frames[0]?.tree).toBeDefined();
+    expect(unnamed.frames.at(-1)?.revision).toBeGreaterThan(unnamed.shown.tree.revision);
+    expect(fresh.actions).toEqual([]);
+    // The origin it held is now stale.
+    const stale = await post((shown) => ({ ...copied(shown), revision: unnamed.shown.tree.revision }));
+    expect(stale.status).toBe(409);
+
+    // The documented body: whole tree first, then patches; the action runs once, retried or not.
+    const named = (shown: Awaited<ReturnType<typeof api.surface>>) => ({
+      ...copied(shown),
+      intentId: "agent-press-0000000001",
+    });
+    const pressed = await post(named);
+    expect(pressed.status).toBe(200);
+    expect(pressed.frames[0]?.tree).toBeDefined();
+    expect(pressed.frames.slice(1).every((frame) => frame.patch && !frame.tree)).toBe(true);
+    expect(pressed.frames.at(-1)?.actions).toHaveLength(1);
+    expect((await post(named)).status).toBe(200);
+    expect(fresh.actions).toHaveLength(1);
+
+    expect((await post((shown) => ({ ...named(shown), nodeId: "root/forged" }))).status).toBe(400);
   } finally {
     await fresh.stop();
     await cleanup(data);
