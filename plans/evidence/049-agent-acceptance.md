@@ -155,10 +155,16 @@ Task 13's readiness review disposes of each finding.
 - **F7, CLI: usage text shows only `gen`. Fixed in Task 11g.** `liveframe` with no arguments or bad ones never lists `mcp`, `check`,
   `migrate` or `preview`.
 - **F8, docs: `capture_preview` widths are hard to discover.** An undeclared width is `unknown-name` at `""`, and the
-  tool cannot list the page's widths before a capture.
+  tool cannot list the page's widths before a capture. Proposed for Task 13: in 0.5.x, a message that lists the
+  declared widths, with the kind and pointer unchanged; a way to list widths before a capture belongs with plan 055.
 - **F9, minor.**
-  - `pack_draft` accepts an undeclared icon; only the render refuses it.
-  - The digest's Intents section leaves out `setLocal` / `op`, `fromLocal` and `local`.
+  - `pack_draft` accepts an undeclared icon; only the render refuses it. Proposed for Task 13: by design, since packing
+    checks the package and rendering checks the tree, and the generated types already refuse the name. One sentence
+    in `docs/mcp.md` would say so.
+  - The digest's Intents section leaves out `setLocal` / `op`, `fromLocal` and `local`. **By design:** the agent asked
+    for the digest without `local`, and `generated_types` says to pass `local` for `when`, `bind` and the local
+    intents (`digestWriting` in `src/sdk/gen.ts`). With no local keys those intents cannot be used, so listing them
+    would invite element JSON the host refuses. No change.
 
 ## Reproduce
 
