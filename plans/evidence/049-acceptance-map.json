@@ -5584,7 +5584,13 @@
         "scripts/release/api/0.5.0-a2ui.json",
         "scripts/release/api/register-0.5.1.json"
       ],
-      "due": "049 T12"
+      "tests": [
+        "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register",
+        "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register_runner_quickjs",
+        "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register_starter",
+        "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register_a2ui",
+        "register_0_5_1_holds_only_additive_entries"
+      ]
     },
     "049.T12.F3": {
       "docs": [

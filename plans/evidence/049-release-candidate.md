@@ -1,0 +1,36 @@
+# 0.5.0-rc.1 release verification
+
+## Local candidate
+
+All four packages are at `0.5.0-rc.1`. The three companions peer on `~0.5.0-0`, the release patch's prerelease range under the [companion peer-floor decision](../../decision-logs/2026-11-24-1550-companion-peer-floor-is-the-release-patch.md). The four 0.5.0 baselines are generated from the bump checkout. The four `register-0.5.1*.json` registers are `[]`.
+
+```sh
+bun install --lockfile-only
+bun run build
+for pair in .: packages/runner-quickjs:-runner-quickjs packages/starter:-starter packages/a2ui:-a2ui; do
+  bun scripts/release/api-surface.ts "${pair%:*}" \
+    --out "scripts/release/api/0.5.0${pair#*:}.json" --from "v0.5.0-rc.1 checkout"
+done
+```
+
+| Baseline | Exported declarations |
+| --- | --- |
+| `0.5.0.json` | 317 |
+| `0.5.0-starter.json` | 148 |
+| `0.5.0-a2ui.json` | 6 |
+| `0.5.0-runner-quickjs.json` | 3 |
+
+| Command | Result |
+| --- | --- |
+| `bun run release:versions --tag v0.5.0-rc.1` | `4 packages at 0.5.0-rc.1` |
+| `bun test --conditions liveframe:source src/__tests__/api-stability.test.ts src/__tests__/workspace.test.ts` | 35 passed, zero failures. All four checkouts match their 0.5.0 baselines through the 0.5.1 registers. The 0.4.1 baselines match the 0.5.0 baselines through the 0.5.0 registers. |
+| `bun run check` | Passed on the third run: 2,719 passed, six skipped, zero failures (load 26 falling to 10). The first run (load 35–43) stopped at its 30-minute limit after eight timeouts, seven in `cli-mcp.test.ts` and `stream_patch_matches_diff_trees_in_effect`. The second (load 19–33) had 13 failures, all timeouts, render limits or "browser has been closed". Every file with a failure passed when rerun alone: 120 + 145 + 32 + 39 tests, and the stream test twice in 2.6 s and 3.0 s against bun's 5 s default. |
+| `bun run release:gate` (load 40) | A2UI, QuickJS and starter each passed two steps. The core stopped at `liveframe mcp over stdio`: `render_scenarios` hit its 100 ms render limit. Rerun alone, the core passed all 15 steps in 8.7 s. |
+| `bun run guide:test` | Passed in 19.3 s against local archives. |
+| `bun run demo:test` | 118 passed, zero failures in 121 s against the local core archive. |
+
+The machine ran other projects' builds throughout (load 35–44). Three `liveframe mcp` processes left over from earlier test runs in this repo were also still running (parent PID 1), one of them using a full core for 22 hours. A test that starts `src/__tests__/fixtures/mcp.config.ts` can leave its server running when its run is cut short. That gap is recorded for Task 14.
+
+## Registry preflight
+
+On 2026-12-05, `npm view <package> dist-tags --json --prefer-online` returned `latest` `0.4.1` and `next` `0.4.1` for all four packages, and `npm view <package>@0.5.0-rc.1 version` returned nothing for each. `publish.yml` still pins `npm@12.2.1` for `npm dist-tag add`, so plan 042's check of trusted publishing (`/npm/cli/v12.2.1`) still applies.

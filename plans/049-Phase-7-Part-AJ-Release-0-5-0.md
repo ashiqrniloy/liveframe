@@ -1020,6 +1020,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `register_0_5_1_holds_only_additive_entries`.
 
       Each breaks on an unregistered declaration change.
+  - Notes (in progress 2026-12-05):
+    - The bump commit puts all four packages at `0.5.0-rc.1` with the companions on `~0.5.0-0`, generates the four `0.5.0*.json` baselines from the checkout and adds four empty `register-0.5.1*.json`. `api-stability.test.ts` now checks the checkout against the 0.5.0 baselines (one test per package) and keeps the old test names as baseline-to-baseline checks of the 0.4.1 to 0.5.0 transition, so the earlier acceptance maps still resolve.
+    - Locally: `release:versions` passed, `bun run check` passed on its third run (2,719 passed, 6 skipped, 0 failed), and `guide:test`, `demo:test` (118 of 118) and all four archive gates passed. The first two check runs and the first core gate failed only on timeouts and render limits at load 35–44; every failing file passed when rerun. See [the record](evidence/049-release-candidate.md).
+    - Finding for Task 14: three `liveframe mcp` servers started by this repo's tests were still running with no parent, one using a full core for 22 hours. A cut-short `cli-mcp` run can leave its server behind.
+    - Waiting for the owner: confirmation that the four trusted publishers still allow `npm publish` and `npm dist-tag`, then the go to push `main` and the tag.
 
 - [ ] Task 13: Review readiness with the owner, then publish `0.5.0` and verify it from the registry
   - Acceptance Criteria:
