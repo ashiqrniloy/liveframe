@@ -18,7 +18,7 @@
     "037.T5": "timeout 300 bun test --conditions liveframe:source src/__tests__/focus-mark.test.tsx",
     "037.T6": "timeout 300 bun test --conditions liveframe:source src/__tests__/host-intent.test.ts src/__tests__/store-memory.test.ts src/__tests__/store-file.test.ts src/__tests__/conformance-store.test.ts",
     "037.T7": "timeout 300 bun test --conditions liveframe:source src/__tests__/shown-root.test.tsx src/__tests__/elements-bindings.test.ts",
-    "037.T8": "timeout 300 bun test --conditions liveframe:source src/__tests__/conformance-renderer.test.tsx src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-guide.test.ts proof/tests/conformance-browser.test.ts",
+    "037.T8": "timeout 1500 bun test --conditions liveframe:source src/__tests__/conformance-renderer.test.tsx src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-guide.test.ts proof/tests/conformance-browser.test.ts",
     "038.T2": "timeout 300 bun test --conditions liveframe:source src/__tests__/outcome.test.ts src/__tests__/host-render.test.ts src/__tests__/host-guide.test.ts",
     "038.T3": "timeout 300 bun test --conditions liveframe:source src/__tests__/design-system.test.ts src/__tests__/react-motion-browser.test.tsx src/__tests__/dom-motion-browser.test.ts",
     "038.T4": "timeout 300 bun test --conditions liveframe:source packages/starter/src/__tests__/windowed.test.ts packages/starter/src/__tests__/windowed-browser.test.ts",

@@ -427,7 +427,7 @@ This plan completes the 0.2.3 review-fix release in roadmap Phase 7. It follows 
     - `plans/backlog.md` now has the three review-fix 0.3.0 deferrals and separate measured dispositions for R16 items 1, 3 and 4 (item 3 is closed because the full-sink array exit already exists), plus R25's retained identity cache. Existing handle-based draft reads, validation-limit options and single-source formats entries remain the handoff for R8, R1 and R24. No runtime, public API, schema, corpus, vector or normative spec meaning changed.
     - Verification: focused docs-links, docs-wording, API-stability and renderer/preview/MCP guide suites — 14 pass, zero fail, including both baseline comparisons and `register_host_actions_appear_in_adopter_notes`. A final docs-only recheck after adding the render-ownership example — 3 pass, zero fail. Full `bun run check` passes: build, generated files, types, warnings-as-errors lint, format and tests — 1,063 pass, four skip, zero fail (120 files, 357.64 s). `git diff --check` passes. Task 8's broader release gates and publication remain unexecuted here.
 
-- [ ] Task 8: Prove every acceptance bullet of plans 023–025 against the checkout
+- [x] Task 8: Prove every acceptance bullet of plans 023–025 against the checkout
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/025-acceptance.md` names a passing test or evidence record for every Expected Outcome bullet and every task criterion of plans 023, 024 and 025.
@@ -472,6 +472,8 @@ This plan completes the 0.2.3 review-fix release in roadmap Phase 7. It follows 
     - Remaining timing evidence is explicitly open: all 18 validator A/B children fail absolute gates under load, and cumulative relative ratios reach 1.064 for validator/core-queue.medium and 1.096 for render/git-status. These figures do not prove a tight non-regression gate; do not replace the earlier task-boundary evidence or close the quiet-host backlog on them. Raw output is local-only under `/evidence/025-task-8/`, with commands, loads, child exits and metrics recorded durably in the acceptance file. No runtime, public API, normative spec meaning or dependency change.
 
   - Update (2026-11-21, plan 040 Task 5): The [0.4.0 benchmark attempt](evidence/040-bench-attempt-best.md) ran all stages, but every stage exceeded the approved quiet-host limit. This task's quiet-host proof remains open for the plan 040 Task 8 readiness review.
+
+  - Notes (closed 2026-12-04, plan 049 Task 10): the open quiet-host requirement is met under the rule the owner set in plan 049. The recorded benchmark run is a clean pass on a quiet GitHub-hosted runner, [record](evidence/049-bench.md), with the decisions listed in `plans/backlog.md` "Re-run the full benchmark suite on a quiet host". `bun run check` passes in full on the checkout (plan 049 Task 10 notes). It is a pass/fail suite, so it does not need a quiet host. The `pack()` comparison is superseded by the `pack-libraries` stage, which passed in the record.
 
 - [x] Task 9: Publish 0.2.3-rc.1 under `next` and verify it from the registry
   - Acceptance Criteria:
