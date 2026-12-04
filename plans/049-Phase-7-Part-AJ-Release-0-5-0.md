@@ -918,6 +918,22 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - The test fails if a release register gains a `documents` entry, which is when the two docs need changing.
     - `bun run check`: 2,712 pass, 6 skip, 0 fail.
 
+- [x] Task 11d: Say which documents `liveframe check` needs the catalog for, and how a host that builds it in code writes the files (Task 11 finding F4)
+  - Acceptance Criteria:
+    - Functional: `docs/packages.md` says the two flags go together, what is checked without them, that a theme or design system uses only the catalog (with a valid empty capabilities file to check those alone), and shows a host writing its validated catalog and capabilities as JSON. `docs/compatibility.md` links to it.
+    - Performance: n/a.
+    - Code Quality: no CLI or library change.
+    - Security: n/a. `check` still reads only and runs no widget code.
+  - Approach:
+    - Skills to Use: `liveframe-execution`; `surgical-patch`.
+    - Cause: a theme is checked against the catalog's vocabulary, so it cannot be checked without one, and the CLI takes the flags as a pair. The docs named the flags but not which documents need them, nor how to get the files when the catalog is built in code. The agent found `JSON.stringify(catalog)` by itself.
+    - Chosen Approach: document it. Option rejected: accepting `--catalog` without `--capabilities` in 0.5.0, a CLI change in the release candidate for what an empty capabilities file already does.
+  - Test Cases to Write:
+    - `a_catalog_and_capabilities_built_in_code_are_written_for_check` (`src/__tests__/cli-check.test.ts`): the validated values written as JSON check themes through the CLI, so does the empty capabilities file, and without the flags a style record's body is not checked.
+  - Notes (executed 2026-12-04):
+    - Writing the doc found a gap: without the flags, a style record passes on its own fields with its body unchecked, while a bare theme fails. The doc now says so, and the test pins it. Task 13 decides whether 0.5.x should fail such a record instead (finding F4 in `plans/evidence/049-agent-acceptance.md`).
+    - `bun run check`: 2,713 pass, 6 skip, 0 fail. An earlier run at load 27 timed out `starter_overlays_open_in_the_surface_portal_after_hydration` (5 s); its file passed 26 of 26 twice alone.
+
 - [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:
     - Functional:

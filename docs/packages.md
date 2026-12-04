@@ -220,6 +220,26 @@ It prints the JSON report, exits 1 when any package fails and 2 when the catalog
 liveframe check <dir> --catalog catalog.json --capabilities capabilities.json
 ```
 
+The two flags go together, or neither is given. Without them, catalogs, capabilities,
+placements, states, served records and the fields of style records are checked, but a
+style record's theme or design-system body is not, and a theme, design system, manifest,
+template or package fails with "needs --catalog and --capabilities". A theme or design
+system uses only the catalog. To check those alone, a valid empty capabilities file is
+`{ "format": "liveframe-capabilities/1", "sources": {}, "actions": {} }`.
+
+The files are the catalog and capabilities your host will install, as JSON. A starter
+ships its catalog as a file (`@arnilo/liveframe-starter/dist/catalog.json`). A host that
+builds its catalog or capabilities in code, such as a starter catalog plus its own
+primitives, writes the validated values out: they are plain JSON documents. Run it from
+the code you are upgrading to, since that is what each document is checked against:
+
+```ts
+import { capabilities, catalog } from "./app.ts"; // your validated Catalog and Capabilities
+
+await Bun.write("catalog.json", JSON.stringify(catalog, null, 2));
+await Bun.write("capabilities.json", JSON.stringify(capabilities, null, 2));
+```
+
 It prints `{ file, format, ok, errors, migration? }` for each document. `migration` names the migration-guide heading of a documented break that explains the error. Without `migration`, no release break explains it: the document itself is wrong, so fix it at the error's pointer using that format's docs (a bad `/widget/hash`, for example, is a [pin](#loading-and-state-resets) to copy from the package). 0.5.0 registers no break that reaches a stored document, so its failures never carry `migration`, and `liveframe migrate` prints "nothing to migrate". A file with no known `format` and no store position is reported as `skipped`, not as valid. It exits 1 when any document fails and 2 on a usage error or an invalid catalog or capabilities.
 
 ## Stores and custom implementations

@@ -144,7 +144,8 @@ Task 13's readiness review disposes of each finding.
   - The failure gave only the pointer. The agent linked `/widget/hash` to LF-19 itself.
   - No doc says how to compute a package hash for a hand-written pin.
 - **F4, docs: `liveframe check` needs catalog and capabilities files.** It needs them even to check a theme. No doc
-  says how to write the file when the catalog is built in code.
+  says how to write the file when the catalog is built in code. **Documented in Task 11d.** Open for Task 13: without
+  the flags, a style record passes on its own fields and its theme body goes unchecked, while a bare theme fails.
 - **F5, docs: `docs/demo-agent.md` is out of date for 0.5.**
   - It names `workerRunner`.
   - Its intent body has no `intentId`, `confirmed` or `accepted`, so the host now refuses it.

@@ -5509,6 +5509,21 @@
         "docs/packages.md :: 0.5.0 registers no break that reaches a stored document"
       ]
     },
+    "049.T11d.F1": {
+      "tests": [
+        "a_catalog_and_capabilities_built_in_code_are_written_for_check"
+      ],
+      "docs": [
+        "docs/packages.md :: The two flags go together",
+        "docs/packages.md :: JSON.stringify(catalog, null, 2)",
+        "docs/compatibility.md :: writes it to a file"
+      ]
+    },
+    "049.T11d.Q1": {
+      "docs": [
+        "docs/packages.md :: a valid empty capabilities file"
+      ]
+    },
     "049.T12.F1": {
       "docs": [
         "plans/evidence/049-release-candidate.md"

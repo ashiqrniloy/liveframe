@@ -84,6 +84,28 @@ test("check_reports_each_invalid_document_with_its_pointer", async () => {
   expect((await cli(good, ...flags)).code).toBe(0);
 });
 
+/** `docs/packages.md` "Upgrading the catalog": the files a host that builds its catalog in code writes for `check`. */
+test("a_catalog_and_capabilities_built_in_code_are_written_for_check", async () => {
+  const dir = await directory({ "themes/rack.json": themeDoc, "themes/bad.json": badTheme });
+  const files = await directory({
+    "catalog.json": install.catalog,
+    "capabilities.json": install.capabilities,
+    "empty.json": { format: "liveframe-capabilities/1", sources: {}, actions: {} },
+  });
+  const catalog = ["--catalog", join(files, "catalog.json")];
+  for (const capabilities of ["capabilities.json", "empty.json"]) {
+    const { out, code } = await cli(dir, ...catalog, "--capabilities", join(files, capabilities));
+    expect(code).toBe(1);
+    expect(JSON.parse(out).map((entry: DocumentCheck) => "ok" in entry && entry.ok)).toEqual([false, true]);
+  }
+
+  // Without the flags a style record's own fields are checked, and its body is not.
+  const stored = await directory({});
+  await fileStore(stored).putStyle({ kind: "theme", id: "bad", version: "1.0.0", body: badTheme });
+  expect(await checkDirectory(stored)).toMatchObject([{ format: "style", ok: true }]);
+  expect(await checkDirectory(stored, { install })).toMatchObject([{ format: "style", ok: false }]);
+});
+
 test("check_usage_errors_exit_2", async () => {
   const dir = await directory({ "catalog.json": catalogDoc });
   expect((await cli()).code).toBe(2);
