@@ -967,6 +967,22 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `docs/migration-0.5.md` already leads with `quickjsRunner()`; no change there.
     - `bun run check` (load average 26–32): 2,713 pass, 6 skip, 0 fail. The run also covers Task 11e's files unchanged.
 
+- [x] Task 11g: List every command in the CLI's usage text (Task 11 finding F7)
+  - Acceptance Criteria:
+    - Functional: `liveframe` with no command, an unknown one, `preview` without `capture`, or `--help` exits 2 with every command's usage line: `gen`, `check`, `check-packages`, `migrate`, `preview capture` and `mcp`. A known command's own usage error is unchanged.
+    - Performance: n/a.
+    - Code Quality: the list is built from each command's existing usage constant, so a changed flag shows in both places.
+    - Security: n/a.
+  - Approach:
+    - Skills to Use: `liveframe-execution`; `surgical-patch`.
+    - Cause: `main` fell through to `gen` for anything it did not recognise, so the only usage an agent saw was `gen`'s.
+    - Chosen Approach: throw the combined usage when the first argument is not `gen` after the other commands are matched. Option rejected: a `--help` that exits 0, a new behaviour for 0.5.0 that nothing needs.
+  - Test Cases to Write:
+    - `cli_without_a_known_command_lists_every_command` (`src/__tests__/sdk-gen.test.ts`).
+  - Notes (executed 2026-12-04):
+    - Spec §13's CLI paragraph says what no command or an unknown one prints. `mcp`'s usage line became a constant so it is not written twice.
+    - `bun run check` (load average 17–25): 2,714 pass, 6 skip, 0 fail.
+
 - [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:
     - Functional:

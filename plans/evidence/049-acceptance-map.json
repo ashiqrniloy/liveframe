@@ -5559,6 +5559,16 @@
         "docs/mcp.md :: runner: await quickjsRunner(),"
       ]
     },
+    "049.T11g.F1": {
+      "tests": [
+        "cli_without_a_known_command_lists_every_command"
+      ]
+    },
+    "049.T11g.Q1": {
+      "docs": [
+        "src/cli/liveframe.ts :: const usage = ["
+      ]
+    },
     "049.T12.F1": {
       "docs": [
         "plans/evidence/049-release-candidate.md"

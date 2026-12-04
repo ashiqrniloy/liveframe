@@ -238,3 +238,19 @@ test("gen_implementations_literal_and_drift_checked", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+/** Task 11 finding F7: without a known command the CLI names every command, not only `gen`. */
+test("cli_without_a_known_command_lists_every_command", async () => {
+  for (const args of [[], ["bogus"], ["preview"], ["--help"]]) {
+    const { code, stderr } = await run(args);
+    expect(code).toBe(2);
+    const usage = JSON.parse(stderr)[0].message as string;
+    for (const command of ["gen", "check", "check-packages", "migrate", "preview capture", "mcp"])
+      expect(usage).toContain(`Usage: liveframe ${command} `);
+  }
+  // A known command keeps its own usage.
+  const gen = await run(["gen"]);
+  expect(gen.code).toBe(2);
+  expect(gen.stderr).toContain("Usage: liveframe gen ");
+  expect(gen.stderr).not.toContain("Usage: liveframe check ");
+});

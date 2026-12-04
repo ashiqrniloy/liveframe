@@ -102,9 +102,11 @@ async function previewCapture(args: string[]): Promise<number> {
   }
 }
 
+const mcpUsage = "Usage: liveframe mcp <config-module>";
+
 async function mcpCommand(args: string[]): Promise<number> {
   const [config, ...rest] = args;
-  if (!config || rest.length > 0) throw new Error("Usage: liveframe mcp <config-module>");
+  if (!config || rest.length > 0) throw new Error(mcpUsage);
   try {
     const { mcp } = await import("./mcp.ts");
     return await mcp(config);
@@ -362,12 +364,24 @@ async function genOutput(catalog: Catalog, gen: ReturnType<typeof genFlags>): Pr
   return { ok: true, text };
 }
 
+/** Every command's usage, for no command or an unknown one. */
+const usage = [
+  "Usage: liveframe <command>",
+  genUsage,
+  checkUsage,
+  checkPackagesUsage,
+  migrateUsage,
+  captureUsage,
+  mcpUsage,
+].join("\n");
+
 async function main(args: string[]): Promise<number> {
   if (args[0] === "mcp") return mcpCommand(args.slice(1));
   if (args[0] === "check-packages") return checkPackagesCommand(args.slice(1));
   if (args[0] === "check") return checkCommand(args.slice(1));
   if (args[0] === "migrate") return migrateCommand(args.slice(1));
   if (args[0] === "preview" && args[1] === "capture") return previewCapture(args.slice(2));
+  if (args[0] !== "gen") throw new Error(usage);
   const [command, catalogPath, ...flags] = args;
   const gen = genFlags(flags);
   const { out, check } = gen;
