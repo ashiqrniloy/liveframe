@@ -805,7 +805,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - The stream code is unchanged, so `taken_trees_fit_the_byte_budget`, `stream_end_equals_renderElements` and tree-rule parity are untouched. `plans/evidence/049-scale-baseline.md`'s class table names the new denominator and the shifted line numbers.
     - `bun run check` after the harness fix (2026-12-04, host loaded): build, gen check, typecheck, lint and format pass. Tests: 2,709 pass, 6 skip, 1 fail of 2,716. The failure, `dialog_exit_animates_then_unmounts_and_reduced_motion_skips_exit` in `proof/tests/renderer-browser.test.tsx`, was a navigation timeout; this task does not touch the file. Rerun alone, it passed 15 of 15.
 
-- [ ] Task 11: Run the agent acceptance test on the 0.5.0 paths
+- [x] Task 11: Run the agent acceptance test on the 0.5.0 paths
   - Acceptance Criteria:
     - Functional:
       - A fresh agent works from only the packed archives' READMEs and docs, the `liveframe mcp` tools and a demo-shaped host built by `scripts/agent-acceptance/prepare.ts`. Using the APIs as plans 043–048 shipped them, it:
@@ -835,6 +835,24 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `scripts/agent-acceptance/prepare.ts` and `scripts/agent-acceptance/fixtures/*` (extended for the paths above).
   - Test Cases to Write:
     - n/a — acceptance run.
+  - Notes (executed 2026-12-04):
+    - **Record.** The [acceptance transcript](evidence/049-agent-acceptance.md) records all four paths. A fresh agent ran them against archives packed from `50726ee`, which still read `0.4.1` until Task 12. All four passed, and no step was dropped. Raw calls, captures, logs and the agent's scripts are local under `evidence/049-agent-acceptance/`.
+    - **`prepare.ts` extended.** The host now:
+      - uses `starter.ui@2` plus a selection-carry primitive (`fixtures/row-picker.tsx`);
+      - offers `tasks.archive`, a confirm-required, irreversible action that takes a selection;
+      - logs every runner and `dispatch` call at `GET /debug/log`;
+      - ships `mcp.config.ts` without a runner, a `stored/` directory with one bad pin, and no browser client.
+      
+      The earlier fixtures (`libraries/rows`, the notes draft, the guide's hello widget) are retargeted to `starter.ui@2`. The generated `app.ts` now exports `validatorFor`.
+    - **Law 4 held.** No MCP tool dispatched. The swapped package was refused as `hash-mismatch` with no runner call. The unconfirmed archive never reached `dispatch`; once confirmed, it dispatched once.
+    - **Findings for Task 13** (the transcript has file:line for each):
+      - **F1, P1 candidate.** The demo host pairs `fileStore` claims with an in-memory `ServedStore`. After a restart, every intent is refused as `duplicate` until the served revision passes the stored claim revision.
+      - **F2.** LF-23's "at most once" holds within one revision only; `idempotencyKey` is the cross-revision guard.
+      - **F3.** `liveframe check` names no migration heading in 0.5.0, because no register entry lists `documents`.
+      - **F4–F9.** Documentation and CLI gaps: `check` needs catalog and capabilities files; `docs/demo-agent.md` is out of date; `docs/mcp.md`'s first config uses `workerRunner()`; the CLI usage lists only `gen`; capture widths are hard to discover; minor digest and pack gaps.
+      
+      Task 13 is amended to list them.
+    - `bun run check` (2026-12-04, load average 21–23) passed build, gen check, typecheck, lint and format. Tests: 2,697 pass, 6 skip, 14 fail. Every failure was in `packages/starter/src/__tests__/browser.test.ts`, after Chromium closed under load (`newPage: Target page, context or browser has been closed`). This task does not touch that file. Rerun alone, it passed 26 of 26.
 
 - [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:
@@ -877,7 +895,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
 - [ ] Task 13: Review readiness with the owner, then publish `0.5.0` and verify it from the registry
   - Acceptance Criteria:
     - Functional:
-      - `plans/evidence/049-release-readiness-review.md` lists every item as `fixed` with evidence, `declined` with its decision log, or `deferred` with the owner's approval: every LF item and backlog item that plans 043–049 hold; every open backlog P1; every impact finding of plans 043–048; Task 10's budget table; Task 7's audit result; Task 6's platform result; Task 12's registry verification; the four laws reviewed against those rows. The owner answers go or no-go, recorded verbatim. A deferral past 0.5.0 gets a decision log.
+      - `plans/evidence/049-release-readiness-review.md` lists every item as `fixed` with evidence, `declined` with its decision log, or `deferred` with the owner's approval: every LF item and backlog item that plans 043–049 hold; every open backlog P1; every impact finding of plans 043–048; Task 11's acceptance findings F1–F9 (`plans/evidence/049-agent-acceptance.md`); Task 10's budget table; Task 7's audit result; Task 6's platform result; Task 12's registry verification; the four laws reviewed against those rows. The owner answers go or no-go, recorded verbatim. A deferral past 0.5.0 gets a decision log.
       - After the go: all four packages at `0.5.0`, peers `~0.5.0`, `CHANGELOG.md` dated; baselines regenerated only if a declaration changed since the candidate; `release:versions --tag v0.5.0`, `bun run check`, `release:gate`, peer floors and `demo:test` pass on the commit; the tag is pushed, CI publishes under `latest`, and `next` moves to `0.5.0`.
       - In the release commit (found in Task 8): `SECURITY.md` names 0.5.x as supported, and `no_doc_presents_a_later_release_item_as_shipped` checks the releases after 0.5.0. The readiness review lists the `cross-spawn` dev advisory (GHSA-ghv9-86vm-4v8m) as fixed or deferred.
       - Task 12's registry verification is repeated and recorded in `plans/evidence/049-release.md`. `roadmap.md` §3 records Phase 7's 0.5.0 as published.
