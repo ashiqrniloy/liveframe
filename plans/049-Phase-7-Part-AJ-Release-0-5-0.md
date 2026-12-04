@@ -882,6 +882,26 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Docs: `docs/host.md` "Double submits" now says what a claim at an older revision does and that served revisions must last as long as claims. `examples/demo-host/README.md` names `.data/served/`. No spec change: §7.4 already states the claim rule.
     - `demo:test`: 116 pass. `bun run check` (load average 25–28): 2,711 pass, 6 skip, 0 fail.
 
+- [x] Task 11b: Say that a claim holds within one revision, and run each demo operation once per emit (Task 11 finding F2)
+  - Acceptance Criteria:
+    - Functional: in the demo host, one emit whose origin is posted again at a newer revision runs its operation once and gets the first result; the next emit runs it again.
+    - Performance: n/a.
+    - Code Quality: no library change. The spec, `docs/host.md`, `docs/adopters-0.5.md` (LF-23), `docs/security-checklist.md` and `docs/security.md` say "at most once per revision" and name `idempotencyKey` as the guard across revisions.
+    - Security: law 4 unchanged. Claims still refuse a repeated `intentId` within a revision.
+  - Approach:
+    - Skills to Use: `liveframe-execution`; `surgical-patch`.
+    - Cause: the reference stores keep claims for the newest revision only (`src/store/claims.ts:12`), as §7.4 allows. The docs and §7.7 H2b said one intent id dispatches at most once, without the revision. The `idempotencyKey` (§7.7) leaves the revision out, but the demo's `dispatch` ignored it.
+    - Chosen Approach: correct the wording, and have the demo's `dispatch` keep each result by viewer and `idempotencyKey` for as long as the state the operation changed (memory). Options rejected:
+      - Keeping claims across revisions in the reference stores: §7.4 bounds claims by revision on purpose, and a poster who can move a revision can as easily mint a new id. Not a 0.5.0 change.
+  - Test Cases to Write:
+    - `one_emit_runs_its_operation_once_across_revisions` (`examples/demo-host/tests/intents.test.ts`). It fails when `dispatch` bypasses the kept results.
+  - Notes (executed 2026-12-04):
+    - `examples/demo-host/server.ts`: the operations move to `operate`; `dispatch` returns the kept promise for a known viewer and key, so concurrent repeats share one run. An origin without a key runs as before.
+    - `scripts/agent-acceptance/prepare.ts` logs every `dispatch` call at the new signature; the archive branch now runs once per emit.
+    - Spec §7.7: H2b and the session-intents paragraph say "within one revision", and a new **Claims and revisions** bullet says what a moved revision does and that the idempotency key is the guard across revisions. This corrects the wording; the behaviour is unchanged.
+    - `demo:test`: 117 pass. `bun run check` (load average 22–24): 2,711 pass, 6 skip, 0 fail.
+    - `plans/evidence/049-acceptance-map.json` maps Tasks 11a and 11b. Task 11a's bullets had not been mapped; its demo tests are cited by file, as the map finds only the library's tests.
+
 - [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:
     - Functional:

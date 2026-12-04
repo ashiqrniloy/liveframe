@@ -217,12 +217,10 @@ const patches: [string, string][] = [
       return { items: open.slice(start, end).map(withOwner), more: end < open.length };`,
   ],
   [
-    `  const dispatch = async (intent: Intent, who: Viewer, { placementId }: IntentContext): Promise<DispatchResult> => {
-    started++;`,
+    `  const dispatch = (intent: Intent, who: Viewer, context: IntentContext): Promise<DispatchResult> => {`,
     `  const dispatchCalls: { placement: string; intent: Intent }[] = [];
-  const dispatch = async (intent: Intent, who: Viewer, { placementId }: IntentContext): Promise<DispatchResult> => {
-    started++;
-    dispatchCalls.push({ placement: placementId, intent });`,
+  const dispatch = (intent: Intent, who: Viewer, context: IntentContext): Promise<DispatchResult> => {
+    dispatchCalls.push({ placement: context.placementId, intent });`,
   ],
   [
     `    } else return { ok: false };

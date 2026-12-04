@@ -529,7 +529,10 @@ The library never holds these, on purpose. The [security checklist](security-che
   an older revision, also as `duplicate`. So keep served revisions as long as your `Store` keeps claims. A host
   with claims on disk (`fileStore`) and its `ServedStore` in memory starts its revisions at 1 again after a
   restart, and every intent is then refused until the revision passes the stored one. When you drop a replaced
-  placement's `served`, start its next revision above the old one (`accepted` on the next render). This is at most once, not exactly once: if your process dies between the claim and
+  placement's `served`, start its next revision above the old one (`accepted` on the next render). The claim is
+  also per revision: the same id posted with its origin moved to a newer revision is claimed afresh and
+  dispatched again, so only the `idempotencyKey` below, which leaves the revision out, holds across revisions.
+  This is at most once, not exactly once: if your process dies between the claim and
   `dispatch`, the retry is a duplicate and the user acts again. An operation with external effects should
   still honour the context's `idempotencyKey`: the SHA-256 of placement, scope, package hash, node, event
   and intent id, so a retry of one emit gets the same key and the next emit a new one. It holds no viewer:

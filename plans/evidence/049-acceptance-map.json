@@ -5460,6 +5460,40 @@
       ],
       "due": "049 T11"
     },
+    "049.T11a.F1": {
+      "docs": [
+        "examples/demo-host/tests/state.test.ts :: intents_after_restart_are_not_refused_as_duplicates"
+      ]
+    },
+    "049.T11a.Q1": {
+      "docs": [
+        "examples/demo-host/tests/served-store.test.ts :: demo_served_store_passes_served_suite"
+      ]
+    },
+    "049.T11a.S1": {
+      "tests": [
+        "duplicate_returns_the_given_frame_and_actions"
+      ]
+    },
+    "049.T11b.F1": {
+      "docs": [
+        "examples/demo-host/tests/intents.test.ts :: one_emit_runs_its_operation_once_across_revisions"
+      ]
+    },
+    "049.T11b.Q1": {
+      "docs": [
+        "docs/spec.md :: at most one dispatch per intent id within one revision",
+        "docs/host.md :: The claim is",
+        "docs/adopters-0.5.md :: That holds within one revision",
+        "docs/security-checklist.md :: at most once per revision",
+        "docs/security.md :: one intent id dispatches once per revision"
+      ]
+    },
+    "049.T11b.S1": {
+      "tests": [
+        "duplicate_returns_the_given_frame_and_actions"
+      ]
+    },
     "049.T12.F1": {
       "docs": [
         "plans/evidence/049-release-candidate.md"

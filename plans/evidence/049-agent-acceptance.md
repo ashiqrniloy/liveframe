@@ -131,7 +131,8 @@ Task 13's readiness review disposes of each finding.
   - The same pairing is in `examples/demo-host/server.ts:134`.
   - Neither LF-28 in `docs/adopters-0.5.md` nor `docs/host.md` warns that served revisions must outlive claims, or that
     `duplicate` also covers "older revision".
-- **F2, docs: "at most once" holds within one revision.**
+- **F2, docs: "at most once" holds within one revision. Fixed in Task 11b** (wording in the spec and docs; the demo's
+  `dispatch` keeps results by `idempotencyKey`).
   - LF-23 says the same intent posted twice "dispatches at most once".
   - A claim at a newer revision starts a fresh list (`src/store/claims.ts:12`). So the same `intentId` with its origin
     moved to the current revision dispatches again.

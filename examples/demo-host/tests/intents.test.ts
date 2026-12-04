@@ -79,3 +79,49 @@ test("stale_and_wrong_node_origins_are_rejected", async () => {
   expect((await api.intent("home", intent, { ...origin, nodeId: "root/press" })).status).toBe(400);
   expect(host.actions).toHaveLength(before);
 });
+
+/**
+ * Intent claims hold within one revision only, so an emit's origin posted again at a newer revision is claimed afresh
+ * and dispatched. The operation still runs once: `dispatch` keeps its result by `idempotencyKey`, which leaves the
+ * revision out.
+ */
+test("one_emit_runs_its_operation_once_across_revisions", async () => {
+  const data = await tempDir();
+  const fresh = await startHost({ dataDir: data, port: 0 });
+  try {
+    const api = client(fresh);
+    await api.install(await hello());
+    await api.place("home", { name: "Ada" });
+    const notify = async (intentId: string) => {
+      const shown = await api.surface("home");
+      const origin = { surfaceId: shown.tree.surfaceId, revision: shown.tree.revision, nodeId: "root/notify" };
+      const sent = await api.intent("home", offeredIntent(shown, "root/notify", "onPress"), {
+        ...origin,
+        event: "onPress",
+        intentId,
+      });
+      expect(sent.status).toBe(200);
+      return { revision: shown.tree.revision, answer: await last(sent) };
+    };
+    const first = await notify("demo-same-emit-0000001");
+    const press = await api.surface("home");
+    await api.intent("home", offeredIntent(press, "root/press", "onPress"), {
+      surfaceId: press.tree.surfaceId,
+      revision: press.tree.revision,
+      nodeId: "root/press",
+      event: "onPress",
+    });
+    const again = await notify("demo-same-emit-0000001");
+    expect(again.revision).toBeGreaterThan(first.revision);
+    expect(fresh.events.filter((event) => event.type === "intent-refused")).toEqual([]);
+    expect(again.answer.actions).toEqual(first.answer.actions);
+    expect(fresh.actions).toEqual([{ placement: "home", name: "demo.notify", args: { message: "Hello from Ada" } }]);
+    expect(fresh.dispatched()).toBe(1);
+
+    await notify("demo-next-emit-0000001");
+    expect(fresh.actions).toHaveLength(2);
+  } finally {
+    await fresh.stop();
+    await cleanup(data);
+  }
+});

@@ -212,7 +212,7 @@ export async function startHost({
   let started = 0;
   let gate: Promise<void> | undefined;
   /** The host's operations, run as the viewer after `checkOffered` and `authorize`. Add a timeout to real ones. */
-  const dispatch = async (intent: Intent, who: Viewer, { placementId }: IntentContext): Promise<DispatchResult> => {
+  const operate = async (intent: Intent, who: Viewer, { placementId }: IntentContext): Promise<DispatchResult> => {
     started++;
     const wait = gate;
     gate = undefined;
@@ -228,6 +228,19 @@ export async function startHost({
     } else return { ok: false };
     actions.push({ placement: placementId, name: intent.name, args: intent.args });
     return intent.name === "tasks.claim" ? { ok: true, value: { owner: who.name } } : { ok: true };
+  };
+  /**
+   * Each operation's result by viewer and `idempotencyKey`, kept as long as the state the operation changed: here, in
+   * memory. Intent claims stop one post dispatching twice, but only within a revision; the key leaves the revision
+   * out, so one emit runs its operation once even when its origin is posted again at a newer revision.
+   */
+  const results = new Map<string, Promise<DispatchResult>>();
+  const dispatch = (intent: Intent, who: Viewer, context: IntentContext): Promise<DispatchResult> => {
+    if (context.idempotencyKey === undefined) return operate(intent, who, context);
+    const key = JSON.stringify([who.name, context.idempotencyKey]);
+    const result = results.get(key) ?? operate(intent, who, context);
+    results.set(key, result);
+    return result;
   };
 
   // Injected once, spread into every call (spec §7.7).
