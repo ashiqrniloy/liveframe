@@ -5569,6 +5569,19 @@
         "src/cli/liveframe.ts :: const usage = ["
       ]
     },
+    "049.T11h.F1": {
+      "tests": [
+        "mcp_guide_config_starts_and_lists_the_tools"
+      ],
+      "docs": [
+        "scripts/release/peer-floors.ts :: run([\"bun\", \"run\", \"build\"], dir);"
+      ]
+    },
+    "049.T11h.Q1": {
+      "docs": [
+        "scripts/release/peer-floors.ts :: run([\"bun\", \"run\", \"build\"], dir);"
+      ]
+    },
     "049.T12.F1": {
       "docs": [
         "plans/evidence/049-release-candidate.md"

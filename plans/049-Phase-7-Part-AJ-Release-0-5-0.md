@@ -983,6 +983,20 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Spec §13's CLI paragraph says what no command or an unknown one prints. `mcp`'s usage line became a constant so it is not written twice.
     - `bun run check` (load average 17–25): 2,714 pass, 6 skip, 0 fail.
 
+- [x] Task 11h: Build the checkout in the peer-floor copy (CI failure on the candidate commit)
+  - Acceptance Criteria:
+    - Functional: `bun scripts/release/peer-floors.ts` passes all three floors. `mcp_guide_config_starts_and_lists_the_tools` starts the guide's QuickJS config in the floor copy.
+    - Performance: n/a.
+    - Code Quality: the floor copy builds the way CI's checkout does. The test and the guide keep the isolated runner.
+    - Security: n/a.
+  - Approach:
+    - Skills to Use: `liveframe-execution`; `surgical-patch`.
+    - Cause: CI run 47408255345 failed on `2428b0a` in the peer-floors step. Task 11f made the guide config start `quickjsRunner()`. The runner's child loads `@arnilo/liveframe/runner-kit.bundle.js`, which exists only in a built `dist/`. The floor copy took the sources but never built them, so the child exited before it was ready.
+    - Chosen Approach: run `bun run build` in the copy after install. Options rejected: copying the root `dist/` (it may be absent or stale), and taking QuickJS out of the guide config (that undoes F6).
+  - Test Cases to Write: none new. The floor run itself proves it: `mcp_guide_config_starts_and_lists_the_tools` failed in the copy before the build and passes after it.
+  - Notes (executed 2026-12-05):
+    - Reproduced locally: the child failed with "Cannot find module '@arnilo/liveframe/runner-kit.bundle.js'". After the change, all three floors pass (see the [release-candidate record](evidence/049-release-candidate.md)).
+
 - [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:
     - Functional:

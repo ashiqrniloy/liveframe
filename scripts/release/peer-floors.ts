@@ -91,6 +91,8 @@ try {
   for (const path of ["src", "packages", "proof", "docs", "scripts", "schemas", "bench", "examples", "conformance"])
     await cp(join(root, path), join(dir, path), { recursive: true });
   run(["bun", "install", "--frozen-lockfile"], dir);
+  // The QuickJS runner's child loads the core's built runner kit, which `dist/` holds only after a build.
+  run(["bun", "run", "build"], dir);
 
   for (const floor of selected) {
     const started = performance.now();
