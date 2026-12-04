@@ -7,6 +7,9 @@ test("mcp_guide_config_starts_and_lists_the_tools", async () => {
   const example = source.replaceAll("./mcp-guide-host.ts", "./host.ts");
   const guide = await Bun.file(new URL("../../docs/mcp.md", import.meta.url)).text();
   expect(guide).toContain(`\`\`\`ts\n${example}\`\`\``);
+  // The guide's first config is the one agents copy: it must run drafts isolated (Task 11 finding F6).
+  expect(guide.indexOf(example)).toBeLessThan(guide.indexOf("workerRunner()"));
+  expect(example).toContain("runner: await quickjsRunner()");
 
   const client = new Client({ name: "guide", version: "0" });
   await client.connect(

@@ -56,6 +56,7 @@ These operations grant no store, dispatcher, resolver, installation, placement o
 
 ```sh
 bun add -d @modelcontextprotocol/server   # the server itself
+bun add @arnilo/liveframe-runner-quickjs  # the isolated runner the config below uses
 bunx playwright install chromium          # only for capture_preview
 ```
 
@@ -70,13 +71,14 @@ must use them, so they are checked once instead of on every tool call.
 
 ```ts
 import type { AuthoringConfig } from "@arnilo/liveframe/preview";
-import { workerRunner } from "@arnilo/liveframe/preview/worker";
+import { quickjsRunner } from "@arnilo/liveframe-runner-quickjs";
 import { capabilities, catalog, startApp } from "./host.ts";
 
 const config: AuthoringConfig = {
   catalog,
   capabilities,
-  runner: workerRunner(),
+  // An isolated runner: draft code gets no host API. Use the same runner in production.
+  runner: await quickjsRunner(),
   // Your app's own <Preview> page, bound to the server's session. The library ships no page.
   async preview(binding) {
     const app = await startApp(binding);
@@ -91,7 +93,11 @@ export default config;
 - `runner` is the runner production uses. Preview and production must agree,
   so pass your own. A config needs either `runner` or `trustDrafts: true`: with
   neither, the server prints `invalid-document` at `/runner` naming both options
-  and exits 2 before it starts any runner.
+  and exits 2 before it starts any runner. The check accepts any runner, so it
+  cannot tell an isolated one from one that runs drafts with the server's
+  permissions: `workerRunner()` or `inProcessRunner()` passes it and does what
+  `trustDrafts: true` does, without the startup warning. Pass one of those only
+  for an agent you trust as you trust your own code (the demo host does, and says so).
 - `trustDrafts: true`, with no `runner`, runs drafts in `workerRunner()` with the
   server's permissions. Only exactly `true` counts: `"true"` or `1` still exits 2.
   Set it only for an agent you trust as you trust your own code. `workerRunner()`
@@ -133,15 +139,8 @@ export default config;
 **Neither reference runner is a sandbox** ([security model](security.md)). `inProcessRunner()` and
 `workerRunner()` run trusted code on your backend. For untrusted drafts, pass
 an isolated runner as `config.runner` — and use the same one in production.
-`@arnilo/liveframe-runner-quickjs` is one (Bun only; see [choosing a runner](packages.md#choosing-a-runner)):
-
-```ts
-import type { AuthoringConfig } from "@arnilo/liveframe/preview";
-import { quickjsRunner } from "@arnilo/liveframe-runner-quickjs";
-import { capabilities, catalog } from "./host.ts";
-
-export default { catalog, capabilities, runner: await quickjsRunner() } satisfies AuthoringConfig;
-```
+`@arnilo/liveframe-runner-quickjs`, in the config above, is one (Bun only; see
+[choosing a runner](packages.md#choosing-a-runner)).
 
 The server never picks it for you: changing the execution engine is your config, not a side
 effect of what is installed. When the package is installed beside the config, the stderr line

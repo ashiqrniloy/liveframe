@@ -150,7 +150,7 @@ Task 13's readiness review disposes of each finding.
   - It names `workerRunner`.
   - Its intent body has no `intentId`, `confirmed` or `accepted`, so the host now refuses it.
   - It says a forged or unoffered intent is 400. Refusals recorded as `intent-refused` answer 200 with a frame.
-- **F6, docs: the first `liveframe mcp` config in `docs/mcp.md` uses `workerRunner()`.** That passes the LF-26 check
+- **F6, docs: the first `liveframe mcp` config in `docs/mcp.md` uses `workerRunner()`. Fixed in Task 11f.** That passes the LF-26 check
   while still running drafts with the server's permissions. The isolated example comes later.
 - **F7, CLI: usage text shows only `gen`.** `liveframe` with no arguments or bad ones never lists `mcp`, `check`,
   `migrate` or `preview`.

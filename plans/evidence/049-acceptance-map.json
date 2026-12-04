@@ -5541,6 +5541,24 @@
         "docs/demo-agent.md :: only after the operator approves"
       ]
     },
+    "049.T11f.F1": {
+      "tests": [
+        "mcp_guide_config_starts_and_lists_the_tools"
+      ],
+      "docs": [
+        "docs/mcp.md :: The check accepts any runner"
+      ]
+    },
+    "049.T11f.Q1": {
+      "tests": [
+        "mcp_guide_config_starts_and_lists_the_tools"
+      ]
+    },
+    "049.T11f.S1": {
+      "docs": [
+        "docs/mcp.md :: runner: await quickjsRunner(),"
+      ]
+    },
     "049.T12.F1": {
       "docs": [
         "plans/evidence/049-release-candidate.md"

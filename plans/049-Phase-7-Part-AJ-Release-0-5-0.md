@@ -951,6 +951,22 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - The closing line now names `.data/` and served surfaces, which persist since Task 11a.
     - `bun run check`: 2,712 pass, 6 skip, 1 fail: `authoring_results_match_mcp_json` hit its 100 ms render timeout at load 22. That test is untouched here and passed 3 of 3 alone. Task 11f's full check covers these files unchanged.
 
+- [x] Task 11f: Lead the MCP guide with an isolated runner (Task 11 finding F6)
+  - Acceptance Criteria:
+    - Functional: the first `liveframe mcp` config in `docs/mcp.md` uses `quickjsRunner()`, its install step adds the package, and the `runner` bullet says the runner check accepts `workerRunner()` and `inProcessRunner()`, which run drafts with the server's permissions.
+    - Performance: n/a.
+    - Code Quality: the guide's config is still the fixture `mcp_guide_config_starts_and_lists_the_tools` starts, so the copied text runs.
+    - Security: law 1 unchanged; the guide no longer leads an untrusted agent's host to a runner with process permissions.
+  - Approach:
+    - Skills to Use: `liveframe-execution`; `surgical-patch`.
+    - Cause: the guide's first config, the one hosts copy, passed `workerRunner()`. That satisfies the 0.5 runner check (LF-26) while running drafts with the server's permissions, and the isolated example came later.
+    - Chosen Approach: swap the first config to `quickjsRunner()` and fold the later QuickJS example into a pointer to it. Option rejected: a warning for an explicit `workerRunner()`, which the server cannot tell apart from any other runner a host passes.
+  - Test Cases to Write:
+    - `mcp_guide_config_starts_and_lists_the_tools` (`src/__tests__/mcp-guide.test.ts`) now also asserts that the first config uses `quickjsRunner()` and comes before any `workerRunner()` in the guide.
+  - Notes (executed 2026-12-04):
+    - `docs/migration-0.5.md` already leads with `quickjsRunner()`; no change there.
+    - `bun run check` (load average 26–32): 2,713 pass, 6 skip, 0 fail. The run also covers Task 11e's files unchanged.
+
 - [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:
     - Functional:
