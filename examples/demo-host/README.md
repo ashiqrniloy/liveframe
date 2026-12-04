@@ -26,7 +26,9 @@ curl -X PUT http://127.0.0.1:3300/placements/hello -H 'content-type: application
 ```
 
 Open <http://127.0.0.1:3300/?placement=hello>. Press the buttons, then stop and restart the server:
-the widget and its state are still there. Records live in `.data/` through `fileStore`.
+the widget and its state are still there. Records live in `.data/` through `fileStore`; each placement's last
+frame lives in `.data/served/` through the demo's `fileServedStore` (`served-store.ts`), so its revisions, and the
+intent claims made at them, survive the restart too.
 `Tasks` is a `navigate`: the widget's manifest opts in with `navigate: true`, `capabilities.json` allows
 relative targets only (`navigation`), and the client's `onNavigate` opens it. It never reaches the server.
 The `queue` widget binds its page to the URL (`urlState: ["cursor"]`): once `list` is placed (below), open

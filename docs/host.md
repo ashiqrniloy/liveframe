@@ -525,7 +525,11 @@ The library never holds these, on purpose. The [security checklist](security-che
   sent twice, in sequence or at once, dispatches once, and the duplicate gets back the `served` and `actions`
   you passed in with an `intent-refused` (`duplicate`) event. An origin without `intentId` is then refused,
   so forward the whole origin. In your own store, `claimIntent` is an atomic insert-if-absent keyed by
-  placement, scope and id. This is at most once, not exactly once: if your process dies between the claim and
+  placement, scope and id. The reference stores keep claims for the newest revision only, and refuse a claim at
+  an older revision, also as `duplicate`. So keep served revisions as long as your `Store` keeps claims. A host
+  with claims on disk (`fileStore`) and its `ServedStore` in memory starts its revisions at 1 again after a
+  restart, and every intent is then refused until the revision passes the stored one. When you drop a replaced
+  placement's `served`, start its next revision above the old one (`accepted` on the next render). This is at most once, not exactly once: if your process dies between the claim and
   `dispatch`, the retry is a duplicate and the user acts again. An operation with external effects should
   still honour the context's `idempotencyKey`: the SHA-256 of placement, scope, package hash, node, event
   and intent id, so a retry of one emit gets the same key and the next emit a new one. It holds no viewer:

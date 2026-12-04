@@ -56,7 +56,15 @@ for (const dir of await packageDirs()) {
 
 // 2. The demo host's own files, without its widgets, tests or documents.
 const demo = join(root, "examples/demo-host");
-for (const name of ["server.ts", "preview.ts", "preview.html", "preview-client.tsx", "page.html", "tsconfig.json"]) {
+for (const name of [
+  "server.ts",
+  "served-store.ts",
+  "preview.ts",
+  "preview.html",
+  "preview-client.tsx",
+  "page.html",
+  "tsconfig.json",
+]) {
   await cp(join(demo, name), join(host, name));
 }
 /** Every acceptance fixture's widget targets the host's catalog. */

@@ -852,7 +852,35 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - **F4–F9.** Documentation and CLI gaps: `check` needs catalog and capabilities files; `docs/demo-agent.md` is out of date; `docs/mcp.md`'s first config uses `workerRunner()`; the CLI usage lists only `gen`; capture widths are hard to discover; minor digest and pack gaps.
       
       Task 13 is amended to list them.
-    - `bun run check` (2026-12-04, load average 21–23) passed build, gen check, typecheck, lint and format. Tests: 2,697 pass, 6 skip, 14 fail. Every failure was in `packages/starter/src/__tests__/browser.test.ts`, after Chromium closed under load (`newPage: Target page, context or browser has been closed`). This task does not touch that file. Rerun alone, it passed 26 of 26.
+    - `bun run check` (2026-12-04, load average 21–23) passed build, gen check, typecheck, lint and format. Tests: 2,697 pass, 6 skip, 14 fail, and the run reached its 1,500 s timeout. The failures the log names are all in `packages/starter/src/__tests__/browser.test.ts`, after Chromium closed under load (`newPage: Target page, context or browser has been closed`). This task does not touch that file. Rerun alone, it passed 26 of 26.
+
+- [x] Task 11a: Keep the demo host's served revisions across a restart (Task 11 finding F1)
+  - Acceptance Criteria:
+    - Functional: after a restart, and after a placement is placed again and the host restarted, the demo host dispatches the next intent. No `intent-refused` event is raised.
+    - Performance: n/a.
+    - Code Quality: the demo host keeps its served records in a `ServedStore` of its own that passes `servedSuite()`. No library change.
+    - Security: law 4 unchanged. A claim still refuses a repeated `intentId` within a revision.
+  - Approach:
+    - Skills to Use: `liveframe-execution`; `surgical-patch`.
+    - Cause: `fileStore` keeps intent claims on disk with their revision, and refuses a claim at an older revision (`src/store/claims.ts:13`). The demo host kept its `ServedStore` in memory (`memoryServedStore()`), so its revisions began again at 1 after a restart, and every intent was refused as `duplicate`. The replaced-placement `floors` map was in memory too.
+    - Chosen Approach: put served records on disk beside the `fileStore`, and persist the floors. Options rejected:
+      - Clearing claims at start-up: it would reopen double submits across a restart.
+      - Seeding revisions from the claims: the `Store` interface does not expose them.
+  - Test Cases to Write:
+    - `intents_after_restart_are_not_refused_as_duplicates` (`examples/demo-host/tests/state.test.ts`). It failed before the fix ("Pressed 2 times"), and fails again if the floors are not reloaded.
+    - `demo_served_store_passes_served_suite` (`examples/demo-host/tests/served-store.test.ts`).
+  - Notes (executed 2026-12-04):
+    - `examples/demo-host/served-store.ts` adds `fileServedStore(dir)`:
+      - one JSON file per key, named by the key's SHA-256;
+      - compare-and-set serialised per key in one process;
+      - writes through a temporary file renamed into place;
+      - keys outside 1 to 512 code points rejected at `/key`.
+      
+      `servedSuite()` caught a missing key check before it passed.
+    - `server.ts` uses that store under `.data/served/` and keeps the replaced-placement floors in `.data/floors.json`.
+    - `scripts/agent-acceptance/prepare.ts` copies the new file, and the acceptance host still builds and typechecks.
+    - Docs: `docs/host.md` "Double submits" now says what a claim at an older revision does and that served revisions must last as long as claims. `examples/demo-host/README.md` names `.data/served/`. No spec change: §7.4 already states the claim rule.
+    - `demo:test`: 116 pass. `bun run check` (load average 25–28): 2,711 pass, 6 skip, 0 fail.
 
 - [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:

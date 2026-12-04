@@ -120,7 +120,7 @@ The host is `createSession` over `memoryServedStore()`, with claims in `fileStor
 
 Task 13's readiness review disposes of each finding.
 
-- **F1, a host defect (P1 candidate): a restart turns every intent into `duplicate`.**
+- **F1, a host defect: a restart turned every intent into `duplicate`. Fixed in Task 11a.**
   - Cause:
     - `fileStore` keeps a placement's intent claims on disk, with the revision they were made at.
     - The demo host's `memoryServedStore()` restarts revisions at 1.

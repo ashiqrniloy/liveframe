@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { startHost } from "../server.ts";
-import { cleanup, client, find, hello, last, offeredIntent, tempDir } from "./host.ts";
+import { cleanup, client, find, type Host, hello, last, offeredIntent, tempDir } from "./host.ts";
 
 let dir: string;
 beforeAll(async () => {
@@ -35,6 +35,53 @@ test("state_survives_restart", async () => {
     expect(find(after.tree.root, "root/text")?.props).toMatchObject({ text: "Pressed 1 times" });
   } finally {
     await second.stop();
+  }
+});
+
+/**
+ * Intent claims live in the `fileStore` with the revision they were made at, so served revisions must outlive a
+ * restart too: a host that restarted its revisions at 1 refused every new intent as a `duplicate`.
+ */
+test("intents_after_restart_are_not_refused_as_duplicates", async () => {
+  const data = await tempDir();
+  const press = async (host: Host) => {
+    const api = client(host);
+    const shown = await api.surface("home");
+    const origin = {
+      surfaceId: shown.tree.surfaceId,
+      revision: shown.tree.revision,
+      nodeId: "root/press",
+      event: "onPress",
+    };
+    const answer = await api.intent("home", offeredIntent(shown, "root/press", "onPress"), origin);
+    expect(answer.status).toBe(200);
+    return find((await last(answer)).tree.root, "root/text")?.props;
+  };
+  const first = await startHost({ dataDir: data, port: 0 });
+  try {
+    await client(first).install(await hello());
+    await client(first).place("home", { name: "Ada" });
+    expect(await press(first)).toMatchObject({ text: "Pressed 1 times" });
+    expect(await press(first)).toMatchObject({ text: "Pressed 2 times" });
+  } finally {
+    await first.stop();
+  }
+  const second = await startHost({ dataDir: data, port: 0 });
+  try {
+    expect(await press(second)).toMatchObject({ text: "Pressed 3 times" });
+    expect(second.events.filter((event) => event.type === "intent-refused")).toEqual([]);
+    // Placed again: its old frame is dropped, but its next revisions still count on from it, across a restart too.
+    await client(second).place("home", { name: "Ada" });
+  } finally {
+    await second.stop();
+  }
+  const third = await startHost({ dataDir: data, port: 0 });
+  try {
+    expect(await press(third)).toMatchObject({ text: "Pressed 4 times" });
+    expect(third.events.filter((event) => event.type === "intent-refused")).toEqual([]);
+  } finally {
+    await third.stop();
+    await cleanup(data);
   }
 });
 

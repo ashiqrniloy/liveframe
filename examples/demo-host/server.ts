@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import {
   checkValue,
   decodeUrlState,
@@ -14,18 +15,18 @@ import {
   dependents,
   type HostEvent,
   type IntentContext,
-  memoryServedStore,
   type SourceCall,
   type SourceResult,
 } from "@arnilo/liveframe/host";
 import { pack, rebindDependencies, verifyPackage, type WidgetPackage } from "@arnilo/liveframe/pack";
 import { createPreview } from "@arnilo/liveframe/preview";
-import type { SurfaceFrame } from "@arnilo/liveframe/surface";
 import { workerRunner } from "@arnilo/liveframe/preview/worker";
 import { validatePlacement, verifiedPackages } from "@arnilo/liveframe/store";
 import { fileStore } from "@arnilo/liveframe/store/fs";
+import type { SurfaceFrame } from "@arnilo/liveframe/surface";
 import { capabilities, catalog } from "./app.ts";
 import { previewRoutes } from "./preview.ts";
+import { fileServedStore } from "./served-store.ts";
 import { readDraft } from "./widgets/draft.ts";
 
 const page = await Bun.file(new URL("./page.html", import.meta.url)).text();
@@ -128,16 +129,28 @@ export async function startHost({
   const draftPackage = drafted.value;
 
   // The host's own state. The library keeps none: each served surface and its action statuses live in the
-  // `ServedStore` the session is given, so any replica could take the next request.
+  // `ServedStore` the session is given, so any replica could take the next request. It is on disk beside the
+  // `fileStore`, whose intent claims are tied to served revisions: both must survive a restart, or neither.
   const actions: ActionRecord[] = [];
   const events: HostEvent[] = [];
-  const servedStore = memoryServedStore();
+  const servedStore = fileServedStore(join(dataDir, "served"));
   /** One viewer, so one record per placement and scope. A real host puts its viewer session in the key. */
   const keyOf = (id: string) => JSON.stringify(["demo-viewer", id, scope]);
   /** The placements rendered so far, for `dependents`. */
   const placed = new Set<string>();
-  /** The last revision of a placement that was replaced, so its next tree is not mistaken for a stale one. */
-  const floors = new Map<string, number>();
+  /**
+   * The last revision of a placement that was replaced, so its next tree is not mistaken for a stale one, and its
+   * intents are not refused by claims made at the old revisions. Kept on disk for the same reason as the records.
+   */
+  const floorsFile = join(dataDir, "floors.json");
+  const floors = new Map<string, number>(
+    Object.entries(
+      (await Bun.file(floorsFile)
+        .json()
+        .catch(() => ({}))) as Record<string, number>,
+    ),
+  );
+  const saveFloors = () => Bun.write(floorsFile, JSON.stringify(Object.fromEntries(floors)));
   // The host's data. A widget only asks for it by name; `resolve` reads it as the viewer.
   const owners = new Map<string, string>();
   const selected = new Map<string, string>();
@@ -255,7 +268,7 @@ export async function startHost({
     });
     if (drawn.ok) {
       placed.add(id);
-      floors.delete(id);
+      if (floors.delete(id)) await saveFloors();
       const { rendered } = drawn.value;
       // A placement moved to a new widget version: the library mapped its old state (`migrateState`); keeping it is ours.
       if (!rendered.skipped && rendered.migrated) await store.putState(id, scope, rendered.served.state);
@@ -515,6 +528,7 @@ export async function startHost({
           const { id } = placement.value;
           const last = await servedStore.get(keyOf(id));
           floors.set(id, last?.served.revision ?? floors.get(id) ?? 0);
+          await saveFloors();
           await surfaces.drop(keyOf(id));
           // A new placement starts from the widget's initial state; an existing one keeps its state.
           if ((await store.getState(id, scope)) === undefined)
