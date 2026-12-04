@@ -1,0 +1,499 @@
+# Phase 7 Part AR: Client Renderer Cost and Memory
+
+Depends on: plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) complete through its Task 14 (the two-class benchmark gate rule, `scripts/bench.ts`) and plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) Task 1 (the 0.5.0 scope-extension decision; `register-0.5.0.json`, `docs/migration-0.5.md` and `docs/adopters-0.5.md` exist from plan 043). It builds on plan [022](022-Phase-7-Part-I-Release-0-2-2-Performance-And-Accessibility.md) (node reuse in `<Surface>`), plan [029](029-Phase-7-Part-P-Release-0-3-0-Interaction-Outcomes-Local-Bindings-And-Surface-Core.md) (the `/surface` core), plan [035](035-Phase-7-Part-V-Browser-Renderer-Cost-And-Resilience.md) (the focus snapshot bounded by the surface, one draw per implementation), plan [038](038-Phase-7-Part-Y-Rendering-Capabilities.md) (design-system motion, the `/dom` adapter) and plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) (`validatePatched`, single-draw hydration). Followed by plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md), which releases it: this plan is numbered after the release plan because it was added later, and it executes before it. Source: the owner's client performance audit of 2026-12-04 and the owner's instruction of the same day, verbatim: "All of the changes and improvements should ship with 0.6.0". Two of the audit's items live in plan 050: the per-patch index and id-set copies (its Task 9) and the fixed per-node costs of `render()` (its Task 9a).
+
+## Objectives
+
+- Measure what a surface costs beside hand-written React for the same DOM, and gate it, so the cost an adopter feels is a row in `bun run bench`.
+- Gate the three client costs no budget covers today: the first context build, the client heap per node, and the compiled validator in V8.
+- Stop walking the whole tree on every `<Surface>` render to learn whether it is responsive.
+- Take the per-node allocations that serve nothing out of the context build, and keep one record per tree node in the core instead of three.
+- Draw an implementation with one fewer React component per node.
+- Skip the motion diff for a design system that projects no motion, and stop forcing a style pass inside the first commit.
+- Split the focus snapshot without one DOM call per tabbable element.
+
+## Expected Outcome
+
+- `plans/evidence/057-baseline.md` holds the audit's rows, measured again on the tree plan 049 left under plan 049's rule, and `decision-logs/<date>-client-renderer-cost-for-0-5-0.md` approves the design note and the budgets.
+- `bun run bench` runs two new stages, `bench/surface-core.bench.ts` and `bench/surface-cost.bench.ts`, with budgets for the first context build, the core's heap per node, `<Surface>` against hand-written React (mount, one-row update and heap), a one-row update with focus inside the surface, and `validateTree` in Chromium.
+- A `<Surface>` that renders again with the tree it already drew visits no tree node, and a one-row patch visits only the touched path, in the core and in both adapters.
+- The core's heap per node is at most 70% of its baseline, and `slot()` builds no string after its first call for a kind, variant and slot.
+- `/react` mounts one component fewer per node whose implementation declares no portal, with the same markup, hydration counts and error containment.
+- A design system without motion costs an update no tree diff, and the first commit of a surface reads no computed style.
+- `docs/model.md` "Performance" states what a surface costs beside hand-written React, with the bench that proves it.
+
+This plan implements the client half of the performance work in roadmap Phase 7's 0.5.0. Spec sections touched: §6.3 (style props, unchanged in meaning), §10 (validation, measured only), §11 (renderer: the surface core, `<Surface>`, the `/dom` adapter, focus continuity and motion). Only Task 7 changes the spec's meaning, and only in when the `data-lf-motion` mark is set; its decision is taken in Task 1. Every item is an optimisation, and the roadmap allows an optimisation only when a measurement calls for it: the audit is that measurement, Task 1 repeats it under the gate rule, and an item whose baseline row no longer shows the cost is put to the owner as `decline`. No format, catalog, stored document or host contract changes. No version is bumped and nothing is published here.
+
+The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPUs, load average 10 to 36 from an unrelated campaign, so milliseconds are inflated and the ratios and heap figures are the reliable part; Bun 1.4.5, headless Chromium through Playwright 1.64.1, React 19.3.1 production build; the queue of `bench/fixtures/scale.ts`):
+
+| Row | Hand-written React | `<Surface>` | Ratio |
+|---|---:|---:|---:|
+| Mount with style and layout, 4,994 nodes | 97.5 ms | 196.6 ms | 2.0× |
+| Mount with style and layout, 675 nodes | 11.6 ms | 26.8 ms | 2.3× |
+| One-row update, 4,994 nodes | 0.5–1.0 ms | 2.2–2.7 ms | 2–5× |
+| Heap per node, 4,994 nodes | 931 B | 2,301 B | 2.5× |
+
+- Hand-written React with a class boundary and a pass-through component around each node, as `<Surface>` adds them: 1,369 B per node, so the two wrappers are 438 B of the 1,370 B that `<Surface>` adds.
+- Share of a one-row update's CPU at 4,994 nodes (Chromium profile): `applyIndexed` 23.0%, `surfaceAttributes` 13.2%, `item` 8.3%, garbage collection 7.5%, the motion `diff` 4.1%.
+- Share of a mount's CPU at 4,994 nodes: the computed-style read in `motion.gate` 29.7% (a style pass moved into the commit, not added: the hand-written tree still owed 23.4 ms of style after its commit and the surface owed none), garbage collection 7.1%.
+- Bun: the first context build is 0.95–1.76 µs per node, beside 1.5 µs per node budgeted for validation; the core retains 1,252–1,359 B per node beside 186–208 B for the tree itself; `slot("root")` is 0.17–0.26 µs per call.
+- A scratch variant of `context()` with Task 3's changes: context build 24% lower, core heap 1,128 B per node (17% lower), `slot("root")` 0.011–0.014 µs.
+- Three WeakMaps keyed by one node retain 448 B per node; one WeakMap holding one merged record retains 220 B.
+
+## Rules for every task
+
+1. **Law 2 is not weakened.** Nothing is drawn that the validator did not accept, and no check on an arriving tree is removed. A cache is keyed on the identity of an object the core accepted, never on its content, and a copy of a tree finds no entry.
+2. **Law 3 is not weakened.** `styleDeclarations` keeps its check of every style prop it projects. Task 3 skips only the call for a node that carries no `style`.
+3. **Measure, then change.** Each task names its row in `plans/evidence/057-baseline.md` and reports the same row afterwards, paired with `bench/ab.ts` against the task's parent commit. Timing assertions live in `bench/`, never in `bun run check`; a check that work is not done is an operation count in `src/__tests__/surface-core-work.test.ts`, as plan 033 Task 9 settled.
+4. **Behaviour is pinned first.** Each task that restructures runs the suites that pin the adapters before and after: `rendererSuite`, `rendererBrowserSuite` and `domRendererBrowserSuite`, `surface-dom-parity.test.ts`, the React and DOM browser tests and the motion browser tests. A task that needs one of them changed says which case and why.
+5. **Both engines.** A change to a hot path is measured in Bun (JavaScriptCore) and in Chromium (V8). A gain in one engine that costs the other more than 2% is not taken without the owner's word.
+6. **Register.** A changed declaration has an entry in `scripts/release/api/register-0.5.0.json` and a line in `docs/adopters-0.5.md`. As drafted, no task changes a declaration.
+7. **Reference hosts.** Synapta's operator surfaces and Clay's agent surface are the evidence that long lists and several surfaces on one page are common. Each task states the cost for any app; no shape is bent to either host.
+
+## Handoffs from sibling plans
+
+- **Plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) Task 1 names this plan in the 0.5.0 scope-extension decision**, and creates the register and the two documents this plan writes into. Task 1 here runs after it.
+- **Plan 050 Task 9 owns the per-patch copies** (`new Map(indexTree(base))` at `src/validate/patch.ts:81`, and the two `Set` copies at `src/validate/patched.ts:208-209`). This plan's one-row update rows in `bench/surface-cost.bench.ts` are that task's client-side before and after. Whichever of the two runs second re-measures the row and sets its budget.
+- **Plans [051](051-Phase-7-Part-AL-Resource-Handles-View-State-And-Upload.md), [052](052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md) and [053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md) also edit `src/surface/core.ts`, `src/react/renderer.tsx` and `src/dom/renderer.ts`** (the page fetcher, view state, shortcuts, drag and drop, the shadow-root mode and slot filling). Whichever plan runs later re-checks its citations in its Task 1. A field those plans add to a node context or to the per-node record goes into the one record Task 4 leaves, and a new per-node allocation is counted by Task 1's heap row.
+- **Plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md) releases this plan**: its acceptance log, its benchmark record and its impact sweep cover plan 057 as they cover plans 050 to 055.
+
+## Tasks
+
+- [ ] Task 1: Record the client baseline, add the missing bench rows and settle the design
+  - Acceptance Criteria:
+    - Functional:
+      - `bench/surface-core.bench.ts` (Bun) reports, on the queue of `bench/fixtures/scale.ts` at 96 rows (675 nodes) and at `CAP_ROWS` (4,994 nodes): CPU per node for `createSurfaceCore().accept` of a tree the validator has already accepted, so the walk is skipped and what is timed is the context build; CPU per call of `slot("root")` over every context; and the heap the core retains per node, read with `heapStats()` after `Bun.gc(true)` as `bench/scale.bench.ts` reads it, beside the heap of the tree and of the acceptance record.
+      - `bench/surface-cost.bench.ts` with its client `bench/surface-cost-client.tsx` (Chromium, React's production build, through `browserHost(…, production = true)`) draws the same queue three ways: through `<Surface>` with the fixture renderer of `src/__tests__/fixtures/react-surface.tsx`, through `/dom`'s `mount` with the fixture of `bench/dom-client.tsx`, and through hand-written memoised React components that produce the same elements, classes and inline styles from the same tree data. It asserts that the three draw the same number of elements, apart from the surface's own wrapper, portal and live regions.
+      - For each of the three it reports, at 675 and 4,994 nodes, with the variants interleaved in one page: the mount (parse, commit, then one forced style and layout read, so each variant is charged the style and layout its tree owes); a one-row update (a `validatePatched` patch for the surface and `/dom`, new data sharing every other node for the hand-written tree); the same update with focus on a button inside the tree; and the heap retained per node, read through a CDP session (`HeapProfiler.collectGarbage`, then `Runtime.getHeapUsage`) in a fresh page per variant after one warm mount and unmount.
+      - The same stage reports `validator.validateTree` in Chromium on the 679-node `agent-home` tree and on the cap tree, in µs per node, beside the Bun figure of `bench/validator.bench.ts` for the same trees.
+      - Both files are stages in `scripts/bench.ts`. Every budget has a class: CPU rows `cpu`, heap rows `count`, browser milliseconds `wall`, and the surface-to-hand-written ratios `ratio`.
+      - `plans/evidence/057-baseline.md` records every row on the tree as plan 049 left it, with host load, the audit's figure beside each, and the Chromium profile shares of a mount and of a one-row update at the cap. A row that no longer shows the audit's cost is put to the owner as `decline` for the task that names it.
+      - `plans/evidence/057-client-cost-design.md` states the shapes Tasks 2 to 9 propose: the tree-identity memo in `surfaceAttributes` and the `responsive` aggregate; the shared empty `events` and `style` values and the per-catalog slot classes; the one record per tree node; the implementation element without the pass-through; the reordered motion check; the motion mark set after the first frame instead of after a forced style read; and the index split of the focus snapshot. Per item it states the law it touches and what holds it.
+      - `decision-logs/<date>-client-renderer-cost-for-0-5-0.md` is written with `create-decision-log` after the owner approves the design note, the motion-mark timing of Task 7 (the one change of spec meaning) and each budget. Budgets follow plan 049's rule: about twice the highest quiet median for `cpu` and `wall` rows, the measured figure with stated headroom for `count` rows.
+      - Every `file:line` this plan cites is re-checked against the tree, and Tasks 2 to 9 are amended before they start.
+    - Performance: this task is the measurement. It changes no runtime code. Each new stage finishes within the 120 s stage limit.
+    - Code Quality: the benches use `bench/metrics.ts` (`budget`, `metric`, `timed`) and `bench/fixtures/scale.ts`; no new harness and no new fixture tree. The hand-written components live in the bench client only and are never imported by `src/`.
+    - Security: n/a — no runtime path changes. The design note states, per item, the law it touches.
+  - Approach:
+    - Skills to Use:
+      - `investigate-first` — the baseline decides whether each item is still worth building.
+      - `create-decision-log` — the design, the budgets and Task 7's timing need the owner's explicit approval.
+      - `find-docs` — Playwright's CDP session and React's production build.
+      - `liveframe-execution` — `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - Playwright 1.64.1, `class-cdpsession` (Context7 `/microsoft/playwright/v1.64.1`): `page.context().newCDPSession(page)` and `session.send(method, params?)`. Chromium only, so the heap rows are Chromium rows.
+      - Chrome DevTools Protocol, `HeapProfiler.collectGarbage` and `Runtime.getHeapUsage` (`usedSize`).
+      - Bun 1.4.5, `bun:jsc` `heapStats()` and `Bun.gc(true)`, as `bench/scale.bench.ts` uses them.
+    - Documentation Reviewed:
+      - `roadmap.md` §1 "Budgets on realistic sizes"; `decision-logs/2026-12-03-1257-benchmark-gate-rule-and-0-5-0-release-gates.md` (the budget classes); `plans/evidence/049-scale-baseline.md` (§ "Page rows": the cap arrival at 67–108 ms and arrival validation alone at 7.5–12.3 ms in Chromium, against 6.5–7.2 ms in Bun); `plans/evidence/022-browser-profile.md` (the last split of a browser update).
+      - `bench/page.bench.ts` and `bench/page-client.tsx` (the host, the patch chain and the `flushSync` spans this stage reuses); `bench/patched.bench.ts` (the only gated row over the surface core, a one-row patch); `src/__tests__/bench-harness.test.ts:57` (`every_bench_file_is_a_stage_or_listed_as_excluded`).
+    - Options Considered:
+      - Reuse `bench/page.bench.ts` for the comparison — rejected: its rows are absolute times of `<Surface>` alone, and the figure an adopter needs is the ratio to the same DOM without Liveframe.
+      - Compare against plain DOM calls instead of React — rejected as the only reference: a React host's alternative is React. `/dom` is measured in the same stage, against the same hand-written reference.
+      - Gate the heap with `performance.memory` — rejected: it is coarse and bucketed; the CDP figure after a forced collection repeated within 1% in the audit.
+    - Chosen Approach:
+      - Two stages, one per engine, built from the audit's method, with the hand-written tree as the reference every later task is measured against.
+    - API Notes and Examples:
+      ```ts
+      const cdp = await page.context().newCDPSession(page);
+      for (let i = 0; i < 3; i++) await cdp.send("HeapProfiler.collectGarbage");
+      const { usedSize } = await cdp.send("Runtime.getHeapUsage");
+      ```
+      ```bash
+      bun --conditions liveframe:source bench/surface-core.bench.ts
+      bun --conditions liveframe:source bench/surface-cost.bench.ts --out plans/evidence/057-surface-cost.md
+      ```
+    - Files to Create/Edit:
+      - `bench/surface-core.bench.ts`, `bench/surface-cost.bench.ts`, `bench/surface-cost-client.tsx`: new.
+      - `scripts/bench.ts`: the two stages, appended so earlier stages keep their order.
+      - `plans/evidence/057-baseline.md`, `plans/evidence/057-client-cost-design.md`: new.
+      - `decision-logs/<date>-client-renderer-cost-for-0-5-0.md`: new, after approval.
+      - `docs/adopters-0.5.md`: a "Client cost" section, filled by the tasks below.
+      - This plan: amended citations and tasks.
+  - Test Cases to Write:
+    - `every_bench_file_is_a_stage_or_listed_as_excluded` (existing): fails if either new file is not a stage.
+    - `surface_cost_variants_draw_the_same_elements` (asserted inside the stage, as `bench/page.bench.ts` asserts its counts): fails if the hand-written tree, `/dom` and `<Surface>` stop drawing the same DOM, which would make the ratio meaningless.
+
+- [ ] Task 2: Answer whether a tree is responsive once per tree, not once per render
+  - Acceptance Criteria:
+    - Functional:
+      - Today `surfaceAttributes` walks every node of the tree, allocating `Object.values(node.style ?? {})` per node, to learn whether any style value is responsive (`src/css/surface.ts:37-48`). `<Surface>` calls it on every render (`src/react/renderer.tsx:440`) and `/dom` on every draw and every `set` (`src/dom/renderer.ts:153`). A tree with no responsive value, the common case, is walked whole each time: on a patch, on a local write, and whenever the host's own component re-renders with the tree unchanged.
+      - `surfaceAttributes` keeps the answer per tree object, so a second call with the same tree visits no node. Its signature, its result and its `density` rejection are unchanged, and a host that calls it directly gets the same strings.
+      - The memo is keyed on the tree object's identity and holds only a boolean. A copy of a tree, or a tree no call has seen, is walked as today.
+      - `<Surface>` rendered again with the tree it drew, and `/dom`'s `set` with no new tree, read no tree node.
+    - Performance: the baseline row is `surfaceAttributes`' share of a one-row update at the cap (audit: 13.2%). After this task a re-render with an unchanged tree costs no walk (an operation count), and the one-row update rows of `bench/surface-cost.bench.ts` do not regress. The walk that remains, once per accepted revision, is removed by Task 4.
+    - Code Quality: one module-level `WeakMap<UiTree, boolean>` in `src/css/surface.ts`; no new export and no register entry. The walk itself stops allocating per node: it reads `node.style` with a `for…in` loop.
+    - Security: law 2 — the function is documented for a validated tree, and the adapters pass only the tree their core accepted. The memo cannot change what is drawn, only which scope class the wrapper carries. A test covers a different tree object with the same content, which gets its own walk and its own answer.
+  - Approach:
+    - Skills to Use:
+      - `surgical-patch` — one function, one cache.
+      - `liveframe-execution` — `references/styling.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/css/surface.ts`, `src/validate/accepted.ts` (the pattern for a module-private record keyed by tree identity) and spec §6.4.
+    - Documentation Reviewed:
+      - Spec §6.4 ("Only a surface whose tree uses responsive values gains `lf_container`") and §11 (`surfaceAttributes({ theme, designSystem, tree, transparency?, density? })`); `docs/styling.md` on scope attributes.
+    - Options Considered:
+      - `useMemo` in `<Surface>` and a cached key in `/dom` — rejected: two copies of one rule, and a third-party adapter over `/surface` would keep the walk.
+      - A `responsive` field on `SurfaceSnapshot` — rejected: a public addition for a fact `surfaceAttributes` can keep itself.
+      - Record the fact in the validator's acceptance record — rejected here: `validatePatched` would have to maintain it for every operation. Task 4 keeps it in the core's per-node record, which is already maintained per touched node.
+    - Chosen Approach:
+      - A tree-identity memo inside `surfaceAttributes`, so every caller gains and nothing public changes.
+    - API Notes and Examples: n/a — no public change.
+    - Files to Create/Edit:
+      - `src/css/surface.ts`: the memo and the allocation-free walk.
+      - `src/__tests__/css-scope-browser.test.ts` or `src/__tests__/react-surface.test.tsx` (tentative — the file that already holds the `lf_container` cases, named by Task 1's re-check): the cases below.
+      - `src/__tests__/surface-core-work.test.ts`: the operation count.
+      - `plans/evidence/057-baseline.md`: the "after" column.
+  - Test Cases to Write:
+    - `surface_attributes_walks_a_tree_once`: a tree whose `style` getters count reads; the second call reads none. Fails if the memo is removed.
+    - `an_equal_copy_of_a_tree_gets_its_own_answer`: a responsive tree and a non-responsive copy with the same ids give different classes. Fails if the memo keys on anything but identity.
+    - `a_surface_rerendered_with_the_same_tree_reads_no_node`: `<Surface>` rendered twice with one tree object. Fails if the adapter walks again.
+    - Existing responsive cases (`lf_container` present for a responsive value, absent otherwise, never on the portal) pass unchanged.
+
+- [ ] Task 3: Take the allocations that serve nothing out of the context build
+  - Acceptance Criteria:
+    - Functional:
+      - Today `context()` (`src/surface/core.ts:746-836`) does, for every node: an `Object.entries`, `map`, `fromEntries` and `freeze` chain to build `events`, with one frozen meta object per event, even when the node has no events (`:759-773`); a call to `styleDeclarations(node.style ?? {}, catalog)` that allocates an empty input, a result, a style object and a class array for a node without style (`:756`); and a `slot()` that checks the slot name, joins the class and spreads an array on every call (`:782-786`). `build` allocates a `seen` array for a node that reads nothing (`:1180`), and `subtreeOf` a `Set` for a node with no bindings (`:905`).
+      - A node without `events` gets one shared frozen empty `events` object. Event metas are shared per `(type, confirm, irreversible)`: there are at most sixteen.
+      - A node without `style` gets one shared frozen empty style and no call to `styleDeclarations`. A node with `style` is projected and checked as today.
+      - `slot(name)` returns a string built once per `(kind, variant, axis values, slot)` for the catalog, kept beside the catalog's kind specs (`specsFor`, `:263-286`). The root slot adds the node's style-prop classes, joined once per context. An undeclared slot still throws `Undeclared slot: <kind>.<name>`.
+      - `seen` is a shared empty array for a node that reads no local key, and `subtreeOf` allocates its `Set` only when a key is read.
+      - `/dom`'s `cssStyle` (`src/dom/renderer.ts:77-90`) is keyed by the style object, so the shared empty style is converted once.
+      - Every value an implementation receives is equal to today's. The only observable difference is identity: two nodes without style share one `style` object, which is frozen. `docs/renderer.md` states that `props`, `style` and `events` are read-only; if it did not before, `docs/migration-0.5.md` carries a heading for an implementation that assigned to `style` in place.
+    - Performance: `bench/surface-core.bench.ts`: the first context build is at least 20% lower than Task 1's row at both sizes (audit variant: 24%), the core's heap per node at least 15% lower (audit variant: 17%), and `slot("root")` at most a tenth of its row. `bench/patched.bench.ts` and `bench/selection.bench.ts` do not regress. The mount rows of `bench/surface-cost.bench.ts` are reported in both engines.
+    - Code Quality: the change stays in `src/surface/core.ts` and `src/dom/renderer.ts`. The shared values are module constants beside `NONE` and `NO_ERRORS` (`:239-242`). No class, no new module and no export.
+    - Security: law 3 — `styleDeclarations` keeps its check for every style it projects (rule 2), and a test proves an invalid style value still throws at the projection. Law 2 — `emit` reads the same `node.events` and runs the same `carries` check; the shared metas hold no node data.
+  - Approach:
+    - Skills to Use:
+      - `safe-refactor` — values pinned by the existing suites, then the allocations removed.
+      - `karpathy-guidelines` — the smallest change that removes each allocation.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/surface/core.ts:239-298` and `:746-836`, `src/css/style-props.ts:139-171` and `src/css/names.ts:13-14`.
+    - Documentation Reviewed:
+      - Spec §6.3 (style props), §11 ("`slot(name)`, the one recipe class for that slot; the root slot adds style-prop classes only"); `docs/renderer.md` on implementation props.
+      - The audit's scratch variant and its three figures, in this plan's introduction.
+    - Options Considered:
+      - Skip the style check in the core, because the validator accepted the tree — rejected: it is law 3's check at the point of projection, it runs only for nodes that carry style, and the measured saving comes from the nodes that carry none.
+      - Cache projected styles by content, so 713 rows with `{ gap: "space.2" }` share one object — rejected: building the key costs about what the projection costs.
+      - Cache each context's slot strings on the context — rejected: per-node memory for strings that are equal across every node of a kind.
+    - Chosen Approach:
+      - Shared constants for the empty cases, and slot classes kept per catalog beside the kind specs.
+    - API Notes and Examples: n/a — no public change.
+    - Files to Create/Edit:
+      - `src/surface/core.ts`: `context`, `specsFor`, `build`, `subtreeOf`.
+      - `src/dom/renderer.ts`: `cssStyle`.
+      - `src/__tests__/surface-core.test.ts`, `src/__tests__/surface-core-work.test.ts`, `src/__tests__/dom.test.ts`: the cases below.
+      - `docs/renderer.md` (the read-only statement); `docs/migration-0.5.md` (tentative — only if the docs did not already say it); `docs/adopters-0.5.md`.
+      - `plans/evidence/057-baseline.md`: the "after" columns.
+  - Test Cases to Write:
+    - `a_node_without_events_or_style_shares_the_empty_values`: identity across two nodes, both frozen. Fails if a per-node object returns.
+    - `slot_returns_the_same_classes_as_before_for_every_kind_variant_and_axis`: the proof catalog's every kind, variant and axis combination against `slotClass` plus the node's style-prop classes. Fails on any drift in a class string.
+    - `undeclared_slot_throws` (existing): fails if the cache answers a name the definition does not declare.
+    - `an_invalid_style_value_still_throws_at_the_projection`: a context built for a node whose style the validator would reject. Fails if the check is skipped for a styled node.
+    - `building_a_context_allocates_no_event_or_style_object_for_a_plain_node`: an operation count in `surface-core-work.test.ts`.
+    - `rendererSuite`, `domRendererBrowserSuite` and `surface-dom-parity.test.ts` pass unchanged.
+
+- [ ] Task 4: Keep one record per tree node in the core, and carry the responsive answer in it
+  - Acceptance Criteria:
+    - Functional:
+      - Today the core keeps three WeakMaps keyed by the same tree node: `entries`, `compiled` and `subtrees` (`src/surface/core.ts:848-850`). Each build looks a node up in two or three of them, and each holds its own entry per node (audit: 448 B per node for the three, 220 B for one merged record).
+      - One `WeakMap<UiNode, …>` holds one record per node with what the three held: the compiled bindings, the subtree's reads, and the last build's entry. Reuse rules are unchanged: a node is rebuilt only when a local key it or its subtree reads changed, `shown` is honoured, and a failed node still blocks reuse of its ancestors.
+      - The record also holds whether the node or anything beneath it carries a responsive style value, aggregated when the subtree is first read, under the same rule that skips a previous node's unchanged children. The core tells `surfaceAttributes`' memo (Task 2) the answer for each tree it accepts, so an accepted revision is never walked for it: a one-row patch reads the touched path only.
+      - A tree the core did not accept still gets the walk.
+    - Performance: `bench/surface-core.bench.ts`: the core's heap per node is at most 70% of Task 1's row after Tasks 3 and 4 together, and the first context build does not regress against Task 3. `bench/patched.bench.ts` stays within its 1 ms gate, and `surfaceAttributes` no longer appears in the Chromium profile of a one-row update at the cap (Task 1's row: 13.2%).
+    - Code Quality: the record's type replaces `Entry` and `Subtree` (`:330-354`); `bindingsOf`, `subtreeOf` and `build` read one lookup per node. The responsive note is a module-private function of `src/css/surface.ts`, imported by path and not exported from `/css`. No new export.
+    - Security: law 2 — the responsive answer is written only for a tree the core accepted, from records keyed by node identity; a forged or copied tree has no record and is walked. The answer chooses a scope class and nothing else.
+  - Approach:
+    - Skills to Use:
+      - `safe-refactor` — behaviour pinned by `surface-core.test.ts`, `surface-core-work.test.ts`, `local-bindings.test.tsx`, `local-membership.test.tsx` and `shown-root.test.tsx` before the structure changes.
+      - `liveframe-execution` — `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/surface/core.ts:887-935` and `:1036-1183`.
+    - Documentation Reviewed:
+      - Spec §8 (`when`, `bind`, `shown`) and §11 (node reuse); plan 036 Task 4 (module-level intent and context code in the core); plan 046 Task 4 (`accepting_a_patched_tree_visits_only_the_touched_path`).
+      - The audit's micro-measure of three WeakMaps against one, in this plan's introduction.
+    - Options Considered:
+      - Contexts as class instances with `slot`, `emit` and `announce` on the prototype (measured at 189 B against 478 B per context in a JavaScriptCore micro-measure) — rejected: implementations receive the three as detached functions (`ImplementationProps`, `src/react/implement.ts:12-28`), so each node needs its three function objects whichever object holds them, and binding them in each adapter would allocate them again.
+      - A symbol-keyed slot on the tree node instead of a WeakMap — rejected: accepted trees are data the host also holds, and the core writes nothing onto them.
+      - Leave the three maps and add a fourth for the responsive flag — rejected: it adds the cost this task removes.
+    - Chosen Approach:
+      - One record per node, written by the functions that wrote the three maps, with the responsive aggregate beside the reads it is computed with.
+    - API Notes and Examples: n/a — no public change.
+    - Files to Create/Edit:
+      - `src/surface/core.ts`: the record and its readers.
+      - `src/css/surface.ts`: the module-private note the core calls.
+      - `src/__tests__/surface-core-work.test.ts`, `src/__tests__/surface-core.test.ts`: the cases below.
+      - `plans/evidence/057-baseline.md`: the "after" columns.
+  - Test Cases to Write:
+    - `surface_core_work_per_arrival_and_event_is_unchanged` (existing, `surface-core-work.test.ts:118`): its counts are restated for one lookup per node and fail if a second map returns.
+    - `accepting_a_patched_tree_visits_only_the_touched_path` (existing, `:193`): now also counts `style` reads, and fails if a patched arrival is walked for responsiveness.
+    - `a_patch_that_adds_the_first_responsive_value_adds_the_container_class`, `a_patch_that_removes_the_last_one_drops_it`: both adapters. Fail if the aggregate is stale after a patch.
+    - `a_responsive_value_under_a_hidden_node_still_counts`: a node whose `when` is false. Fails if the aggregate follows drawn contexts instead of the tree, which `surfaceAttributes` walks whole.
+    - `a_failed_node_still_blocks_reuse_of_its_ancestors` (existing, `:223`) passes unchanged.
+
+- [ ] Task 5: Draw an implementation without the pass-through component
+  - Acceptance Criteria:
+    - Functional:
+      - Today `/react` mounts three components per node: `Boundary`, then `Node` or `PortalNode`, then the implementation (`src/react/renderer.tsx:111-144`, built in `item` at `:243-276`). `Node` only spreads the item into the implementation, so each node carries one fiber and one copy of its thirteen props that draw nothing. The audit measured the two wrappers together at 438 B per node, and `Node` at the same self time as `item` in a mount.
+      - For an implementation that declares no portal, `item` creates the implementation's element once per context, inside the node's `Boundary`. `PortalNode` stays for an implementation declared with `{ portal: true }`, which is the only one that reads the portal context.
+      - The per-node error boundary, the node fallback, `Diagnosed`, the cached element per context and the `key` are unchanged. An implementation receives the same props as today, `portal` absent unless declared.
+      - Server markup, hydration markup and the hydration draw counts (`nodes + declared`, plan 046 Task 8) are unchanged.
+    - Performance: `bench/surface-cost.bench.ts`: heap per node and the mount of `<Surface>` are lower than Task 1's rows in Chromium, and the task records how much of the 438 B the removed fiber was. `bench/page.bench.ts`'s hydration counts stay exact, and `bench/streaming.bench.ts`'s render counts stay exact. Whether the element's props are the item itself or one copy of it is decided by the heap row, and the task records both figures.
+    - Code Quality: `Node` is deleted, not kept beside the new path. `item` stays one function. No export changes.
+    - Security: law 2 — nothing about what is drawn changes; an implementation that throws still draws the fallback at its own node only, and `core.fail` still reports it.
+  - Approach:
+    - Skills to Use:
+      - `safe-refactor` — the renderer suites and the hydration counts pin behaviour.
+      - `find-docs` — React 19.3 element creation.
+      - `liveframe-execution` — `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - React 19.3.1 (Context7 `/reactjs/react.dev`), `Component` reference: an error boundary is a class with `static getDerivedStateFromError`, so the per-node boundary must stay a class component.
+      - `react/jsx-runtime` 19.3.1 (`node_modules/react/cjs/react-jsx-runtime.production.js:18`): `jsx(type, config)` copies the props only when `config` holds a `key`. Check the same line in the development build before relying on it.
+    - Documentation Reviewed:
+      - Spec §11 ("An implementation that throws renders `fallback` at that node"; hydration draws each implementation once); `docs/renderer.md` "Server rendering and hydration"; plan 035 Task 3 (one draw per implementation on a client mount); plan 046 Task 8 (the portal context that redraws only declared implementations).
+    - Options Considered:
+      - Remove `Boundary` too and catch errors once per surface — rejected: the spec requires the fallback at the failed node only.
+      - One boundary per subtree of a fixed size — rejected: a failure would blank its siblings, which changes §11.
+      - Keep `Node` and wrap it in `memo` — rejected: the cached element already makes React skip it; the cost is the fiber and the props copy, which `memo` adds to.
+    - Chosen Approach:
+      - The implementation's own element, created once in `item`, directly under the node's boundary.
+    - API Notes and Examples:
+      ```tsx
+      const { Component, portal } = implementation[binding];
+      const drawn = portal ? <PortalNode item={result} implementation={implementation} /> : <Component {...result} />;
+      ```
+    - Files to Create/Edit:
+      - `src/react/renderer.tsx`: `item`; `Node` removed.
+      - `src/__tests__/react-surface.test.tsx`, `src/__tests__/react-ssr.test.tsx`: the cases below.
+      - `plans/evidence/057-baseline.md`: the "after" columns. `docs/adopters-0.5.md`: the client-cost row.
+  - Test Cases to Write:
+    - `an_implementation_mounts_directly_under_its_boundary`: the React test renderer's tree for one node holds the boundary and the implementation and nothing between. Fails if a pass-through returns.
+    - `a_portal_implementation_still_redraws_when_the_portal_mounts_and_others_do_not`: fails if the portal context reaches an undeclared implementation.
+    - `an_implementation_receives_the_same_props_as_before`: the prop names and values recorded by the fixture renderer's `observe`. Fails on a missing or extra prop.
+    - `rendererSuite`, `rendererBrowserSuite`, `throwing_implementation_falls_back_at_that_node` and `implementation_failed_event_names_node` (existing tests) and the `hydration_renders_each_node_once_in_production` budget of `bench/page.bench.ts` pass unchanged.
+
+- [ ] Task 6: Ask whether the design system moves before diffing the drawn trees
+  - Acceptance Criteria:
+    - Functional:
+      - Today `motion.before` diffs the previous and next context trees, building a `Map` of every child of each changed parent, and only then asks whether the design system projects motion (`src/dom/motion.ts:280-301`, the diff at `:290`, the question at `:293`). A design system without motion pays the diff on every update: 4.1% of a one-row update at the cap.
+      - `before` asks first. When the design system projects no motion and no element is exiting, it returns without walking either tree.
+      - With a design system that projects motion, the plan it returns is identical to today's for every case of the motion suites.
+      - The question is still answered once per design-system identity per surface, from the wrapper's computed `--lf-motion`.
+      - Spec §11 "Motion" says the adapter reads this "before a commit that removes a parent's children or changes their order". It now reads it before the first commit that changes the drawn tree. The sentence is corrected in this task.
+    - Performance: `bench/motion.bench.ts`'s added-commit budgets hold with motion on. With motion off, the motion module does no work that grows with the tree on an update (an operation count over the contexts' `items`), and the one-row update rows of `bench/surface-cost.bench.ts` are reported.
+    - Code Quality: a reorder of two statements and one early return in `src/dom/motion.ts`; both adapters gain it because both call `before`.
+    - Security: n/a — motion reads computed style and boxes inside the surface only, as before. No law is touched.
+  - Approach:
+    - Skills to Use:
+      - `surgical-patch`.
+      - `liveframe-execution` — `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/dom/motion.ts:98-125` and `:271-320`.
+    - Documentation Reviewed:
+      - Spec §6.2 ("A design system without motion projects exactly what it did before") and §11 "Motion"; plan 038 Task 3; `bench/motion.bench.ts`.
+    - Options Considered:
+      - Keep the order and make the diff cheaper — rejected: the cheapest diff is the one not run, and a design system without motion needs none.
+      - Share the answer across the surfaces of a page — rejected: a sheet may load after one surface asked, and the per-surface rule is the spec's.
+    - Chosen Approach:
+      - Ask the cached question first.
+    - API Notes and Examples: n/a — no public change.
+    - Files to Create/Edit:
+      - `src/dom/motion.ts`: `before`.
+      - `docs/spec.md` §11 "Motion": the corrected sentence.
+      - `src/__tests__/fixtures/motion-browser.ts` (the cases `react-motion-browser.test.tsx` and `dom-motion-browser.test.ts` both run) and `src/__tests__/dom.test.ts`: the cases below.
+      - `plans/evidence/057-baseline.md`: the "after" column.
+  - Test Cases to Write:
+    - `a_design_system_without_motion_diffs_nothing_on_an_update`: contexts whose `items` getters count reads. Fails if the diff runs before the question.
+    - `removed_row_plays_its_exit_before_it_is_gone`, `reordered_row_moves` and `system_without_motion_draws_revisions_at_once` (existing, both adapters) pass unchanged. They fail on any change to a plan.
+    - `the_motion_question_is_read_once_per_identity`: fails if the reorder asks on every commit.
+
+- [ ] Task 7: Set the motion mark after the first frame instead of forcing a style pass in the first commit
+  - Acceptance Criteria:
+    - Functional:
+      - Today the commit that first draws a tree calls `motion.gate`, which reads the wrapper's computed style to ask whether the design system moves, forces layout with `offsetWidth` when it does, and then sets `data-lf-motion` (`src/dom/motion.ts:198-205` and `:271-278`). The read styles every element the commit just inserted, inside the commit: 29.7% of a mount's CPU at the cap. The audit showed the style pass is moved, not added (the hand-written tree owed 23.4 ms of style after its commit and the surface owed none), so the cost is a longer blocking commit, a second pass when the host writes to the DOM afterwards in the same task, and a forced layout for a design system with motion.
+      - With the owner's approval in Task 1, `gate` reads nothing. It asks for an animation frame, and in the frame after the one that first styles the tree it sets `data-lf-motion` on the wrapper and the portal container. The first tree therefore still never animates in.
+      - A revision that arrives before the mark is set draws without enter motion, as part of the first draw. The spec says so.
+      - A new `surfaceId` starts the sequence again. `halt` and `dispose` cancel a pending mark. A surface with no animation frames (the server, a detached document) is marked at once, as today.
+      - The question "does this design system move" is then first asked by `before` (Task 6), before the first commit that changes the drawn tree.
+      - Spec §11 "Motion" states when the mark is set. `docs/renderer.md` and `docs/styling.md` say the same where they describe motion.
+      - If the owner declines the timing, this task is closed as declined in the decision log, the forced read stays, and `docs/model.md` records the cost.
+    - Performance: `bench/surface-cost.bench.ts`: the Chromium profile of a mount at the cap shows no computed-style read from the motion module, and the mount without the forced style and layout read drops by the style pass Task 1 recorded. The mount row that charges style and layout to every variant does not regress. `bench/motion.bench.ts` holds its budgets with motion on.
+    - Code Quality: the change stays in `src/dom/motion.ts`; both adapters call `gate` as they do now. No timer other than animation frames.
+    - Security: n/a — no law is touched. The mark is an attribute on the surface's own wrapper and portal.
+  - Approach:
+    - Skills to Use:
+      - `find-docs` — the order of animation-frame callbacks, style and paint, and `@starting-style`.
+      - `liveframe-execution` — `references/renderer.md`, `references/styling.md`.
+      - `surgical-patch`.
+    - Library Documentation to Check Before Implementation:
+      - HTML "update the rendering" (animation-frame callbacks run before that frame's style, layout and paint) and CSS Transitions Level 2 `@starting-style` (it applies to an element's first style update), on MDN. Record the pages and the browser versions tested.
+      - Playwright 1.64.1 for the three engines the motion browser tests drive.
+    - Documentation Reviewed:
+      - Spec §6.2 (the enter rule is scoped by `[data-lf-motion]`) and §11 "Motion" ("sets `data-lf-motion` … once that tree is styled, so a first tree never animates in"); plan 038 Task 3 and `decision-logs/2026-11-19-1143-rendering-additions-for-0-4-0.md`; `src/dom/motion.ts:1-12` (the module's own statement that a commit forces no layout of its own).
+    - Options Considered:
+      - Read the style in the next animation frame, then set the mark — rejected: it still forces the pass, only later, and the frame after it styles the marked elements a second time.
+      - Learn whether the design system moves from the design-system document — rejected: a surface is given an id and a version, not the document, and the sheet is the only thing both adapters can read.
+      - Set the mark in the first commit and suppress the first enter another way — rejected: `@starting-style` applies at an element's first style, which is exactly the first tree.
+    - Chosen Approach:
+      - Let the first frame style the tree, and set the mark in the next one, with no read.
+    - API Notes and Examples: n/a — no public change.
+    - Files to Create/Edit:
+      - `src/dom/motion.ts`: `gate`, `halt`, `dispose`.
+      - `docs/spec.md` §11 "Motion"; `docs/renderer.md`; `docs/styling.md` (tentative — only where they state the mark's timing).
+      - `src/__tests__/fixtures/motion-browser.ts` (the cases both motion test files run), and `src/__tests__/fixtures/react-motion-client.tsx` and `dom-motion-client.ts` (tentative — only if a client reads the mark synchronously, named by Task 1's re-check).
+      - `plans/evidence/057-baseline.md`: the "after" columns. `docs/adopters-0.5.md`: the timing note.
+  - Test Cases to Write:
+    - `first_tree_plays_no_enter` (existing, both adapters, in each engine `LIVEFRAME_BROWSER` names): fails if the mark is set before the tree is styled.
+    - `the_first_commit_reads_no_computed_style`: `getComputedStyle` wrapped on the page during a mount. Fails if the forced read returns.
+    - `a_row_inserted_after_the_mark_enters`, `a_row_inserted_before_the_mark_does_not`: fail if the mark never arrives, or arrives in the first frame.
+    - `a_new_surface_id_waits_for_its_own_mark`, `an_unmount_before_the_mark_sets_nothing`: fail on a leaked frame request.
+    - `server_and_detached_documents_are_marked_at_once`: fails if a surface without animation frames is never marked.
+
+- [ ] Task 8: Split the focus snapshot by position, not by one DOM call per element
+  - Acceptance Criteria:
+    - Functional:
+      - Today, before every update while focus is inside the surface, `focusSnapshot` queries every tabbable element of the wrapper and the portal and calls `compareDocumentPosition` on each to split them into those after and those before the focused element (`src/dom/focus.ts:58-83`, the loop at `:68-73`). The production row of `bench/streaming.bench.ts` read 0.500 ms at 5,000 host elements, the size of a whole hand-written update at the cap.
+      - The query already returns document order, wrapper first. When the focused element is in the list, the snapshot is the list split at its index. When it is not (a focused element the selector does not match), the current loop runs.
+      - `after`, `before`, `focused` and `selection` are equal to today's for every case, and `restoreFocus` and `focusNearest` are untouched.
+      - No style or layout is read, as today.
+    - Performance: `bench/streaming.bench.ts --production`: the focus row at 5,000 host elements is at most half its Task 1 figure, and its budget is tightened to about twice the new median. `bench/surface-cost.bench.ts`'s one-row update with focus inside the surface is within 20% of the same update without focus.
+    - Code Quality: one branch in `focusSnapshot`; the fallback is the existing loop, not a second implementation.
+    - Security: n/a — no law is touched. The snapshot still reads only inside the surface's wrapper and portal, so a focused element elsewhere on the page is never moved.
+  - Approach:
+    - Skills to Use:
+      - `surgical-patch`.
+      - `liveframe-execution` — `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - DOM Standard, `querySelectorAll` (the result is in tree order) and `compareDocumentPosition` (a descendant is `FOLLOWING`, an ancestor `PRECEDING`), on MDN: the index split puts descendants after and ancestors before, as the bit test does.
+    - Documentation Reviewed:
+      - Spec §11 (focus continuity); plan 035 Task 2 (the snapshot bounded by the surface, with no style or layout read); `src/dom/focus.ts:13-45`.
+    - Options Considered:
+      - Skip the snapshot when the update cannot remove the focused element — rejected: an ancestor's implementation may stop drawing its children, and only the commit shows it.
+      - Collect a bounded window of neighbours — rejected: the nearest candidates may be removed by the same update, and the rule tries every one in order.
+    - Chosen Approach:
+      - One `indexOf` in the list the query already returned, with the existing loop as the fallback.
+    - API Notes and Examples: n/a — no public change.
+    - Files to Create/Edit:
+      - `src/dom/focus.ts`: `focusSnapshot`.
+      - `src/__tests__/react-browser.test.tsx`, `src/__tests__/dom-browser.test.ts`: the cases below.
+      - `bench/streaming.bench.ts`: the tightened budget. `plans/evidence/057-baseline.md`: the "after" column.
+  - Test Cases to Write:
+    - `the_snapshot_equals_the_position_compare_for_every_focus_place`: focus on the first, a middle, the last, a nested and a portal element, the index split against the loop. Fails on any difference in `after` or `before`.
+    - `a_focused_element_the_selector_does_not_match_uses_the_compare`: a `contenteditable` element. Fails if the fallback is dropped.
+    - The existing focus-continuity cases (successor, predecessor, wrapper, selection given back after a move) pass unchanged in three engines.
+
+- [ ] Task 9: Measure the compiled validator in V8 and close what the profile names
+  - Acceptance Criteria:
+    - Functional:
+      - Today every validator budget is measured in Bun, which runs JavaScriptCore, while most browsers that validate an arriving tree run V8. In Chromium `enterNode` (`src/validate/tree.ts:440`) is the Liveframe function with the most self time in a mount, and plan 049 recorded the cap tree's arrival validation at 7.5–12.3 ms in Chromium against 6.5–7.2 ms in Bun.
+      - Task 1's stage gives `validateTree` in Chromium on the 679-node `agent-home` tree and the cap tree. This task profiles both in Chromium and lists the functions that cost more in V8 than in JavaScriptCore, with each one's share.
+      - Each listed cause is fixed where a paired run shows at least 5% on the Chromium row and no more than 2% lost on the Bun row; otherwise it is recorded with its figure and left.
+      - The validator accepts and rejects exactly what it did: every corpus case, every conformance vector and `tree-rule-parity.test.ts` (`corpus_trees_get_one_verdict_from_all_three`) pass unchanged, with identical errors.
+      - If the profile names nothing that meets the bar, the task closes with the row gated and the finding recorded.
+    - Performance: the Chromium `validateTree` rows are gated in µs per node from Task 1's baseline, and `bench/validator.bench.ts`'s 1.5 µs per node gate in Bun holds. Each fix reports both engines with `bench/ab.ts`.
+    - Code Quality: fixes stay inside `src/validate/`. No engine-specific branch and no second code path; a change that helps V8 must be the code JavaScriptCore also runs.
+    - Security: law 2 — the validator is the law. No check is removed, reordered across a rejection, or made conditional. The differential and parity tests are the proof, and the task adds a seeded comparison of errors before and after.
+  - Approach:
+    - Skills to Use:
+      - `investigate-first` — the profile decides what, if anything, changes.
+      - `safe-refactor` — errors pinned before any edit.
+      - `liveframe-execution` — `references/formats.md`.
+    - Library Documentation to Check Before Implementation:
+      - Chrome DevTools Protocol `Profiler` domain (`start`, `stop`, `setSamplingInterval`) through Playwright's CDP session (Context7 `/microsoft/playwright/v1.64.1`, `class-cdpsession`).
+    - Documentation Reviewed:
+      - Spec §10; `decision-logs/2026-10-22-1540-typescript-runtime-render-budget.md`; plan 024's validator walk (`plans/evidence/024-validator-walk.md`) and its 10% gain gate; `plans/backlog.md` "Revisit validateJson prototype allocation only after a measured gain"; `plans/evidence/049-scale-baseline.md` § "Page rows".
+    - Options Considered:
+      - Run the whole of `bench/validator.bench.ts` in three browsers — rejected: one engine's row answers the question, and three browsers triple a stage that already takes 102 s.
+      - Optimise for V8 first and accept a JavaScriptCore loss — rejected: servers validate in Bun, on every render.
+    - Chosen Approach:
+      - Gate the row first; change code only where a paired run in both engines earns it.
+    - API Notes and Examples:
+      ```bash
+      bun bench/ab.ts <parent-commit> bench/validator.bench.ts --runs 9
+      bun --conditions liveframe:source bench/surface-cost.bench.ts
+      ```
+    - Files to Create/Edit:
+      - `src/validate/tree.ts`, `src/validate/structure.ts`, `src/validate/schema.ts` (tentative — named by the profile).
+      - `bench/surface-cost.bench.ts`: the gate. `plans/evidence/057-validator-v8.md`: the profile, the causes and each paired figure.
+      - `src/__tests__/tree.test.ts` or `corpus.test.ts` (tentative): the seeded error comparison.
+  - Test Cases to Write:
+    - `validator_errors_match_the_parent_commit_for_a_seeded_stream_of_broken_trees`: a kept copy of the walk as the oracle, as `src/__tests__/fixtures/diff-trees-0.2.2.ts` keeps one. Fails on any change in what is rejected, or in an error's kind, pointer or order.
+    - `corpus_trees_get_one_verdict_from_all_three` and the corpus replay (existing) pass unchanged.
+
+- [ ] Task 10: State what a surface costs, and set the final budgets
+  - Acceptance Criteria:
+    - Functional:
+      - `docs/model.md` "Performance: where the time goes" gains a table of what `<Surface>` and `/dom` cost beside hand-written React for the same DOM: the mount, a one-row update and the heap per node, at the realistic size and at the node limit, with the bench that produces each figure and the date and host of the record.
+      - `docs/renderer.md` gains a short "What a surface costs" section that links the table and says what an app controls: nodes on screen (windowing, `deferOffscreen`), patches instead of whole trees, and one renderer per page.
+      - `docs/adopters-0.5.md` has one row per task of this plan, each saying whether an adopter must do anything. As drafted only Tasks 3 and 7 can.
+      - `CHANGELOG.md` § 0.5.0 has a line per observable change: the shared frozen empty `style` (Task 3) and the motion mark's timing (Task 7).
+      - Every budget of `bench/surface-core.bench.ts` and `bench/surface-cost.bench.ts` is set to its final figure from the rows after Tasks 2 to 9, under plan 049's rule, and the owner confirms them.
+      - The audit's ratios are restated with the figures after this plan; a ratio that did not improve is said so.
+    - Performance: the two stages pass with their final budgets on a host that meets plan 049's quiet rule, or the record says which rows are still unproved and why.
+    - Code Quality: the table is generated from the stage's `--out` record, not typed by hand, as `plans/evidence/049-scale-baseline.md`'s rows are.
+    - Security: n/a — documentation and budgets.
+  - Approach:
+    - Skills to Use:
+      - `verify-and-stop` — proof and documents only.
+      - `liveframe-execution`.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `docs/model.md:135-188`; `docs/renderer.md`; `decision-logs/2026-12-03-1257-benchmark-gate-rule-and-0-5-0-release-gates.md` and the two decisions of 2026-12-04 on judging `wall` and `ratio` budgets against the last release.
+    - Options Considered:
+      - Leave the figures in `plans/evidence/` only — rejected: an adopter decides from the docs, and the model page already states the server's costs.
+    - Chosen Approach:
+      - One table in the model page, linked from the renderer guide, with budgets that hold the figures.
+    - API Notes and Examples:
+      ```bash
+      bun run bench --only surface-core,surface-cost
+      ```
+    - Files to Create/Edit:
+      - `docs/model.md`, `docs/renderer.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `bench/surface-core.bench.ts`, `bench/surface-cost.bench.ts`: the final budgets.
+      - `plans/evidence/057-baseline.md`: the closing table.
+  - Test Cases to Write:
+    - `docs_links_resolve` (existing): fails if the new section links a page that is not shipped.
+    - `renderer_guide_names_the_cost_table` in `src/__tests__/renderer-guide.test.tsx` (tentative — if the guide test already checks headings): fails if the section is removed.
+
+- [ ] Task 11: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional: `plans/evidence/057-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to `plans/backlog.md` and Further Actions.
+    - Performance: the sweep lists every row of `plans/evidence/057-baseline.md` before and after, with host load, and says which budgets were proved on a qualifying host. It re-reads plan 050 Task 9's rows, which share the one-row update.
+    - Code Quality: the sweep checks that the core holds one WeakMap per tree node, that `Node` is gone, and that no file under `conformance/` that existed before plan 050 changed.
+    - Security: the sweep states, per task, the law it touches and the test that holds it, and confirms that no arrival check and no style check was removed.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis".
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; Task 1's decision and design note.
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One sweep after Task 10. It includes the demo host, the starter's implementations (does any assign to `style` or read the motion mark), the conformance pages, and what plans 051 to 053 added to a node context since Task 1.
+    - API Notes and Examples:
+      ```bash
+      bun run check && bun run bench && bun run demo:test && bun run guide:test
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/057-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `bun run check`
+- `bun run bench --only surface-core,surface-cost,patched,selection,streaming,streaming-production,motion,motion-production,dom,dom-production,page,validator` (on a host that meets plan 049's quiet rule; otherwise record the load with the run)
+- `bun test --conditions liveframe:source ./src/__tests__/surface-core.test.ts ./src/__tests__/surface-core-work.test.ts ./src/__tests__/surface-dom-parity.test.ts ./src/__tests__/react-surface.test.tsx ./src/__tests__/react-ssr.test.tsx ./src/__tests__/react-browser.test.tsx ./src/__tests__/dom-browser.test.ts ./src/__tests__/react-motion-browser.test.tsx ./src/__tests__/dom-motion-browser.test.ts ./src/__tests__/conformance-renderer.test.tsx ./src/__tests__/conformance-renderer-browser.test.tsx ./src/__tests__/conformance-dom-browser.test.ts ./src/__tests__/tree-rule-parity.test.ts ./src/__tests__/corpus.test.ts ./src/__tests__/api-stability.test.ts`
+- `bun run demo:test` and `bun run guide:test`
+- `bun run release:gate`
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.

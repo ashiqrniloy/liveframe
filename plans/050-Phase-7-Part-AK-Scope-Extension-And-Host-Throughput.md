@@ -1,0 +1,588 @@
+# Phase 7 Part AK: The 0.5.0 Scope Extension and Host Throughput
+
+Depends on: plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) complete through its Task 14 (0.5.0 is not yet published: plan 056 releases this plan's work with plans 043–049). It builds on plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) (LF-28's persisted `Served` record, LF-30's `renderPlacements`), plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) (LF-35's `validatePatched`) and plan [041](041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md) (LF-21's fixed runner error text, LF-34's validator cache bound). Followed by plans [051](051-Phase-7-Part-AL-Resource-Handles-View-State-And-Upload.md) to [056](056-Phase-7-Part-AQ-Release-0-5-0.md), and by plan [057](057-Phase-7-Part-AR-Client-Renderer-Cost-And-Memory.md), which holds the client half of the 2026-12-04 performance audit and executes before plan 056. Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md), items LF-29, LF-31, LF-32 and LF-38, the backlog entry "Render concurrently in the QuickJS runner", and the owner's performance audit of 2026-12-04 (Task 9's amendment and Task 9a).
+
+**Amended 2026-12-05** ([decision](../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md)). This plan was written for a 0.6.0 that would follow a published 0.5.0. The owner halted 0.5.0, and plans 050–055 and 057 now ship in it. Plan 056 releases the combined 0.5.0. So there are no `0.5.0*.json` baselines and no `register-0.6.0*.json`. Every change here goes in the existing `register-0.5.0*.json`, `docs/migration-0.5.md` and `docs/adopters-0.5.md` from plan 043, against the `0.4.1*.json` baselines. The [0.5.0 scope decision](../decision-logs/2026-11-24-2209-release-0-5-0-scope.md)'s rule still binds: no stored-document break against 0.4.1. The owner's quotes keep "0.6.0" as spoken.
+
+## Objectives
+
+- Record the 0.5.0 scope-extension decision. The 0.5.0 API registers, migration guide and adopter notes already exist (plan 043).
+- Re-check this plan against the tree that plan 049 left, and measure before optimising.
+- Validate a tree once per realm on the host instead of two or three times (LF-31).
+- Run a widget once for viewers whose render inputs are equal (LF-29).
+- Stop sending the catalog and capabilities to the isolated runner on every render, let a runner take a batch, and let the QuickJS runner render concurrently (LF-32).
+- Give an adopter who builds a runner on the kit a published baseline (LF-32).
+- Let a patch change one prop or splice one array instead of replacing a node's whole props, and stop re-indexing the tree on every chained apply (LF-38).
+- Make accepting a patch cost work that grows with the patch, not with the tree: no copy of the id index or the id set per apply (the 2026-12-04 audit).
+- Take the fixed per-node costs the audit measured out of `render()`: the key-path segment encoding, and any freeze the profile shows is not needed.
+
+## Expected Outcome
+
+- `decision-logs/<date>-release-0-5-0-scope-extension.md` is approved. It holds the release for every 0.5.0 row of the request document and the shapes this plan proposes.
+- `src/__tests__/api-stability.test.ts` compares the checkout against `scripts/release/api/0.4.1*.json` through `register-0.5.0*.json`.
+- `docs/migration-0.5.md` and `docs/adopters-0.5.md` gain the headings and rows of this plan's items.
+- A tree that a validator has accepted in this realm is not walked again by `renderPlacement` or by the first `checkOffered`; a tree nobody validated is still rejected.
+- With `renderCache()` on the wiring, N viewers with equal inputs invoke the runner once, and viewers whose resolved data differs never share a tree.
+- `quickjsRunner()` sends a configuration once per child, offers `renderMany`, and with `concurrency` above 1 a held render no longer stalls the others.
+- `bun run bench` reports renders per second at concurrency 1, 4 and 16 and a kit-only baseline.
+- `applyPatch` accepts `prop` and `splice` operations, `diffTrees` emits them on request, and a chain of applies carries its index.
+- A one-row `validatePatched` on a known base copies neither the id index nor the id set, and the base stays usable.
+- `render()` encodes a key-path segment only when it holds a character the grammar escapes, with the same ids as before for every key.
+
+This plan opens the 0.5.0 scope extension of roadmap Phase 7 and holds its host-throughput part. Spec sections touched: §7.5 (runners), §7.7 (host pipeline, steps R6, R8 and R9), §9.1 (tree patches), §10 (validation) and §13 (conformance). Every item here is an optimisation, and the roadmap allows an optimisation only when a measurement calls for it, so Task 1 measures first and an item whose measurement no longer calls for it is declined in the decision log. No version is bumped and nothing is published here: plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md) releases 0.5.0. The request's dense-data, interaction, layout and agent items are in plans 051 to 055.
+
+## Rules for every task
+
+1. **Law 2 is not weakened.** Nothing reaches a renderer, `Served` or `checkOffered` unless a validator compiled by this library copy accepted that exact tree object. A skip is allowed only on that proof; without it the host validates, as today. Every skip has a test in which a forged tree is rejected.
+2. **Law 4 is not weakened.** Sources are still resolved as the viewer before anything is shared. Sharing is keyed on the resolved inputs, never on the placement alone.
+3. **Measure, then change.** Each task names a row in `plans/evidence/050-baseline.md` (written in Task 1) and reports the same row afterwards. Timing assertions live in `bench/`, never in `bun run check`. CPU time is used where a per-call budget is gated, as `bench/host.bench.ts:101` does.
+4. **Register.** Each declaration or schema change has an entry in `scripts/release/api/register-0.5.0.json`, or in the companion package's register. A `removed` or `changed` entry also needs a heading in `docs/migration-0.5.md`, a CHANGELOG line and an adopter checklist in the same task.
+5. **Format chores.** Task 8's format addition changes the TS type and the JSON Schema together, adds vectors under `conformance/patch/`, and adds each rejection with a test. Existing files under `conformance/` do not change.
+6. **Reference hosts.** Synapta's shared operator surfaces, its `deno_core` runner on `runner-kit.bundle.js` and its chart primitive are the evidence for these items. Each task states the problem for any app, and no shape is bent to that host.
+
+## Handoffs from sibling plans
+
+The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
+
+- **Every plan of the extension uses what plan 043 created** (amended 2026-12-05): `register-0.5.0.json`, `register-0.5.0-starter.json`, `register-0.5.0-runner-quickjs.json`, `register-0.5.0-a2ui.json`, `docs/migration-0.5.md`, `docs/adopters-0.5.md` and the test `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register` (plan [055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md) names it). Task 1 creates none of them.
+- **Say in the scope decision that the [0.5.0 scope decision](../decision-logs/2026-11-24-2209-release-0-5-0-scope.md)'s stored-document rule binds the extension** ([decision](../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md)). Every 0.4.1 document stays valid with the same meaning. A change to a stored format is additive. A task that would need a break, even one a `liveframe migrate` step could carry, finds an additive form or goes back to the owner. Plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md) fails the release otherwise.
+- **Build on plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md)'s acceptance record and index** (LF-35). Task 2 reads the record. It holds the walk's totals, not the limits, and `acceptedWithin` (`src/validate/tree.ts`) compares those totals with any limits, so no limits field is needed. The node index is not in the record: it is `src/validate/patch.ts`'s per-tree cache (`indexTree`), which `validatePatched` carries to its result with `keepIndex`, and the record holds the id set (plan 046 Task 2's deviation from design A.1). Task 9 extends that carry; it does not build an index.
+- **A multi-node insert lands here** (settled by plan 046 Task 1, `decision-logs/2026-11-29-0216-incremental-acceptance-pull-stream-and-hydration.md`). Plan 046 measured the streamed patch at 2.26 times the document with one take per 1,024 characters, and at about 2.05 times at any frame size on framing alone (`plans/evidence/046-incremental-acceptance-design.md` M2 and B). A merged `insert` carrying `nodes` is estimated at 1.33 times. Task 1 adds the operation to Task 8's design. The stream's patch builder and `validatePatched` learn it, and `bench/stream-e2e.bench.ts`'s `streamE2e.4003.perFrame.patchBytesRatio` gate tightens from 2.5 to 1.5.
+- **The every-change stream row lands here too** (plan 046 Task 7, settled with the owner 2026-11-29). `bench/stream-e2e.bench.ts` records `streamE2e.4003.everyChange.ms`, a take and a send after every change, at about 1.0 s on a busy host, against the 500 ms plan 046 first proposed. It is recorded, not gated. Each of its 4,002 updates still costs work that grows with the tree: `validatePatched` copies the carried id index and the id set (the copy plan 046 Task 1 chose over a move), and about eight passes compare the growing list's children by identity (`plans/evidence/046-stream-e2e.md`). Task 9 extends that index, so it decides whether the result takes the base's index and id set instead of copying them, and whether the per-child passes can skip an append's in-place prefix. Task 9 then gates the row under 500 ms, or records why not.
+- **Plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) left two seams**: `renderPlacements` calls the runner through one helper, which Task 5 points at `renderMany`; and the served record must revive a tree served from Task 3's cache.
+- **Tighten plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md)'s 1,000-viewer row** in Task 3. Its assertion that viewers with different data never share a tree stays.
+- **The 2026-12-04 performance audit lands in two plans** (owner's instruction of that day, verbatim: "All of the changes and improvements should ship with 0.6.0"). Plan [057](057-Phase-7-Part-AR-Client-Renderer-Cost-And-Memory.md) holds the client items: the surface core, both adapters, motion, focus and the browser benches. This plan holds the two that sit on its own paths: the per-patch copies (Task 9, amended) and the fixed per-node costs of `render()` (Task 9a). Task 1's scope decision names both plans. Plan 057's `bench/surface-cost.bench.ts` holds the client-side one-row update row that Task 9 reports before and after; whichever of the two runs second sets its budget.
+
+## Tasks
+
+- [ ] Task 1: Record the 0.5.0 scope-extension decision and re-check this plan against the tree
+  - Acceptance Criteria:
+    - Functional:
+      - Write `decision-logs/<date>-release-0-5-0-scope-extension.md` with `create-decision-log`. It amends the [0.5.0 scope decision](../decision-logs/2026-11-24-2209-release-0-5-0-scope.md) and lists every row the request document scheduled for 0.6.0 (LF-29, LF-31, LF-32, LF-37, LF-38, LF-40, LF-44, LF-46, LF-47, LF-49, LF-52 to LF-61) with its plan (050 to 057) and one of `include`, `defer` or `decline`. It names the API breaks the extension may make, as the 0.5.0 decision does, and repeats that no stored document breaks. A declined row names who owns the problem instead. The log is created only after the owner confirms each row.
+      - The log also lists the items of the owner's performance audit of 2026-12-04 as `include`, on the owner's instruction of that day ("All of the changes and improvements should ship with 0.6.0"): the client items with plan [057](057-Phase-7-Part-AR-Client-Renderer-Cost-And-Memory.md), and the per-patch copies and the `render()` fixed costs with this plan's Tasks 9 and 9a. None of them is a request-document row, so each is listed by its plan and task. An item is moved to `decline` only by the measurement rule below.
+      - The boundary decisions the request lists (spec §14 layout shells, §14 rule 2, law 2 for a second data path, spec §5) are not settled here. The log names the plan whose Task 1 settles each: 051, 053 and 055.
+      - Write `plans/evidence/050-host-throughput-design.md` with the shapes Tasks 2 to 9 propose (the validated record, `renderCache()`, the QuickJS configuration message, `Runner.renderMany`, `concurrency`, the `prop` and `splice` patch operations and the `diffTrees` option). The owner approves it in the same log.
+      - No register, guide or gate test is created (amended 2026-12-05). The checkout keeps comparing against the `0.4.1*.json` baselines through plan 043's `register-0.5.0*.json`, and each later task adds its entries, `docs/migration-0.5.md` headings and `docs/adopters-0.5.md` rows. `docs/compatibility.md` § 0.5.0 says the release now holds plans 043–057.
+      - Re-check every `file:line` this plan cites against the tree after plan 049 and amend Tasks 2 to 9 before they start. In particular: the shape of `Served` after LF-28, where `renderPlacements` calls the runner after LF-30, and what `validatePatched` does with an unknown operation after LF-35.
+      - Write `plans/evidence/050-baseline.md` on the tree plan 049 left with these rows: validation's share of `renderPlacement` on the 679-node `agent-home` with the in-process, template, worker and QuickJS runners; CPU per render with the verified cache (the request records 7.1 ms); QuickJS medians for `reuse: "none"` and `"package"` (recorded 79 ms and 40.7 ms) and the bytes sent to the child per render; `applyPatch` with 200 operations on 5,000 rows (audit run: 6 ms); patch bytes and apply time for a one-point update of the starter `chart`; the share of a one-row `validatePatched` at 4,994 nodes spent copying the id index and the id sets (2026-12-04 audit: `applyIndexed` 23.0% and `seedFrom` 1.8% of a one-row client update in Chromium); and the shares of `render()` on the cap queue of `bench/fixtures/scale.ts` spent in `encodeSegment` and in `Object.freeze`, by caller (2026-12-04 audit: 8.1% and 7.8%).
+      - An item whose baseline row no longer shows the cost the request reports is put to the owner as `decline` or `defer`, with the row as the reason.
+      - `roadmap.md` §2 Phase 7 names the approved 0.5.0 scope extension and links the log.
+    - Performance: n/a for the decision. The baseline run records host load with each row, as `plans/evidence/040-bench-attempt-best.md` does.
+    - Code Quality: one decision log and one design note. The register test keeps one checkout baseline per package, as `docs/compatibility.md` describes.
+    - Security: n/a — no runtime path changes. The gate protects every law's public contract from an unreviewed change, and the design note states, per item, the law it touches and the rejection that holds it.
+  - Approach:
+    - Skills to Use:
+      - `create-decision-log` — the scope and the shapes are release decisions that need the owner's explicit approval.
+      - `liveframe-execution` — authority order, and `references/formats.md` for the API gate.
+      - `investigate-first` — the baseline decides whether each item is still worth building.
+    - Library Documentation to Check Before Implementation:
+      - none; read `scripts/release/api-surface.ts` and `src/__tests__/api-stability.test.ts`.
+    - Documentation Reviewed:
+      - `docs/compatibility.md` ("The 0.3.0 gate", "Versions", "The 0.4.x promise"); plan 026 Task 1 and plan 033 Task 1 (the same step for 0.3.0 and 0.3.1); `roadmap.md` §1 "Budgets on realistic sizes".
+      - The request document's Summary table and "Why the targets are grouped this way".
+    - Options Considered:
+      - One scope decision in plan 041 for all three releases and none here — rejected: this work was planned against 0.4.0 code, and plans 043–049 changed the tree and the measurements before it starts.
+      - A separate decision log per item of this plan — rejected: none of the four crosses a spec boundary, so one design note under the scope log is enough.
+    - Chosen Approach:
+      - One scope decision before any extension work, with this plan's design note and baseline attached, mirroring plan 033 Task 1.
+    - API Notes and Examples:
+      ```bash
+      bun scripts/release/api-surface.ts . --out /tmp/surface.json   # compare with scripts/release/api/0.4.1.json
+      bun --conditions liveframe:source bench/host.bench.ts
+      bun --conditions liveframe:source bench/runner.bench.ts
+      ```
+    - Files to Create/Edit:
+      - `decision-logs/<date>-release-0-5-0-scope-extension.md`: the decision.
+      - `plans/evidence/050-host-throughput-design.md`, `plans/evidence/050-baseline.md`: new.
+      - `docs/compatibility.md`: § 0.5.0 names the extension and links the log.
+      - `roadmap.md`: §2 Phase 7 bullet. `plans/backlog.md`: a status line on "Render concurrently in the QuickJS runner".
+      - This plan: amended citations and tasks.
+  - Test Cases to Write:
+    - None new. The existing `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register` and `register_0_5_0_break_needs_a_migration_0_5_heading` keep gating every later task.
+
+- [ ] Task 2: Record what a validator accepted, and skip the host's repeat validation on that proof (LF-31)
+  - Acceptance Criteria:
+    - Functional:
+      - Today one tree is walked by the runner's validator, by the runner's host half (`packages/runner-quickjs/src/result.ts:137`, `src/preview/worker/runner.ts:117`), by `renderPlacement` (`src/host/render.ts:138-152`, called at R9) and by the first `checkOffered` (`src/validate/offered.ts:38-43`). The last one is not in the request's count: `renderPlacement` never writes the `validated` record, so the first intent on every served tree walks it again.
+      - Finding to settle first: the request says the `validated` record "can carry this". Today only `checkOffered` writes it, and the host and the runners hold different validator objects for the same package (`validatorFor` at `src/host/render.ts:155-161` compiles per served chain; `src/runner-kit/cache.ts:16-43` and `packages/runner-quickjs/src/result.ts:90-112` keep their own). The skip therefore needs both changes below.
+      - **Amended by plan 046 Task 10 (2026-11-30).** Plan 046 shipped part of this. The `validated` map is gone. R9's `validator.validateTree` (`checkTree` in `src/host/render.ts`) is the compiled walk, which writes the record, and `handleIntent`'s `checkOffered` reads it as membership with the same `served.validator`. So the first intent on a tree `renderPlacement` served no longer walks it. The record holds totals, and `acceptedWithin` checks them against any limits. What is left here is the runner-side writers (a successful `render()` or `renderTemplate` build), the shared validator accessor and the R9 skip. Re-measure the request's walk count before the design.
+      - One record, written by this library copy only. Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) (LF-35) replaces the `validated` map with one acceptance record per tree and validator that holds the walk's totals. This task reads that record and does not add a second one. It adds what the skip still needs: a successful `render()` or `renderTemplate` build writes the record as a successful `validateTree` does, and the record holds the limits the tree was accepted under. No export lets other code write it.
+      - One validator per `(catalog, capabilities, package hash)`: `/runner-kit` exports the accessor that `src/runner-kit/cache.ts` already implements. `renderPlacement`, the worker runner's host half and the QuickJS runner's host half all use it, and the QuickJS package's copy is deleted.
+      - R9 skips the walk only when the record shows this validator accepted this tree object under limits equal to the host's. It still checks `surfaceId` and `revision`. Otherwise it validates, as today.
+      - `renderPlacement` records the tree it serves, so the first `checkOffered` does not walk it.
+      - A runner that crosses a boundary and does not validate on the host (a custom runner that returns parsed JSON) gets no record, so the host validates and a forged tree is rejected with `tree-rejected`.
+      - A tree changed after it was recorded cannot pass: either the recorded tree is deeply frozen, or the skip is refused for a tree that is not. The task picks one after measuring the freeze, and a test covers a prop container mutated after render.
+      - Spec §7.7 R9 and §7.5 rule 3 state the rule: "validated once per realm, by the host's validator".
+    - Performance: `bench/host.bench.ts` reports validation's share of `renderPlacement` before and after for the template and in-process runners. The proposal is that R9 costs under 0.05 ms CPU on the 679-node tree when the record exists. Recording adds no measurable cost to `validateTree` (`bench/validator.bench.ts` stays within its per-node budget).
+    - Code Quality: the record stays where plan 046 puts it; this task adds writers and one reader, not a structure. One validator accessor replaces three caches. `compiledFor` in `src/host/render.ts:21` is removed if the shared cache makes it redundant.
+    - Security: law 2. The skip rests on a record only this library copy writes, keyed on object identity, the validator and the limits. A validator from another library copy has no facts and no record (the realm rule of plan 026). Every skip path has a forged-tree rejection test.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md` for the host pipeline and the runners.
+      - `safe-refactor` — three validator caches become one, with behaviour pinned first.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/validate/offered.ts:14-45`, `src/validate/compile.ts:119-137`, `src/runner-kit/cache.ts`, `src/runner-kit/render.ts:55-99`.
+    - Documentation Reviewed:
+      - Spec §2 law 2, §7.5 rule 3, §7.7 R9, §9.1 rule 3; `docs/security.md:66-74`; plan 036 Task 1 (one fail-closed table for validator facts); plan 034 Task 6 (the QuickJS validator cache).
+      - The request's LF-31 "Recorded: validation is 65–77% of render time", re-measured in Task 1.
+    - Options Considered:
+      - Hand the host's validator to the runner as `RunnerOptions.validator` — rejected: `workerRunner` posts the rest of `options` through structured clone (`src/preview/worker/runner.ts:187-201`), and a custom runner that forwards `options` would throw on the validator's functions.
+      - Skip by runner type (a flag on `templateRunner()` and `inProcessRunner()`) — rejected: a flag is a claim, and a wrapped or custom runner could carry it without the proof.
+      - Let `render()` return a branded tree type — rejected: a type is erased at run time and proves nothing to the host.
+    - Chosen Approach:
+      - Proof by record: the host skips exactly when its own validator object already accepted the object in its hands. Same-realm runners get the skip for free, cross-boundary reference runners get it because their host half already validates with the shared validator, and everything else is validated as today.
+    - API Notes and Examples:
+      ```ts
+      // @arnilo/liveframe/runner-kit (added)
+      function validatorFor(
+        install: { catalog: Catalog; capabilities: Capabilities; manifest: Manifest },
+        hash: string, // a verified package hash
+      ): CompiledValidator;
+      ```
+    - Files to Create/Edit:
+      - The acceptance-record module from plan 046 (tentative — named by Task 1's re-check): the limits field and an internal write for a one-pass build.
+      - `src/sdk/render.ts`, `src/template/render.ts`: write the record when a build succeeds.
+      - `src/runner-kit/cache.ts`, `src/runner-kit/index.ts`: export the accessor.
+      - `src/host/render.ts`: `validatorFor` uses the accessor; R9 skips on the record and records what it serves.
+      - `src/preview/worker/runner.ts`: unchanged call, same accessor (tentative — only if its import moves).
+      - `packages/runner-quickjs/src/result.ts`: use the accessor; delete the copy.
+      - `docs/spec.md` §7.5, §7.7; `docs/security.md`; `docs/packages.md` ("Build a runner with the kit": validate with `validatorFor` on the host to avoid a second walk); `docs/adopters-0.5.md`; `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `added` for the accessor.
+      - `bench/host.bench.ts`: the R9 row.
+  - Test Cases to Write:
+    - `render_placement_validates_once_with_a_same_realm_runner`: a counting validator shows one walk for `templateRunner()` and `inProcessRunner()`. Fails if R9 walks again.
+    - `forged_tree_from_a_cross_boundary_runner_is_still_rejected`: a custom runner returns an unvalidated tree with an unknown kind; the result is `tree-rejected`. Fails if the skip trusts the runner. (The request's law 2 acceptance.)
+    - `a_record_from_another_validator_does_not_skip`: a tree accepted by the validator of a different manifest is validated again.
+    - `stricter_host_limits_are_enforced_after_a_runner_accepted_the_tree`: the runner accepts 100 nodes, the host allows 50, and the result is `limit-exceeded`.
+    - `a_tree_changed_after_validation_does_not_pass`: mutating a retained prop container either throws or forces a new walk that rejects.
+    - `first_check_offered_does_not_walk_a_served_tree`: fails if `renderPlacement` stops recording.
+    - `quickjs_and_host_share_one_validator`: `quickjsRunner` plus `renderPlacement` walks the tree once on the host.
+    - The existing law 2 tests in `src/__tests__/host-render.test.ts` and plan 023's custom-runner cases pass unchanged.
+
+- [ ] Task 3: Share one render across viewers with identical inputs (LF-29)
+  - Acceptance Criteria:
+    - Functional:
+      - A render is skipped today only against the placement's own `previous` (`src/host/render.ts:164-179`, R6 at `:249-255`). Two viewers with equal package, params, state, data, context and actions run the widget twice, though `renderKey` (`src/pack/hash.ts:479`) hashes exactly those inputs and a widget reads nothing else.
+      - `HostWiring.renderCache` is optional. With it, R8 and R9 run once per `(install, renderKey, limits)` and later calls reuse the validated tree body with their own `surfaceId` and `revision`.
+      - N viewers with equal inputs invoke the runner once, including N concurrent calls: the cache holds the in-flight render, not only the finished one.
+      - Viewers whose resolved data, context, params, state or action statuses differ never share a tree.
+      - A failed render is never stored. Concurrent callers of one in-flight render each receive its failure.
+      - The cache is scoped to the install object: a wiring whose `installs[catalogId]` is replaced does not hit entries of the old install. `renderKey` hashes the catalog id, not the catalog's content, so the cache must hold this itself.
+      - The shared tree keeps law 2: the body was accepted by the validator of Task 2, the framed tree is recorded only after its `surfaceId` and `revision` are checked, and `Served.validator` is that validator.
+      - A hit raises a `render-shared` `HostEvent` with the placement id and revision, never values.
+      - R6's own-`previous` skip still runs first, and `diffTrees` against `previous` still runs on a hit.
+      - The cache is bounded by entry count and evicts the least recently used.
+      - Spec §7.7 gains the step between R6 and R8, and says what "identical inputs" means.
+    - Performance: plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) (LF-41) already adds a 1,000-viewer row as a per-viewer baseline, with an assertion that viewers with different data never share a tree. This task adds no second bench. It runs that row with `renderCache()`, asserts one runner call for 1,000 viewers with equal inputs, and tightens the row's budget: the proposal is 0.5 ms CPU or less per shared viewer for R6 to R11 with `diffTrees` excluded, set from Task 1's baseline. The row with 1,000 different inputs shows no regression beyond the cache write.
+    - Code Quality: `renderCache()` is an opaque value like `verifiedPackages()` (`src/host/types.ts:37`): no public `get` or `set`, and no interface for a remote cache. Framing a body is one small function beside `checkTree`.
+    - Security: law 4. Sources are resolved as each viewer before the key is computed, and the key hashes the resolved data, so a hit cannot show a viewer data they did not resolve themselves. The security guide says that a hit can reveal by timing that another viewer has equal inputs, and that anything viewer-specific must be in `data`, `context` or `params` to keep trees apart.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`.
+      - `lean-build` — the smallest cache that meets the three acceptance bullets.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/host/render.ts:214-307`, `src/store/verified.ts` (the shape to mirror) and `src/pack/hash.ts:474-500`.
+    - Documentation Reviewed:
+      - Spec §7.7 R6 to R11, §8 (`renderKey`); `docs/host.md` "Wire it once" and "What stays yours"; `docs/localisation.md` (a widget that calls `Intl` is not deterministic across runtimes; within one process it is).
+      - Plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md), LF-28: the persisted record must be able to revive a tree that came from the cache, and Task 1 confirms that it can.
+    - Options Considered:
+      - A pluggable cache interface so a host can share renders across replicas — rejected for now: a tree read from another process must be validated again, which removes most of the saving. Recorded as a Further Action if the bench shows the runner call dominates.
+      - Key the cache on placement and data version supplied by the host — rejected: it moves the correctness of sharing to the host, and `renderKey` already proves equality.
+      - Share the whole `Served` — rejected: `Served` carries the placement, scope, patch and revision, which differ per viewer.
+    - Chosen Approach:
+      - An in-process cache of validated tree bodies on the wiring, with single flight, keyed by install identity, `renderKey` and limits.
+    - API Notes and Examples:
+      ```ts
+      import { renderCache, renderPlacement } from "@arnilo/liveframe/host";
+
+      const wiring = { store, runner, installs, resolve, renderCache: renderCache({ maxEntries: 256 }) };
+      await renderPlacement({ ...wiring, placementId, catalogId, viewer, context }); // runs the widget
+      await renderPlacement({ ...wiring, placementId, catalogId, viewer: other, context }); // equal inputs: reuses it
+      ```
+    - Files to Create/Edit:
+      - `src/host/render-cache.ts`: new; the cache and `renderCache()`.
+      - `src/host/render.ts`: the lookup between R6 and R8, framing, the event.
+      - `src/host/types.ts`: `HostWiring.renderCache`, the `render-shared` event.
+      - `src/host/index.ts`: export `renderCache`.
+      - The bench file that holds plan 049's 1,000-viewer row (tentative — named by Task 1's re-check): the cached variant and the tightened budget.
+      - `docs/spec.md` §7.7; `docs/host.md` (a "Share a render across viewers" section, and the event table); `docs/security.md`; `docs/model.md` "Performance"; `docs/adopters-0.5.md`; `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `added` for `renderCache` and the wiring field, `widened` for `HostEvent`.
+  - Test Cases to Write:
+    - `n_viewers_with_equal_inputs_invoke_the_runner_once`: sequential and concurrent, with a counting runner. Fails if the cache misses or two in-flight renders start.
+    - `viewers_with_different_data_never_share_a_tree`: one data value differs; two runner calls, two trees. Fails if the key ignores data. Repeated for context, params, state and action statuses.
+    - `a_shared_tree_carries_each_viewers_surface_and_revision`: fails if framing leaks another viewer's `surfaceId` or `revision`.
+    - `a_failed_render_is_not_cached`: the next call runs the widget again.
+    - `a_replaced_install_does_not_hit`: fails if the cache is keyed on the catalog id alone.
+    - `check_offered_accepts_an_intent_on_a_shared_tree`: fails if the framed tree is not recorded or the validator differs.
+    - `render_cache_is_bounded`: fails if entries grow past `maxEntries`.
+    - `render_shared_event_holds_no_values`: the frozen event has ids and a revision only.
+
+- [ ] Task 4: Send the isolated runner's configuration once per child (LF-32)
+  - Acceptance Criteria:
+    - Functional:
+      - `quickjsRunner` builds `JSON.stringify({ catalog, capabilities })` and sends it with every render (`packages/runner-quickjs/src/index.ts:167-185`; `RenderRequest.config` at `src/protocol.ts:15-16`).
+      - The host keeps the configuration text per `(catalog, capabilities)` object pair and sends it to a child once, under a key. A render names the key.
+      - A child that does not know the key (a new child, or an evicted entry) answers with a fixed "configuration unknown" message, and the host sends the configuration and repeats the render once. The widget author never sees this.
+      - The kept text is reused only for documents that are frozen, as `src/template/render.ts:453-462` does for templates. An unfrozen catalog is serialised per render, as today.
+      - With `reuse: "package"` the kept runtime still sees a stable configuration, so plan 034 Task 6's validator cache still hits.
+      - Trees and errors are byte-identical to before for every runner fixture.
+    - Performance: `bench/runner.bench.ts` reports bytes sent to the child per render and the existing medians. Bytes per render drop by the configuration's size after the first render. No existing budget row regresses (`:183-200`). The task records what remains per render with `reuse: "none"`: a new runtime still parses the configuration.
+    - Code Quality: the change is inside the package's private protocol (`protocol.ts`, `index.ts`, `child.ts`). The child's configuration table is bounded.
+    - Security: law 2. A stale or wrong configuration in the child can only make the child build a tree the host's validator rejects, because the host validates with its own install (Task 2). A test proves it with a child that is sent the wrong configuration.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md` (runners).
+      - `surgical-patch` — a protocol change with the fixtures as the regression proof.
+    - Library Documentation to Check Before Implementation:
+      - Bun 1.4.x `Bun.spawn` IPC (`ipc`, `send`), already used at `packages/runner-quickjs/src/index.ts:80-116`; `quickjs-emscripten-core` 0.32.0, no new API. No lookup was run for this plan: confirm the IPC message size behaviour with `find-docs` before the change.
+    - Documentation Reviewed:
+      - `packages/runner-quickjs/src/protocol.ts`, `child.ts`, `runtime.ts`; `plans/evidence/034-quickjs-validator.md`; `docs/packages.md:447-470`.
+    - Options Considered:
+      - A SHA-256 of the configuration as the key — rejected unless the baseline shows it is cheap: hashing a catalog per render costs what the change saves. A per-runner counter keyed on object identity is free.
+      - Send the configuration at child start — rejected: one runner serves several installs, and the runner does not know them until a render names one.
+    - Chosen Approach:
+      - A `configure` message per child and key, as `workerRunner` already does for its worker (`src/preview/worker/runner.ts:196-199`).
+    - API Notes and Examples:
+      ```ts
+      // packages/runner-quickjs/src/protocol.ts (private)
+      type ConfigureRequest = { type: "configure"; key: number; config: string };
+      type RenderRequest = { type: "render"; id: number; configKey: number; /* …code, libraries, request, limits, key? */ };
+      ```
+    - Files to Create/Edit:
+      - `packages/runner-quickjs/src/protocol.ts`, `index.ts`, `child.ts`, `runtime.ts`: the message, the host's sent-set per child, the child's table.
+      - `packages/runner-quickjs/src/__tests__/runner.test.ts`: the cases below.
+      - `bench/runner.bench.ts`: the bytes row.
+      - `packages/runner-quickjs/README.md`, `docs/packages.md` ("Runner limits and ownership"): what is sent once.
+  - Test Cases to Write:
+    - `configuration_is_sent_once_per_child`: an IPC spy counts one `configure` for 20 renders of one install. Fails if every render carries it.
+    - `a_replaced_child_is_configured_again`: after a kill, the next render succeeds. Fails if the host believes the new child is configured.
+    - `two_installs_share_one_child`: renders alternate between two catalogs and each tree matches its own.
+    - `a_wrong_configuration_yields_a_rejected_tree`: the child is given another catalog; the host returns typed errors, not a tree.
+    - `runner_suite_passes` (existing, with `isolation: true`).
+
+- [ ] Task 5: Let a runner take a batch with `Runner.renderMany` (LF-32)
+  - Acceptance Criteria:
+    - Functional:
+      - `Runner` has one call (`src/preview/runner.ts:26-28`), so a page of N widgets crosses the runner boundary N times.
+      - `Runner.renderMany?(jobs)` is optional and returns one `Result<UiTree>` per job, in order. A failed, stopped or killed job changes no other job's result.
+      - `renderAll(runner, jobs)` uses `renderMany` when the runner has it and one `render` per job otherwise. A wrong-length or non-array answer makes every job `render-failed` with a fixed message, as `runWidget` does for one render (`src/host/render.ts:120-135`).
+      - The host validates every tree of a batch itself (R9), each against its own package's validator.
+      - `renderPlacements` (plan 045, LF-30) calls `renderAll` for the placements of one page. `renderPlacement` is unchanged.
+      - `quickjsRunner` implements `renderMany`: one message carries the batch, answers come back per job, and a job that is killed is reported as `limit-exceeded` while the rest run on the replacement child.
+      - `runnerSuite({ renderMany: true })` adds the batch cases and fails closed when the runner has no `renderMany`.
+      - Spec §7.5 gains the optional member and its three rules: order, independence, host validation.
+    - Performance: `bench/runner.bench.ts` reports a twelve-widget page through `render` twelve times and through one `renderMany`, for `reuse: "none"` and `"package"`. The batch must not be slower. The gain is recorded, not assumed.
+    - Code Quality: one optional interface member and one helper. No runner other than `quickjsRunner` gains an implementation unless the bench shows a gain for it.
+    - Security: law 2. A batch is N untrusted answers, and each is validated on the host. A test returns one forged tree inside a batch and shows only that job rejected.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`; `references/conformance.md` for the suite.
+      - `typescript-advanced-types` — not needed; the types are plain.
+    - Library Documentation to Check Before Implementation:
+      - none new; Bun IPC as in Task 4.
+    - Documentation Reviewed:
+      - Spec §7.5 (the `Runner` contract, rules 1 to 3) and §13 (`runnerSuite`); `src/conformance/runner.ts:12-110`; `docs/conformance.md` "Prove a runner"; `conformance/runner/fixtures.json`.
+      - Plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md), LF-30 (`renderPlacements`).
+    - Options Considered:
+      - A required `renderMany` — rejected: it breaks every custom runner for a gain only some runners have.
+      - A streaming or async-iterator form — rejected: the host needs every tree before it answers a page, and an array is simpler to check.
+      - Leave batching to the adopter's runner with no contract — rejected: `renderPlacements` could not use it, and the request notes an adopter building on the kit needs a batch contract.
+    - Chosen Approach:
+      - An optional method plus a helper, proved by an opt-in suite tier in the way `isolation: true` is.
+    - API Notes and Examples:
+      ```ts
+      type RenderJob = { readonly pkg: WidgetPackage; readonly inputs: WidgetInputs; readonly options: RunnerOptions };
+      interface Runner {
+        render(pkg: WidgetPackage, inputs: WidgetInputs, options: RunnerOptions): Promise<Result<UiTree>>;
+        renderMany?(jobs: readonly RenderJob[]): Promise<readonly Result<UiTree>[]>;
+      }
+      function renderAll(runner: Runner, jobs: readonly RenderJob[]): Promise<readonly Result<UiTree>[]>;
+      ```
+    - Files to Create/Edit:
+      - `src/preview/runner.ts`: `RenderJob`, the optional member, `renderAll`. `src/preview/index.ts`: exports.
+      - `src/host/render.ts` or the file that holds `renderPlacements` after plan 049 (tentative — named by Task 1's re-check): call `renderAll`.
+      - `packages/runner-quickjs/src/index.ts`, `protocol.ts`, `child.ts`: the batch message.
+      - `src/conformance/runner.ts`: the `renderMany` option and cases. `src/conformance/runner-fixtures.ts` only if a new probe is needed (tentative).
+      - `packages/runner-quickjs/src/__tests__/runner-suite.test.ts`: run with `renderMany: true`.
+      - `docs/spec.md` §7.5, §13; `docs/packages.md` ("Build a runner with the kit"); `docs/conformance.md`; `docs/adopters-0.5.md`; `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `added` (`RenderJob`, `renderAll`), `widened` (`Runner`, `RunnerSuiteOptions`).
+  - Test Cases to Write:
+    - `render_many_answers_in_job_order`: results equal one `render` per job. Fails if answers are reordered.
+    - `a_failing_job_does_not_fail_the_batch`: one job throws; the others return trees.
+    - `a_held_job_is_stopped_and_the_rest_answer` (isolation tier): fails if a kill loses queued jobs.
+    - `an_empty_batch_returns_an_empty_list`.
+    - `render_all_falls_back_to_render`: a runner without `renderMany` gets N `render` calls.
+    - `a_malformed_batch_answer_fails_every_job`: wrong length and a non-array.
+    - `a_forged_tree_in_a_batch_is_rejected_alone`: host validation per job.
+    - `runner_suite_with_render_many_fails_closed_without_it`: a mutant runner with no method fails the suite.
+
+- [ ] Task 6: Render concurrently in the QuickJS runner (backlog "Render concurrently in the QuickJS runner"; LF-32)
+  - Acceptance Criteria:
+    - Functional:
+      - `quickjsRunner` owns one child and one promise chain (`packages/runner-quickjs/src/index.ts:201-212`), so a held render stalls every render behind it by `timeoutMs` plus 100 ms plus about 250 ms for the replacement child (`packages/runner-quickjs/README.md:41`).
+      - A `concurrency` option (default 1, bounded) starts that many children. Each has its own queue and is killed and replaced on its own.
+      - A render goes to an idle child. With `reuse: "package"` it prefers a child that already holds the package's runtime, and `maxRuntimes` applies per child.
+      - `renderMany` spreads a batch across the children.
+      - `close()` stops every child, and the exit handler kills all of them.
+      - `runnerSuite({ concurrent: true })` holds one render and asks for another: the second must answer before the first is stopped. The option fails closed for a runner that serialises.
+      - With `concurrency: 1` the behaviour and every existing fixture are unchanged.
+    - Performance: `bench/runner.bench.ts` reports "second render while one is held" at concurrency 1 and 2. At 2 it must finish in under the hold's `timeoutMs`. Throughput rows are Task 7's.
+    - Code Quality: the single-child code becomes one unit used N times. No scheduler beyond "idle first, then shortest queue".
+    - Security: law 1 and the isolation claims of spec §7.5. Each child is its own process with its own limits, and the isolation tier of `runnerSuite` runs at `concurrency: 2`. One hostile widget can still hold one child for `timeoutMs`, and the docs say what bound that leaves.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md`.
+      - `lean-build` — a pool with the fewest moving parts.
+    - Library Documentation to Check Before Implementation:
+      - Bun 1.4.x `Bun.spawn` (`ipc`, `onExit`, `kill`), as used at `packages/runner-quickjs/src/index.ts:80-116` and `:148`. Confirm with `find-docs` that several IPC children per parent need no extra handling.
+    - Documentation Reviewed:
+      - `plans/backlog.md` "Render concurrently in the QuickJS runner" (source: plan 031 Task 8, `plans/evidence/031-impact-analysis.md` F2); `docs/security.md` "What the QuickJS runner isolates"; `bench/runner.bench.ts:102-122` (cold start 60 ms, recovery 300 ms budgets).
+    - Options Considered:
+      - Several runtimes inside one child — rejected: one native hold still blocks the process, which is the case the backlog entry exists for.
+      - Tell hosts to create several runners and route themselves (today's advice) — rejected: every multi-user host then builds the same pool.
+      - One child per render — rejected: cold start is about 16 ms plus engine warm-up of 100 ms or more (`docs/packages.md:456`).
+    - Chosen Approach:
+      - A fixed pool inside the runner, opt-in through `concurrency`.
+    - API Notes and Examples:
+      ```ts
+      const runner = await quickjsRunner({ concurrency: 4, reuse: "package", timeoutMs: 250 });
+      ```
+    - Files to Create/Edit:
+      - `packages/runner-quickjs/src/index.ts`: the pool; `QuickJsRunnerOptions.concurrency`.
+      - `src/conformance/runner.ts`: the `concurrent` option and case.
+      - `packages/runner-quickjs/src/__tests__/runner.test.ts`, `runner-suite.test.ts`: the cases below.
+      - `packages/runner-quickjs/README.md` (replace "Renders run one at a time"), `docs/packages.md` ("Choosing a runner", "Runner limits and ownership"), `docs/security.md`, `docs/conformance.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0-runner-quickjs.json`: `widened` options; core register: `widened` `RunnerSuiteOptions`.
+      - `plans/backlog.md`: close the entry.
+  - Test Cases to Write:
+    - `a_held_render_does_not_delay_another_at_concurrency_two`: fails if renders share one chain.
+    - `each_child_is_replaced_on_its_own`: killing one child leaves the other's in-flight render intact.
+    - `package_reuse_prefers_the_child_that_holds_the_runtime`: module state survives when the child is idle.
+    - `close_stops_every_child`: no child process remains.
+    - `concurrency_one_matches_the_fixtures` (existing suite, unchanged).
+    - `runner_suite_concurrent_fails_a_serial_runner`: a mutant that serialises fails the new case.
+
+- [ ] Task 7: Publish a kit-only bench and a throughput bench (LF-32)
+  - Acceptance Criteria:
+    - Functional:
+      - A bench reports renders per second at concurrency 1, 4 and 16 for `quickjsRunner` with `reuse: "none"` and `"package"`, on the `smallest` and `agent-home` packages. (The request's acceptance.)
+      - A kit-only bench reports the cost of `renderModule` from `/runner-kit` with no sandbox around it, and of the same call through `runner-kit.bundle.js`: the first render with a new configuration (parse and validator compile) and warm renders per scenario, in ms and µs per node. An adopter's own runner subtracts this from its total to see what its sandbox costs.
+      - `docs/packages.md` "Build a runner with the kit" publishes the baseline table with the machine and load, and says how to run the bench against an installed package.
+      - Both benches run in `bun run bench`.
+    - Performance: the kit-only rows are gated in CPU time with budgets set from the first quiet run. The throughput rows are wall-clock: they are reported, and gated only as a ratio (concurrency 4 at least twice concurrency 1 when the host has 8 or more cores, otherwise reported as not gated).
+    - Code Quality: the benches use `bench/metrics.ts` `budget` and `metric`, like the others. No new harness.
+    - Security: n/a — measurement only. The benches run packaged fixtures, never author code from outside the repository.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — the bench conventions of plan 033 Task 9 and plan 036.
+      - `verify-and-stop` — the task ends at recorded numbers.
+    - Library Documentation to Check Before Implementation:
+      - none; read `bench/runner.bench.ts`, `bench/metrics.ts`, `bench/stats.ts` and `docs/packages.md:530-620`.
+    - Documentation Reviewed:
+      - `decision-logs/2026-11-08-2310-isolated-runner-starter-and-workspace.md` (the runner budgets); `plans/evidence/040-bench-attempt-best.md` (the quiet-host record); plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md), LF-41 (the adopter-scale benches and the quiet-host rule this bench follows).
+    - Options Considered:
+      - Gate absolute renders per second — rejected: wall-clock throughput on a shared host decides nothing (plan 033 G1).
+      - Benchmark the kit inside QuickJS only — rejected: that is the QuickJS runner's own row; an adopter with another engine needs the engine-free figure.
+    - Chosen Approach:
+      - Two files: `bench/runner-kit.bench.ts` (CPU, gated) and throughput rows in `bench/runner.bench.ts` (wall-clock, ratio-gated).
+    - API Notes and Examples:
+      ```bash
+      bun --conditions liveframe:source bench/runner-kit.bench.ts
+      bun --conditions liveframe:source bench/runner.bench.ts
+      ```
+    - Files to Create/Edit:
+      - `bench/runner-kit.bench.ts`: new. `bench/runner.bench.ts`: throughput rows.
+      - `package.json`: the `bench` script.
+      - `docs/packages.md`, `packages/runner-quickjs/README.md`, `docs/model.md` "Performance": the tables.
+      - `plans/evidence/050-baseline.md`: the "after" columns.
+  - Test Cases to Write:
+    - none under `bun run check`. The bench's own `budget` lines are the gate: `runner_kit_warm_render_within_budget`, `runner_kit_bundle_matches_source_within_10_percent`, `quickjs_throughput_scales_with_concurrency`.
+
+- [ ] Task 8: Add per-prop and array-splice patch operations (LF-38)
+  - Acceptance Criteria:
+    - Functional:
+      - A `set` operation carries a node's whole props (`src/validate/patch.ts:207-221`; `PatchOp` at `src/formats/tree-patch.ts:8-12`). A chart whose points live in one prop re-sends the full array for one point.
+      - Two operations are added to `liveframe/tree-patch/1`: `prop` sets or deletes the value at a pointer inside one node's `props`, and `splice` removes and inserts items in an array at a pointer inside one node's `props`.
+      - Finding to settle in Task 1: a splice on a top-level array prop does not cover the request's own example. The starter `chart` keeps its points in `series[i].values` (`packages/starter/src/catalog.json`, `chart`), so the pointer must reach inside a prop. The proposal is a JSON Pointer of at most 8 segments.
+      - `applyPatch` rejects, atomically and with a pointer into the patch: an unknown node (`not-found`), a pointer that does not resolve, a pointer outside `props`, a `__proto__`, `constructor` or `prototype` segment, a `splice` target that is not an array, an index or count outside the array, and more than 8 segments (`invalid-document`).
+      - The applied tree is still validated before it is accepted (spec §9.1 rule 3). With `validatePatched` (plan 046, LF-35) a `prop` or `splice` marks its node as touched. Whether the touched node's array is checked whole or only the inserted items against the `items` schema and the array bounds is decided in Task 1 from the baseline; whole-node validation is the correct default.
+      - `diffTrees(prev, next, { fine: true })` emits `prop` when only props differ and `splice` when one array differs by a single contiguous run. Without the option its output is byte-identical to today, so `conformance/patch/diff.json` does not change.
+      - A host opts in per wiring or session, and the host guide says a client older than 0.5.0 rejects the new operations and needs whole `set` operations or a whole tree.
+      - New vectors in `conformance/patch/fine.json` hold `{ name, prev, next, patch }` for each operation and each rejection, and the patch cases under `conformance/corpus/` gain the new operations. (The request's acceptance.)
+      - Patch bytes and apply time for a one-point update of the starter `chart` at its caps (4 series of 100 values) are recorded for the whole `set` and the fine form. (The request's acceptance.)
+      - Spec §9.1 lists the two operations and their rules. `schemas/tree-patch.json` is regenerated.
+    - Performance: `diffTrees` with the option off costs the same (`bench/host.bench.ts`, `bench/validator.bench.ts`). With it on, the extra comparison is bounded by the size of the differing prop. The fine patch is never larger than the `set` it replaces: `diffTrees` falls back to `set` when it would be.
+    - Code Quality: the two operations are two branches in `edit` (`src/validate/patch.ts:97-127`) and two alternatives in `treePatchSchema` (`src/formats/tree-patch.ts:56-70`). `difference` (`src/validate/difference.ts`) already returns the first differing pointer and is reused.
+    - Security: law 2. A fine operation is data applied structurally and the result is validated whole or by `validatePatched`; it gives no path around the prop's schema, its bounds or the URL rules. Prototype keys are refused, as LF-27 refuses them for element sections.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md` (format chores, corpus, vectors).
+      - `lean-build` — two operations, no general JSON Patch.
+    - Library Documentation to Check Before Implementation:
+      - none; RFC 6901 (JSON Pointer) for the escape rules, which `src/formats/capabilities.ts` `at` already implements.
+    - Documentation Reviewed:
+      - Spec §9.1; `docs/conformance.md` "Tree-diff vectors"; `docs/formats.md` (tree patches); `src/__tests__/patch-differential.test.ts`; plan 021 (`diffTrees` and `applyPatch`, CL-15) and `decision-logs/2026-10-30-1914-release-0-2-1-scope-and-patch-content.md`.
+      - Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md), LF-35 and LF-36: the stream's append patch and `validatePatched` must both understand the new operations.
+    - Options Considered:
+      - RFC 6902 JSON Patch on the whole tree — rejected: it addresses nodes by position, and the format addresses them by id so that patches survive reordering.
+      - A top-level `splice` only — rejected: see the finding above.
+      - A new format id `liveframe/tree-patch/2` — rejected: optional additions to `/1` are how every earlier addition shipped, and an older reader rejects them fail-closed.
+      - Emit fine operations by default — rejected: it changes the existing vectors and breaks older clients.
+    - Chosen Approach:
+      - Two additive operations with a bounded pointer, emitted only on request.
+    - API Notes and Examples:
+      ```ts
+      type PatchOp =
+        | /* set, insert, remove, move — unchanged */
+        | { readonly op: "prop"; readonly id: string; readonly path: string; readonly value?: Json } // no value: delete the member
+        | { readonly op: "splice"; readonly id: string; readonly path: string;
+            readonly index: number; readonly remove: number; readonly items?: readonly Json[] };
+
+      // One new point on the first series:
+      { "op": "splice", "id": "chart", "path": "/series/0/values", "index": 100, "remove": 0, "items": [42] }
+      ```
+    - Files to Create/Edit:
+      - `src/formats/tree-patch.ts`: the type and schema. `schemas/tree-patch.json`: regenerated.
+      - `src/validate/patch.ts`: `edit` branches; the `diffTrees` option.
+      - `src/host/types.ts`, `src/host/render.ts` (or the session file after plan 049, tentative): the opt-in.
+      - The `validatePatched` file from plan 046 (tentative — named by Task 1's re-check): the touched-node rule.
+      - `conformance/patch/fine.json`: new. `conformance/corpus/`: new patch cases. `src/__tests__/corpus.test.ts`, `tree-patch.test.ts`, `patch-differential.test.ts`: read them.
+      - `bench/validator.bench.ts` or `bench/streaming.bench.ts`: the chart row.
+      - `docs/spec.md` §9.1; `docs/formats.md`; `docs/conformance.md`; `docs/host.md`; `docs/adopters-0.5.md`; `CHANGELOG.md`.
+      - `scripts/release/api/register-0.5.0.json`: `widened` (`PatchOp`, `diffTrees`), `added` (the vector file), the schema entry.
+  - Test Cases to Write:
+    - `prop_sets_and_deletes_one_member`: fails if siblings of the member change.
+    - `splice_inserts_and_removes_in_a_nested_array`: the chart example above.
+    - `fine_ops_reject_each_malformed_case`: one assertion per rejection listed, each with its pointer, and the base tree unchanged.
+    - `fine_ops_cannot_bypass_the_prop_schema`: a splice past `maxItems` applies structurally and the validation of the result rejects it.
+    - `diff_trees_default_output_is_unchanged`: the existing vectors pass byte for byte.
+    - `diff_then_apply_round_trips_with_fine_ops`: a seeded differential over generated trees, `applyPatch(prev, diffTrees(prev, next, { fine: true }))` deep-equals `next`.
+    - `diff_trees_falls_back_to_set_when_fine_is_larger`.
+    - `tree_patch_schema_and_type_agree_on_fine_ops`: the JSON Schema accepts what the checker accepts.
+    - `validate_patched_equals_whole_validation_for_fine_ops`: errors included.
+
+- [ ] Task 9: Extend the carried index to the new operations and stop copying child arrays per operation (LF-38)
+  - Acceptance Criteria:
+    - Functional:
+      - In 0.4.0 `applyPatch` copies the base's index (`src/validate/patch.ts:51`), rebuilds the parent's child array for every operation (`:64-67`, and the copies in `edit` at `:104-121`), and leaves the result with no index, so the next apply and the next `findNode` walk the whole tree again (`indexTree` at `:9-24`).
+      - **Amended by plan 046 Task 10 (2026-11-30).** The 0.4.0 description above is stale. `applyPatch` is now `applyIndexed` (`src/validate/patch.ts`): its path copy slices a children array and replaces one child by identity, its insert slices rather than spreads, and its index entries are `{ node, parentId }`. The carried index is `patch.ts`'s per-tree cache, kept for the result by `keepIndex` only when `validatePatched` accepts on a known base. It is not in the acceptance record, which holds the id set. Add `bench/stream-loop.bench.ts`'s coalesced 4,003-node client row to this task's before and after. Plan 046's sweep measured it at about 16 to 18 ms per update against 7 to 14 on plan 046's base, with equal totals (`plans/evidence/046-impact-analysis.md` F10). The cause is unverified, and a per-insert slice of one long child array is the first suspect.
+      - Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) (LF-35) already carries the id index from one applied tree to the next inside its acceptance record. This task does not build a second index. It extends 046's index to `prop` and `splice` (Task 8), which replace a node without changing any id, and proves the chain with them. If Task 1's re-check finds a path where the index is still rebuilt, this task closes it in 046's structure.
+      - **Amended 2026-12-04 (the owner's performance audit).** The copies are now measured on the client. `applyIndexed` opens with `new Map(indexTree(base))` (`src/validate/patch.ts:81`) and `seedFrom` with `new Set(known.ids)` and `new Set(known.gated)` (`src/validate/patched.ts:208-209`), so a one-row patch at 4,994 nodes copies about 5,000 map entries and 5,000 set members. In a Chromium profile of a one-row `<Surface>` update at that size, `applyIndexed` was 23.0% of the update's CPU and `seedFrom` 1.8%, and the copies are garbage on every patch of a stream. The decision the every-change handoff left to this task is therefore taken as a requirement: on a known base, the result takes the base's index and id sets and changes them for what left and what arrived, so the work grows with the patch. A base that is used again (a second apply, `findNode`, `checkOffered`, or a re-accept by `acceptedWithin`) rebuilds its own index and record, and gives the original answers. A failed application hands nothing on and leaves the base's index and record as they were. If the hand-on cannot keep those two rules, the task records why and keeps the copy for the path that breaks them.
+      - After a chain of applies that mixes the old and new operations, the tree has been indexed once.
+      - Within one application a parent's child array is copied at most once, however many operations touch it.
+      - The base tree is never mutated, an untouched subtree is still shared by identity, and a failed application exposes no partial result (spec §9.1 rules 1 and 2). If the base's index is handed on to the result, a later use of the base rebuilds its own index.
+      - Results are identical to the current implementation for every vector and for a seeded stream of generated patches, errors included.
+    - Performance: `bench/validator.bench.ts` gains "200 operations on 5,000 rows" (audit run: 6 ms) and "100 chained one-row applies at 4,900 nodes", in CPU time. The proposal is at most 2 ms for the first and no whole-tree walk after the first apply for the second; both budgets are set from Task 1's baseline. `findNode` on an applied tree does not walk the tree. Added 2026-12-04: `bench/patched.bench.ts`'s one-row accept at 4,900 nodes is re-measured and its 1 ms gate tightened from Task 1's baseline; the one-row update rows of plan 057's `bench/surface-cost.bench.ts` are reported before and after in Chromium; and `bench/stream-e2e.bench.ts`'s every-change row is gated under 500 ms or the record says why not, as the handoff asks.
+    - Code Quality: the change stays inside `src/validate/patch.ts`, `src/validate/patched.ts` and plan 046's record. One index, one owner. No new export and no register entry.
+    - Security: law 2. Behaviour is unchanged, and the applied tree is still validated before it is served. A stale index must never resolve an id to a removed node: `checkOffered` reads `findNode` (`src/validate/offered.ts:46`), so a test removes a node and checks that an intent on it is `not-found`.
+  - Approach:
+    - Skills to Use:
+      - `safe-refactor` — pin behaviour with the differential test, then change the structure.
+      - `liveframe-execution` — `references/formats.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/validate/patch.ts:1-149` and `src/__tests__/fixtures/diff-trees-0.2.2.ts` (the pattern for keeping an old implementation as a test oracle).
+    - Documentation Reviewed:
+      - Spec §9.1; plan 024 (the measured `diffTrees` hot spots, `plans/evidence/024-hot-spots.ts`); plan 046, LF-35 (the acceptance record, its totals and its carried index).
+    - Options Considered:
+      - A second index owned by `applyPatch` — rejected: plan 046 already carries one, and two indexes of one tree can disagree.
+      - Mutate the tree in place — rejected: callers hold `previous`, and `diffTrees` and `<Surface>` reuse rely on identity.
+    - Chosen Approach:
+      - Reuse 046's carried index for every operation, and keep one private child array per touched parent for the length of one application.
+    - API Notes and Examples: n/a — no public change.
+    - Files to Create/Edit:
+      - `src/validate/patch.ts` and plan 046's record module (tentative — named by Task 1's re-check): the new operations in the carried index, and the per-parent working arrays.
+      - `src/__tests__/fixtures/apply-patch-before-050.ts`: the old implementation, as the oracle.
+      - `src/__tests__/patch-differential.test.ts`, `tree-patch.test.ts`, `offered.test.ts`: the cases below.
+      - `bench/validator.bench.ts`: the two rows. `plans/evidence/050-baseline.md`: the "after" columns.
+  - Test Cases to Write:
+    - `apply_patch_matches_the_0_5_0_implementation`: seeded patch streams, results and errors equal. Fails on any behavioural drift.
+    - `a_chain_of_applies_indexes_once`: a counter on the tree walk. Fails if each apply re-indexes.
+    - `the_base_is_still_usable_after_an_apply`: `findNode` and a second `applyPatch` on the base give the original answers.
+    - `a_failed_apply_leaves_no_index_on_anything`: atomicity.
+    - `an_intent_on_a_removed_node_is_not_found_after_an_apply`: the stale-index guard.
+    - `untouched_subtrees_keep_their_identity`.
+    - `a_one_row_patch_on_a_known_base_copies_no_index_and_no_id_set` (added 2026-12-04): an operation count over the index and the id sets in `src/__tests__/patched.test.ts`. Fails if an apply does work that grows with the tree.
+    - `a_base_reused_after_its_index_was_handed_on_gives_the_original_answers` (added 2026-12-04): a second `validatePatched`, a `findNode` and an `acceptedWithin` on the base after the hand-on. Fails if the base reads the result's index or record.
+    - `a_rejected_patch_leaves_the_base_index_and_record_untouched` (added 2026-12-04): fails if a failed apply consumed them.
+
+- [ ] Task 9a: Take the fixed per-node costs out of `render()` (the 2026-12-04 audit)
+  - Acceptance Criteria:
+    - Functional:
+      - Today `render()` builds every node's id with `encodeSegment`, which calls `encodeURIComponent` and then `replaceAll("%3A", ":")` whatever the key holds (`src/validate/structure.ts:14-16`, called at `src/sdk/render.ts:864` and `:988`). On the 4,994-node queue of `bench/fixtures/scale.ts` it was 8.1% of `render()`'s CPU in the audit's profile. Most keys are words, numbers and `row:4812`-style ids that the grammar leaves as they are.
+      - `encodeSegment` returns the segment itself when every character is one the key-path grammar keeps (`keyPath`, `src/validate/structure.ts:8`: letters, digits and `_.!~*'():-`), and encodes as today otherwise. The result is equal to today's for every string, so every id, every stored document and every conformance vector is unchanged.
+      - The same profile showed `Object.freeze` at 7.8% of `render()`, almost all from `createElement` (`src/sdk/elements.ts`), with the input copy (`src/sdk/render.ts:644`) and intents (`src/sdk/intents.ts:66-70`) behind it. Spec §7.2 requires frozen elements, intents and inputs, so no freeze the spec names is removed. The task counts freezes per emitted node on the cap queue and removes only a freeze of an object that nothing outside `render()` can reach, or a second freeze of an object already frozen. If there is none, the count and the reason are recorded and nothing changes.
+    - Performance: `bench/scale.bench.ts`'s cap `render()` row (15.36–15.81 ms, budget 32 ms) and `bench/render.bench.ts`'s 3 µs per node rows are reported before and after with `bench/ab.ts`. The proposal is at least 5% on the cap row from the encoding alone; the budget is tightened only if the owner confirms it from the new figures.
+    - Code Quality: one early return in `encodeSegment`, using a character-class test beside `keyPath`. No second encoder. No export and no register entry.
+    - Security: law 2 — ids stay the encoded key paths the validator's `keyPath` grammar accepts, and a differential test proves the fast path and `encodeURIComponent` agree on every code point the grammar keeps and on a seeded set of other strings. Frozen elements, intents and inputs stay frozen: a test mutates each and expects the throw.
+  - Approach:
+    - Skills to Use:
+      - `surgical-patch` — one function and one measured count.
+      - `liveframe-execution` — `references/sdk.md`.
+    - Library Documentation to Check Before Implementation:
+      - ECMAScript `encodeURIComponent` (MDN): the characters it leaves unescaped are `A–Z a–z 0–9 - _ . ! ~ * ' ( )`. With the colon the function restores, that is exactly the grammar's kept set.
+    - Documentation Reviewed:
+      - Spec §7.1 (key-path ids; "a key `row:4812` keeps its colon") and §7.2 (frozen inputs, elements and intents); `decision-logs/2026-10-22-1540-typescript-runtime-render-budget.md` (the 3 µs per node budget); `plans/evidence/049-scale-baseline.md` § "Scale rows".
+    - Options Considered:
+      - Cache encoded segments in a map — rejected: row keys are mostly distinct, so the map grows with the data and saves little.
+      - Stop freezing elements outside development — rejected: spec §7.2 states they are frozen, and a widget that mutates an element would behave differently in production.
+    - Chosen Approach:
+      - A test of the kept character class before encoding, and a freeze removed only where the count proves it redundant.
+    - API Notes and Examples:
+      ```ts
+      const plain = /^[a-zA-Z0-9_.!~*'():-]*$/;
+      export const encodeSegment = (segment: string): string =>
+        plain.test(segment) ? segment : encodeURIComponent(segment).replaceAll("%3A", ":");
+      ```
+    - Files to Create/Edit:
+      - `src/validate/structure.ts`: `encodeSegment`.
+      - `src/sdk/elements.ts`, `src/sdk/render.ts`, `src/sdk/intents.ts` (tentative — only if the count finds a redundant freeze).
+      - `src/__tests__/sdk-render.test.tsx`, `src/__tests__/sdk-elements.test.ts`: the cases below.
+      - `plans/evidence/050-baseline.md`: the "after" columns and the freeze count by caller.
+  - Test Cases to Write:
+    - `encode_segment_matches_encode_uri_component_for_every_kept_character_and_a_seeded_set`: every ASCII code point, a seeded set of strings with spaces, `/`, `%`, CJK and lone surrogates (which must still throw as today). Fails on any difference from the old expression.
+    - `render_ids_are_unchanged_for_the_proof_widgets`: every proof scenario's ids against the recorded trees. Fails if an id changes.
+    - `elements_intents_and_inputs_are_still_frozen`: a mutation of each throws. Fails if a freeze the spec names was removed.
+
+- [ ] Task 10: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional: `plans/evidence/050-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to `plans/backlog.md` and Further Actions.
+    - Performance: the sweep lists every row of `plans/evidence/050-baseline.md` before and after, with host load, and says which budgets were proved on a quiet host.
+    - Code Quality: the sweep checks that every register entry has a changelog line, that no file under `conformance/` that existed before plan 050 changed, and that the three validator caches are one.
+    - Security: the sweep states, per task, the law it touches and the rejection test that holds it, and re-reads `docs/security.md` against the shared render cache and the pooled runner.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis".
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; Task 1's decision and design note.
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One sweep after Task 9a. It includes the demo host (does it use `renderCache`, `renderMany` or fine operations, and should it), the client transport helper of plan 045 (LF-62) and the reference-host record for Synapta's `deno_core` runner.
+    - API Notes and Examples:
+      ```bash
+      bun run check && bun run bench && bun run demo:test && bun run guide:test
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/050-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `bun run check`
+- `bun run bench` (on a host that meets the quiet rule plan 049 settles; otherwise record the load with the run)
+- `bun test --conditions liveframe:source ./src/__tests__/api-stability.test.ts ./src/__tests__/host-render.test.ts ./src/__tests__/offered.test.ts ./src/__tests__/tree-patch.test.ts ./src/__tests__/patch-differential.test.ts ./src/__tests__/corpus.test.ts ./packages/runner-quickjs/src/__tests__/runner.test.ts ./packages/runner-quickjs/src/__tests__/runner-suite.test.ts`
+- `bun --conditions liveframe:source bench/runner-kit.bench.ts` and `bench/runner.bench.ts`, and the bench file that holds the 1,000-viewer row
+- `bun run bench --only patched,stream-e2e,render,scale` (Tasks 9 and 9a), and plan 057's `surface-cost` stage if it exists by then
+- `bun run demo:test` and `bun run guide:test`
+- `bun run release:gate`
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.

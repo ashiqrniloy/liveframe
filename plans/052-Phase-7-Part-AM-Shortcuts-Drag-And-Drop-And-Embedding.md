@@ -1,0 +1,504 @@
+# Phase 7 Part AM: Shortcuts, Drag and Drop, and Embedding
+
+Depends on: plan [041](041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md) Task 1 (the scope decision placed these items in 0.6.0, which now ships as 0.5.0), plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) Task 1 (the 0.5.0 scope-extension decision; `register-0.5.0*.json`, `docs/migration-0.5.md` and `docs/adopters-0.5.md` exist from plan 043), plan [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) (LF-50: the framework-free overlay helpers and the announcement queue that Tasks 5, 8 and 9 use) and plan [044](044-Phase-7-Part-AE-Intent-Boundary.md) (LF-22, LF-23, LF-42: the intent origin and the emit queue that a shortcut and a drop go through). Followed by plan [053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md), whose nested-surface isolation (LF-52) builds on the isolation mode of Task 6. Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md), LF-46, LF-47 and LF-40.
+
+## Objectives
+
+- Approve one design for shortcuts, drag and drop, and embedding before any of them is built, and re-check this plan's citations against the tree after plan 049.
+- Let a node declare keyboard shortcuts as data, from a closed key grammar, each raising an event the node already offers.
+- Let the surface own shortcut dispatch, scope, conflicts and the text-input rule, and expose the list of shortcuts on screen.
+- Let a tree declare drag sources, drop targets and reorderable collections as data, with a host check that accepts only payloads the served tree offered.
+- Give primitive authors framework-free pointer and keyboard helpers for drag, drop and reorder, so keyboard reordering is never optional.
+- Make `/dom` work inside a shadow root, and offer an isolation mode that keeps a host page's CSS out of a surface and a surface's sheets out of the host page.
+- Ship a packaged `<lf-surface>` custom element over `/dom`, and a DOM registry for the starter kinds.
+
+## Expected Outcome
+
+- `plans/evidence/052-interaction-embedding-design.md` and an approved decision log fix the wire forms, validation rules, limits, isolation contract and spec text for every item below.
+- A button node carries `keys: { "mod+s": { "event": "onPress" } }`. Pressing the chord with focus in the surface raises the same intent a click does, with the same origin, confirmation and host checks.
+- A shortcut never fires from a text input without a modifier, during composition, on a disabled or inert node, or for an event that carries a value.
+- `snapshot().shortcuts` lists every shortcut on screen, so an app can draw a shortcut sheet.
+- A drop raises one intent that carries a payload some drag source in the served tree offered; `checkOffered` refuses any other value. A reorder raises one intent that carries the moved child and its new neighbour.
+- Reorder and drop work from the keyboard through helpers the library ships, and `rendererBrowserSuite()` and `domRendererBrowserSuite()` fail a renderer where they do not.
+- `defineSurfaceElement()` registers `<lf-surface>`. In shadow mode a page with hostile global CSS draws a conformant surface, and no surface sheet is added to the page's document.
+- `@arnilo/liveframe-starter/dom` exports DOM implementations for every starter kind and passes `domRendererBrowserSuite()` inside the element.
+
+This plan implements the keyboard, drag-and-drop and embedding part of the work added to 0.5.0 in roadmap Phase 7. Shortcuts and drag and drop add optional fields to the existing `/1` formats, as 0.4.0's interaction additions did: an older validator rejects them fail-closed. Embedding adds one subpath to the core and one to the starter. The shapes written into Tasks 2–9 are the proposal Task 1 puts to the owner. If the decision changes a shape, the affected task's criteria, files and tests are amended before it starts. Not shipped here: key sequences, drags between surfaces or windows, file drops (LF-49, plan [051](051-Phase-7-Part-AL-Resource-Handles-View-State-And-Upload.md)), server rendering for `/dom`, declarative shadow DOM, and isolation between nested surfaces (LF-52, plan 053). No version is bumped and nothing is published. Spec sections touched: §2 (the "something new" list), §5 (definitions and events), §6.4 (scoping, "Outside this projection"), §7.2 (SDK), §8 (interaction), §9 (wire format), §10 (validation), §11 (renderer), §13 (packages and conformance), §14 (renderers).
+
+## Rules for every task
+
+1. **The four laws bound every design.** A shortcut, a drag payload and a reorder are data the renderer interprets with fixed rules (law 1). Each reaches the host only as an intent for an event the node offered, and the host re-checks it against the served tree (laws 2 and 4). None of them carries colour or CSS (law 3). An isolation mode changes where sheets apply, never what a widget may set.
+2. **Format chores.** Each format addition changes its TS type and JSON Schema together, adds corpus cases under `conformance/corpus/`, adds its rejections to the validator with a test each, and updates `generate`, `generateDefinitions`, `generateElementsSchema`, `generateTemplateSchema` and `generateDigest` where the form is authorable there (`src/sdk/gen.ts:268`, `:318`, `:539`, `:1010`, `:1457`).
+3. **Register.** Each declaration change has an entry in `scripts/release/api/register-0.5.0.json`, or `register-0.5.0-starter.json` for the starter, both created by plan 050. A break needs a `changed` or `removed` entry, a heading in `docs/migration-0.5.md`, a CHANGELOG line and an adopter checklist in the same task.
+4. **Primitives stay the app's.** The library ships data forms, checks and behaviour helpers. It ships no draggable list, no shortcut sheet and no component. The starter is a separate package and holds the only implementations.
+5. **Shared browser helpers.** Code that touches the DOM and serves both adapters lives beside `src/dom/focus.ts` and `src/dom/motion.ts`, which `/react` already imports (`src/react/renderer.tsx:26-28`). If plan 048 gave such helpers another home, follow it and say so in the task notes.
+
+## Handoffs from sibling plans
+
+The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
+
+- **One answer on `@scope` for this plan and plan [053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md).** Both need to know whether it is inside the spec's Baseline 2024 floor. Task 1 here checks it first and records the answer in its decision log; plan 053 reads it. Plan 053 isolates nested surfaces in the light DOM and builds on Task 6; the test `nested_surfaces_are_a_recorded_limitation` stays for 053 to replace.
+- **Plan [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md)'s overlay helpers and announcement queue are a dependency** of Tasks 5, 8 and 9, and its choice of home for shared DOM helpers binds this plan. Its helpers are written to take the root from the node, so Task 6 changes only the older `ownerDocument` lookups.
+- **Plan 048's helpers as delivered (2026-12-02).** `openOverlay(content, options: OverlayOptions): OverlayHandle` and `disposeOverlays(portal)` are in `src/dom/overlay.ts`, exported from `/dom`. `OverlayOptions` is `modal`, `restoreFocus`, `initialFocus`, `dismiss: { escape, outsidePress }` and `onDismiss`, and there is no `portal` option: `content` is the whole layer drawn into the portal, which the helper reads as `content.parentElement`. `close()` resolves after the exit motion. Announcements are each node's `announce(message, { priority })` (`NodeContext`, `DomNode`, `ImplementationProps`), not a surface method. `src/dom/live.ts` and `src/dom/breakpoints.ts` use `ownerDocument` only for `defaultView` and element creation, which a shadow root leaves correct.
+- **Use plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md)'s `portal` declaration** for the overlay kinds in Task 9's DOM registry.
+- **A shortcut and a drop raise a node's own event**, so plan [044](044-Phase-7-Part-AE-Intent-Boundary.md)'s intent id, confirmation rule, emit queue and event rates apply unchanged. Add no second path to the host. An event whose intent is `setLocal` or plan 047's `navigate` stays in the browser: a `navigate` goes to `onNavigate` without confirmation, the queue or rates, so a shortcut or drop that navigates does the same.
+- **`keys`, `drag` and `drop` join the reserved names** that the backlog item on `when`, `bind` and `focus` holds (plan 047 added no node field).
+- **Tell plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md) what ships.** The element is the subpath `/dom/element` and the registry is `@arnilo/liveframe-starter/dom`: no new package to claim. Task 9 makes the starter's React peers optional, so the release's peer-floor and archive gates need an install with no React.
+- **Registers and guides come from plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) Task 1.**
+
+## Tasks
+
+- [ ] Task 1: Design shortcuts, drag and drop, and embedding, re-check the citations, and record the decision (LF-46, LF-47, LF-40)
+  - Acceptance Criteria:
+    - Functional:
+      - Write `plans/evidence/052-interaction-embedding-design.md`. For each of LF-46, LF-47 and LF-40 it states the problem for any app, the wire form or API, every validation rule with its error kind and pointer, every limit, the spec text to add, and the law table (which law each addition touches and what rejects a violation).
+      - It settles the findings recorded below, each with a recommendation, before Task 2 starts:
+        1. **Shortcuts in the library at all.** `plans/requests/clay-adoption-requests.md:208` did not defer shortcuts: it records them as "considered and not filed", because an app's own catalog can carry a bounded `keys` prop today. The design says what a per-primitive prop cannot give (one conflict rule across nodes, the text-input rule, the list on screen, one behaviour in both adapters), or declines LF-46 with that page as the owner's answer.
+        2. **Drag and drop against spec §2.** `docs/spec.md:25` names drag-and-drop as a reason an app adds a primitive. The design keeps the pointer and keyboard behaviour in the app's primitive (through helpers) and adds only the data forms and the host check, and it rewords §2 to say so.
+        3. **Native drag and drop or Pointer Events** for the helpers, with the touch and keyboard consequences of each.
+        4. **The custom element reverses a recorded rejection.** `decision-logs/2026-11-19-1143-rendering-additions-for-0-4-0.md` alternative 7 rejected a custom-element wrapper (registration is a global side effect) and starter DOM implementations (re-implementing React Aria behaviour is product work). The new log supersedes that alternative by name and says what changed: registration is an explicit call, and plan 048's overlay helpers exist.
+        5. **Isolation modes.** Shadow root is the proposed mode. For `@scope` with a reset, the design records the at-rule's Baseline year against the spec's Baseline 2024 floor (`docs/spec.md:556`), states what a reset can and cannot stop (a hostile `!important` rule in light DOM), and decides whether a `scope` mode ships here, ships with plan 053's nested-surface isolation, or is declined.
+        6. **Known leaks in shadow mode:** inherited properties, custom properties set on the host element, `rem` against the page's root font size, and `@property` rules, which a shadow tree ignores (`src/css/design-system.ts:320` emits `@property --lf-m`). Each gets a rule or a documented limit.
+      - Re-check every `file:line` in this plan against the tree after plan 049 and amend the tasks. Plans 044, 047 and 048 change the intent origin, the event format, the surface core's emit path and the overlay helpers this plan cites.
+      - Record the decision with `create-decision-log` as `decision-logs/<date>-shortcuts-drag-drop-and-embedding-for-0-5-0.md`, created only after the owner approves. A decline of any item is a valid outcome: the log names who owns the problem, and that item's tasks are closed as declined.
+    - Performance: the design states the budget each later task gates: no added work on an arrival for a tree with no `keys`, `drag`, `drop` or reorder event; one key lookup per `keydown`; `checkOffered` for a drop within 2× its cost for a scalar-carrying event on the 679-node agent-home tree.
+    - Code Quality: one design note and one decision log. No code.
+    - Security: the law table is complete, and it names the rejection test each later task writes.
+  - Approach:
+    - Skills to Use:
+      - `create-decision-log` — three format and API decisions that need the owner's explicit approval, one of which supersedes part of an accepted log.
+      - `liveframe-execution` — the four laws and the references for formats, the renderer and conformance.
+    - Library Documentation to Check Before Implementation:
+      - MDN (`/mdn/content` through ctx7, checked 2026-11-22): `@scope (root) to (limit)` has an inclusive upper bound and an exclusive lower bound; `ShadowRoot.adoptedStyleSheets` takes constructed `CSSStyleSheet` objects built with `replaceSync`; `ShadowRoot.activeElement` is the focused element inside the shadow tree or `null`. The lookup did not return `@scope`'s Baseline year: confirm it (MDN compatibility table for `@scope`) before finding 5 is settled.
+      - WAI-ARIA Authoring Practices, "Keyboard Shortcuts" and `aria-keyshortcuts` (W3C; read at design time and cite the revision).
+    - Documentation Reviewed:
+      - `plans/requests/synapta-0.4.0-requests.md` LF-40, LF-46, LF-47; `plans/requests/clay-adoption-requests.md:208`; `docs/adopters-0.4.md:77`; `decision-logs/2026-11-19-1143-rendering-additions-for-0-4-0.md` (F8, alternative 7).
+      - `docs/spec.md:25`, `:556-558` (platform floor; "Outside this projection: shadow-DOM isolation"), §14 (`:1850-1865`).
+      - `src/formats/tree.ts:59-79` (`IntentOrigin`, `UiNode`); `src/formats/catalog.ts:87-160` (the event schema and `carries`); `src/validate/offered.ts:26-73`; `src/surface/core.ts:417-448` (`emit`); `src/css/base.ts:24-37` and `src/css/surface.ts:6-35` (attribute scoping); `plans/backlog.md` "Revisit scoping only if nested surfaces become required".
+    - Options Considered:
+      - Three decision logs, one per item — rejected: the three share one release, one register and the helper placement rule, and plans 037–039 each recorded one log for several additions.
+      - Build first and approve after, as plan 037 Task 1 was closed — rejected: its Compromises Made records that as a fault.
+    - Chosen Approach:
+      - One design note, one decision, then build to it.
+    - API Notes and Examples:
+      ```jsonc
+      // The proposals the design starts from.
+      { "id": "root/save", "kind": "button", "props": { "label": "Save" },
+        "events": { "onPress": { "type": "action", "name": "doc.save", "args": {} } },
+        "keys": { "mod+s": { "event": "onPress", "scope": "surface", "label": "Save" } } }
+      { "id": "root/list/a", "kind": "card", "props": {}, "drag": { "type": "task", "value": "a" } }
+      { "id": "root/done", "kind": "box", "props": {},
+        "events": { "onDrop": { "type": "action", "name": "tasks.complete", "args": {}, "bind": "id" } },
+        "drop": { "event": "onDrop", "accepts": ["task"] } }
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/052-interaction-embedding-design.md`: new.
+      - `decision-logs/<date>-shortcuts-drag-drop-and-embedding-for-0-5-0.md`: new, after approval.
+      - This plan: amended citations and shapes.
+  - Test Cases to Write:
+    - n/a — design task. Every rule in the design names the test that a later task writes for it.
+
+- [ ] Task 2: Add a closed key grammar and a node `keys` field (LF-46)
+  - Acceptance Criteria:
+    - Functional:
+      - A chord is `[mod+|ctrl+][alt+][shift+]<key>`, in that order only, so one chord has one spelling. `<key>` is one of a closed list: `a`–`z`, `0`–`9`, `f1`–`f12`, `enter`, `escape`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, the four arrows and a fixed punctuation set. `tab` is not a key. `mod` is Control, or Command on Apple platforms. There are no sequences.
+      - A node may carry `keys`: a record of 1 to 8 chords, each `{ event, scope?, label? }`. `event` names an event in the same node's `events`. `scope` is `"surface"` (default) or `"node"`. `label` is a string of at most 80 characters for a shortcut sheet.
+      - The validator rejects, at the entry's pointer: a chord outside the grammar (`invalid-prop`); an `event` the node does not offer (`undeclared-event`); an event whose definition `carries` is not `"none"` (`invalid-prop`); more than 64 shortcuts in one tree (`limit-exceeded`); and two nodes, neither with a `when` on it or on an ancestor, that declare the same chord at scope `"surface"` (`invalid-prop`). A shortcut may name an event of any offered intent type, `setLocal` included.
+      - `render()`, `renderElements`, `streamElements` and `renderTemplate` accept the field and produce it unchanged. JSX authors write `keys={{ "mod+s": { event: "onPress" } }}`, typed so `event` must be one of the kind's value-less events.
+      - `applyPatch` and `diffTrees` carry `keys` like any other node field.
+    - Performance: `bench/validator.bench.ts` on a tree with no `keys` stays within 2% (decided with `bench/ab.ts`); the per-node cost of a present `keys` is recorded.
+    - Code Quality: the grammar is one module in `src/formats/` with one parser used by the validator and the renderer; no regular expression is built from tree data.
+    - Security: law 2 — a tree with a malformed chord is rejected before any renderer reads it. Law 4 — `keys` names an event and holds no intent of its own, so it cannot widen what the node offers. Each rejection above has a test.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md` for the format chores.
+      - `typescript-advanced-types` — the JSX `keys` type derived from a definition's value-less events.
+    - Library Documentation to Check Before Implementation:
+      - MDN `KeyboardEvent.key` and `KeyboardEvent.code` (which one a layout-aware match reads; the design's choice), fetched with `find-docs` at execution time.
+    - Documentation Reviewed:
+      - `src/formats/tree.ts:66-79` (node fields; `when`, `bind` precedent); `src/validate/tree.ts:144-158`, `:355`, `:396-398` (the `focus` mark: a post-walk check that knows which nodes are gated); `src/formats/catalog.ts:87-160`; plan 037 Tasks 2 and 5 (the last node-field and tree-field additions).
+      - `plans/backlog.md` "Reserve `when`, `bind` and `focus` as prop names in catalogs": `keys` joins that list.
+    - Options Considered:
+      - A `keys` prop declared by each definition (the Clay note's route) — rejected by Task 1 unless finding 1 declines the item: the surface cannot see it, so it cannot apply one conflict rule or build the list.
+      - A free-form chord string matched at dispatch — rejected: an agent gets no typed error for a chord that can never fire, and two spellings of one chord hide a conflict.
+      - Shortcuts on the definition's event (every `button` shares one key) — rejected: the key belongs to what the widget's node does, not to the kind.
+    - Chosen Approach:
+      - A canonical grammar and a node field, checked in the tree walk; the certain-conflict check runs after the walk beside the `focus` check, which already has the gated set.
+    - API Notes and Examples:
+      ```ts
+      export type Shortcut = { readonly event: string; readonly scope?: "surface" | "node"; readonly label?: string };
+      export function parseChord(text: string): Chord | undefined; // undefined: not in the grammar
+      ```
+    - Files to Create/Edit:
+      - `src/formats/keys.ts`: new — the grammar, `parseChord`, the schema fragment.
+      - `src/formats/tree.ts`, `schemas/` (generated): the `keys` node field.
+      - `src/validate/tree.ts`: the per-node checks and the post-walk conflict check.
+      - `src/sdk/` (the JSX runtime and `element-node.ts`), `src/sdk/elements.ts`, `src/sdk/stream.ts`, `src/template/`: accept and emit the field.
+      - `src/sdk/gen.ts`: the five generators.
+      - `conformance/corpus/`: valid and invalid cases; `src/__tests__/corpus.test.ts` picks them up.
+      - `docs/spec.md` §5, §9, §10; `docs/formats.md`; `docs/sdk.md`; `CHANGELOG.md`; `scripts/release/api/register-0.5.0.json`.
+  - Test Cases to Write:
+    - `keys_chord_outside_the_grammar_is_invalid_prop`: fails if any string becomes a chord.
+    - `keys_chord_has_one_spelling`: `shift+mod+s` is rejected; fails if modifier order is free.
+    - `keys_event_must_be_offered_by_the_same_node`: fails if a shortcut can name another node's event or an unoffered one.
+    - `keys_event_must_carry_nothing`: fails if a value-carrying event can be raised with no value.
+    - `keys_same_surface_chord_on_two_ungated_nodes_is_rejected`, and `keys_same_chord_under_different_when_gates_is_accepted`.
+    - `keys_over_the_tree_limit_is_limit_exceeded`.
+    - Type test: `keys={{ "mod+s": { event: "onChange" } }}` on a text field fails to compile.
+    - Generator drift: `bun run gen:check` covers the new forms.
+
+- [ ] Task 3: Dispatch shortcuts from the surface and expose the list (LF-46)
+  - Acceptance Criteria:
+    - Functional:
+      - `SurfaceSnapshot` gains `shortcuts`: one frozen entry per shortcut of a rendered node (`nodeId`, `event`, `key`, `scope`, `label`), in tree order. A node hidden by `when` contributes none. `NodeContext` gains `keys`, so an implementation can set `aria-keyshortcuts` or draw a hint.
+      - `SurfaceCore` gains `shortcut(key, focusedNodeId?)`, which picks the target and raises through the node's own `emit`, so the origin, `confirm`, the emit queue and `checkOffered` are exactly a click's. It returns whether a node was picked.
+      - Scope and conflict rules, in order: a `"node"` shortcut whose node holds focus, innermost first; then `"surface"` shortcuts in tree order, the first one wins. When more than one rendered node matched at the winning step, the core raises one `SurfaceEvent` `{ type: "shortcut-conflict", key, nodeIds }` per revision.
+      - Both adapters listen for `keydown` on the surface's wrapper and portal only. They call `core.shortcut` unless: the event is composing or a repeat; focus is in a text input, `select` or editable element and the chord has no `mod`, `ctrl` or `alt`; the target node's element is disabled, `aria-disabled`, or inside an `inert` subtree. A fired shortcut calls `preventDefault()`.
+      - An app that wants a chord to work with focus outside the surface calls `shortcut()` itself; the library adds no document-level listener.
+    - Performance: no listener work for a snapshot whose `shortcuts` is empty; the list is rebuilt only when an accepted tree or a local write changes which nodes render. `bench/selection.bench.ts` and the arrival rows of `bench/render.bench.ts` stay within 2% on a tree with no `keys`.
+    - Code Quality: target selection lives in the core and is DOM-free; the DOM guards are one shared helper beside `src/dom/focus.ts` used by `/react` and `/dom`.
+    - Security: law 4 — a shortcut cannot raise an event the node does not offer, and it cannot skip confirmation. Law 1 — the chord is matched against parsed data; nothing is evaluated.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - MDN `KeyboardEvent` (`isComposing`, `repeat`, `getModifierState`) and the `inert` attribute; React 19 `onKeyDown` on a wrapper and portal event bubbling (`find-docs`, record the version).
+    - Documentation Reviewed:
+      - `src/surface/core.ts:35-56` (`NodeContext`), `:63-87` (`SurfaceEvent`), `:90-101` (`SurfaceSnapshot`), `:417-448` (`emit`), `:688-715` (`build`); `src/dom/renderer.ts:128-131` (wrapper and portal), `:168-175` (`emitter`); `src/dom/focus.ts:53-76`; `src/conformance/renderer/browser.ts:20-32`, `:72` (`BrowserFixtures`, `browserCases`).
+    - Options Considered:
+      - A document-level listener per surface — rejected: two surfaces on a page would race, and the library would own a page-level keymap, which is the app's.
+      - A `reservedKeys` option so the app can block chords — rejected: the app can decline to forward keys, and a listener on its own container can stop propagation before the surface's.
+      - Let the adapter click the element — rejected: a primitive's click may mean something else, and a hidden or covered element would still fire.
+    - Chosen Approach:
+      - The core selects and emits; adapters only translate a `keydown` and apply the DOM guards.
+    - API Notes and Examples:
+      ```ts
+      core.snapshot().shortcuts; // [{ nodeId: "root/save", event: "onPress", key: "mod+s", scope: "surface", label: "Save" }]
+      core.shortcut("mod+s");    // true when a node was picked
+      ```
+    - Files to Create/Edit:
+      - `src/surface/core.ts`, `src/surface/index.ts`: `shortcuts`, `keys`, `shortcut()`, the new event.
+      - `src/dom/keys.ts`: new — `chordOf(event)`, the text-input and disabled guards.
+      - `src/dom/renderer.ts`, `src/react/renderer.tsx`: the listeners.
+      - `src/conformance/renderer/browser.ts`: a `shortcuts` fixture and four cases (dispatch, scope, conflict, text input); `src/conformance/dom/suite.ts` and `src/conformance/react/browser.tsx` pick them up.
+      - `packages/starter/src/implementations.tsx`: `aria-keyshortcuts` on `button`, `link` and `menuItem`; `examples/demo-host`: the fixture.
+      - `docs/spec.md` §8, §11; `docs/renderer.md` (a "Keyboard shortcuts" section with a shortcut-sheet example); `docs/conformance.md`; `CHANGELOG.md`; the register.
+  - Test Cases to Write:
+    - `shortcut_raises_the_same_intent_and_origin_as_emit`: fails if the path differs from a click's.
+    - `shortcut_on_a_confirm_event_waits_for_confirm`: fails if a shortcut skips confirmation.
+    - `node_scope_wins_over_surface_scope_when_it_holds_focus`, `surface_scope_takes_the_first_in_tree_order_and_reports_the_conflict`.
+    - `hidden_node_is_not_listed_and_does_not_fire`.
+    - Conformance, both adapters: `shortcut_dispatches`, `shortcut_scope`, `shortcut_conflict_is_reported`, `shortcut_does_not_fire_in_a_text_input_without_a_modifier` (and does with `mod`).
+    - `shortcut_skips_disabled_inert_composing_and_repeat`: one assertion per guard.
+
+- [ ] Task 4: Declare drag sources and drop targets as data, and accept only offered payloads (LF-47)
+  - Acceptance Criteria:
+    - Functional:
+      - A definition may set `draggable: true`, and may mark an event `role: "drop"`. A drop event's `carries` is a scalar type.
+      - A node of a draggable kind may carry `drag: { type, value }`: `type` is a token, `value` a string of at most 256 characters, a number or a boolean. A node may carry `drop: { event, accepts }`: `event` names an offered event with role `drop`, `accepts` is 1 to 8 distinct types.
+      - The validator rejects with `invalid-prop`: `drag` on a kind that is not draggable; `drop.event` that is not offered or not a drop event; a drag value in the tree whose type a drop accepts but whose value does not fit that event's `carries`; more than 512 drag sources in one tree.
+      - `NodeContext` gains `drag` and `drop` (the node's data, and for a drop the list of payloads it accepts on screen). `emit` on a drop event with a value that no rendered accepted source offers is refused with `emit-rejected`, reason `not-offered`.
+      - `checkOffered` accepts an intent from a drop event only when the event's value equals the `drag.value` of a node in the served tree whose `drag.type` the origin node accepts. Any other value is `invalid-prop` at the value's pointer. This is the request's "accepts only payloads the tree offered".
+    - Performance: a tree with no `drag` or `drop` pays nothing in `validateTree` or `checkOffered` beyond one property test per node (2% gate on `bench/validator.bench.ts`). The first `checkOffered` for a drop on a served tree builds one payload index and caches it on the tree; `bench/host.bench.ts` records the row and holds the Task 1 budget.
+    - Code Quality: the payload index is one function used by the validator's fit check, the core's `emit` and `checkOffered`. No second implementation of "what does this tree offer".
+    - Security: law 4 — the host never trusts a dropped value: it is data the served tree already contained, re-checked server-side, then checked against the capability schema as any argument is. Law 2 — both fields are validated before a renderer reads them.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md` and the host pipeline reference.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/validate/offered.ts` and `src/validate/complete.ts`.
+    - Documentation Reviewed:
+      - `src/validate/offered.ts:26-73` (origin, offered event and completion checks), `:18` (the per-tree `validated` cache, the model for the payload index), `:101-126` (`extractEventValue`, `checkCompletion`); `src/formats/catalog.ts:87-160`; `src/surface/core.ts:417-427` (`emit`'s value check); plan 037 Task 4 (array carries: the last change to `carries` and to `checkOffered`).
+    - Options Considered:
+      - A drop carries whatever the primitive sends, checked only against `carries` — rejected: a crafted intent could name any id, which the acceptance forbids.
+      - The payload is the source's node id, and the widget maps it back — rejected: it leaks tree structure into action arguments and breaks when a key changes between revisions.
+      - Object payloads — rejected for now: the request asks for a scalar, and equality on a scalar keeps the host check one lookup.
+    - Chosen Approach:
+      - Typed scalar payloads declared by sources, accepted by type at targets, indexed once per served tree.
+    - API Notes and Examples:
+      ```ts
+      // checkOffered, for an origin whose event is the node's drop event:
+      // ok only if offeredPayloads(tree, node.drop.accepts).has(valueOf(intent))
+      ```
+    - Files to Create/Edit:
+      - `src/formats/catalog.ts`, `src/formats/tree.ts`, `schemas/`: `draggable`, the event `role`, `drag`, `drop`.
+      - `src/validate/drag.ts`: new — the payload index.
+      - `src/validate/tree.ts`, `src/validate/offered.ts`, `src/surface/core.ts`: the checks.
+      - `src/sdk/` (JSX runtime, elements, stream), `src/template/`, `src/sdk/gen.ts`: authoring forms.
+      - `conformance/corpus/`: tree and intent cases; `src/__tests__/offered.test.ts`.
+      - `docs/spec.md` §2, §5, §8, §9, §10; `docs/formats.md`; `docs/host.md`; `CHANGELOG.md`; the register.
+  - Test Cases to Write:
+    - `drag_on_a_kind_that_is_not_draggable_is_invalid_prop`.
+    - `drop_event_must_be_offered_and_have_the_drop_role`.
+    - `accepted_drag_value_must_fit_the_drop_events_carries`.
+    - `check_offered_accepts_a_payload_the_tree_offered`, `check_offered_refuses_a_payload_no_source_offered`, `check_offered_refuses_a_payload_of_a_type_the_target_does_not_accept`: the second and third fail if the host trusts the client.
+    - `emit_on_a_drop_event_with_an_unoffered_value_is_rejected`.
+    - `tree_without_drag_builds_no_payload_index`: a spy on the index function.
+
+- [ ] Task 5: Reorder a collection with one event, by pointer and by keyboard (LF-47)
+  - Acceptance Criteria:
+    - Functional:
+      - A definition may mark an event `role: "reorder"`. Its `carries` is fixed: an object with string properties `moved` and `before`. Both are child keys (the last segment of a child's id, decoded); `before` is the empty string when the child moves to the end. A node that offers a reorder event is reorderable.
+      - `checkOffered` accepts a reorder intent only when `moved` and `before` are keys of two different children of the origin node in the served tree, or `before` is empty. The core's `emit` applies the same rule.
+      - The library ships framework-free helpers: `reorderable(container, options)`, `dragSource(element, options)` and `dropTarget(element, options)`. Each handles the pointer (with a movement threshold and touch) and the keyboard, and returns a dispose function.
+      - Keyboard model, as the design fixes it: Space or Enter lifts the focused item, arrow keys move it, Space or Enter drops, Escape cancels and restores the order. A lifted drag source moves between accepting targets with the arrow keys. Each step is announced through the surface's announcement queue (plan 048, LF-50). Focus stays on the moved item after the next revision is drawn.
+      - Nothing is sent until the drop: one drop is one intent. A cancelled drag sends nothing.
+      - The starter's `stack` gains an optional `onReorder` event, its `box` an optional `onDrop` event, and both become `draggable`; their React implementations use the helpers.
+      - `rendererBrowserSuite()` and `domRendererBrowserSuite()` gain cases for pointer reorder, keyboard reorder, pointer drop and keyboard drop, driven by optional fixtures.
+    - Performance: a helper adds listeners to its own element only and reads layout only while a drag is active. No wall-clock assertion enters `bun run check`; a bench row in `bench/dom.bench.ts` records a 200-item reorder's per-move cost.
+    - Code Quality: the helpers hold behaviour and no markup, classes or colour; visual state is exposed as data attributes (`data-drag-lifted`, `data-drag-over`) that a design system styles through app states (spec §6.4). One implementation serves both adapters.
+    - Security: law 4 — the helpers call `node.emit`, so the core's and the host's offered checks apply. Law 3 — the helpers set no inline colour or CSS beyond the transform that follows the pointer.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md` and the conformance reference.
+    - Library Documentation to Check Before Implementation:
+      - MDN Pointer Events (`setPointerCapture`, `touch-action`) or the HTML Drag and Drop API, whichever Task 1 chose; WAI-ARIA Authoring Practices on rearrangeable lists (`find-docs`; record the revision).
+      - `react-aria-components` 1.22 drag-and-drop hooks, only to confirm the starter does not need them once the helpers exist.
+    - Documentation Reviewed:
+      - `src/dom/motion.ts` (the reorder FLIP that already moves kept elements, so a reorder animates with no new motion code); `src/dom/focus.ts:84-107` (`restoreFocus`); `docs/spec.md:496`, `:601` (app states such as `dragOver` project to data attributes); `src/conformance/renderer/browser.ts:20-32`; `packages/starter/src/catalog.json` (`stack`, `box`); `docs/renderer.md:586` ("Enter, exit and reorder motion").
+    - Options Considered:
+      - The adapter wires drag behaviour onto any node's element by `domId` — rejected: the element, its roles and its focus order belong to the primitive's implementation.
+      - Send a move per step and let the host reorder live — rejected: one intent per event (spec §8 rule 1), and a slow link would replay stale moves.
+      - Carry the new index — rejected: an index is wrong as soon as another revision inserts a row; a neighbour key stays meaningful.
+      - A starter-only implementation with React Aria's hooks — rejected: an app that writes its own primitives, or uses `/dom`, would rebuild the keyboard model, which the request makes mandatory.
+    - Chosen Approach:
+      - A fixed reorder carry, a host check against the origin's children, and shared helpers that every primitive uses.
+    - API Notes and Examples:
+      ```ts
+      const stop = reorderable(listElement, {
+        items: () => node.items.map((item) => ({ key: keyOf(item.id), element: elementOf(item) })),
+        onMove: (moved, before) => node.emit("onReorder", { moved, before }),
+        announce: node.announce,
+      });
+      ```
+    - Files to Create/Edit:
+      - `src/formats/catalog.ts`, `schemas/`: the `reorder` role and its fixed `carries`.
+      - `src/validate/offered.ts`, `src/surface/core.ts`: the children check.
+      - `src/dom/drag.ts`: new — the three helpers; exported from `/dom` and re-exported from `/react`.
+      - `src/conformance/renderer/browser.ts`: `reorder` and `drop` fixtures and four cases.
+      - `packages/starter/src/catalog.json`, `implementations.tsx`, `design-system.ts`, generated files, `register-0.5.0-starter.json`.
+      - `examples/demo-host`: fixtures; `conformance/corpus/`: intent cases.
+      - `docs/spec.md` §5, §8, §11; `docs/renderer.md` ("Drag, drop and reorder"); `docs/conformance.md`; `docs/adopters-0.5.md`; `CHANGELOG.md`; the register.
+  - Test Cases to Write:
+    - `reorder_carries_must_be_the_fixed_shape`: a catalog whose reorder event carries anything else fails install.
+    - `check_offered_refuses_a_reorder_naming_a_child_of_another_node`, `…_naming_the_same_child_twice`.
+    - Conformance, both adapters: `reorder_by_pointer_sends_one_intent`, `reorder_by_keyboard_sends_one_intent`, `reorder_cancelled_with_escape_sends_nothing`, `drop_by_pointer_carries_the_source_payload`, `drop_by_keyboard_carries_the_source_payload`.
+    - `keyboard_reorder_is_announced_and_keeps_focus_on_the_moved_item`.
+    - `starter_catalog_evolution_is_additive`: `checkPackages` against the 0.4.1 starter catalogs reports no break.
+
+- [ ] Task 6: Make `/dom` work inside a shadow root and add an isolation mode (LF-40)
+  - Acceptance Criteria:
+    - Functional:
+      - Every lookup the DOM adapter and its shared helpers make resolves through the wrapper's root node, not the document: the focused element (`src/dom/focus.ts:54`, `:88-104`, `:136`), the focus mark's target (`:129-130`) and a motion element by `domId` (`src/dom/motion.ts:75`). A surface mounted in a shadow root keeps focus continuity, the focus mark and motion.
+      - `mount` gains `isolation`: `"none"` (default, today's behaviour) or `"shadow"`. In shadow mode `mount` attaches an open shadow root to the container, draws the wrapper and the portal inside it, and adopts the sheets the app passes as `sheets` (CSS text or constructed `CSSStyleSheet`s). It adds nothing to the page's document except what Task 1 ruled for `@property`.
+      - The shadow host resets inherited properties so page typography and colour do not reach the surface; the surface's own typography comes from the base sheet as today.
+      - If Task 1 approved a `"scope"` mode, it is built here to the same test, with its narrower guarantee stated in the docs; if it was assigned to plan 053 or declined, this task says so and adds nothing.
+      - A browser test loads a page with hostile global CSS (universal `!important` resets, `display: none` on `div`, rules on `[class^="lf_"]` and on `[data-lf-ds]`, a page-level custom property of each `--lf-` family) and proves the surface's computed styles equal those on a clean page, and that `document.styleSheets` and `document.adoptedStyleSheets` hold no surface sheet.
+      - Spec §6.4 "Outside this projection" no longer lists shadow-DOM isolation; it states the isolation contract and its limits (finding 6 of Task 1).
+    - Performance: `"none"` adds no work. `bench/dom.bench.ts` records mount and update for the 679-node tree in shadow mode; the budget is the unisolated row plus the margin Task 1 set. Sheets are constructed once per renderer and shared by every surface that adopts them.
+    - Code Quality: one `rootOf(scope)` helper replaces each `ownerDocument` lookup; no branch on "is shadow" outside `mount`. `/react` gets the same lookups through the shared helpers and its tests still pass.
+    - Security: law 3 — isolation changes where sheets apply and adds no styling input; a host class (`wrapperClass`, `portalClass`) still reaches only the wrapper and portal. The hostile-CSS test is the rejection proof for "page styles reach a surface".
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md` and the styling reference.
+      - `safe-refactor` — the root-node lookups change shared helpers that `/react` uses.
+    - Library Documentation to Check Before Implementation:
+      - MDN (`/mdn/content`, checked 2026-11-22): `ShadowRoot.adoptedStyleSheets`, `CSSStyleSheet.replaceSync`, `ShadowRoot.activeElement`. At execution time also read `Node.getRootNode`, `DocumentOrShadowRoot.getElementById` and the note that `@property` and `@font-face` are ignored inside a shadow tree.
+    - Documentation Reviewed:
+      - `src/dom/renderer.ts:101-159` (`mount`, wrapper, portal, `scope()`); `src/dom/focus.ts`; `src/dom/motion.ts:74-79`; `src/css/base.ts:24-37` (every rule hangs off `[data-lf-ds]` or `[data-lf-portal]`, so the sheets work unchanged in a shadow root); `src/css/design-system.ts:313-320` (`@property --lf-m`); `src/__tests__/css-scope-browser.test.ts:221` (`nested_surfaces_are_a_recorded_limitation`, which stays: nesting is plan 053's); `docs/spec.md:556-558`; `docs/styling.md:99` (inline style attributes and CSP are unchanged by isolation).
+    - Options Considered:
+      - Isolation only inside the custom element — rejected: an app that calls `mount` directly needs the same guarantee, and the element would then hold logic `/dom` should own.
+      - A closed shadow root — rejected: conformance drivers and assistive-technology tooling need to reach in, and "closed" protects nothing against page script.
+      - Rewriting the projection with `:host` selectors — rejected: the attribute selectors already match inside a shadow tree.
+    - Chosen Approach:
+      - Root-node lookups first, as a behaviour-preserving change; then the mode, proved by the hostile page.
+    - API Notes and Examples:
+      ```ts
+      mount(container, { ...options, isolation: "shadow", sheets: [base, theme, designSystem, primitiveCss] });
+      ```
+    - Files to Create/Edit:
+      - `src/dom/focus.ts`, `src/dom/motion.ts`, `src/dom/switching.ts` (tentative — it reads only `defaultView`), `src/dom/renderer.ts`.
+      - `src/__tests__/dom-isolation-browser.test.ts`: new — the hostile page and the shadow-root behaviour tests.
+      - `bench/dom.bench.ts`: the shadow rows.
+      - `docs/spec.md` §6.4, §11; `docs/renderer.md` ("Render without a framework"); `docs/styling.md` (isolation and its limits); `CHANGELOG.md`; the register.
+  - Test Cases to Write:
+    - `focus_continuity_holds_inside_a_shadow_root`, `focus_mark_moves_focus_inside_a_shadow_root`, `motion_finds_its_element_inside_a_shadow_root`: each fails on today's `ownerDocument` lookup.
+    - `hostile_page_css_does_not_change_a_shadow_surface`: fails if any listed rule changes a computed style.
+    - `shadow_mode_adds_no_sheet_to_the_document`.
+    - `inherited_page_typography_does_not_reach_the_surface`.
+    - `isolation_none_is_unchanged`: the existing `/dom` suites pass with no option set.
+
+- [ ] Task 7: Ship the `<lf-surface>` custom element (LF-40)
+  - Acceptance Criteria:
+    - Functional:
+      - `@arnilo/liveframe/dom/element` exports `defineSurfaceElement(renderer, defaults?)`. It registers a tag (default `lf-surface`) when called and returns the element class. Importing the module registers nothing.
+      - Object inputs are properties: `options` (everything `mount` takes, including `onIntent`, `confirm`, `onEvent`, `fallback` and `sheets`) and `tree`. Setting `tree` validates and draws through `update`; setting it before the element is connected is kept and applied on connect. String inputs are also attributes: `theme`, `design-system`, `transparency` and `isolation` (default `"shadow"`).
+      - Connecting mounts, disconnecting disposes, and moving the element in the document re-mounts with local state reset, as a new mount does. A second `defineSurfaceElement` for a tag that is taken throws a typed error.
+      - The element exposes `snapshot()` and `shortcut()` from the surface, so an embedding page can build a shortcut sheet.
+      - `domConformancePage({ element: true })` mounts through the element in shadow mode, and `domRendererBrowserSuite()` passes against it. The shared browser cases reach the wrapper and the focused element through a helper that pierces an open shadow root (`src/conformance/renderer/browser.ts:140`, `:146`, `:230-231`, `:273`, `:299-300`, `:331` read `document` directly today).
+      - `docs/renderer.md` "Wrap it in a custom element" (`:818-843`) is replaced by the packaged element; `docs/adopters-0.4.md`'s "Not delivered" row is answered in `docs/adopters-0.5.md`.
+    - Performance: the element adds no work per update beyond one property set; no bench gate beyond Task 6's.
+    - Code Quality: the element is a thin shell over `mount`: no validation, drawing or styling logic of its own. The subpath is separate so an app that never registers an element bundles none of it.
+    - Security: law 2 — `tree` goes through `update`, so the element cannot draw an unvalidated tree. Law 1 — the element sets no `innerHTML` and evaluates nothing. An attribute can select only a theme or design system the app's `options` already installed.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — placement (§2 of the plan reference: `/dom` may import the DOM) and `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - MDN custom elements: `customElements.define`, `connectedCallback`, `disconnectedCallback`, `attributeChangedCallback`, `observedAttributes`, and property upgrade for values set before definition (`find-docs`, `/mdn/content`).
+      - Playwright 1.64 locators and open shadow roots (CSS locators pierce; `page.evaluate` does not) — confirm with `find-docs` before changing the cases.
+    - Documentation Reviewed:
+      - `docs/renderer.md:818-843`; `src/dom/renderer.ts:18-56` (`MountOptions`, `DomSurface`); `src/conformance/dom/page.ts:58-80` (the page appends its sheet to `document.head` and its container to `document.body`); `src/conformance/dom/suite.ts:27-60`; `package.json:57-61`, `:138-142` (the `/dom` and `/conformance/dom` exports); `decision-logs/2026-11-19-1143-rendering-additions-for-0-4-0.md` alternative 7.
+    - Options Considered:
+      - Register on import — rejected: the global side effect is the reason the 0.4.0 decision gave for not shipping an element.
+      - Pass options as JSON attributes — rejected: callbacks, validators and sheets are not strings.
+      - Report intents as DOM events — rejected as the only route: `onIntent` returns a promise that drives pending state. The design may add a notification event beside the callback; it is not required here.
+      - A separate package — rejected: the element is a few dozen lines with no dependency.
+    - Chosen Approach:
+      - An explicit define function in its own subpath, properties for objects, attributes for the four strings.
+    - API Notes and Examples:
+      ```ts
+      import { createDomRenderer } from "@arnilo/liveframe/dom";
+      import { defineSurfaceElement } from "@arnilo/liveframe/dom/element";
+      defineSurfaceElement(createDomRenderer({ catalog, implementations }));
+      const el = document.createElement("lf-surface");
+      el.options = { validator, theme, designSystem, onIntent: send, fallback, sheets };
+      el.tree = tree;
+      ```
+    - Files to Create/Edit:
+      - `src/dom/element.ts`: new; `package.json` `exports`; `scripts/build.ts` and the archive gate's subpath list (tentative — only if subpaths are listed there).
+      - `src/conformance/dom/page.ts`, `src/conformance/renderer/browser.ts`: the `element` option and shadow-piercing lookups.
+      - `src/__tests__/dom-element-browser.test.ts`: new; `src/__tests__/conformance-dom.test.ts` (tentative name — the existing `/conformance/dom` test) runs the suite a second time inside the element.
+      - `examples/demo-host`: a page that embeds one surface through the element.
+      - `docs/spec.md` §11, §13, §14 (the renderer bullet names the element); `docs/renderer.md`; `docs/conformance.md`; `docs/adopters-0.5.md`; `README.md` subpath table; `CHANGELOG.md`; the register.
+  - Test Cases to Write:
+    - `importing_the_element_module_registers_nothing`.
+    - `tree_set_before_connect_is_drawn_on_connect`, `disconnect_disposes_the_surface`, `attribute_change_runs_the_switching_sequence`.
+    - `defining_a_taken_tag_is_a_typed_error`.
+    - `invalid_tree_set_on_the_element_draws_the_fallback`: fails if the element bypasses `update`.
+    - `dom_renderer_browser_suite_passes_inside_the_element`: the acceptance's suite run.
+    - `portability_scan_excludes_only_dom_subpaths`: the host-API-free scan still passes and lists `/dom/element` with `/dom`.
+
+- [ ] Task 8: Add DOM implementations for the starter's layout, content and control kinds (LF-40)
+  - Acceptance Criteria:
+    - Functional:
+      - `packages/starter/src/dom/` holds a DOM implementation for each starter kind that needs no overlay or composite keyboard model: `box`, `stack`, `inline`, `grid`, `scroll`, `separator`, `text`, `hint`, `heading`, `icon`, `image`, `link`, `button`, `textField`, `checkbox`, `switch`, `radioGroup`, `radio`, `slider`, `progress`, `dateField`, `richText`, `chart`, `table`, `tableRow`, `tableCell`, and any kind plans 047–051 added to that group.
+      - Each uses a native element where one exists (`button`, `input` of the matching type, `progress`, `table`) and emits the same events with the same carried values as the React implementation. Each takes the same slot classes, so the starter's design system and `primitiveCss` style both registries with no second sheet.
+      - Nothing is exported from the package yet: a registry must cover every kind of its catalog, so the public export arrives in Task 9. The tests here mount against a copy of the starter catalog filtered to these kinds.
+      - No file under `packages/starter/src/dom/` imports `react`, `react-dom` or `react-aria-components`.
+    - Performance: n/a for the gate — recorded only: mount of the starter's largest fixture in `bench/starter-content.bench.ts`, DOM beside React.
+    - Code Quality: one file per group, mirroring `content.tsx`, `controls.tsx` and `implementations.tsx`; shared event and value handling is reused from framework-free modules (`rich-text.ts`, and `use-value.ts`'s logic lifted out of its hook), not copied.
+    - Security: law 1 — no `innerHTML`; `richText` builds nodes from the parsed, validated value as the React implementation does. Law 3 — implementations set only `node.style` and slot classes.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`; primitives only.
+    - Library Documentation to Check Before Implementation:
+      - none new; `docs/renderer.md:725-817` ("Implement each kind", "Mount a surface") is the `/dom` contract. Read the React implementation of each kind before writing its DOM twin.
+    - Documentation Reviewed:
+      - `packages/starter/src/implementations.tsx:181` (the registry), `content.tsx`, `controls.tsx`, `rich-text.ts`, `use-value.ts`; `packages/starter/src/catalog.json` (35 kinds in 0.4.0); `src/dom/implement.ts:5-66` (`DomNode`, `Draw`, `implement`); `src/dom/place.ts`; `packages/starter/package.json:54-60` (required peers on React and React Aria).
+    - Options Considered:
+      - Generate DOM implementations from the React ones — rejected: the React ones lean on React Aria components that have no DOM output to copy.
+      - Ship the DOM registry as a fifth package — rejected: it must stay in step with one catalog and one design system, which live in the starter.
+    - Chosen Approach:
+      - Hand-written native-element implementations, proved kind by kind, exported once the set is complete.
+    - API Notes and Examples:
+      ```ts
+      export const button = implement(definitions.button, (node, element) => {
+        const el = (element as HTMLButtonElement | undefined) ?? document.createElement("button");
+        el.id = node.domId; el.className = node.slot("root"); el.textContent = node.props.label;
+        el.onclick = () => node.emit("onPress");
+        return el;
+      });
+      ```
+    - Files to Create/Edit:
+      - `packages/starter/src/dom/layout.ts`, `content.ts`, `controls.ts`: new.
+      - `packages/starter/src/use-value.ts`: split the framework-free part out (tentative — only if the DOM controls need it).
+      - `packages/starter/src/__tests__/dom-kinds-browser.test.ts`: new.
+  - Test Cases to Write:
+    - `each_dom_kind_emits_the_same_events_and_values_as_react`: one table-driven case per kind; fails when a DOM control carries a different value.
+    - `dom_and_react_kinds_take_the_same_slot_classes`: fails if a recipe would style one registry and not the other.
+    - `starter_dom_files_import_no_react`: an import scan.
+    - `dom_rich_text_sets_no_inner_html`.
+
+- [ ] Task 9: Complete the starter's DOM registry with overlay and composite kinds, and export it (LF-40)
+  - Acceptance Criteria:
+    - Functional:
+      - DOM implementations for `select`, `menu`, `menuItem`, `popover`, `dialog`, `tooltip`, `tabs`, `tab`, `disclosure` and any overlay or composite kind added since 0.4.0. Overlays are built on plan 048's framework-free helpers (focus trap and restore, scroll lock, inertness, dismissal, exit motion) and draw into `node.portal`; no other library is added.
+      - `@arnilo/liveframe-starter/dom` exports `domImplementations`, covering every kind of the starter catalog, so `createDomRenderer({ catalog, implementations: domImplementations })` passes the startup registry check.
+      - The starter's peers on `react`, `react-dom`, `react-aria-components` and `@internationalized/date` become optional (`peerDependenciesMeta`), because a DOM-only app needs none of them. The root export still needs them, and the README says so.
+      - `domRendererBrowserSuite()` passes for the starter with the same fixtures as its React suite, on a plain page and inside `<lf-surface>` in shadow mode; the shortcut, drop and reorder cases of Tasks 3 and 5 run in both.
+      - The getting-started guide gains a short "without React" variant that CI executes.
+    - Performance: `bench/starter-content.bench.ts` gains DOM rows; no existing row regresses beyond 2%.
+    - Code Quality: overlay behaviour comes only from the shared helpers; the DOM registry holds no copy of a focus trap or a dismiss rule.
+    - Security: law 1 and law 3 as in Task 8. Overlay content stays inside the surface's portal, so the scope attributes and, in shadow mode, the shadow root bound it.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md` and the conformance reference.
+    - Library Documentation to Check Before Implementation:
+      - MDN `<dialog>` (`showModal`), the `popover` attribute and `:popover-open`, both inside the spec's Baseline 2024 floor (`find-docs`, `/mdn/content`); plan 048's helper API as delivered.
+    - Documentation Reviewed:
+      - `docs/renderer.md:621-651` ("Keep overlays scoped and accessible": what each primitive owes); `src/conformance/renderer/overlays.ts`; `packages/starter/src/implementations.tsx:394` (a `menuItem` is drawn by its `menu`); `packages/starter/package.json:31-60`; `scripts/getting-started-test.ts`; `scripts/release/peer-floors.ts`.
+    - Options Considered:
+      - Keep React Aria as a required peer and render overlays through a hidden React root — rejected: it defeats a framework-free registry.
+      - Export a partial registry in Task 8 — rejected: the startup check fails closed on a missing kind, and an app would have to fill the gaps to mount anything.
+    - Chosen Approach:
+      - Finish on the shared overlay helpers, then export and prove the whole registry with the suite the request names.
+    - API Notes and Examples:
+      ```ts
+      import { catalog } from "@arnilo/liveframe-starter";
+      import { domImplementations } from "@arnilo/liveframe-starter/dom";
+      const { mount } = createDomRenderer({ catalog, implementations: domImplementations });
+      ```
+    - Files to Create/Edit:
+      - `packages/starter/src/dom/overlays.ts`, `collections.ts`, `index.ts`: new.
+      - `packages/starter/package.json`: the `./dom` export and optional peers; `scripts/release/peer-floors.ts` and the archive gate (tentative — if they enumerate peers or subpaths).
+      - `packages/starter/src/__tests__/dom-conformance.test.ts`: new; the starter's conformance page gains a DOM entry.
+      - `docs/getting-started.md`, `scripts/getting-started-test.ts`; `packages/starter/README.md`; `docs/adopters-0.5.md`; `docs/migration-0.5.md` (optional peers: what an app that relied on the starter to pull React in must add); `CHANGELOG.md`; `register-0.5.0-starter.json`.
+  - Test Cases to Write:
+    - `starter_dom_registry_covers_every_catalog_kind`: fails closed when a kind is added to the catalog without a DOM implementation.
+    - `starter_passes_dom_renderer_browser_suite`, and `…_inside_lf_surface_in_shadow_mode`.
+    - `dom_dialog_traps_and_restores_focus_through_the_shared_helpers`, `dom_menu_dismisses_on_escape_and_outside_press`.
+    - `starter_dom_entry_resolves_without_react_installed`: the archive gate installs the starter with no React peer and imports `/dom`.
+    - `getting_started_without_react_runs`: `bun run guide:test`.
+
+- [ ] Task 10: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional: `plans/evidence/052-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions. The sweep also states, for plan 053, what the isolation mode guarantees between a layout surface and the surfaces in its slots, and what it does not.
+    - Performance: the sweep lists the validator, arrival, `checkOffered` and `/dom` mount bench rows before and after.
+    - Code Quality: the sweep checks that every register entry has a changelog or migration line, that no existing corpus expectation changed, and that the MCP tools (`src/cli/mcp.ts`) and the demo host show the new forms.
+    - Security: the sweep states, per addition, the law it touches and the rejection test that holds it.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis".
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; Task 1's design and decision.
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One sweep after Task 9, including the liveframe-execution skill references for formats and the renderer.
+    - API Notes and Examples:
+      ```bash
+      bun run check && bun run bench && bun run demo:test && bun run guide:test
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/052-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `bun run check`
+- `bun run bench`
+- `bun test --conditions liveframe:source ./src/__tests__/corpus.test.ts ./src/__tests__/offered.test.ts ./src/__tests__/dom-isolation-browser.test.ts ./src/__tests__/dom-element-browser.test.ts`
+- `LIVEFRAME_BROWSER=webkit bun run test` and `LIVEFRAME_BROWSER=firefox bun run test`
+- `bun run demo:test` and `bun run guide:test`
+- `bun run release:gate`
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.

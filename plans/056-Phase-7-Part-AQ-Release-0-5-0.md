@@ -1,0 +1,486 @@
+# Phase 7 Part AQ: Release 0.5.0
+
+Depends on: plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) complete through its Task 14, and plans [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md)–[055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md) and plan [057](057-Phase-7-Part-AR-Client-Renderer-Cost-And-Memory.md) complete (`register-0.5.0*.json`, `docs/migration-0.5.md` and `docs/adopters-0.5.md` come from plan 043; the 0.5.0 scope-extension decision from plan 050). It reuses, and does not redefine: the benchmark gate rule, the independent bench runner, the `declined` acceptance status, the acceptance map and the release-candidate record of plan 049; the stored-document rule, `liveframe check`, `liveframe migrate` and `scripts/release/corpus-replay.ts` of plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md) (LF-63); the adopter responsibility checklist of plan [042](042-Phase-7-Part-AC-Release-0-4-1.md) (LF-65); and the agent evaluation harness of plan 055 (LF-60). This is the last plan of the family. Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md), its 0.5.0 targets and its adoption gate ("every item here settled in Liveframe before Synapta adopts it").
+
+**Amended 2026-12-05** ([decision](../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md)). The owner halted 0.5.0 before its candidate was tagged. This plan now releases one 0.5.0 that holds plans 043–055 and 057. It was drafted as the 0.6.0 release. It takes over plan 049's Tasks 12 and 13: its Task 9 is the candidate and its Task 10 the readiness review and publish. The API gate compares the checkout against the `0.4.1*.json` baselines through `register-0.5.0*.json`, and Task 9 generates the first `0.5.0*.json` baselines. The [0.5.0 scope decision](../decision-logs/2026-11-24-2209-release-0-5-0-scope.md)'s stored-document rule binds the whole release: every 0.4.1 document stays valid with the same meaning, and no `liveframe migrate` step may be needed. Plan 049's record of the halted candidate is [`049-release-candidate.md`](evidence/049-release-candidate.md). The owner's quotes keep "0.6.0" as spoken.
+
+## Objectives
+
+- Record the 0.5.0 release gates with the owner: what shipped, what was declined or moved, whether a new package is published for the first time, and the models and spend of the agent evaluation.
+- Make the release gates green and trustworthy on the commit to tag, for every workspace package.
+- Prove the stored-document rule across the release: every document that was valid under 0.4.1 is valid, with the same meaning, under 0.5.0, with no `liveframe migrate` step.
+- Document 0.5.0 for outsiders and adopters.
+- Prove every acceptance criterion of plans 043–055 and 057, record one benchmark pass under the decided rule, and run the agent evaluation and the agent acceptance test on the 0.5.0 paths.
+- Write the adoption-gate table for the whole request document: each of LF-18 to LF-65 and each of the seventeen raised backlog items is delivered or declined, with its proof.
+- Publish every package at `0.5.0-rc.1` under `next`, verify from the registry, review readiness with the owner, then publish `0.5.0` under `latest` and `next` and verify again.
+
+## Expected Outcome
+
+- `decision-logs/<date>-release-0-5-0-gates.md` records the items above, approved by the owner.
+- `scripts/release/corpus-replay.ts` passes from `v0.2.3` through `v0.4.1` against the checkout, and its exception list holds no entry for a `v0.4.x` tag.
+- `CHANGELOG.md` § 0.5.0, `docs/compatibility.md` § 0.5.0 (the 0.5.x promise), `docs/migration-0.5.md`, `docs/adopters-0.5.md`, `docs/security.md` and the adopter responsibility checklist are complete and current.
+- `plans/evidence/056-acceptance.md` lists every acceptance bullet of plans 043–055 and 057 with its proof and result. Plan 049's map covers plans 043–049, and this plan's map covers plans 050–055 and 057.
+- `plans/evidence/056-bench.md` is one clean pass under plan 049's rule, or an owner decision log closes it on partial proof.
+- `plans/evidence/056-agent-evaluation.md` holds the release report of the evaluation harness on at least two model families, and `plans/evidence/056-agent-acceptance.md` holds a fresh-agent run on the 0.5.0 paths.
+- `plans/evidence/056-adoption-gate.md` has one row per request item and raised backlog item. A test fails when a row is missing or names a proof that does not exist. The backlog entry "Hand adopter gaps to Synapta and Clay" points to it.
+- Every package is on npm at `0.5.0` with provenance; `latest` and `next` point at `0.5.0`; `scripts/release/api/` holds the `0.5.0*.json` baselines and empty `register-0.5.1*.json` files.
+
+This plan implements the release step of roadmap Phase 7's 0.5.0 and closes the request document's adoption gate on the Liveframe side. It changes no format, export or spec meaning: documents, gates, evidence and version numbers only. A defect that a gate, an acceptance row or the adoption-gate table finds reopens the owning plan's task, or becomes a numbered follow-up here before the release candidate. Not shipped here: any feature. Phase 7's own Done criterion (both apps render a production surface through Liveframe) stays adopter-side and stays open. Spec sections touched: none in meaning; §13 (packages and release automation) only if Task 1 records a package that plan 052 added and the spec's package list missed. Publishing needs the owner's explicit go: Task 9 for the candidate and Task 10 for the release. Pushing `main` or a tag also needs the owner's go.
+
+## Rules for every task
+
+1. **Reuse the family's release machinery.** The gate rule and budget classes, `scripts/bench.ts`, `scripts/bench-quiet.ts`, `scripts/release/acceptance.ts` with its `declined` status, `scripts/release/corpus-replay.ts`, `liveframe check` and `liveframe migrate` are used as plans 043 and 049 left them. If one is missing or shaped differently, amend the task before it starts; do not write a second copy.
+2. **A red gate is diagnosed before it is edited.** A failure that repeats is a defect in the owning plan. A failure that passes twice alone is recorded as load-only with the load it was seen at. No law-enforcing test is skipped, loosened or retried into passing.
+3. **No threshold moves and no item is marked delivered without evidence.** A budget changes only by an owner decision log. A request item is `delivered` only when a named test or record proves its acceptance list.
+4. **The problem class first.** The adoption-gate table records what a reference host can rely on and what it still owns. Nothing in this plan bends the library to one adopter.
+5. **Owner stops.** A decision log is created only after the owner approves it. A push, a tag and each publish wait for the owner's go, given in words and recorded.
+
+## Handoffs from sibling plans
+
+The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
+
+- **No new package to claim, as drafted.** Plan [052](052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md) ships the custom element as the subpath `/dom/element` and the DOM registry as `@arnilo/liveframe-starter/dom`. Task 1's first-publish step applies only if its decision changed that.
+- **The starter's React peers become optional** (plan 052). The peer-floor and archive gates in Task 2 include an install with no React.
+- **Four registers from plan 043**: `register-0.5.0.json`, `-starter`, `-runner-quickjs` and `-a2ui`. Plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) adds a `concurrency` option to the runner.
+- **From plan 049's halted candidate** ([decision](../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md)):
+  - The CI `check` job ran 72.5–75.8 minutes against its 75-minute limit. Run 47422496813 was cancelled at the bench step after every gating step had passed. Before Task 9's tag, the owner decides how CI fits the combined release: raise `timeout-minutes`, or split the job. This is not a budget, but it is recorded in Task 1's log.
+  - The owner confirmed on 2026-12-05 that the four trusted publishers allow `npm publish` and `npm dist-tag`. Task 9 re-checks this, because a new package or changed settings would void it.
+  - The release commit carries plan 049 Task 13's items: `SECURITY.md` names 0.5.x as supported, `no_doc_presents_a_later_release_item_as_shipped` checks the releases after 0.5.0, and the `cross-spawn` dev advisory (GHSA-ghv9-86vm-4v8m) is fixed or deferred.
+  - Plan 049's open findings go to Task 10's readiness review: Task 11's F8 and F9b, and the gap in Task 11d where `liveframe check` without `--catalog` passes a stored style record whose body is broken. Plan 049's Task 14 impact findings join them.
+- **New shipped data paths need `exports` and baseline coverage** (plan [053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md)): `conformance/override/*`, `conformance/corpus/placement-override/`, `package-change/` and `placement-rebase/`.
+- **Task 7 reads plan [055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md)'s outputs**: `scripts/agent-eval/compare.ts` and `plans/evidence/055-agent-eval.md`.
+- **Plan [057](057-Phase-7-Part-AR-Client-Renderer-Cost-And-Memory.md) joined the family on 2026-12-04** (the owner's client performance audit; owner's instruction, verbatim: "All of the changes and improvements should ship with 0.6.0"). It is numbered after this plan and executes before it. Task 1 lists its tasks under "Scope as built", Task 5's log covers its acceptance bullets, Task 6's record includes its two stages (`surface-core` and `surface-cost`) and the rows plan 050's Tasks 9 and 9a re-measure, Task 4 checks its lines in `CHANGELOG.md`, `docs/model.md` and `docs/adopters-0.5.md`, and Task 11's sweep reads its impact analysis. `scripts/release/acceptance.ts` takes one range today (`:164`), so Task 5 lets `--plans` take comma-separated ranges.
+- **The three gate states match plan [041](041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md)'s scope decision**: `delivered`, `declined`, `open`.
+
+## Tasks
+
+- [ ] Task 1: Record the 0.5.0 release gates and re-check this plan against the tree
+  - Acceptance Criteria:
+    - Functional:
+      - A decision log, approved by the owner, records:
+        1. **Scope as built.** Every LF item and backlog item that plans 043–055 and 057 hold is `shipped`, `declined` (with its decision log and the owner of the problem) or `moved` (with the release it moved to). Tasks 5, 8 and 10 read this list, so a declined item is not counted as missing.
+        2. **Packages.** The list from `packageDirs()` (`scripts/release/packages.ts:17-24`). If plan [052](052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md) shipped the custom element (LF-40) as a new package, the owner claims its name with a `0.0.0-stage` token publish and configures its trusted publisher (repository `ashiqrniloy/liveframe`, workflow `publish.yml`, environment `release`, **Allow npm publish** and **Allow npm dist-tag**) no more than 2 days before the candidate tag, as plan 040 did for `@arnilo/liveframe-a2ui`. If it shipped as a subpath, the log says so and no claim is needed.
+        3. **The benchmark rule.** Plan 049's decided rule stands for Task 6, with the number of attempts and the fallback if no qualifying run is obtained.
+        4. **The agent evaluation.** The model families for Task 7 (at least two), the spending limit, and where keys come from. Keys are never written to the repository or to evidence.
+        5. **CI time.** How the CI `check` job fits the combined release (see the handoff above).
+        6. **The adoption gate.** What `settled` means for Task 8: delivered with proof, or declined with a decision log that names who owns the problem. A row that is neither is `open`, and an open row is put to the owner in Task 10.
+      - Every `file:line` in this plan is checked against the tree after plans 050–055 and 057. A citation that moved is corrected in the task that carries it, before that task starts. The same holds for any script, test or evidence name of plans 043, 049 and 055 that this plan assumes.
+      - `plans/backlog.md` gets a status line on "Hand adopter gaps to Synapta and Clay" naming this plan.
+    - Performance: n/a — decision and bookkeeping.
+    - Code Quality: one decision log. It supersedes nothing in plan 050's scope decision or plan 049's gate decision; where the owner changes either, the log says which sentence it replaces.
+    - Security: n/a — no runtime path. The first-publish method keeps provenance for every published version of a new package, the candidate included.
+  - Approach:
+    - Skills to Use:
+      - `create-decision-log` — release gates and a first publish are project decisions that need explicit approval.
+      - `liveframe-execution` — authority order and the roadmap's state rules.
+    - Library Documentation to Check Before Implementation:
+      - npm trusted publishing (Context7 `/websites/npmjs`, docs.npmjs.com/trusted-publishers, checked 2026-11-22): a new trusted publisher configuration must complete its first successful publish within 2 days or it expires and must be deleted and recreated; `npm publish` and `npm dist-tag` are independent allowed actions, both off unless selected; dist-tags over OIDC need npm ≥ 11.21.0, or ≥ 12.2.0 on 12.x. Re-check at execution against the npm version `publish.yml` pins.
+    - Documentation Reviewed:
+      - Plan 040 Task 1 and its notes (the A2UI claim and the 2-day window); `docs/compatibility.md:199` (the claim and publisher steps as a runbook).
+      - Plan 049 Task 1 (the two-class gate rule it proposes); plan 050 (the 0.5.0 scope-extension decision and registers); plan 052 (LF-40's delivery form).
+      - The request document's "Adoption gate" line and its "Decisions needed before any plan" list.
+    - Options Considered:
+      - Fold these points into plan 050's scope decision — rejected: that decision is made before the work, and this one records what was built and how it is released.
+      - Publish a new package's candidate by token, without provenance — rejected: 0.3.0-rc.1's companions shipped that way and plan 040 corrected it.
+    - Chosen Approach:
+      - One gates decision before any release work, as plans 040 and 049 do, joined with the citation re-check that every 0.5.0 plan carries.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `decision-logs/<date>-release-0-5-0-gates.md`: new, after approval.
+      - `plans/backlog.md`: the status line.
+      - This plan: corrected citations and amended tasks (tentative — only where the tree or a sibling plan differs).
+  - Test Cases to Write:
+    - n/a — decision task.
+
+- [ ] Task 2: Make the release gates green and trustworthy for every package
+  - Acceptance Criteria:
+    - Functional:
+      - With the owner's go to push `main`, CI is green on the pushed commit: Chromium, WebKit, Firefox, the archive gate for every package, peer floors, demo, guide, the enforced bench classes and the `platforms` job of plan 049 (or its recorded disposition). The run id is in the notes.
+      - `register-0.5.0*.json` holds no stale entry and no shipped `deferred` entry, and every `removed` or `changed` entry names a heading that exists in `docs/migration-0.5.md`. The existing gate tests prove this (`src/__tests__/api-stability.test.ts`: `stale_register_entry_fails`, `deferred_entry_with_shipped_change_fails`, `register_break_without_migration_heading_fails`); this task only confirms they read the 0.5.0 registers.
+      - If Task 1 recorded a new package, every release surface covers it: `archiveRules` (`scripts/release/packages.ts:35-45`) has its entry; `workspace_lists_the_core_then_both_packages` (`src/__tests__/workspace.test.ts:40`) lists it; `publish.yml`'s `for dir in . packages/*` loops stage, publish and tag it; the SBOM step writes one for it; `SECURITY.md` and the release checklist name it (`security_policy_and_release_checklist_name_every_package`, `src/__tests__/docs-wording.test.ts:68`); the `platforms` job runs it.
+      - `bun run release:versions` passes with every companion peering on the lockstep range (`scripts/release/versions.ts`).
+    - Performance: no budget changes. A raised test timeout is not a performance claim and is recorded with the load it was needed at.
+    - Code Quality: no retry wrapper and no skipped test is added to make a gate pass. A package's archive rule is one entry beside the others.
+    - Security: no law-enforcing assertion is weakened. A new package's archive forbids what the core's archive forbids unless the package's purpose needs it, and the reason is in the rule's comment.
+  - Approach:
+    - Skills to Use:
+      - `investigate-first` — separate load failures from defects before editing.
+      - `surgical-patch` — a timeout or an archive rule.
+      - `liveframe-execution`.
+    - Library Documentation to Check Before Implementation:
+      - none. Read `.github/workflows/ci.yml` and `.github/workflows/publish.yml` as plans 049 and 052 left them.
+    - Documentation Reviewed:
+      - Plan 040 Task 2 and its notes (every red gate of that release, and which were load-only); plan 049's gate task.
+      - `scripts/release/packages.ts:17-45`; `src/__tests__/workspace.test.ts:40-52`; `.github/workflows/publish.yml` (the three `for dir in . packages/*` loops); `docs/compatibility.md:199-209`.
+    - Options Considered:
+      - Re-run CI until it is green — rejected: the release checklist needs gates that mean something.
+      - Leave a new package's release wiring to plan 052 — rejected as the only check: that plan adds the package, but only a release pass sees every surface a publish touches.
+    - Chosen Approach:
+      - Reproduce, then fix or record each failure, and walk the package list across every release surface once.
+    - API Notes and Examples:
+      ```sh
+      timeout 120 bun run release:versions
+      timeout 900 bun run release:gate
+      ```
+    - Files to Create/Edit:
+      - `scripts/release/packages.ts`, `src/__tests__/workspace.test.ts`, `SECURITY.md`, `docs/compatibility.md` (tentative — only for a new package that plan 052 left uncovered).
+      - Test files whose timeouts a diagnosed load failure needs (tentative).
+  - Test Cases to Write:
+    - `every_workspace_package_has_an_archive_rule`: reads `packageDirs()` against `archiveRules`; fails when a package is added with no rule. Written only if no existing test already fails for that case.
+    - Existing gate tests named above pass against the 0.5.0 registers.
+
+- [ ] Task 3: Prove that documents stored under 0.4.1 stay valid under 0.5.0 (LF-63's rule at its first release)
+  - Acceptance Criteria:
+    - Functional:
+      - `bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3` passes against the checkout, with `v0.4.0` and `v0.4.1` included. Every case a release expected valid is valid now, or is in `scripts/release/corpus-replay.exceptions.json` with the register break entry that allowed it.
+      - No exception names a `v0.4.x` tag. The [0.5.0 scope decision](../decision-logs/2026-11-24-2209-release-0-5-0-scope.md) allows no stored-document break against 0.4.1, and the 2026-12-05 decision keeps that rule for plans 050–057 ([decision](../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md)). An exception for a `v0.4.x` tag fails this task. The break is withdrawn in the owning plan's reopened task, or the owner decides otherwise in a decision log.
+      - A directory of documents written by the published 0.4.1 packages is kept as a fixture: the getting-started guide's documents and a `fileStore` directory with a package, a placement, state and a style record. `liveframe check` passes on it under the checkout, and `liveframe migrate --to 0.5.0` reports nothing to do.
+      - `docs/compatibility.md` § 0.5.0 states the result in one paragraph: every stored format of 0.4.1 is untouched in meaning.
+      - The replay is a step of the release checklist (`docs/compatibility.md`, "Release process") and of `publish.yml`, if plan 043 did not already place it there.
+    - Performance: the replay stays outside `bun run check`, within the time plan 043 budgets for it.
+    - Code Quality: no second replay and no second document walker. The fixture directory is produced by one script that installs the published 0.4.1 archives, so it can be regenerated.
+    - Security: law 2 — the replay runs old documents through the checkout's validators only; it never runs widget code. A package in the fixture is verified, not executed.
+  - Approach:
+    - Skills to Use:
+      - `verify-and-stop` — proof only.
+      - `liveframe-execution`.
+    - Library Documentation to Check Before Implementation:
+      - none. Read plan 043's notes for the replay's flags and the exception file's shape.
+    - Documentation Reviewed:
+      - Plan 043: the stability rule ("a `/1` document valid under 0.5.0 is valid under every later release of that format version"), its findings S1 and S2, `scripts/release/corpus-replay.ts`, `liveframe check <dir>`, `liveframe migrate <dir> --to <version> [--write]`.
+      - The 0.5.0 scope decision (no break to a stored document); request LF-63's acceptance ("The corpus is replayed against every release from 0.2.3 onward in CI").
+    - Options Considered:
+      - Trust the per-plan corpus tests of plans 043–055 and 057 — rejected: they prove the checkout's own corpus, not that an older release's valid documents survived.
+      - Check only the corpus, not a real stored directory — rejected: placements, state and style records are stored documents too, and the corpus does not hold a `fileStore` layout.
+      - Allow a break carried by a `liveframe migrate` step, as the 0.6.0 draft did — rejected by the owner on 2026-12-05.
+    - Chosen Approach:
+      - The replay as plan 043 built it, with no exception for a `v0.4.x` tag, and one fixture directory from the published 0.4.1 archives.
+    - API Notes and Examples:
+      ```sh
+      bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3
+      bun src/cli/liveframe.ts check src/__tests__/fixtures/stored-0.4.1
+      bun src/cli/liveframe.ts migrate src/__tests__/fixtures/stored-0.4.1 --to 0.5.0   # must report nothing to do
+      ```
+    - Files to Create/Edit:
+      - `src/__tests__/fixtures/stored-0.4.1/`: new; the stored documents.
+      - `scripts/release/fixtures/stored-documents.ts`: new; regenerates the fixture from the registry archives of a named version.
+      - `src/__tests__/stored-documents.test.ts`: new.
+      - `docs/compatibility.md`; `.github/workflows/publish.yml` (tentative — only if the replay is not yet a publish step).
+  - Test Cases to Write:
+    - `documents_stored_by_0_4_1_pass_check_under_the_checkout`: fails when a change of this release rejects a document that 0.4.1 wrote.
+    - `migrate_finds_nothing_to_do_on_a_0_4_1_store`: fails when any registered step applies to the fixture.
+    - `replay_exceptions_name_no_0_4_tag`: fails when `corpus-replay.exceptions.json` holds an entry for a `v0.4.x` tag.
+    - CI evidence: the replay output over every tag, logged in the task notes.
+
+- [ ] Task 4: Write the release documentation
+  - Acceptance Criteria:
+    - Functional:
+      - `CHANGELOG.md` has `## 0.5.0 — unreleased` (Task 10 dates it) with a line for every `register-0.5.0*.json` entry and a `Changed` (action needed) entry that links each break's heading in `docs/migration-0.5.md`.
+      - `docs/migration-0.5.md` has, for every `removed` or `changed` register entry, a before, an after, a sample that CI parses and an adopter checklist. `docs/adopters-0.5.md` has one row per LF item of plans 050–055 and one per task of plan 057 (the problem in general terms, the shipped API, the spec section, the limitation), a Synapta section, a Clay section and a "Not delivered" table with every declined or moved item of Task 1.
+      - `docs/compatibility.md` gains `## 0.5.0`: what breaks, what is additive, every package at one version, companions peering on `~0.5.0` (`~0.5.0-0` for the candidate), the stored-document result of Task 3, and the 0.5.x promise (patches compare against the `0.5.0*.json` baselines through `register-0.5.1*.json`, additive only).
+      - `docs/security.md` is reviewed against what 0.5.0 shipped, each with the law it touches: resource handles and validated pages (law 2), view state that grants nothing, upload handles the app issued (law 4), shortcuts and drag payloads bound to offered events, the custom element's isolation mode, slot nodes and nested surfaces, cross-surface bindings resolved by the host, placement revisions and scoped overrides, `classifyPackageChange`, the authoring `open`, patch, `diff` and propose hooks (spec §14 rule 2), data-bound ephemeral surfaces, the new template operators and their cost bounds, the shared render cache, `renderMany`, the skipped repeat validation and the finer patch operations.
+      - The adopter responsibility checklist of plan 042 (LF-65) gains a row for each 0.5.0 surface that leaves a duty with the app, each row linking its test or its request.
+      - `README.md`, `SECURITY.md` and the package READMEs are current. `docs-wording`, `docs-links` and `docs-spec-structure` pass. No doc calls a shipped API "planned".
+    - Performance: n/a — documentation. Published figures cite Task 6's record only.
+    - Code Quality: docs only; every migration sample is tested; rows follow the 0.4 and 0.5 formats.
+    - Security: the `docs/security.md` review above, against the four laws. A surface with no rejection test is a finding, not a sentence.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — docs are for outsiders; the spec wins on conflict.
+    - Library Documentation to Check Before Implementation:
+      - none. Local: `register-0.5.0*.json`, `docs/migration-0.5.md` and `docs/adopters-0.5.md` (heading and row formats).
+    - Documentation Reviewed:
+      - Plan 040 Task 3 and plan 049's documentation task (the pattern); `docs/adopters-0.4.md` (sections: one per theme, Synapta, Clay, Not delivered).
+      - `src/__tests__/migration-guide.test.ts:92-93` (one sample check per guide); `src/__tests__/docs-wording.test.ts:26-68`; `src/__tests__/api-stability.test.ts:244` (`register_host_actions_appear_in_adopter_notes`).
+    - Options Considered:
+      - Leave the documents to each plan's tasks — rejected: plans 050–055 and 057 add their headings and rows, but only a release pass can check that every register entry has one and every LF item has a row.
+    - Chosen Approach:
+      - One documentation pass driven by the registers and by Task 1's scope list.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `CHANGELOG.md`; `docs/compatibility.md`; `docs/migration-0.5.md`; `docs/adopters-0.5.md`; `docs/security.md`; the checklist page of plan 042; `README.md`; `SECURITY.md`; `packages/*/README.md`.
+      - `src/__tests__/migration-guide.test.ts`; `src/__tests__/docs-wording.test.ts`.
+  - Test Cases to Write:
+    - `every_0_5_migration_sample_compiles`: fails on a sample that imports a name the checkout does not export.
+    - `every_0_5_break_has_a_migration_heading_and_a_changelog_line`: reads the registers; fails on a `removed` or `changed` entry with neither.
+    - `adopter_notes_0_5_name_every_request_item_of_plans_050_to_055`: fails when an LF id held by those plans is in neither table.
+
+- [ ] Task 5: Prove every acceptance criterion of plans 043–055 and 057 against the checkout
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/056-acceptance.md` is generated with one row per acceptance bullet of plans 050–055 and 057, joined through `plans/evidence/056-acceptance-map.json`.
+      - Plan 049's log for plans 043–049 (`plans/evidence/049-acceptance.md`, from `plans/evidence/049-acceptance-map.json`) is regenerated on the same commit. Every row reads `pass`, `declined` or `n/a`, so a later plan cannot have broken an earlier plan's proof unnoticed (amended 2026-12-05).
+      - Every row is `pass`, `n/a`, `pending` (a bench row waiting on Task 6), `declined` with its decision log, or names a follow-up task added above Task 9 and executed before the candidate.
+      - Rows still `pending` in `plans/evidence/049-acceptance.md` or `plans/evidence/042-acceptance.md`, if any, are listed with the stage that settles each in Task 6.
+    - Performance: bench rows cite `plans/evidence/056-bench.md`.
+    - Code Quality: the same generator and map format as plans 032, 040 and 049 (`scripts/release/acceptance.ts`, options `--plans`, `--map`, `--bench`, `--out`); no second generator. `--plans` gains comma-separated ranges (`050-055,057`), because plan 057 is numbered after this plan; a single range behaves as before.
+    - Security: every row that enforces a law cites a test that fails when the law is broken. Examples: a page that fails its row schema is never read by an implementation; an upload handle the app did not issue is refused; a drop payload the tree did not offer is refused; a render-cache hit never serves another viewer's data; an authoring hook installs nothing.
+  - Approach:
+    - Skills to Use:
+      - `verify-and-stop` — proof only, no scope growth.
+      - `liveframe-execution`.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - Plan 040 Task 4 notes (440 rows; the map rules; re-run on a miss); plan 049's acceptance task (the `declined` status); `scripts/release/acceptance.ts:439-451`.
+    - Options Considered:
+      - A manual checklist — rejected for the reason plans 032 and 040 give: a script can be re-run.
+    - Chosen Approach:
+      - The generated acceptance log.
+    - API Notes and Examples:
+      ```sh
+      bun scripts/release/acceptance.ts --plans 050-055,057 --map plans/evidence/056-acceptance-map.json \
+        --bench plans/evidence/056-bench.md --out plans/evidence/056-acceptance.md
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/056-acceptance-map.json` (new); `plans/evidence/056-acceptance.md` (generated).
+      - `scripts/release/acceptance.ts`: `--plans` takes comma-separated ranges.
+      - `src/__tests__/acceptance-script.test.ts`.
+  - Test Cases to Write:
+    - `acceptance_map_covers_every_bullet_of_plans_050_to_055_and_057`: the real plans against the real map, without running the proofs; fails on an unmapped bullet or a stale key.
+    - `plans_option_takes_comma_separated_ranges`: `050-055,057` reads seven plans and skips 056; `026-031` reads what it read before. Fails if a list is parsed as one range.
+
+- [ ] Task 6: Run the whole benchmark suite under the decided rule and record a pass
+  - Acceptance Criteria:
+    - Functional:
+      - `bun scripts/bench-quiet.ts --out plans/evidence/056-bench.md` runs every stage of `bun run bench` under plan 049's rule, with the host named. That includes the stages plans 050–055 and 057 added: 1,000 viewers through the shared render cache (LF-29), the saving from the skipped repeat validation (LF-31), renders per second at concurrency 1, 4 and 16 and the kit-only baseline (LF-32), patch bytes and apply time for a one-point chart update (LF-38), scroll latency over a resource handle (LF-37), the cost bounds of the new template operators (LF-53), and the 2026-12-04 audit's rows: plan 057's `surface-core` and `surface-cost` stages (the first context build, the core's heap per node, `<Surface>` and `/dom` against hand-written React, the focused one-row update and `validateTree` in Chromium), and the one-row patch accept and the cap `render()` row that plan 050's Tasks 9 and 9a re-measure.
+      - A budget that fails on a qualifying host stops the task: the owning plan's task is reopened. No threshold changes without an owner decision log.
+      - If no qualifying pass is obtained after the attempts Task 1 allows, the best record goes to Task 10's readiness review under a new decision log, and the release notes claim no performance proof.
+      - Task 5's log is regenerated so its `pending` rows turn `pass`.
+    - Performance: this task is the proof. The record lists every budget, its class, the figure and the limit.
+    - Code Quality: the existing runner and sampler; no new harness.
+    - Security: n/a — measurement.
+  - Approach:
+    - Skills to Use:
+      - `verify-and-stop`.
+      - `investigate-first` — if a budget fails on a qualifying host.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - Plan 049: its gate decision, `scripts/bench.ts`, the budget classes and `plans/evidence/049-bench.md` (the baselines plan 050 inherited).
+      - `scripts/bench-quiet.ts:1-22` (the rule and the four exit codes, as of 0.4.0); plan 040 Task 5 notes (three attempts, none qualifying).
+    - Options Considered:
+      - Reuse plan 049's record for the stages 0.5.0 did not touch — rejected: LF-31 and LF-38 change the validation and patch paths that most stages cross.
+    - Chosen Approach:
+      - One recorded run of every stage under the rule that plan 049 chose so that it can pass.
+    - API Notes and Examples:
+      ```sh
+      bun scripts/bench-quiet.ts --out plans/evidence/056-bench.md
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/056-bench.md`, or `056-bench-attempt-*.md` if not clean.
+      - `plans/evidence/056-acceptance.md` (regenerated); `plans/backlog.md` (status lines on any bench entry still open).
+  - Test Cases to Write:
+    - n/a — measurement task. Plan 049's `every_bench_file_is_a_stage_or_listed_as_excluded` already fails when a 0.5.0 bench file is not run.
+
+- [ ] Task 7: Run the agent evaluation and the agent acceptance test on the 0.5.0 paths
+  - Acceptance Criteria:
+    - Functional:
+      - **Evaluation (LF-60).** Plan 055's harness runs its task set (surfaces at three sizes across element JSON, template and TSX) against the release checkout on the model families Task 1 named. `plans/evidence/056-agent-evaluation.md` reports, per path, size and model: first-pass validity, repair turns, tokens and errors by kind, each beside the figure of plan 055's recorded run. A drop in first-pass validity is listed as a finding and carried into Task 10's readiness review. This is the request's acceptance: a regression in first-pass validity appears in release evidence.
+      - **Acceptance.** A fresh agent works from only the packed archives' READMEs and docs, the `liveframe mcp` tools and a demo-shaped host built by `scripts/agent-acceptance/prepare.ts`. Using the APIs as plans 050–055 and 057 shipped them, it:
+        1. opens an installed template package, changes one prop with a structural patch, reads the diff (manifest delta, tree delta, capture pair) and raises a proposal through the host's hook, with no full rewrite (LF-57, LF-56); on a host without the hooks, it reads that the host does not offer them;
+        2. streams a data-bound ephemeral surface that binds a table to a declared source, sees rows the model never emitted, fixes a deliberately bad node from the error reported at the chunk that closed it, and uses `check_elements` and the digest by kind to do so (LF-54, LF-58, LF-59);
+        3. writes a widget with a handle-backed table, declared view state, a select-all bulk action, a keyboard shortcut and a reorder, and previews it against live data with no action dispatched (LF-37, LF-44, LF-43, LF-46, LF-47, LF-61);
+        4. installs a layout widget with three slots, replaces it to rearrange the page with no deployment, rolls a placement back one revision without touching state, and reads `classifyPackageChange` and the rebase result on an upgrade (LF-52, LF-55, LF-56).
+      - A step whose LF item Task 1 lists as declined is dropped with a note. The transcript, tool calls and outcome are in `plans/evidence/056-agent-acceptance.md`.
+    - Performance: n/a. Token counts are reported, not budgeted.
+    - Code Quality: the evaluation is plan 055's harness, unchanged; the acceptance run extends `scripts/agent-acceptance/` (`prepare.ts`, `mcp-session.ts`, `digest-run.ts`). Nothing is copied.
+    - Security: law 4 and spec §14 rule 2 — the transcript shows that no MCP tool or authoring hook installed, placed, approved or dispatched anything, and that the model was sent the shape of the bound source, never its rows. No API key, token or account name appears in a committed file; the evidence is searched for the key prefixes before it is saved.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution`.
+      - `run` — the demo-shaped host.
+      - `claude-api` — only if a model adapter of the harness needs a current model id or parameter.
+    - Library Documentation to Check Before Implementation:
+      - The model providers' APIs are reached through plan 055's adapters. At execution, confirm each adapter's model id is current with `find-docs`, and record the ids and dates in the evidence. Not looked up while drafting: the families are Task 1's choice.
+    - Documentation Reviewed:
+      - Plan 055 (LF-60: the task set, the runner with a model adapter, the report per release; LF-57, LF-59, LF-61); plan 054 (LF-54, LF-58); plan 040 Task 6 and `plans/evidence/040-agent-acceptance.md` (the fresh-agent pattern and its findings).
+      - `scripts/agent-acceptance/prepare.ts:1-11` (the host is built outside the repository from the packed archives).
+      - Request LF-60: the 0.4.0 run was one run per path on one unnamed model family.
+    - Options Considered:
+      - Run only the harness — rejected: it measures how often a model produces a valid surface, not whether an outsider can use the release from its docs.
+      - Run only the fresh-agent test — rejected: one run per path is what LF-60 found insufficient.
+    - Chosen Approach:
+      - Both: the harness for rates, the fresh-agent run for the docs. A capability gap is a finding, and the owner decides whether it is fixed before the candidate.
+    - API Notes and Examples:
+      ```sh
+      timeout 900 bun scripts/agent-acceptance/prepare.ts --out <empty dir outside the repo>
+      # the evaluation command is the one plan 055's notes record; its --out is plans/evidence/056-agent-evaluation.md
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/056-agent-evaluation.md`; `plans/evidence/056-agent-acceptance.md`.
+      - `scripts/agent-acceptance/prepare.ts` and `scripts/agent-acceptance/fixtures/*` (extended for the four paths).
+  - Test Cases to Write:
+    - n/a — evaluation and acceptance runs. The harness's own tests are plan 055's.
+
+- [ ] Task 8: Write the adoption-gate table for the whole request document and hand it to the reference host
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/056-adoption-gate.md` has three tables:
+        1. **Requests.** One row for each of LF-18 to LF-65 (48 rows). Columns: id, title, status, release, plan and task, proof, what the app still owns, decision log. LF-26 and LF-36 name both of their releases.
+        2. **Raised backlog items.** One row for each of the seventeen headings in the request document's "Backlog items this adoption needs" table, with the same columns.
+        3. **Boundary decisions.** One row for each bullet of "Decisions needed before any plan", linking the decision log that settled it and the spec section it changed or kept.
+      - A status is `delivered`, `declined` or `open`. `delivered` names the release (`0.4.1` or `0.5.0`), links the plan, and names at least one test in the checkout or one row of a bench record that proves the item's acceptance list, with the row ids of the release's acceptance log (`042-acceptance.md`, `049-acceptance.md` or `056-acceptance.md`). `declined` links a decision log that names who owns the problem. `open` says what is missing.
+      - Every named test exists in the checkout, so `bun run check` runs it on the release commit. An item delivered in 0.4.1 or by plans 043–049 is therefore re-proved against the release, not only cited.
+      - The file ends with the count of each status and one sentence: the gate is met when no row is `open`. Open rows go to the owner in Task 10. Until the release is verified from the registry, 0.5.0 rows read `0.5.0 (candidate)`.
+      - The backlog entry "Hand adopter gaps to Synapta and Clay" (`plans/backlog.md:85`) gains a 0.5.0 bullet that links the table and `docs/adopters-0.5.md`, and lists what the adopter still owns: the declined rows, and the duties in the adopter responsibility checklist. It states that the table is not evidence that either production host conforms.
+    - Performance: n/a — evidence. Bench-proved rows cite Task 6's record.
+    - Code Quality: one hand-written table and one test that reads it. The test takes its id lists from the request document, so the table cannot drift from the request.
+    - Security: each row for a security item (LF-18 to LF-22, LF-25 to LF-27) names the rejection test, not only the feature test. The "still owns" column repeats the app's duty wherever the library adds an interface and no policy: `authorize`, approval, admission, storage, the upload check.
+  - Approach:
+    - Skills to Use:
+      - `verify-and-stop` — the table records proof; it adds no feature.
+      - `liveframe-execution` — problem class first; record the adopter's gap, never bend the design to it.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - The request document: "Adoption gate" ("Settled means delivered, or declined with a decision log that says who owns the problem instead"), the Summary table (48 ids), "Backlog items this adoption needs" (17 rows), "Decisions needed before any plan" (6 bullets).
+      - Plan [041](041-Phase-7-Part-AB-Request-Scope-And-0-4-1-Security-Hardening.md)'s scope decision (each item's release and plan); the Notes and acceptance logs of plans 041–055; Task 1's scope list.
+      - `plans/backlog.md:85-104` (the handoff entry and its rule: record gaps for the adopters, never bend the library to them); `plans/requests/synapta-adoption-requests.md:4` (the "Delivery status" line an earlier request document carries).
+      - `src/__tests__/acceptance-script.test.ts:68` (a test over plan evidence already runs in `bun run check`).
+    - Options Considered:
+      - Generate the table from the three acceptance logs — rejected: they were produced at three commits by three release plans, and joining them needs a title convention the generator would have to trust. The table cites their row ids and the test checks that the named proofs exist.
+      - Keep the gate inside the readiness review — rejected: the review is a go or no-go for one release; the gate covers three releases and is what the reference host reads.
+      - Mark a moved or deferred item as settled — rejected: the request defines settled as delivered or declined, so anything else is `open`.
+    - Chosen Approach:
+      - Write the table by hand from the plans' notes, and guard it with a test that fails on a missing id, an unknown status, a named test that does not exist or a decision-log link that does not resolve.
+    - API Notes and Examples:
+      ```md
+      | ID | Title | Status | Release | Plan | Proof | The app still owns | Decision log |
+      |---|---|---|---|---|---|---|---|
+      | LF-19 | A placement cannot pin a package's content | delivered | 0.5.0 | [043](../043-…md) | `<test name>`; 049-acceptance `043.T5.F1` | signatures, allowlists and revocation behind `admit` | <link> |
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/056-adoption-gate.md`: new.
+      - `src/__tests__/adoption-gate.test.ts`: new.
+      - `plans/backlog.md`: the 0.5.0 bullet on "Hand adopter gaps to Synapta and Clay".
+      - This plan: a numbered follow-up task above Task 9 for each `open` row the owner wants closed before the candidate (tentative).
+  - Test Cases to Write:
+    - `adoption_gate_has_a_row_for_every_request_and_raised_backlog_item`: parses the request document's two tables; fails when an LF id or a backlog heading has no row, or has two.
+    - `adoption_gate_delivered_rows_name_proofs_that_exist`: fails when a named test is not found in the checkout or a plan link does not resolve.
+    - `adoption_gate_declined_rows_link_an_existing_decision_log`: fails when the link is missing or the file is.
+    - `adoption_gate_counts_match_its_rows`: fails when the closing counts disagree with the tables, so an `open` row cannot be hidden.
+
+- [ ] Task 9: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
+  - Acceptance Criteria:
+    - Functional:
+      - Prerequisites, before the tag: every package's trusted publisher allows `npm publish` and `npm dist-tag`; a new package of Task 1 has its `0.0.0-stage` claim and a publisher no more than 2 days old.
+      - One commit: every package at `0.5.0-rc.1`, companions peering on `~0.5.0-0`; `src/__tests__/workspace.test.ts`, the companion READMEs and `bun.lock` updated; one `0.5.0*.json` baseline per package generated from the checkout with `scripts/release/api-surface.ts`; empty `register-0.5.1*.json`; `api-stability.test.ts` switched to the 0.5.0 baselines, with the earlier baselines and registers kept as history.
+      - `release:versions --tag v0.5.0-rc.1` passes. With the owner's go, the tag is pushed and the protected workflow publishes every package under `next` with provenance.
+      - From a fresh directory: each package's archive gate against the registry (`archive-gate.ts --dir <dir> --package <name>@0.5.0-rc.1`); the installed API against the baselines; `getting-started-test.ts --registry` and `demo-test.ts --registry`; `liveframe check` from the installed package on Task 3's fixture; `npm audit signatures --include-attestations` with an empty cache; `npm view <pkg> dist-tags` reads `next` = `0.5.0-rc.1` for each.
+      - `plans/evidence/056-release-candidate.md` records the commands and outputs.
+    - Performance: n/a.
+    - Code Quality: CI publishes; no manual publish beyond Task 1's name claim.
+    - Security: every package has provenance attestations at `0.5.0-rc.1`.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution`.
+      - `verify-and-stop`.
+    - Library Documentation to Check Before Implementation:
+      - npm trusted publishing and `npm dist-tag` (see Task 1's record); re-check against the npm version `publish.yml` pins (12.2.1 at 0.4.0).
+    - Documentation Reviewed:
+      - Plan 040 Task 7 and its notes; plan 049's candidate task; `plans/evidence/040-release-candidate.md`; `.github/workflows/publish.yml`; `docs/compatibility.md:197-209`.
+      - `src/__tests__/api-stability.test.ts:72-94` (one baseline test for the core, one for the companions, one for A2UI, and the additive-only register test).
+    - Options Considered:
+      - Generate the baselines after the final tag — rejected for the reason plan 040 gives: baselines in the bump commit pin the API before anything can drift.
+    - Chosen Approach:
+      - The established release-candidate pattern, with the stored-document check added to the registry verification.
+    - API Notes and Examples:
+      ```sh
+      bun run build && bun scripts/release/api-surface.ts . --out scripts/release/api/0.5.0.json --from "v0.5.0-rc.1 checkout"
+      git tag v0.5.0-rc.1 && git push origin main v0.5.0-rc.1   # owner's go
+      ```
+    - Files to Create/Edit:
+      - `package.json` and `packages/*/package.json`; `packages/*/README.md`; `bun.lock`; `src/__tests__/workspace.test.ts`.
+      - `scripts/release/api/0.5.0*.json`; `scripts/release/api/register-0.5.1*.json`.
+      - `src/__tests__/api-stability.test.ts`; `docs/compatibility.md`; `plans/evidence/056-release-candidate.md`.
+  - Test Cases to Write:
+    - `baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register`, one per package.
+    - `register_0_5_1_holds_only_additive_entries`.
+
+      Each breaks on an unregistered declaration change.
+
+- [ ] Task 10: Review readiness with the owner, then publish `0.5.0` and verify it from the registry
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/056-release-readiness-review.md` lists every item as `fixed` with evidence, `declined` with its decision log, or `deferred` with the owner's approval: Task 1's scope list; every open backlog P1; every impact finding of plans 043–055 and 057 (plan 049's Task 14 included); plan 049's open findings named in the handoffs above; Task 3's stored-document result; Task 6's budget table; Task 7's evaluation findings; the adoption-gate counts and every `open` row of Task 8; Task 9's registry verification; the four laws reviewed against those rows. The owner answers go or no-go, recorded verbatim. A deferral past 0.5.0 gets a decision log.
+      - If the owner gives the go with a row still `open`, the gate file and the release notes say plainly that the adoption gate is not met and list those rows.
+      - After the go: every package at `0.5.0`, peers `~0.5.0`, `CHANGELOG.md` dated; baselines regenerated only if a declaration changed since the candidate; `release:versions --tag v0.5.0`, `bun run check`, `release:gate`, peer floors, `demo:test` and the corpus replay pass on the commit; the tag is pushed, CI publishes under `latest`, and `next` moves to `0.5.0`.
+      - Task 9's registry verification is repeated and recorded in `plans/evidence/056-release.md`. Then the adoption-gate table's 0.5.0 rows drop "(candidate)", and the request document gains a "Delivery status" line that links the table and `docs/adopters-0.5.md`. `roadmap.md` §3 records Phase 7's 0.5.0 as published and the request document's gate as met or not.
+    - Performance: cites Task 6.
+    - Code Quality: CI only.
+    - Security: provenance verified for each package; the four laws reviewed in the readiness document.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution`.
+      - `verify-and-stop`.
+      - `create-decision-log` — for the go and for deferrals.
+    - Library Documentation to Check Before Implementation:
+      - none beyond Task 9.
+    - Documentation Reviewed:
+      - `plans/evidence/040-release-readiness-review.md` and `plans/evidence/040-release.md` (the pattern); `decision-logs/2026-11-22-0347-go-on-0-4-0.md`; plan 049's readiness task.
+    - Options Considered:
+      - Separate review and publish tasks — merged, as plans 040 and 049 did: the publish is mechanical once the go is given, and the go stays a hard stop inside the task.
+      - Hold the release until no gate row is open — left to the owner: the gate is the adopter's condition for adopting, not this repository's condition for publishing.
+    - Chosen Approach:
+      - The established readiness review and final-release pattern, with the adoption gate as one of its inputs.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `plans/evidence/056-release-readiness-review.md`; `plans/evidence/056-release.md`; `plans/evidence/056-adoption-gate.md`.
+      - `package.json` and `packages/*/package.json`; `packages/*/README.md`; `bun.lock`; `src/__tests__/workspace.test.ts`; `CHANGELOG.md`; `docs/compatibility.md`.
+      - `scripts/release/api/0.5.0*.json` (only if changed); `plans/requests/synapta-0.4.0-requests.md` (the status line only); `roadmap.md`; `decision-logs/<date>-go-on-0-5-0.md`.
+  - Test Cases to Write:
+    - n/a — release verification. Task 9's API tests and Task 8's gate tests re-run on the final commit.
+
+- [ ] Task 11: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional:
+      - The twelve impact areas are swept against the whole 0.5.0 release (plans 043–057, every published package, the registry archives and the outsider docs) and recorded in `plans/evidence/056-impact-analysis.md`, each area filled or `None — <reason>`.
+      - The sweep also closes the family: it lists every `open` or `declined` row of the adoption gate with where it now lives (a decision log, a backlog entry, or the adopter).
+      - Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to `plans/backlog.md` and Further Actions.
+      - `plans/README.md` and `roadmap.md` §3 record plan 056's actual status.
+    - Performance: the sweep lists every budget plans 050–055 and 057 added, with its figure in Task 6's record.
+    - Code Quality: findings cite `file:line`; the sweep checks that every register entry has a migration or changelog line.
+    - Security: the four laws reviewed across every 0.5.0 surface named in Task 4, each with the rejection test that holds it.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis" and the backlog handoff.
+      - `liveframe-execution`.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; the impact analyses of plans 050–055 and 057; `plans/evidence/040-impact-analysis.md` (the release-level pattern).
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One release-level sweep after Task 10.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `plans/evidence/056-impact-analysis.md`; `plans/backlog.md`; `roadmap.md`; `plans/README.md`; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `timeout 1500 bun run check`
+- `LIVEFRAME_BROWSER=webkit timeout 1500 bun run test` and `LIVEFRAME_BROWSER=firefox timeout 1500 bun run test`
+- `timeout 2400 bun scripts/release/peer-floors.ts`
+- `timeout 900 bun run release:gate`, `timeout 900 bun run demo:test`, `timeout 900 bun run guide:test`
+- `timeout 300 bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3`
+- `timeout 120 bun src/cli/liveframe.ts check src/__tests__/fixtures/stored-0.4.1`
+- `timeout 1800 bun run bench` (every stage runs; enforced classes fail the run)
+- `bun scripts/bench-quiet.ts --out plans/evidence/056-bench.md`
+- `bun scripts/release/acceptance.ts --plans 050-055,057 --map plans/evidence/056-acceptance-map.json --bench plans/evidence/056-bench.md --out plans/evidence/056-acceptance.md`, and plan 049's `--plans 043-049` log re-run on the release commit
+- `timeout 120 bun test --conditions liveframe:source ./src/__tests__/adoption-gate.test.ts ./src/__tests__/stored-documents.test.ts`
+- `timeout 120 bun scripts/release/versions.ts --tag v0.5.0`
+- `timeout 900 bun scripts/getting-started-test.ts --registry` and `timeout 900 bun scripts/demo-test.ts --registry`
+- `npm view <package> dist-tags` for every package of `packageDirs()`
+- The CI run on the tagged commit, including the `platforms` job
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.

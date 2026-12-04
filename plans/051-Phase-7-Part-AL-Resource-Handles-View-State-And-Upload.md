@@ -1,0 +1,472 @@
+# Phase 7 Part AL: Resource Handles, View State and Upload
+
+Depends on: plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) Task 1 (the 0.5.0 scope-extension decision; `register-0.5.0*.json`, `docs/migration-0.5.md` and `docs/adopters-0.5.md` exist from plan 043), plan [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) (LF-43: array members in local state and object carries, and the exported selection schema helper), plan [044](044-Phase-7-Part-AE-Intent-Boundary.md) (LF-23, LF-24: the intent context and refusal reasons this plan extends) and plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) complete (0.5.0 published). Followed by plan [052](052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md). Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md) LF-37, LF-44, LF-49, the select-all acceptance bullet of LF-43, and the backlog entry "Add a `meter` kind and an interactive table to the starter".
+
+## Objectives
+
+- Approve one design for a data path beside the tree before any of it is built, and state how law 2 holds on that path.
+- Let a schema name a handle to a paged collection, so a primitive can show more rows than a tree may hold.
+- Let a source answer a handle the host issued for the viewer, with the widget and an agent seeing its declared shape and never its rows.
+- Give the surface an app-supplied page fetcher, and validate every page before an implementation reads it.
+- Let a definition declare view state the surface validates and the app can save and restore.
+- Let a primitive hand bytes to an app-supplied uploader and raise an event that carries the resulting handle.
+- Give the starter a handle-backed interactive table, a `meter` and an upload primitive, as the proof.
+
+## Expected Outcome
+
+- `plans/evidence/051-resource-design.md` and an approved decision log fix the handle form, the declared resources, the page contract, the view-state contract, the upload contract and the spec text.
+- A source over one million rows scrolls in the browser with no host intent per page.
+- A page that fails its declared row schema never reaches an implementation: the node draws its fallback and the app sees a `SurfaceEvent`.
+- A handle of the wrong resource kind, or of an undeclared resource, is `invalid-prop` when the tree is validated.
+- A resized column survives a reload through `<Surface viewState onViewState>`, and an invalid stored value is dropped with a `SurfaceEvent`.
+- An intent that carries a handle the app did not issue is refused before `authorize` and `dispatch`.
+- `rendererSuite()`, `rendererBrowserSuite()` and the DOM suites cover handles, view state and upload in both adapters, and the browser suites cover a select-all bulk action (`rendererSuite()` renders server markup and raises no events).
+- `bench/resource-scroll.bench.ts` records scroll latency and gates the cost of validating one page.
+
+This plan implements the dense-data part of the work added to 0.5.0 in roadmap Phase 7. Every item adds optional fields to the existing `/1` formats, so a 0.4.x validator rejects documents that use them, fail-closed. The library still ships no grid, chart or editor: spec §5 rule 3 ("No product-shaped components in the catalog") stands, and handles, wider carriers and view state are what let an app's own primitives of that kind stay governed. No §14 non-goal is lifted: the app keeps storage, authorisation and the fetch itself. The shapes written into Tasks 2–8 are the proposal Task 1 puts to the owner. If the decision changes a shape, the affected task's criteria, files and tests are amended before it starts. No version is bumped and nothing is published. Spec sections touched: §5 (schema language, definitions, events), §7.1 (manifests), §7.2 (SDK types), §7.6 (templates), §7.7 (host pipeline), §8 (interaction), §9 (wire values), §10 (validation), §11 (renderer), §13 (conformance and the starter).
+
+## Rules for every task
+
+1. **The four laws bound every design.** Rows never pass through widget code and a handle is never widget-made (law 4): the host issues it for the viewer, and the app's fetcher authorises every page as that viewer. Every page is validated against the declared row schema before an implementation reads it (law 2). A handle, a view-state value and an upload are data: none runs widget code in the browser (law 1) and none carries colour or CSS (law 3).
+2. **The library never reads inside a handle.** The token is an opaque bounded string. No library code parses, signs, expires or compares it beyond equality.
+3. **Format chores.** Each format addition changes its TS type and JSON Schema together, adds corpus cases under `conformance/corpus/`, adds its rejections to the validator with a test each, and updates `generate`, `generateDefinitions`, `generateElementsSchema`, `generateTemplateSchema` and `generateDigest` where the form is authorable there (`src/sdk/gen.ts:268`, `:318`, `:539`, `:1010`, `:1457`).
+4. **Register.** Each declaration change has an entry in `scripts/release/api/register-0.5.0.json`, or `register-0.5.0-starter.json` for the starter, both created by plan 050. A change to an existing declaration is `changed` with a heading in `docs/migration-0.5.md`, a CHANGELOG line and an adopter checklist in the same task.
+5. **Host-API-free core.** `/surface` and the root export name no DOM type. Bytes for upload cross the core as an opaque value; only `/react` and `/dom` type them as `Blob`.
+6. **No wall-clock assertion in `bun run check`.** Timings live in `bench/`.
+
+## Handoffs from sibling plans
+
+The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
+
+- **Use plan [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md)'s selection helper and array carries** (LF-43) as given. View state reuses its local-state bounds.
+- **Add the forged-handle case to plan [044](044-Phase-7-Part-AE-Intent-Boundary.md)'s `hostSuite()`** in Task 6, with the `verifyHandle` hook and the refusal reason `handle`. Plan 044 leaves the case list and the reason set open to additions.
+- **Apply plan [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md)'s layout work to `dataTable`**: the pinned column (LF-45), and its answer on zebra parity when a window's first drawn row is odd (LF-51). **Answered 2026-12-01** (plan 048 design Z.3, `decision-logs/2026-12-01-1343-styling-and-overlay-additions-for-0-5-0.md`): `alternate` is `:nth-child(even)` by DOM position, so the windowed `dataTable` starts its drawn window at an even index and draws no leading spacer as a sibling of the rows. The pinned cell uses `position: "sticky"`, `insetLeft`, `layer` and the `surface` style prop.
+- **The `resources` field is an optional addition to a stored capabilities document.** Under plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md)'s stability rule, a 0.4.1 document stays valid with the same meaning. Task 1 makes nothing required: the combined 0.5.0 allows no stored-document break against 0.4.1, even one a `liveframe migrate` step could carry (amended 2026-12-05).
+- **Two later plans describe what this one adds.** Plan [054](054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md)'s data-bound ephemeral surfaces (LF-54) can bind a handle, and plan [055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md)'s digest by kind (LF-59) lists resources and each kind's `viewState`.
+- **Drops of files and multi-item drags are not in plan [052](052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md).** A file reaches the app only through Task 6's uploader.
+- **Registers and guides come from plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) Task 1.**
+
+## Tasks
+
+- [ ] Task 1: Design resource handles, view state and upload, re-check the citations, and record the decision
+  - Acceptance Criteria:
+    - Functional:
+      - `plans/evidence/051-resource-design.md` fixes, for each of Tasks 2–8: the wire form, where the form is allowed and where it is rejected, the limits, the error kinds and pointers, the `SurfaceEvent` and `HostEvent` additions, and the spec text.
+      - It answers the two boundary questions the request raises. **Law 2:** which component validates a page, against what, and what an implementation can observe of a page that failed (nothing). **Spec §5 rule 3:** why a handle form, wider carriers and view state are not product-shaped, and that the library ships no grid.
+      - It settles three findings from this plan's survey before any code:
+        1. `plans/requests/clay-adoption-requests.md:209` records "Live primitives (editor, terminal) … an opaque, host-issued handle prop. No library change is needed." The decision says what this plan adds to that answer (a schema, validation, visibility to the widget and an agent) and that an untyped string handle stays legal.
+        2. "A handle of the wrong kind is `invalid-prop` at validation" needs a handle value that says what it is. The proposal is a `resources` map in the capabilities document and a value of the form `{ "$handle": "<token>", "of": "<resource name>" }`. The request's wording puts the row schema and page bound on the schema keyword itself. The decision picks one.
+        3. "The starter's `table` accepts a handle": the 0.4.0 `table` takes `tableRow` children (`packages/starter/src/catalog.json:2015-2034`) and the catalog format has no rule that makes children depend on a prop. The proposal is a new starter kind, `dataTable`. The decision picks that or a changed `table`.
+      - It re-checks every `file:line` in this plan against the tree after plan 049 and amends the tasks. Plans 044, 045 and 047 change `src/host/intent.ts`, `src/host/types.ts`, `src/formats/catalog.ts`, `src/formats/manifest.ts` and `src/surface/core.ts`, which Tasks 2–8 cite at their 0.4.0 lines.
+      - The decision log is written with `create-decision-log` only after the owner approves. A decline of any item is a valid outcome: the log names who owns the problem, and the item's task is closed as declined.
+    - Performance: the design states the page-validation budget Task 8 gates and the tree-validation non-regression Task 2 holds.
+    - Code Quality: one design note and one decision log. No code, and no register entry, lands in this task.
+    - Security: the design has a table of each addition against the four laws, naming the rejection that holds each.
+  - Approach:
+    - Skills to Use:
+      - `create-decision-log` — a second data path and new format fields are project decisions that need explicit approval.
+      - `liveframe-execution` — the four laws and the routing to `references/formats.md` and `references/renderer.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read the code and documents below.
+    - Documentation Reviewed:
+      - The request's LF-37, LF-43, LF-44, LF-49 and its "Decisions needed before any plan" (law 2 and a second data path; spec §5).
+      - `plans/liveframe-evaluation.md:169-171` (Tier C item 8, typed opaque handles): confirmed, and nothing in `src` implements it.
+      - `docs/sdk.md:353-411` ("Lists longer than the node limit"): windowing through state and a source, one intent and one whole validated tree per range change.
+      - `docs/spec.md:122` (§5 rule 3); §2 (the laws); §14.
+      - `src/react/implement.ts:12-28` and `src/dom/implement.ts:5-29` (an implementation receives props, slots, style, `emit`, `events`, children, items and the portal, and nothing else); `src/formats/language.ts:51-65` (string and array forms require `maxLength` and `maxItems`); `src/validate/tree.ts:30` (5,000 nodes, depth 64, 1 MiB).
+    - Options Considered:
+      - Raise the node and byte limits — rejected: cost stays linear in rows on the host, the wire and the browser, and the roadmap's rule is budgets on realistic sizes.
+      - Keep untyped string handles and host context only — rejected as the only answer: no schema, no validation of what the primitive reads, and neither the widget nor an agent can see what the handle is.
+      - Ship a grid kind in the library — rejected: spec §5 rule 3.
+      - Let the library fetch pages itself from a URL in the tree — rejected: it would hold a network client and credentials, which is the app's authority (law 4).
+    - Chosen Approach:
+      - One design before any code, as plans 037–039 did, with the three findings settled in the same decision.
+    - API Notes and Examples:
+      ```ts
+      // The proposal, in one view.
+      capabilities.resources = { "audit.rows": { resource: "collection", row: obj({ id: str({ maxLength: 64 }), actor: str({ maxLength: 80 }) }), maxPage: 200 } };
+      const value = { $handle: "v1.b3BhcXVl", of: "audit.rows" }; // in source data, in a prop, in an action argument
+      <Surface resources={fetchPage} viewState={stored} onViewState={save} uploads={uploadAsViewer} />;
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/051-resource-design.md`: new.
+      - `decision-logs/<date>-resource-handles-view-state-and-upload.md`: new, after approval.
+      - This plan: amended citations and shapes.
+  - Test Cases to Write:
+    - n/a — decision task. `docs_links_resolve` must still pass.
+
+- [ ] Task 2: Add the `handle` schema form and declared resources (LF-37)
+  - Acceptance Criteria:
+    - Functional:
+      - The capabilities document gains an optional `resources` map, at most 256 entries. An entry is `{ resource: "collection", row, maxPage }`, where `row` is an object schema and `maxPage` is 1–1,000, or `{ resource: "file", accept, maxBytes }` (used by Task 6).
+      - The schema language gains `{ type: "handle", resource: "collection" | "file", of?: "<resource name>" }`. With `of`, only that resource fits. Without it, any declared resource of that kind fits, so one generic primitive serves many collections.
+      - A handle value is `{ "$handle": string of 1–512 characters, "of": resource name }` and nothing else.
+      - The form is allowed in a capability source's `result`, a capability action's `args` and a definition's `props`. It is `invalid-document` in a manifest's `params`, `state`, `context` and `local`, in a resource's own `row`, and in a definition's `viewState` (Task 5).
+      - `validateCapabilities` rejects a handle form whose `of` names no resource, or a resource of another kind, as `unknown-name` at the form.
+      - Tree validation rejects, as `invalid-prop` at the prop: a value that is not a handle value, a handle whose `of` is not declared, and a handle of the wrong resource kind or the wrong named resource. This is the request's "a handle of the wrong kind is `invalid-prop` at validation".
+      - `classifyCatalogChange` (`src/formats/catalog.ts:523`) treats a prop that changes to or from a handle form, or narrows `of`, as major.
+      - `Infer` maps the form to a branded `Handle<Name>` type, so a wrong handle fails to compile in TSX.
+      - Spec §5, §9 and §10 state the form, the value and the rejections.
+    - Performance: `bench/validator.bench.ts` on the 679-node tree stays within its gate; a tree with no handle prop pays no added check per node.
+    - Code Quality: the form follows the `url` keyword's path through the code (`src/formats/language.ts:11-25`, `:57`; `src/validate/schema.ts:124-134`; `compareUrl` at `src/formats/catalog.ts:330`). One compiled check; no second walk.
+    - Security: law 2 — a tree cannot name a resource the app did not declare. Law 4 — the form cannot appear where a widget author or a viewer supplies the value (`params`, `state`, `local`), so a handle in a tree always traces to a source answer or an uploader (Tasks 3 and 6).
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/formats.md` (format chores, the API register).
+      - `typescript-advanced-types` — the branded `Handle<Name>` in `Infer` and the generated component types.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/schema.ts:43` (`Infer`), `src/formats/capabilities.ts:34-57`, `:178-195`, `src/validate/schema.ts:93-188`.
+    - Documentation Reviewed:
+      - Task 1's design; spec §5 (schema language), §10.
+      - `src/validate/compile.ts:111-131`: a compiled validator keeps its facts (`actions`, `local`, `offered`) in one table. The declared resources join it, so the browser's validator can check a page (Task 4) without a second document.
+    - Options Considered:
+      - Row schema and page bound inline on the keyword, with no `resources` map — rejected in the proposal: a handle value in a tree would not say which row schema its pages follow, so the wrong-kind check would need a digest stamped by the host. Task 1 decides.
+      - A handle as a plain string with a prefix convention — rejected: nothing to validate, and a string prop of any primitive would accept it.
+      - Allow handles in widget state — rejected: state is written by `setState` intents from the browser, so a handle there would be viewer-supplied.
+    - Chosen Approach:
+      - A named declaration in the capabilities document, which is deployment data like sources and actions, and a self-describing value.
+    - API Notes and Examples:
+      ```ts
+      const rows = handle({ resource: "collection" });                 // any declared collection
+      const audit = handle({ resource: "collection", of: "audit.rows" }); // exactly this one
+      defineComponent({ kind: "dataTable", props: obj({ label: str({ maxLength: 80 }), rows }), /* … */ });
+      ```
+    - Files to Create/Edit:
+      - `src/formats/language.ts`, `src/schema.ts`: the form, `handle()`, `Infer`.
+      - `src/formats/capabilities.ts`: `resources`, its checks; `capabilitiesFor` keeps the resources a manifest's sources and actions name.
+      - `src/formats/manifest.ts`, `src/formats/catalog.ts`: the placement rejections; `compareSchemas`.
+      - `src/validate/schema.ts`, `src/validate/compile.ts`: the compiled check and the resource facts.
+      - `src/sdk/gen.ts`: the five generators.
+      - `schemas/*.json` (generated), `conformance/corpus/`: new cases only.
+      - `docs/spec.md` §5, §9, §10; `docs/formats.md`; `docs/migration-0.5.md`; `scripts/release/api/register-0.5.0.json`.
+  - Test Cases to Write:
+    - `handle_form_schema_and_type_agree`: the JSON Schema accepts what the TS type allows; fails if either drifts.
+    - `handle_of_undeclared_resource_is_unknown_name`: fails if `validateCapabilities` accepts a dangling `of`.
+    - `handle_form_rejected_in_params_state_context_and_local`: one case per place; fails if a manifest may hold the form.
+    - `handle_of_wrong_kind_is_invalid_prop`, `handle_of_undeclared_resource_is_invalid_prop`, `malformed_handle_value_is_invalid_prop`: tree validation; each fails if the check is skipped.
+    - `handle_prop_change_is_major`: catalog evolution.
+    - Type-level: `wrong_handle_fails_to_compile` in the generated component types.
+    - Corpus cases for each rejection above.
+
+- [ ] Task 3: Let a source answer a handle, and show its shape to the widget and to agents (LF-37)
+  - Acceptance Criteria:
+    - Functional:
+      - A capability source's `result` may hold handle forms. The host's fit step (`fitData`, called at `src/host/render.ts:236`) checks each handle value in a resolver's answer against the declared form; a mismatch is the source's `invalid-result` outcome, as for any other value.
+      - The widget receives the handle value in `data` and can pass it to a prop or put it in an action's literal arguments. Its generated type is `Handle<"audit.rows">`. It cannot read rows, because none exist on the host side of this path.
+      - A template can move a handle with a path read. Every operator that would read inside one is a static error from `validateTemplate`.
+      - `generateDigest` lists each resource a manifest's sources can answer, with its row schema and page bound, and `generateTemplateSchema` accepts a handle where a prop takes one. The MCP capabilities tool returns `resources`.
+      - `renderKey` hashes the handle value like any other data. The host guide says a host should issue the same token for the same query and viewer, so an unchanged render is still skipped.
+      - No `HostEvent` carries a token. The test for the events promise (`src/host/types.ts:75-77`) covers it.
+      - Spec §7.1, §7.2, §7.6 and §7.7 (R4–R5) state the rules.
+    - Performance: `bench/host.bench.ts` overhead stays within its budget; a source result with no handle form pays nothing.
+    - Code Quality: the fit step reuses the compiled check from Task 2. No handle-specific branch in `src/host/render.ts` beyond what the schema check does.
+    - Security: law 4 — the token is issued by the app's resolver for the viewer it was called with (`HostWiring.resolve`, `src/host/types.ts:37`). The library copies it and never reads it. Law 2 — a resolver answer with a malformed handle never reaches the widget.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/storage.md` for the host pipeline, `references/sdk.md` for codegen.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/host/render.ts:32-51`, `:222-246`, `src/formats/manifest.ts:394-428` (`bindSources`), `src/template/` static checker.
+    - Documentation Reviewed:
+      - Task 1's design; `docs/host.md` (sources and outcomes); `docs/templates.md` (operator typing).
+    - Options Considered:
+      - A separate `handles` channel on `resolve` beside source results — rejected: a second authority path for the same viewer and the same call.
+      - Let widget code read a first page on the host — rejected: it puts rows back into the widget's inputs and the tree, which is what the handle avoids.
+    - Chosen Approach:
+      - A handle is an ordinary value inside a source's `ok` answer, typed by the source's declared result.
+    - API Notes and Examples:
+      ```ts
+      sources: { "audit.query": { params: obj({ filter: str({ maxLength: 200 }) }),
+        result: sourceOutcome(obj({ rows: handle({ resource: "collection", of: "audit.rows" }) })) } }
+      // the app's resolver, as the viewer:
+      return { rows: { ok: true, value: { rows: { $handle: issueFor(viewer, query), of: "audit.rows" } } } };
+      ```
+    - Files to Create/Edit:
+      - `src/host/render.ts` (tentative — only if the compiled check does not already cover the fit), `src/host/__tests__` or `src/__tests__/host-render.test.ts`.
+      - `src/template/expr/*` static checker: the handle type.
+      - `src/sdk/gen.ts`, `src/cli/mcp.ts`, `src/authoring/index.ts`: types, digest, capabilities tool.
+      - `docs/spec.md` §7.1, §7.2, §7.6, §7.7; `docs/host.md`, `docs/sdk.md`, `docs/templates.md`, `docs/mcp.md`.
+  - Test Cases to Write:
+    - `source_handle_reaches_the_widget_as_data`: a resolver answer with a handle renders a tree whose prop holds it.
+    - `malformed_source_handle_is_invalid_result`: fails if a bad token or wrong `of` reaches the widget.
+    - `template_operator_on_a_handle_is_a_static_error`: fails if `validateTemplate` lets an operator read inside one.
+    - `host_events_hold_no_handle_token`: fails if any event of a render or an intent contains the token text.
+    - `digest_lists_resources_a_manifest_can_reach`, with a `--check` drift fixture in `gen:check`.
+
+- [ ] Task 4: Give the surface a page fetcher and validate every page before an implementation reads it (LF-37)
+  - Acceptance Criteria:
+    - Functional:
+      - `createSurfaceCore`, `<Surface>` and the DOM renderer take an optional `resources` function: the app's fetcher. It receives `{ handle, cursor?, limit }` and resolves `{ rows, next?, total? }`.
+      - An implementation asks for a page through its node context, by prop name. The request's `limit` is clamped to the resource's `maxPage`.
+      - Before the implementation's promise resolves, the core checks: `rows` is an array of at most `limit` items; every row fits the declared `row` schema; `next` is a string of at most 512 characters; `total`, if present, is a non-negative integer; the page is within a byte limit (default 1 MiB, set by `limits`).
+      - A page that fails rejects the read with a typed failure, puts the node into its fallback (the path a failed binding takes today, `NodeContext.fault`, `src/surface/core.ts:35-56`), and raises `{ type: "resource-rejected", nodeId, prop, errors }`. The implementation never sees the page.
+      - A fetcher that throws or rejects raises `{ type: "resource-failed", nodeId, prop }` with no fetcher text, and rejects the read. The node keeps drawing: a failed fetch is the primitive's to show.
+      - With no `resources`, a read rejects with a typed failure and raises the same `resource-failed` event.
+      - No page read raises an intent. A tree whose handle token is unchanged across revisions keeps the implementation's loaded pages, because the node keeps its id.
+      - Server rendering fetches nothing; `docs/renderer.md` says what a handle-backed primitive draws on the server.
+      - `rendererSuite()`, `rendererBrowserSuite()`, `domRendererSuite()` and `domRendererBrowserSuite()` gain cases for a valid page, a failing page, a failing fetcher and "no intent per page", shared from `src/conformance/renderer/`.
+      - Spec §11 states the contract.
+    - Performance: validating a page costs no more per row than validating a node's props (Task 8 gates it). A surface with no handle prop builds nothing for this path.
+    - Code Quality: the page check lives in `/surface` and is shared by both adapters. The core holds no page cache, no retry and no timer: the implementation owns what it keeps.
+    - Security: law 2 — the only way an implementation obtains rows is the validated read. Law 4 — the fetcher is the app's and runs with the viewer's own session; the handle grants nothing the app's endpoint does not check.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`.
+      - `typescript-advanced-types` — `resource(prop)` typed from the definition's handle props.
+    - Library Documentation to Check Before Implementation:
+      - none for the core. Whether cancellation uses `AbortSignal` depends on the README's list of allowed non-ECMAScript globals: read it first. Tentative: no cancellation in the first form.
+    - Documentation Reviewed:
+      - `src/surface/core.ts:63-87` (`SurfaceEvent`), `:103-127` (`SurfaceCoreOptions`, callbacks read when used), `:375-453` (`context`); `src/react/renderer.tsx:40-63` (`SurfaceProps`); `src/dom/renderer.ts:19-46`; `src/conformance/renderer/structure.ts:183-221` (`failed_binding_draws_the_node_fallback`, the precedent for a node fallback case).
+    - Options Considered:
+      - Validate pages in the implementation with an exported helper — rejected: law 2 would depend on each primitive remembering to call it.
+      - A core-owned page cache keyed by handle and cursor — rejected: it adds eviction policy and memory the library would have to bound; no measurement calls for it.
+      - Fetch through `onIntent` — rejected: every page becomes a host intent, which is the cost the request removes.
+    - Chosen Approach:
+      - A validated read on the node context, with the app's fetcher behind it.
+    - API Notes and Examples:
+      ```ts
+      type ResourceRequest = { readonly handle: HandleValue; readonly cursor?: string; readonly limit: number };
+      type ResourcePage = { readonly rows: readonly Json[]; readonly next?: string; readonly total?: number };
+      // in an implementation
+      const page = await resource("rows").read({ cursor, limit: 100 }); // rows already validated
+      ```
+    - Files to Create/Edit:
+      - `src/surface/core.ts`, `src/surface/implementation.ts`, `src/surface/index.ts`: the option, the read, the events.
+      - `src/react/implement.ts`, `src/react/renderer.tsx`, `src/dom/implement.ts`, `src/dom/renderer.ts`: `resource` on the implementation props; the option.
+      - `src/conformance/renderer/resources.ts`: new shared cases; `src/conformance/react/*`, `src/conformance/dom/*`: register them.
+      - `docs/spec.md` §11; `docs/renderer.md`; `docs/conformance.md`; register entries.
+  - Test Cases to Write:
+    - `page_is_validated_before_the_implementation_reads_it`: a spy implementation records what it received; fails if an invalid row reaches it.
+    - `failing_page_draws_the_node_fallback_and_raises_resource_rejected`.
+    - `oversized_page_and_overlong_cursor_are_rejected`.
+    - `throwing_fetcher_raises_resource_failed_without_its_text`.
+    - `page_reads_raise_no_intent`: an `onIntent` spy stays empty across page reads.
+    - `unchanged_handle_keeps_loaded_pages_across_a_revision` (browser).
+    - `server_render_fetches_nothing`.
+
+- [ ] Task 5: Let a definition declare view state the surface validates and the app persists (LF-44)
+  - Acceptance Criteria:
+    - Functional:
+      - A definition may declare `viewState`, an object schema under the bounds plan 047 sets for local state (scalars, non-nullable arrays of distinct scalars and selections, within the 65,536-character local capacity; no handle form).
+      - An implementation receives `view.value` (the current value, or `undefined`) and `view.set(next)`. The core validates each write against the schema; an invalid write changes nothing and raises `{ type: "view-rejected", nodeId }`.
+      - `<Surface viewState onViewState>` and the DOM renderer's matching options carry a map from node id to value. `onViewState` is called with the whole next map and the change. With `viewState` omitted the core keeps the map itself for the surface's life.
+      - A value supplied through `viewState` is validated when the node it names is drawn. An invalid one, or one whose node now has another kind, is dropped and raises `{ type: "view-dropped", nodeId, errors }`. This is the request's "an invalid stored value is dropped with a `SurfaceEvent`".
+      - The map is bounded: at most 256 entries and 64 KiB in all; an entry over the bound is dropped the same way.
+      - View state never appears in an intent, an origin, a tree or a patch, and it is not an input to the widget. `checkOffered` and `handleIntent` are unchanged.
+      - `generateDefinitions` and `generateDigest` show each kind's `viewState` schema, so an agent can see what a primitive remembers.
+      - A view write redraws only that node, as a local write does.
+      - Renderer conformance covers a write, a restore, an invalid stored value and a kind change, in both adapters.
+      - Spec §5 and §11 state the contract; `docs/renderer.md` has a section on saving view state per user.
+    - Performance: a surface whose catalog declares no `viewState` builds nothing for it. A write does not revalidate the tree.
+    - Code Quality: the write path reuses the local-state write and notify path in `src/surface/core.ts:539-574`. No storage, no debounce and no timer in the library: the app decides when to save.
+    - Security: law 4 — view state grants nothing and reaches no host code through the library. Law 2 — a stored value is validated before an implementation reads it. Law 3 — the schema is scalars and arrays of scalars, so a stored value cannot carry CSS; a width is a number the primitive applies in its own trusted CSS.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`, `references/formats.md`.
+    - Library Documentation to Check Before Implementation:
+      - none; read `src/surface/core.ts:228-290`, `:539-574`, `:688-715`.
+    - Documentation Reviewed:
+      - Task 1's design; spec §8 (local state rules), §11 (id-keyed reconciliation keeps component state across revisions, which is where this state lives today).
+    - Options Considered:
+      - Put view state in manifest `local` — rejected: local state belongs to the widget's manifest and resets with the surface; view state belongs to a primitive and outlives a revision and a reload.
+      - Send view state to the host as `setState` — rejected: a column drag would be an intent per frame, and the widget would need a state key per primitive.
+      - Make it a widget input — rejected for the first form: it needs a host round trip. An app that wants the widget to see it can pass it as `context`.
+    - Chosen Approach:
+      - A per-node value the core validates in both directions, with the app as the only store.
+    - API Notes and Examples:
+      ```ts
+      defineComponent({ kind: "dataTable", viewState: obj({ widths: arr(int({ minimum: 40, maximum: 2000 }), { maxItems: 64 }) }), /* … */ });
+      <Surface viewState={saved} onViewState={(next) => saveForUser(next)} /* … */ />;
+      const { value, set } = view; set({ widths: [...] });
+      ```
+    - Files to Create/Edit:
+      - `src/formats/catalog.ts`: `viewState`, its bounds, `classifyCatalogChange` (a narrowed schema is major).
+      - `src/surface/core.ts`, `src/surface/implementation.ts`: the value, the setter, the events.
+      - `src/react/implement.ts`, `src/react/renderer.tsx`, `src/dom/implement.ts`, `src/dom/renderer.ts`: `view`; the options.
+      - `src/sdk/gen.ts`: definitions and digest.
+      - `src/conformance/renderer/view-state.ts`: new shared cases.
+      - `schemas/`, `conformance/corpus/`: new cases; `docs/spec.md` §5, §11; `docs/renderer.md`; `docs/formats.md`; register entries.
+  - Test Cases to Write:
+    - `view_write_is_validated_and_redraws_one_node`: fails if an invalid write is stored or the whole tree is rebuilt.
+    - `stored_view_state_is_restored_on_mount`.
+    - `invalid_stored_view_state_is_dropped_with_an_event`; `view_state_of_a_changed_kind_is_dropped`.
+    - `view_state_never_reaches_an_intent_or_origin`: an `onIntent` spy sees no view value.
+    - `view_state_map_over_its_bound_is_dropped`.
+    - `view_state_schema_with_a_handle_or_nested_object_is_invalid_document`.
+
+- [ ] Task 6: Let a primitive upload through the app and raise an event that carries the handle (LF-49)
+  - Acceptance Criteria:
+    - Functional:
+      - A `file` resource declares `accept` (at most 32 media types or extensions) and `maxBytes`. They are data for the primitive and the uploader; the app enforces type and size where the bytes arrive.
+      - An event may declare `carries: { handle: "file" }`. Its value must be a handle value of a declared `file` resource, or the emit is rejected (`emit-rejected`, `invalid-value`, `src/surface/core.ts:70-75`).
+      - `<Surface uploads>` and the DOM renderer's matching option are the app's uploader. The implementation calls `upload(bytes, { resource })`; the core passes the bytes through untouched, checks that the result is a handle value of that resource, and returns it. A malformed result rejects and raises `{ type: "upload-rejected", nodeId }`. With no `uploads`, `upload` rejects.
+      - The handle reaches an action argument through the event's `bind`, where the capability's `args` declare a `file` handle. A handle may also appear in an action's literal arguments (a collection handle, for an action over a collection).
+      - `handleIntent` takes an optional `verifyHandle(handle, viewer, context)`. It runs after `checkOffered` and before `authorize` for every handle value in the intent's arguments. Anything but `true` refuses the intent with reason `handle`; nothing is dispatched. With no `verifyHandle`, an intent whose arguments hold a handle is refused the same way (fail closed). This is the request's "an intent that carries a handle the app did not issue is refused".
+      - `setState` cannot carry a handle (Task 2 keeps the form out of `state`).
+      - `hostSuite()` (plan 044, LF-64) gains a forged-handle case.
+      - Spec §5 (carries), §7.7 (the intent steps) and §8 state the rules.
+    - Performance: `verifyHandle` is called only for intents whose capability `args` declare a handle form; other intents pay nothing.
+    - Code Quality: the core never names `File` or `Blob` (rule 5). `verifyHandle` is one hook, not a store of issued tokens.
+    - Security: law 4 — bytes go to the app, as the viewer, and never through widget code or the tree. A token is trusted only after the app's own check. Law 2 — a carried value that is not a declared file handle is never emitted.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`, `references/storage.md`.
+    - Library Documentation to Check Before Implementation:
+      - none for the core; the browser `Blob` type is used only in `/react` and `/dom` typings.
+    - Documentation Reviewed:
+      - `src/formats/catalog.ts:90-160` (the `carries` forms); `src/formats/events.ts:6-14`, `src/validate/intent.ts:29-75` (how a carry is fitted to a target schema); `src/validate/offered.ts:26-60`; `src/host/intent.ts:92` (refusal reasons), `:268-271`, `:323-343`.
+      - Plan 044's design for the `authorize` context (LF-24): `verifyHandle` receives the same context object.
+    - Options Considered:
+      - Leave the check to `authorize` — rejected: an app that forgets it dispatches a forged token; a dedicated hook can fail closed when absent.
+      - A library-kept set of issued tokens — rejected: it is a store, and a multi-replica host could not share it (spec §14).
+      - Carry the bytes in the event — rejected: an intent is bounded JSON, and bytes would pass the host pipeline.
+    - Chosen Approach:
+      - The handle path of Tasks 2–4 in reverse, with one fail-closed hook at the intent boundary.
+    - API Notes and Examples:
+      ```ts
+      events: { onUpload: { carries: { handle: "file" } } }
+      const handle = await upload(file, { resource: "documents.upload" }); emit("onUpload", handle);
+      handleIntent({ /* … */, verifyHandle: (handle, viewer) => issuedTo(handle, viewer) });
+      ```
+    - Files to Create/Edit:
+      - `src/formats/catalog.ts`, `src/formats/events.ts`, `src/validate/intent.ts`: the carry form and its fit.
+      - `src/surface/core.ts`, `src/react/*`, `src/dom/*`: `upload`, the option, the event.
+      - `src/host/intent.ts`, `src/host/types.ts`: `verifyHandle`, reason `handle`.
+      - `src/conformance/renderer/upload.ts`; the host suite file plan 044 creates (tentative path — named there).
+      - `src/sdk/gen.ts`; `schemas/`; `conformance/corpus/`; `docs/spec.md` §5, §7.7, §8; `docs/host.md`; `docs/renderer.md`; `docs/security.md` (the adopter checklist row for handle checks); register entries.
+  - Test Cases to Write:
+    - `upload_result_must_be_a_declared_file_handle`: fails if a malformed uploader result is returned to the implementation.
+    - `handle_carry_rejects_a_non_handle_value`.
+    - `intent_with_an_unissued_handle_is_refused_before_authorize`: `authorize` and `dispatch` spies record no call.
+    - `intent_with_a_handle_and_no_verifyHandle_is_refused`.
+    - `intent_without_handles_never_calls_verifyHandle`.
+    - `host_suite_forged_handle_case_fails_a_mutant_host`.
+
+- [ ] Task 7: Give the starter a handle-backed interactive table, a `meter` and an upload primitive (LF-37, LF-44, LF-49; backlog "Add a `meter` kind and an interactive table to the starter")
+  - Acceptance Criteria:
+    - Functional:
+      - `dataTable` (name per Task 1): props `label`, `rows` (a collection handle), `columns` (a bounded array of `{ key, label, sortable? }`), `sort` and `selection`; events for sort change and selection change. Selection uses plan 047's selection carry, `carries: { selection: { items, maxItems } }`, and its receiving schema `selectionSchema(items, maxItems)` (include-these or all-except-these); this plan defines no second selection form. Grid focus, sorting and row selection come from React Aria `Table`.
+      - It reads pages through `resource("rows")`, draws only the rows near the viewport, and raises no intent while scrolling. A sort change is an intent; the next revision carries a new handle.
+      - It declares `viewState` for column widths. A resized column survives a reload through `onViewState` and `viewState` (the LF-44 acceptance).
+      - A cell value is drawn as text from the validated row by column key. A key that the row schema does not declare draws an empty cell.
+      - `meter`: a value in a known range with a label, distinct from `progress`.
+      - `upload`: a file trigger that calls `upload` and emits a `file` handle carry; it shows the resource's `accept` and `maxBytes` to the user before the upload.
+      - The static `table`, `tableRow` and `tableCell` are unchanged. The column pin from plan [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) (LF-45) applies to `dataTable` as well.
+      - The starter catalog minor is bumped, its design systems gain recipes for the three kinds, and `docs/migration-0.5.md` tells a custom starter design system which recipes to add.
+      - The starter passes every conformance suite with the new kinds, including the Task 4–6 cases.
+      - The backlog entry is closed.
+    - Performance: `bench/starter-content.bench.ts` gains rows for the three kinds; the existing rows do not regress.
+    - Code Quality: three implementations in `packages/starter/src/`, no new runtime dependency (React Aria Components is already the starter's). Nothing here is imported by `src/`.
+    - Security: law 3 — widths are applied by the implementation's own CSS from validated numbers. Law 2 — cells read only validated rows.
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/renderer.md`; `find-docs` for React Aria.
+    - Library Documentation to Check Before Implementation:
+      - React Aria Components (`react-aria-components` `^1.22.1` in the workspace; `/websites/react-aria_adobe`, react-aria.adobe.com/Table, checked 2026-11-22): `<Table sortDescriptor onSortChange selectionMode selectionBehavior>`, `<Column allowsSorting isRowHeader>`, `<TableBody items>`. Confirmed there.
+      - Not confirmed in that lookup, so the executor's first step: the load-more and virtualization API for `Table` (`TableLoadMoreItem`, `Virtualizer` with `TableLayout`), column resizing (`ResizableTableContainer`, `ColumnResizer`, `onResize`), `selectedKeys="all"`, and `FileTrigger` or `DropZone` for upload.
+    - Documentation Reviewed:
+      - `packages/starter/src/content.tsx:70`, `:170-175` (the static table is native markup, chosen because it needs no grid focus); `packages/starter/src/implementations.tsx:101-158` (`ScrollView` windowing); `packages/starter/src/catalog.json:456`, `:1665`, `:2015-2136`; `plans/backlog.md` "Add a `meter` kind and an interactive table to the starter"; plan 039's design T.6.
+    - Options Considered:
+      - Add `rows` and `columns` to the existing `table` — rejected in the proposal: its children rule cannot depend on a prop, and a host that draws static tables would have to handle both shapes. Task 1 decides.
+      - Window rows by hand, as `ScrollView` does — kept as the fallback if React Aria's virtualizer does not fit a cursor chain with no total.
+    - Chosen Approach:
+      - A separate kind on React Aria `Table`, which the backlog entry already names.
+    - API Notes and Examples:
+      ```tsx
+      <DataTable label="Audit" rows={data.audit.value.rows} columns={columns}
+        sort={state.sort} onSort={state.set("sort")}
+        onSelection={setLocal("picked")} />
+      ```
+    - Files to Create/Edit:
+      - `packages/starter/src/catalog.ts`, `catalog.json`, `ui.gen.ts`, `ui.definitions.gen.ts`, `catalog.digest.md` (generated; the digest budget in `package.json` `gen:check` may need raising).
+      - `packages/starter/src/content.tsx`, `controls.tsx`, `styles.ts`, `design-system.ts`.
+      - `packages/starter/src/__tests__/data-table-browser.test.ts`, `data-table-client.tsx`, `controls-browser.test.ts`, `suites.test.ts`.
+      - `docs/migration-0.5.md`, `docs/adopters-0.5.md`; `scripts/release/api/register-0.5.0-starter.json`; `plans/backlog.md`.
+  - Test Cases to Write:
+    - `data_table_scrolls_a_long_source_without_an_intent` (browser).
+    - `data_table_sort_change_raises_one_intent`.
+    - `data_table_resized_column_survives_a_reload` (browser): mount, resize, remount with the saved map.
+    - `data_table_has_grid_focus_and_row_selection` (accessibility snapshot).
+    - `meter_exposes_its_range_to_assistive_technology`.
+    - `upload_emits_a_file_handle`.
+    - `starter_passes_every_suite_with_the_new_kinds`.
+
+- [ ] Task 8: Prove select-all over a handle-backed table, bench the scroll path and write the guide (LF-37, LF-43)
+  - Acceptance Criteria:
+    - Functional:
+      - Renderer conformance, in both adapters, covers a select-all over a handle-backed table and a bulk action that sends the selection: the user selects all, deselects two rows on a later page, and raises an action whose arguments hold the collection handle and an all-except-these selection of two ids. The intent is one small value, not a list of rows, and `checkOffered` accepts it.
+      - A test host over a source of one million rows scrolls from the first page to a far page with no host intent per page (the LF-37 acceptance).
+      - `bench/resource-scroll.bench.ts`, with a browser client, records scroll latency (from scroll to drawn rows, with an immediate fetcher) and gates the CPU time of validating one page of 200 rows by 8 scalar columns. The budget is the one Task 1's design sets from a first measurement; the proposal is 1 ms.
+      - `docs/sdk.md` "Lists longer than the node limit" presents both routes and when to use each: windowing through state when the widget must compute over the rows, a handle when it need not. `docs/renderer.md` shows a primitive that reads pages. `docs/security.md` and the adopter checklist say what the app must check: the token belongs to the viewer on every page, the upload's type and size, and `verifyHandle`.
+      - The demo host shows one handle-backed table.
+    - Performance: the bench is in `bun run bench`; no timing is asserted in `bun run check`.
+    - Code Quality: the conformance case is a shared case in `src/conformance/renderer/`, registered for both adapters; the bench reuses `bench/metrics.ts` and `bench/stats.ts`.
+    - Security: the case asserts that the bulk action's handle passes `verifyHandle` and that a selection is checked against the capability's `args` like any other value (law 4).
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution` — `references/conformance.md`.
+    - Library Documentation to Check Before Implementation:
+      - none new; Playwright is used as the existing browser benches use it (`bench/dom.bench.ts`, `bench/dom-client.tsx`).
+    - Documentation Reviewed:
+      - The request's LF-43 acceptance; plan 047's `selectionSchema(items, maxItems)` and its `selection` browser fixture with `bulk_action_sends_the_selection` (`src/conformance/renderer/intents.ts`); `bench/selection.bench.ts`, `bench/streaming.bench.ts` (browser bench structure); `examples/demo-host/`.
+    - Options Considered:
+      - Send the selected ids as an array carry — rejected: bounded at 256 and wrong for "all".
+      - Gate scroll latency in milliseconds end to end — rejected as a gate: it measures the host and the browser more than the library. It is recorded; the page-validation CPU time is gated.
+    - Chosen Approach:
+      - One conformance case, one bench, and the guide, after the pieces exist.
+    - API Notes and Examples:
+      ```bash
+      bun --conditions liveframe:source bench/resource-scroll.bench.ts
+      ```
+    - Files to Create/Edit:
+      - `src/conformance/renderer/resources.ts`: the select-all case, which reuses plan 047's `selection` fixture shape rather than adding a second one.
+      - `bench/resource-scroll.bench.ts`, `bench/resource-scroll-client.tsx`; `package.json` `bench` script.
+      - `examples/demo-host/`: one surface and its fetcher (tentative file names — follow the demo's layout after plan 049).
+      - `docs/sdk.md`, `docs/renderer.md`, `docs/security.md`, `docs/host.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`.
+  - Test Cases to Write:
+    - `select_all_over_a_handle_sends_one_small_selection`: fails if the intent lists rows or if the selection form is not plan 047's.
+    - `million_row_source_scrolls_without_a_host_intent`.
+    - Bench rows `resource page validate 200x8` (gated) and `resource scroll latency` (recorded).
+    - `demo:test` covers the new surface.
+
+- [ ] Task 9: Analyze architectural impact and dispose of every finding
+  - Acceptance Criteria:
+    - Functional: `plans/evidence/051-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
+    - Performance: the sweep lists the validator, host and arrival bench rows before and after, and the new page-validation row.
+    - Code Quality: the sweep checks that every register entry has a migration or changelog line, that no existing corpus expectation changed, and that `/surface` still passes the host-API-free scan.
+    - Security: the sweep states, per addition, the law it touches and the rejection test that holds it, and confirms that no event, error or log line can hold a handle token or a row.
+  - Approach:
+    - Skills to Use:
+      - `create-plan` — "Final task: impact analysis".
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `references/liveframe.md` §5; Task 1's design and decision.
+    - Options Considered:
+      - none beyond the standard sweep.
+    - Chosen Approach:
+      - One sweep after Task 8, including the MCP tools, the demo host, the A2UI converter (no handle form exists in A2UI) and the QuickJS runner (a handle crosses the boundary as plain JSON).
+    - API Notes and Examples:
+      ```bash
+      bun run check && bun run bench && bun run demo:test && bun run guide:test
+      ```
+    - Files to Create/Edit:
+      - `plans/evidence/051-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
+  - Test Cases to Write:
+    - none new.
+
+## Verification (whole plan)
+
+- `bun run check`
+- `bun run bench`
+- `bun test --conditions liveframe:source ./src/__tests__/corpus.test.ts ./src/__tests__/offered.test.ts ./src/__tests__/host-intent.test.ts ./src/__tests__/host-render.test.ts ./src/__tests__/conformance-renderer.test.tsx`
+- `LIVEFRAME_BROWSER=webkit bun run test` and `LIVEFRAME_BROWSER=firefox bun run test`
+- `bun run demo:test` and `bun run guide:test`
+- `bun run release:gate`
+
+## Compromises Made
+
+- To be filled after tasks are completed and tests pass.
+
+## Further Actions
+
+- To be filled after task completion with improvements, rationale, and priority.
