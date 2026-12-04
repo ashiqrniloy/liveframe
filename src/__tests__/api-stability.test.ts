@@ -1,5 +1,5 @@
-// 0.5.1 compares the checkout against the 0.5.0 baselines through the additive-only 0.5.1 registers.
-// The earlier baselines and registers remain as release history, checked baseline to baseline.
+// 0.5.0 compares the checkout against the 0.4.1 baselines through the breaking-aware 0.5.0 registers.
+// The 0.4.0 baselines and 0.4.1 registers remain as release history.
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
 import baseline030Json from "../../scripts/release/api/0.3.0.json" with { type: "json" };
@@ -11,10 +11,6 @@ import baseline041Json from "../../scripts/release/api/0.4.1.json" with { type: 
 import a2uiBaseline041Json from "../../scripts/release/api/0.4.1-a2ui.json" with { type: "json" };
 import runnerBaseline041Json from "../../scripts/release/api/0.4.1-runner-quickjs.json" with { type: "json" };
 import starterBaseline041Json from "../../scripts/release/api/0.4.1-starter.json" with { type: "json" };
-import baseline050Json from "../../scripts/release/api/0.5.0.json" with { type: "json" };
-import a2uiBaseline050Json from "../../scripts/release/api/0.5.0-a2ui.json" with { type: "json" };
-import runnerBaseline050Json from "../../scripts/release/api/0.5.0-runner-quickjs.json" with { type: "json" };
-import starterBaseline050Json from "../../scripts/release/api/0.5.0-starter.json" with { type: "json" };
 import register030Json from "../../scripts/release/api/register-0.3.0.json" with { type: "json" };
 import registerJson from "../../scripts/release/api/register-0.3.1.json" with { type: "json" };
 import register040Json from "../../scripts/release/api/register-0.4.0.json" with { type: "json" };
@@ -24,10 +20,6 @@ import register050Json from "../../scripts/release/api/register-0.5.0.json" with
 import a2uiRegister050Json from "../../scripts/release/api/register-0.5.0-a2ui.json" with { type: "json" };
 import runnerRegister050Json from "../../scripts/release/api/register-0.5.0-runner-quickjs.json" with { type: "json" };
 import starterRegister050Json from "../../scripts/release/api/register-0.5.0-starter.json" with { type: "json" };
-import register051Json from "../../scripts/release/api/register-0.5.1.json" with { type: "json" };
-import a2uiRegister051Json from "../../scripts/release/api/register-0.5.1-a2ui.json" with { type: "json" };
-import runnerRegister051Json from "../../scripts/release/api/register-0.5.1-runner-quickjs.json" with { type: "json" };
-import starterRegister051Json from "../../scripts/release/api/register-0.5.1-starter.json" with { type: "json" };
 import {
   type ApiSurface,
   compareApiSurface,
@@ -48,11 +40,6 @@ const starterRegister050 = starterRegister050Json as unknown as readonly Registe
 const runnerRegister050 = runnerRegister050Json as unknown as readonly RegisterEntry[];
 const a2uiRegister050 = a2uiRegister050Json as unknown as readonly RegisterEntry[];
 const registers050 = [...register050, ...starterRegister050, ...runnerRegister050, ...a2uiRegister050];
-const baseline050 = baseline050Json as unknown as ApiSurface;
-const register051 = register051Json as unknown as readonly RegisterEntry[];
-const starterRegister051 = starterRegister051Json as unknown as readonly RegisterEntry[];
-const runnerRegister051 = runnerRegister051Json as unknown as readonly RegisterEntry[];
-const a2uiRegister051 = a2uiRegister051Json as unknown as readonly RegisterEntry[];
 const migration050 = await Bun.file(resolve(root, "docs/migration-0.5.md")).text();
 const migrationGuides = await Promise.all(
   ["migration-0.3.md", "migration-0.4.md"].map((name) => Bun.file(resolve(root, "docs", name)).text()),
@@ -127,61 +114,22 @@ test("a2ui_baseline_0_4_0_matches_the_checkout", () => {
   expect(compareApiSurface(baseline, a2uiBaseline041Json as unknown as ApiSurface, [])).toEqual([]);
 });
 
-test("baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register", () => {
-  // Historical acceptance maps use this test name; it now verifies the 0.4.1 to 0.5.0 transition between baselines.
+test("baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register", async () => {
   expect(baseline041.generatedFrom).toContain("v0.4.1");
-  expect(compareApiSurface(baseline041, baseline050, register050, migration050)).toEqual([]);
-});
+  expect(compareApiSurface(baseline041, await readApiSurface(root), register050, migration050)).toEqual([]);
+}, 20_000);
 
-test("baseline_0_4_1_matches_the_companion_packages_through_the_0_5_0_registers", () => {
-  // Historical acceptance maps use this test name; it now verifies the companions' 0.4.1 to 0.5.0 transition.
-  for (const [json041, json050, entries] of [
-    [runnerBaseline041Json, runnerBaseline050Json, runnerRegister050],
-    [starterBaseline041Json, starterBaseline050Json, starterRegister050],
-    [a2uiBaseline041Json, a2uiBaseline050Json, a2uiRegister050],
+test("baseline_0_4_1_matches_the_companion_packages_through_the_0_5_0_registers", async () => {
+  for (const [dir, json, entries] of [
+    ["packages/runner-quickjs", runnerBaseline041Json, runnerRegister050],
+    ["packages/starter", starterBaseline041Json, starterRegister050],
+    ["packages/a2ui", a2uiBaseline041Json, a2uiRegister050],
   ] as const) {
-    const baseline = json041 as unknown as ApiSurface;
+    const baseline = json as unknown as ApiSurface;
     expect(baseline.generatedFrom).toContain("v0.4.1");
-    expect(compareApiSurface(baseline, json050 as unknown as ApiSurface, entries, migration050)).toEqual([]);
+    expect(compareApiSurface(baseline, await readApiSurface(resolve(root, dir)), entries, migration050)).toEqual([]);
   }
-});
-
-/** Each package's checkout against its 0.5.0 baseline through its 0.5.1 register. */
-async function matches050(dir: string, json: unknown, entries: readonly RegisterEntry[]): Promise<void> {
-  const baseline = json as ApiSurface;
-  expect(baseline.generatedFrom).toContain("v0.5.0");
-  expect(compareApiSurface(baseline, await readApiSurface(resolve(root, dir)), entries)).toEqual([]);
-}
-
-test(
-  "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register",
-  () => matches050(".", baseline050Json, register051),
-  20_000,
-);
-
-test(
-  "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register_runner_quickjs",
-  () => matches050("packages/runner-quickjs", runnerBaseline050Json, runnerRegister051),
-  20_000,
-);
-
-test(
-  "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register_starter",
-  () => matches050("packages/starter", starterBaseline050Json, starterRegister051),
-  20_000,
-);
-
-test(
-  "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register_a2ui",
-  () => matches050("packages/a2ui", a2uiBaseline050Json, a2uiRegister051),
-  20_000,
-);
-
-test("register_0_5_1_holds_only_additive_entries", () => {
-  for (const entry of [...register051, ...starterRegister051, ...runnerRegister051, ...a2uiRegister051]) {
-    expect(entry.change === "added" || entry.change === "widened").toBe(true);
-  }
-});
+}, 20_000);
 
 test("register_0_5_0_break_needs_a_migration_0_5_heading", () => {
   const entry: RegisterEntry = {

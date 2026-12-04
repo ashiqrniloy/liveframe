@@ -43,7 +43,7 @@ The [scope decision](../decision-logs/2026-11-22-1929-synapta-0-4-0-requests-sco
 | LF-26 | Authoring runs drafts with host permissions and accepts unbounded drafts | 041 (bounds half); 043 (runner half) | 0.4.1; 0.5.0 |
 | LF-27 | Hardening batch: six small defects | 041 | 0.4.1 |
 | LF-28 | `Served` cannot be persisted | [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) | 0.5.0 |
-| LF-29 | Share one render across viewers with identical inputs | [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md) | 0.6.0 |
+| LF-29 | Share one render across viewers with identical inputs | [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) | 0.6.0 |
 | LF-30 | Store reads are serial and a page has no batch | 045 | 0.5.0 |
 | LF-31 | One tree is validated three or four times per request | 050 | 0.6.0 |
 | LF-32 | Isolated-runner throughput | 050 | 0.6.0 |
@@ -81,7 +81,7 @@ The [scope decision](../decision-logs/2026-11-22-1929-synapta-0-4-0-requests-sco
 | LF-64 | `hostSuite()`: conformance for an app's intent boundary | 044 | 0.5.0 |
 | LF-65 | Security guide corrections and an adopter responsibility checklist | 042 | 0.4.1 |
 
-Plan [056](056-Phase-7-Part-AQ-Release-0-6-0.md) releases 0.6.0 and closes the adoption gate: every row delivered, or declined with a decision log that names who owns the problem.
+Plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md) releases 0.6.0 and closes the adoption gate: every row delivered, or declined with a decision log that names who owns the problem.
 
 ### Boundary decisions and the plan that owns each
 
@@ -146,8 +146,8 @@ Headings are those in `plans/backlog.md`. Task 1 applied these dispositions to t
 
 The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
 
-- **The adoption gate has three states** (plan [056](056-Phase-7-Part-AQ-Release-0-6-0.md)): `delivered`, `declined` (with a decision log that names who owns the problem) and `open` (moved or deferred). Task 1's decision uses the same three, and says the gate is not met while any row is `open`.
-- **Commit the request document in Task 1.** `plans/requests/synapta-0.4.0-requests.md` is untracked. Plan [042](042-Phase-7-Part-AC-Release-0-4-1.md) links to it from `docs/` by absolute GitHub URL (the link test rejects relative links to files outside the archive), and plan [056](056-Phase-7-Part-AQ-Release-0-6-0.md) parses its tables in a test.
+- **The adoption gate has three states** (plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md)): `delivered`, `declined` (with a decision log that names who owns the problem) and `open` (moved or deferred). Task 1's decision uses the same three, and says the gate is not met while any row is `open`.
+- **Commit the request document in Task 1.** `plans/requests/synapta-0.4.0-requests.md` is untracked. Plan [042](042-Phase-7-Part-AC-Release-0-4-1.md) links to it from `docs/` by absolute GitHub URL (the link test rejects relative links to files outside the archive), and plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md) parses its tables in a test.
 - **Leave the `docs/security.md` wording to plan [042](042-Phase-7-Part-AC-Release-0-4-1.md)** (LF-65). Tasks here add pointers only. Task 12's impact analysis lists the test and bench names delivered for LF-18, LF-21, LF-25, LF-26 and LF-34, because plan 042 cites them.
 - **A companion package whose declarations change needs its own register.** Only `register-0.4.1.json` and `register-0.4.1-starter.json` exist. Task 6 or Task 7 creates `register-0.4.1-runner-quickjs.json` or `register-0.4.1-a2ui.json` in the task that needs it.
 - **Keep the validator cache key in one function** (Task 11). Plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md) (LF-20) adds a deployment's `urlHosts` to that key.

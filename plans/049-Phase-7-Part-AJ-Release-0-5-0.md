@@ -1,6 +1,8 @@
 # Phase 7 Part AJ: Release 0.5.0
 
-Depends on: plans [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md)–[048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) complete (the 0.5.0 scope decision, the `0.4.1*.json` baselines and `register-0.5.0*.json` come from plan 043). Followed by plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md). Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md) LF-41 and four backlog items it raises: "Re-run the full benchmark suite on a quiet host", "Gate the remaining request-time pipeline budgets in `bench/host.bench.ts`", G29 in "Later-phase gaps from the Phase 0 reports", and "Run the new packages on macOS and Windows".
+Depends on: plans [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md)–[048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) complete (the 0.5.0 scope decision, the `0.4.1*.json` baselines and `register-0.5.0*.json` come from plan 043). Followed by plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md). Source: [`requests/synapta-0.4.0-requests.md`](requests/synapta-0.4.0-requests.md) LF-41 and four backlog items it raises: "Re-run the full benchmark suite on a quiet host", "Gate the remaining request-time pipeline budgets in `bench/host.bench.ts`", G29 in "Later-phase gaps from the Phase 0 reports", and "Run the new packages on macOS and Windows".
+
+**Amended 2026-12-05** ([decision](../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md)). The owner halted the 0.5.0 release. Plans 050–055 and 057 now ship in 0.5.0 too, and plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md) releases it. This plan ends with its Task 14 impact analysis. Tasks 12 and 13 moved to plan 056. The candidate bump was reverted: the packages stay at `0.4.1`, and the gate compares the checkout against the `0.4.1*.json` baselines through `register-0.5.0*.json`. The objectives and outcomes below that name the candidate, the publish or the `0.5.0*.json` baselines are plan 056's.
 
 ## Objectives
 
@@ -43,9 +45,9 @@ The sixteen plans of this family were drafted in parallel from one request docum
 - **One migration heading for the starter catalog.** Plans 043 (`image.src`), [047](047-Phase-7-Part-AH-Carriers-Navigation-And-Catalog-Structure.md) (parent kinds) and [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) (icon set) share one decision made in plan 043 Task 1. **Decided 2026-11-24** ([decision](../decision-logs/2026-11-24-2209-release-0-5-0-scope.md)): `starter.ui@2` ships beside an unchanged `starter.ui@1`; the heading explains moving a design system, implementations and stored trees to `@2` when the adopter chooses.
 - **Two behaviour-only breaks need regression evidence, not a register entry**: overlay responsive values following the surface (plan 048) and emits sent one at a time (plan [044](044-Phase-7-Part-AE-Intent-Boundary.md)).
 - **The acceptance map covers** plan 044's `conformance-host.test.ts` and `demo_host_passes_host_suite`, plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md)'s `servedSuite` and two-process test, and plan 043's replay test.
-- **Bench ownership.** Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) owns the end-to-end stream gate in `bench/stream-e2e.bench.ts` (plan [042](042-Phase-7-Part-AC-Release-0-4-1.md)'s `bench/stream-loop.bench.ts` stays as the 0.4.1 loop's record) and the hydration draw count, gated in every run of `bench/streaming.bench.ts`. Plan 045 adds three host rows. Plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md) tightens Task 4's 1,000-viewer row and adds no second bench.
+- **Bench ownership.** Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) owns the end-to-end stream gate in `bench/stream-e2e.bench.ts` (plan [042](042-Phase-7-Part-AC-Release-0-4-1.md)'s `bench/stream-loop.bench.ts` stays as the 0.4.1 loop's record) and the hydration draw count, gated in every run of `bench/streaming.bench.ts`. Plan 045 adds three host rows. Plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) tightens Task 4's 1,000-viewer row and adds no second bench.
 - **Plan 048's impact analysis (2026-12-03, [record](evidence/048-impact-analysis.md)) hands over three points.** Task 10 records plan 048's rows on the decided host: `bench/validator.bench.ts` (`icons.*`, and the absolute `agent-home` and `bindings` gates that missed on its base `f8226cc` and head alike at load 7–19), `bench/css.bench.ts` (`browserSwitch.*`, including `starterDensity`, whose maxima rose in two of three loaded head runs and matched the base in the quietest), `bench/motion.bench.ts` (the `keyframe*` rows) and `bench/dom.bench.ts` (`overlay.*`). Task 8's `docs/security.md` review covers plan 048's additions: gradients and named motions as role-only, generated CSS, the declared icon set, announcements as bounded text that is never an intent, the overlay helpers (dismissal never emits), and the strict-CSP finding that only server-rendered `style` attributes need `style-src-attr 'unsafe-inline'`. `starter.ui@1` gained additive props in plan 048 Task 5 (the pinned column), so describe it as keeping every prop type, not as unchanged.
-- **Plan [056](056-Phase-7-Part-AQ-Release-0-6-0.md) reuses** this plan's gate rule, its independent stage runner, the `declined` acceptance status, `plans/evidence/049-acceptance.md` and the `0.5.0*.json` baselines. Keep those names.
+- **Plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md) reuses** this plan's gate rule, its independent stage runner, the `declined` acceptance status, `plans/evidence/049-acceptance.md` and the `0.5.0*.json` baselines. Keep those names.
 
 ## Tasks
 
@@ -242,7 +244,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
         4. **1,000 viewers of one placement:** `renderPlacement` for 1,000 viewer scopes with equal inputs, as total CPU and per viewer, and the retained heap per `Served` record.
         5. **A store with simulated latency:** a bench-local wrapper that delays every `Store` call by a fixed time and counts calls. It reports round trips and wall time for one placement and for a twelve-placement page, through the batch calls of plan [045](045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md) (LF-30) where they exist (`Store.load`, `renderPlacements`). It also counts the `setState` path, which reads separately in two rounds because it brings its own state, and a `createSession` render over a `ServedStore` wrapped with the same delay, which pays one `get`, one revive (package read, validator compile, tree validation), the record's JSON copy and one `put`. The session row decides plan 045's Further Action "A host-owned revive cache": add the cache only if revive dominates that row.
       - Each row has a budget in `plans/evidence/049-scale-baseline.md`, set under rule 1 and confirmed by the owner. Round-trip counts are `count` budgets.
-      - The 1,000-viewer row is a baseline for 0.5.0: it shows the cost before the shared render cache of plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md) (LF-29). Its budget is per viewer.
+      - The 1,000-viewer row is a baseline for 0.5.0: it shows the cost before the shared render cache of plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) (LF-29). Its budget is per viewer.
       - A row that measures an API a plan declined is removed with a note, not faked.
     - Performance: the stage finishes in under 60 s. The cap rows are stress rows under roadmap §1; the per-node figures are compared with the 679-node rows in the record, and a per-node cost more than 1.5× the realistic row is reported as a finding.
     - Code Quality: one bench file and one fixture module under `bench/`; the latency wrapper is bench code, not a new export. Samplers reuse `timed()` and the median-of-batches pattern of `bench/host.bench.ts:391-402`.
@@ -303,7 +305,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
         1. **Twelve surfaces on one page:** mount of twelve `<Surface>`s, and a one-row patch to one of them while the other eleven stay untouched (their implementations render zero times, a `count` budget).
         2. **The cap tree in the browser:** arrival validation plus commit for the cap tree, a burst of 100 one-row patches at ten a second and faster, and the full re-sort patch.
         3. **A production hydration:** `hydrateRoot` of the 679-node tree and of the cap tree, with the render count per node. Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) (LF-39) sets the count: the node count plus one redraw per node whose implementation declares `{ portal: true }` (`plans/evidence/046-hydration.md`); this bench gates it on the production build.
-      - **A stream end to end** is a stage. Plan 046 (LF-36) owns that bench, `bench/stream-e2e.bench.ts`, and its budgets: on the per-frame row (one take per 1,024 characters) a 4,003-node stream under 500 ms in total and patch bytes under 2.5 times the document. The every-change row is recorded, not gated, and the 1.5 times bound moved to plan [050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md)'s multi-node insert (decision 2026-11-29). This task only confirms it is in the stage list and classified; if it is missing, that is a finding against plan 046, not new work here.
+      - **A stream end to end** is a stage. Plan 046 (LF-36) owns that bench, `bench/stream-e2e.bench.ts`, and its budgets: on the per-frame row (one take per 1,024 characters) a 4,003-node stream under 500 ms in total and patch bytes under 2.5 times the document. The every-change row is recorded, not gated, and the 1.5 times bound moved to plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md)'s multi-node insert (decision 2026-11-29). This task only confirms it is in the stage list and classified; if it is missing, that is a finding against plan 046, not new work here.
       - `bun run bench` runs `bench/streaming.bench.ts` with `--production` as a stage. Today the suite runs the development build only, though the flag exists (`bench/streaming.bench.ts:27`, gates at `:368-390`).
       - Each row has a budget in `plans/evidence/049-scale-baseline.md`, confirmed by the owner. Frame-time rows use p95 against 16.67 ms, as `bench/streaming.bench.ts:484` does.
     - Performance: the stage finishes in under 120 s. No existing browser row's figure changes.
@@ -997,7 +999,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Notes (executed 2026-12-05):
     - Reproduced locally: the child failed with "Cannot find module '@arnilo/liveframe/runner-kit.bundle.js'". After the change, all three floors pass (see the [release-candidate record](evidence/049-release-candidate.md)).
 
-- [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
+- [x] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry — stopped and moved to plan 056 ([decision](../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md))
   - Acceptance Criteria:
     - Functional:
       - Prerequisite, before the tag: all four packages' trusted publishers still allow `npm publish` and `npm dist-tag`.
@@ -1034,13 +1036,15 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `register_0_5_1_holds_only_additive_entries`.
 
       Each breaks on an unregistered declaration change.
-  - Notes (in progress 2026-12-05):
+  - Notes (stopped 2026-12-05):
     - The bump commit puts all four packages at `0.5.0-rc.1` with the companions on `~0.5.0-0`, generates the four `0.5.0*.json` baselines from the checkout and adds four empty `register-0.5.1*.json`. `api-stability.test.ts` now checks the checkout against the 0.5.0 baselines (one test per package) and keeps the old test names as baseline-to-baseline checks of the 0.4.1 to 0.5.0 transition, so the earlier acceptance maps still resolve.
     - Locally: `release:versions` passed, `bun run check` passed on its third run (2,719 passed, 6 skipped, 0 failed), and `guide:test`, `demo:test` (118 of 118) and all four archive gates passed. The first two check runs and the first core gate failed only on timeouts and render limits at load 35–44; every failing file passed when rerun. See [the record](evidence/049-release-candidate.md).
     - Finding for Task 14: three `liveframe mcp` servers started by this repo's tests were still running with no parent, one using a full core for 22 hours. A cut-short `cli-mcp` run can leave its server behind.
-    - Waiting for the owner: confirmation that the four trusted publishers still allow `npm publish` and `npm dist-tag`, then the go to push `main` and the tag.
+    - The owner confirmed the trusted publishers and approved the push. `2428b0a` went to `main`. CI run 47408255345 failed in peer floors (fixed by Task 11h, `7b9c74a`). CI run 47422496813 passed every gating step, then hit the `check` job's 75-minute limit during the bench step. Its rerun was cancelled when the owner halted the release. No tag was pushed and nothing was published.
+    - The owner halted 0.5.0 and moved this task and Task 13 to plan 056 ([decision](../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md)). The bump's code was reverted: versions are back at `0.4.1`, the `0.5.0*.json` baselines and `register-0.5.1*.json` are deleted, and `api-stability.test.ts` and `docs/compatibility.md` are as they were before the bump. [The record](evidence/049-release-candidate.md) keeps what was run.
+    - For plan 056: the CI `check` job takes 72.5–75.8 minutes against a 75-minute limit.
 
-- [ ] Task 13: Review readiness with the owner, then publish `0.5.0` and verify it from the registry
+- [x] Task 13: Review readiness with the owner, then publish `0.5.0` and verify it from the registry — moved to plan 056 ([decision](../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md))
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/049-release-readiness-review.md` lists every item as `fixed` with evidence, `declined` with its decision log, or `deferred` with the owner's approval: every LF item and backlog item that plans 043–049 hold; every open backlog P1; every impact finding of plans 043–048; Task 11's acceptance findings F1–F9 (`plans/evidence/049-agent-acceptance.md`); Task 10's budget table; Task 7's audit result; Task 6's platform result; Task 12's registry verification; the four laws reviewed against those rows. The owner answers go or no-go, recorded verbatim. A deferral past 0.5.0 gets a decision log.
@@ -1074,7 +1078,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
 - [ ] Task 14: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional:
-      - The twelve impact areas are swept against the whole 0.5.0 release (plans 043–049, the four published packages, the registry archives and the outsider docs) and recorded in `plans/evidence/049-impact-analysis.md`, each area filled or `None — <reason>`.
+      - The twelve impact areas are swept against plans 043–049's work on `main`, the locally packed archives and the outsider docs. Nothing was published, so there are no registry archives (**amended 2026-12-05**) and recorded in `plans/evidence/049-impact-analysis.md`, each area filled or `None — <reason>`.
       - Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to `plans/backlog.md` and Further Actions.
       - `plans/README.md` and `roadmap.md` §3 record plan 049's actual status.
     - Performance: the sweep lists every budget added in Tasks 3–5 with its figure in Task 10's record, and every baseline that plan 050 inherits (1,000 viewers, runner throughput).
@@ -1091,7 +1095,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Options Considered:
       - none beyond the standard sweep.
     - Chosen Approach:
-      - One release-level sweep after Task 13.
+      - One sweep of plans 043–049 after Task 12 stopped. Plan 056 sweeps the combined release.
     - API Notes and Examples: n/a.
     - Files to Create/Edit:
       - `plans/evidence/049-impact-analysis.md`; `plans/backlog.md`; `roadmap.md`; `plans/README.md`; this plan's Compromises Made and Further Actions.
@@ -1107,10 +1111,8 @@ The sixteen plans of this family were drafted in parallel from one request docum
 - `timeout 1800 bun run bench` (every stage runs; enforced classes fail the run)
 - `bun scripts/bench-quiet.ts --out plans/evidence/049-bench.md`
 - `bun scripts/release/acceptance.ts --plans 043-049 --map plans/evidence/049-acceptance-map.json --bench plans/evidence/049-bench.md --out plans/evidence/049-acceptance.md`
-- `timeout 120 bun scripts/release/versions.ts --tag v0.5.0`
-- `timeout 900 bun scripts/getting-started-test.ts --registry` and `timeout 900 bun scripts/demo-test.ts --registry`
-- `npm view @arnilo/liveframe dist-tags`, and the same for `-runner-quickjs`, `-starter` and `-a2ui`
-- The CI run on the tagged commit, including the `platforms` job
+- The CI run on `main`, including the `platforms` job.
+- The registry checks (`versions.ts --tag`, `--registry` guide and demo runs, `npm view … dist-tags`) moved to plan 056 with Tasks 12 and 13.
 
 ## Compromises Made
 

@@ -40,3 +40,9 @@ Task 11h builds the copy after install. Locally, `bun scripts/release/peer-floor
 ## Registry preflight
 
 On 2026-12-05, `npm view <package> dist-tags --json --prefer-online` returned `latest` `0.4.1` and `next` `0.4.1` for all four packages, and `npm view <package>@0.5.0-rc.1 version` returned nothing for each. `publish.yml` still pins `npm@12.2.1` for `npm dist-tag add`, so plan 042's check of trusted publishing (`/npm/cli/v12.2.1`) still applies.
+
+## CI on `7b9c74a`, and the halt
+
+[CI run 47422496813](https://github.com/ashiqrniloy/liveframe/actions/runs/47422496813) ran on `7b9c74a`. The macOS and Windows jobs passed. In the `check` job, every gating step passed: `bun run check` (18.7 min), WebKit (20.4 min), Firefox (22.7 min), the archive gate, peer floors (8.9 min, all three floors), `demo:test` and the guide. Then the job hit its 75-minute `timeout-minutes` during the bench step, and GitHub cancelled it. The last green run, on `5a34577`, took 72.5 minutes. The rerun was cancelled on 2026-12-05 when the owner halted the release ([decision](../../decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md)).
+
+No tag was pushed and nothing was published. npm's `latest` and `next` stay `0.4.1` for all four packages. The bump was reverted: the packages are at `0.4.1`, and the gate compares against the `0.4.1*.json` baselines through `register-0.5.0*.json`. The candidate and the publish moved to plan 056, which releases 0.5.0 together with plans 050–055 and 057.

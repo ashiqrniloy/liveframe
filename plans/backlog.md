@@ -839,7 +839,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Isolated runner (spec §7.5)
 - Priority: P2
-- Status: scheduled in [plan 050](050-Phase-7-Part-AK-Release-0-6-0-Scope-And-Host-Throughput.md).
+- Status: scheduled in [plan 050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md).
 - Source: plans/031-Phase-7-Part-R-Release-0-3-0-Isolated-Runner-Conformance-And-Starter.md Task 8, plans/evidence/031-impact-analysis.md F2
 - What: `quickjsRunner()` owns one child and renders one widget at a time, so a hold stalls every render queued behind it by up to `timeoutMs` + 100 ms plus about 250 ms for the replacement child. Add a `concurrency` option (a small pool of children, each killed and replaced on its own) and have `runnerSuite` hold a render while another is asked for.
 - Why: one hostile or slow widget should not delay the rest of a multi-user host. The docs now say to give untrusted authors their own runner.

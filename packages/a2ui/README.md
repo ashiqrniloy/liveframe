@@ -2,7 +2,7 @@
 
 Convert an [A2UI](https://a2ui.org) v0.9 or v0.9.1 surface to [Liveframe](https://github.com/ashiqrniloy/liveframe) element JSON through a mapping you write. An agent that speaks A2UI can then draw with your catalog, your design system and your validator.
 
-Requires Bun ≥ 1.4.2 and `@arnilo/liveframe` `~0.5.0-0`. It has no other dependency.
+Requires Bun ≥ 1.4.2 and `@arnilo/liveframe` `~0.4.1`. It has no other dependency.
 
 Tested on Linux, macOS and Windows: CI runs the package's tests and its installed-archive gate on all three with Bun 1.4.2, first green on macOS and Windows in [run 47104284949](https://github.com/ashiqrniloy/liveframe/actions/runs/47104284949).
 

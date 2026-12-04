@@ -5583,101 +5583,60 @@
       ]
     },
     "049.T12.F1": {
-      "docs": [
-        "plans/evidence/049-release-candidate.md"
-      ],
-      "due": "049 T12"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T12.F2": {
-      "docs": [
-        "plans/evidence/049-release-candidate.md",
-        "scripts/release/api/0.5.0.json",
-        "scripts/release/api/0.5.0-runner-quickjs.json",
-        "scripts/release/api/0.5.0-starter.json",
-        "scripts/release/api/0.5.0-a2ui.json",
-        "scripts/release/api/register-0.5.1.json"
-      ],
-      "tests": [
-        "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register",
-        "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register_runner_quickjs",
-        "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register_starter",
-        "baseline_0_5_0_matches_the_checkout_through_the_0_5_1_register_a2ui",
-        "register_0_5_1_holds_only_additive_entries"
-      ]
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T12.F3": {
-      "docs": [
-        "plans/evidence/049-release-candidate.md"
-      ],
-      "due": "049 T12"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T12.F4": {
-      "docs": [
-        "plans/evidence/049-release-candidate.md"
-      ],
-      "due": "049 T12"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T12.F5": {
-      "docs": [
-        "plans/evidence/049-release-candidate.md"
-      ],
-      "due": "049 T12"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T12.Q1": {
-      "docs": [
-        "plans/evidence/049-release-candidate.md"
-      ],
-      "due": "049 T12"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T12.S1": {
-      "docs": [
-        "plans/evidence/049-release-candidate.md"
-      ],
-      "due": "049 T12"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T13.F1": {
-      "docs": [
-        "plans/evidence/049-release-readiness-review.md"
-      ],
-      "due": "049 T13"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T13.F2": {
-      "docs": [
-        "plans/evidence/049-release.md"
-      ],
-      "due": "049 T13"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T13.F3": {
-      "docs": [
-        "plans/evidence/049-release-readiness-review.md",
-        "SECURITY.md :: currently 0.5.x"
-      ],
-      "due": "049 T13"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T13.F4": {
-      "docs": [
-        "plans/evidence/049-release.md"
-      ],
-      "due": "049 T13"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T13.P1": {
-      "docs": [
-        "plans/evidence/049-release-readiness-review.md"
-      ],
-      "due": "049 T13"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T13.Q1": {
-      "docs": [
-        "plans/evidence/049-release.md"
-      ],
-      "due": "049 T13"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T13.S1": {
-      "docs": [
-        "plans/evidence/049-release-readiness-review.md",
-        "plans/evidence/049-release.md"
-      ],
-      "due": "049 T13"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057."
     },
     "049.T14.F1": {
       "docs": [

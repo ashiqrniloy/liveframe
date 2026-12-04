@@ -38,7 +38,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
 - **Task 2's characterisation test for `hash-mismatch` is temporary by design.** Plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md) (LF-19) inverts its second half for a pinned placement.
 - **Task 4's bench file and baseline are extended, not replaced.** Plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md) (LF-36) adds its gate to `bench/stream-loop.bench.ts` and rewrites the guide's loop; plan [054](054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md) adds rows to the same file.
 - **The quiet-host rule in Task 7 is today's rule.** Plan [049](049-Phase-7-Part-AJ-Release-0-5-0.md) decides its replacement.
-- **Plans [049](049-Phase-7-Part-AJ-Release-0-5-0.md) and [056](056-Phase-7-Part-AQ-Release-0-6-0.md) assume this plan's evidence names**: `plans/evidence/042-acceptance.md` and `042-acceptance-map.json`.
+- **Plans [049](049-Phase-7-Part-AJ-Release-0-5-0.md) and [056](056-Phase-7-Part-AQ-Release-0-5-0.md) assume this plan's evidence names**: `plans/evidence/042-acceptance.md` and `042-acceptance-map.json`.
 
 ## Tasks
 
