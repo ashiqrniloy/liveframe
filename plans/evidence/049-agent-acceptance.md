@@ -138,7 +138,8 @@ Task 13's readiness review disposes of each finding.
     moved to the current revision dispatches again.
   - Only `IntentContext.idempotencyKey` guards across revisions, and the demo's `dispatch` ignores it.
   - The row's limit column says "newest revision only", but not what follows from it.
-- **F3, by design but unexplained: `liveframe check` names no heading in 0.5.0.**
+- **F3, by design but unexplained: `liveframe check` names no heading in 0.5.0. Explained in Task 11c** (the docs now
+  say what a failure without a heading means and where a pin's hash comes from).
   - No register entry lists `documents`, and `liveframe migrate` prints "nothing to migrate".
   - The failure gave only the pointer. The agent linked `/widget/hash` to LF-19 itself.
   - No doc says how to compute a package hash for a hand-written pin.

@@ -220,7 +220,7 @@ It prints the JSON report, exits 1 when any package fails and 2 when the catalog
 liveframe check <dir> --catalog catalog.json --capabilities capabilities.json
 ```
 
-It prints `{ file, format, ok, errors, migration? }` for each document. `migration` names the migration-guide heading of a documented break that explains the error. A file with no known `format` and no store position is reported as `skipped`, not as valid. It exits 1 when any document fails and 2 on a usage error or an invalid catalog or capabilities.
+It prints `{ file, format, ok, errors, migration? }` for each document. `migration` names the migration-guide heading of a documented break that explains the error. Without `migration`, no release break explains it: the document itself is wrong, so fix it at the error's pointer using that format's docs (a bad `/widget/hash`, for example, is a [pin](#loading-and-state-resets) to copy from the package). 0.5.0 registers no break that reaches a stored document, so its failures never carry `migration`, and `liveframe migrate` prints "nothing to migrate". A file with no known `format` and no store position is reported as `skipped`, not as valid. It exits 1 when any document fails and 2 on a usage error or an invalid catalog or capabilities.
 
 ## Stores and custom implementations
 
@@ -354,7 +354,13 @@ package's `hash`. `loadPlacement` compares the stored package's `hash` with the
 pin before it verifies anything or consults the `verified` cache, and refuses a
 difference as `hash-mismatch` at `/widget/hash`. Without a pin, a store that
 returns different content under the same `id@version` with a recomputed hash is
-accepted, because the hash then only proves the record is consistent with itself:
+accepted, because the hash then only proves the record is consistent with itself.
+The pin is the `hash` of the package you approved: the `hash` field of its stored
+document, of the package `pack()` returns, or of `pack_draft`'s answer in
+`liveframe mcp`. Copy it; never type or derive one by hand. A pin that is not
+`sha256-` and 64 lowercase hex digits is `invalid-document` at `/widget/hash`.
+`packageHash(pkg)` from `/pack` recomputes a package's hash from its content, to
+check a copy:
 
 ```ts
 await store.putPlacement({

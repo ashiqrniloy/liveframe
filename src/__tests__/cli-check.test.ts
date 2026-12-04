@@ -185,6 +185,29 @@ test("check_validates_a_file_store_layout", async () => {
   expect(find(report, "styles/theme/rack/1%2E0%2E0.json")).toMatchObject({ ok: true });
 });
 
+/**
+ * `docs/packages.md` and `docs/compatibility.md` say no 0.5.0 break reaches a stored document, so a failure names no
+ * heading, and that a pin is the package's own `hash`. A register entry that lists `documents` changes those docs.
+ */
+test("a_hand_typed_pin_fails_at_its_pointer_with_no_heading_and_the_package_hash_fixes_it", async () => {
+  const breaks = await readBreaks(new URL("../../scripts/release/api/", import.meta.url));
+  expect(breaks).toEqual([]);
+  const dir = await directory({});
+  const store = fileStore(dir);
+  const pkg = value(pack(drafts[1] as NonNullable<(typeof drafts)[number]>, install));
+  await store.putPackage(pkg);
+  const widget = { id: pkg.manifest.id, version: pkg.manifest.version };
+  const placement = { id: "pinned", slot: "main", widget: { ...widget, hash: "sha256-PINNED-BY-HAND" }, params: {} };
+  await Bun.write(join(dir, "placements/pinned.json"), JSON.stringify(placement));
+  const before = find(await checkDirectory(dir, { install, breaks }), "placements/pinned.json");
+  expect(before).toMatchObject({ ok: false, errors: [{ kind: "invalid-document", pointer: "/widget/hash" }] });
+  expect(before).not.toHaveProperty("migration");
+
+  const stored = await store.getPackage(widget.id, widget.version);
+  await store.putPlacement({ ...placement, widget: { ...widget, hash: stored?.hash as string } });
+  expect(find(await checkDirectory(dir, { install, breaks }), "placements/pinned.json")).toMatchObject({ ok: true });
+});
+
 test("check_validates_a_template_against_the_manifest_beside_it", async () => {
   const draft = drafts[0] as NonNullable<(typeof drafts)[number]>;
   const { agentHomeTemplate } = await import("./fixtures/templates/agent-home.ts");

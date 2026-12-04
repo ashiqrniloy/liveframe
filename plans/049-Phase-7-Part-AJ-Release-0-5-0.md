@@ -902,6 +902,22 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `demo:test`: 117 pass. `bun run check` (load average 22–24): 2,711 pass, 6 skip, 0 fail.
     - `plans/evidence/049-acceptance-map.json` maps Tasks 11a and 11b. Task 11a's bullets had not been mapped; its demo tests are cited by file, as the map finds only the library's tests.
 
+- [x] Task 11c: Say what a `liveframe check` failure without a heading means, and where a pin's hash comes from (Task 11 finding F3)
+  - Acceptance Criteria:
+    - Functional: `docs/packages.md` and `docs/compatibility.md` say that a failure without `migration` is a wrong document to fix at its pointer, and that 0.5.0 names no heading. `docs/packages.md` says a pin is copied from the approved package's `hash` (its stored document, `pack()` or `pack_draft`), never typed, and names `packageHash` to check a copy.
+    - Performance: n/a.
+    - Code Quality: no library change and no register change.
+    - Security: n/a. A hand-typed pin still fails closed.
+  - Approach:
+    - Skills to Use: `liveframe-execution`; `surgical-patch`.
+    - Cause: in 0.5.0 no register entry lists `documents`, so `liveframe check` names no heading. That is correct: every removed or changed 0.5.0 entry is an API or behaviour change, and `widget.hash` is an added field. The docs described the heading but not its absence, and gave no source for a pin's hash.
+    - Chosen Approach: document both. Option rejected: a `documents` entry for `/widget/hash`, because no 0.5.0 break makes a stored placement invalid, so the heading would explain nothing.
+  - Test Cases to Write:
+    - `a_hand_typed_pin_fails_at_its_pointer_with_no_heading_and_the_package_hash_fixes_it` (`src/__tests__/cli-check.test.ts`): the shipped registers list no stored-document break; the acceptance run's hand-typed pin fails at `/widget/hash` without `migration`; the stored package's `hash` passes.
+  - Notes (executed 2026-12-04):
+    - The test fails if a release register gains a `documents` entry, which is when the two docs need changing.
+    - `bun run check`: 2,712 pass, 6 skip, 0 fail.
+
 - [ ] Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:
     - Functional:

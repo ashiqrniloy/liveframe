@@ -5494,6 +5494,21 @@
         "duplicate_returns_the_given_frame_and_actions"
       ]
     },
+    "049.T11c.F1": {
+      "tests": [
+        "a_hand_typed_pin_fails_at_its_pointer_with_no_heading_and_the_package_hash_fixes_it"
+      ],
+      "docs": [
+        "docs/packages.md :: Without `migration`, no release break explains it",
+        "docs/packages.md :: never type or derive one by hand",
+        "docs/compatibility.md :: A failure with no heading is not an upgrade break"
+      ]
+    },
+    "049.T11c.Q1": {
+      "docs": [
+        "docs/packages.md :: 0.5.0 registers no break that reaches a stored document"
+      ]
+    },
     "049.T12.F1": {
       "docs": [
         "plans/evidence/049-release-candidate.md"
