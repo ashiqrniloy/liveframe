@@ -72,6 +72,21 @@ The tree is the 679-node `agent-home` with the verified cache. There is no `prev
 
 The configuration is 31% of every message. Task 4 removes it after a child's first render.
 
+### Row 3 after Task 4 (2026-12-06)
+
+Regenerate with `bun --conditions liveframe:source bench/runner.bench.ts` (section "quickjs bytes sent per render"). It counts each IPC message as JSON, as `serialization: "json"` sends it. The configuration's text is escaped inside that message, so it weighs about 33.4 KB there against the 28,533 characters above. Agent-home, 31 renders per row, load 28.
+
+| Install | `reuse` | First render, bytes | Later renders, median bytes | Later median wall |
+|---|---|---:|---:|---:|
+| not frozen | `"none"` | 104,143 | 104,144 | 399.5 ms |
+| not frozen | `"package"` | 104,223 | 104,224 | 154.3 ms |
+| deeply frozen | `"none"` | 104,157 | 70,751 | 327.2 ms |
+| deeply frozen | `"package"` | 104,237 | 70,831 | 187.6 ms |
+
+- After the first render to a child, a deeply frozen install sends 32% fewer bytes per render. The first render carries 14 more bytes, its key. An unfrozen install sends what it sent before.
+- What remains per render is the request (inputs and manifest) and the code. With `reuse: "none"`, each new runtime still copies the configuration into QuickJS and parses it.
+- The wall times are not comparable with the medians above. At load 28 every QuickJS budget row of `bench/runner.bench.ts` missed, including the cold start and recovery rows, which this task did not touch.
+
 ## Row 4: `applyPatch` with 200 operations on 5,000 rows (LF-38)
 
 2.36 ms CPU (load 8.9). The request's audit run recorded 6 ms.

@@ -12,8 +12,16 @@ export type RenderRequest = {
   readonly id: number;
   readonly code: string;
   readonly libraries: Readonly<Record<string, string>>;
-  /** Catalog and capabilities JSON, kept separate so a reused runtime skips re-parsing and keeps its validator cache warm. */
-  readonly config: string;
+  /**
+   * The key the child keeps this render's configuration under. Set when the host keeps the configuration's
+   * text, which it does only for a deeply frozen catalog and capabilities pair.
+   */
+  readonly configKey?: number;
+  /**
+   * Catalog and capabilities JSON, kept separate so a reused runtime skips re-parsing and keeps its validator
+   * cache warm. Sent with `configKey` when the child may not hold it yet, and alone for a pair that is not frozen.
+   */
+  readonly config?: string;
   readonly request: string;
   readonly limits: Limits;
   /** Set when the runtime is kept between renders (`reuse: "package"`): the package hash. */
@@ -29,7 +37,12 @@ export type EngineFailure = {
 export type ChildMessage =
   | { readonly type: "ready" }
   | { readonly type: "result"; readonly id: number; readonly json: string }
-  | ({ readonly type: "result"; readonly id: number } & EngineFailure);
+  | ({ readonly type: "result"; readonly id: number } & EngineFailure)
+  /** The render named a `configKey` the child does not hold: the host sends the configuration and asks again. */
+  | { readonly type: "config-unknown"; readonly id: number };
+
+/** The configurations a child keeps, least recently used evicted first. */
+export const MAX_CONFIGS = 32;
 
 export type Reason = "timeout" | "memory" | "stack";
 

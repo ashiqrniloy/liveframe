@@ -573,6 +573,8 @@ runner.close(); // kills the child process
 
 `quickjsRunner()` verifies the hash and library pins on the host before anything reaches the child, validates every tree the child returns, and recovers after a kill: the next render starts a new child. Prove any runner you write with `runnerSuite()` ([conformance guide](conformance.md)); `quickjsRunner()` passes it with `isolation: true`. What it does and does not protect is in the [security model](security.md#what-the-quickjs-runner-isolates).
 
+Deeply freeze `catalog` and `capabilities`, as for the verified-package cache ([Loading and state resets](#loading-and-state-resets)). `quickjsRunner()` then serialises the pair once and sends it to its child once, under a key that later renders name; a replacement child gets it with its first render. On `agent-home` that removes 33 KB of the 104 KB each render sent. A pair that is not deeply frozen is serialised and sent with every render, as before. With `reuse: "none"` each new runtime still parses the configuration. The child keeps at most 32 configurations; a render whose key it evicted is sent again with the configuration, once. The host validates every tree with its own install, so a wrong configuration in the child can only produce a tree the host rejects.
+
 ## Runner limits and ownership
 
 `Runner` and `RunnerOptions` are types from `/preview`. A custom runner implements

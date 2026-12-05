@@ -33,8 +33,25 @@ export type QuickJsRunner = Runner & { close(): void };
 const KILL_GRACE_MS = 100;
 const childEntry = fileURLToPath(new URL(`./child${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url));
 
-type Child = { readonly proc: Bun.Subprocess; readonly ready: Promise<void> };
-type Answer = { readonly json: string } | EngineFailure | { readonly killed: true };
+/** `configs`: the configuration keys this child was sent and has not reported unknown. */
+type Child = { readonly proc: Bun.Subprocess; readonly ready: Promise<void>; readonly configs: Set<number> };
+type Answer = { readonly json: string } | EngineFailure | { readonly killed: true } | { readonly configUnknown: true };
+/** A render's configuration: its text, and the key it is kept under when the host keeps the text. */
+type Config = { readonly key?: number; readonly text: string };
+
+/** A deeply frozen object: its JSON cannot change, so its text may be kept. */
+function frozenDocument(value: unknown): value is object {
+  return typeof value === "object" && value !== null && deepFrozen(value);
+}
+
+function deepFrozen(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return true;
+  if (!Object.isFrozen(value)) return false;
+  for (const entry of Object.values(Object.getOwnPropertyDescriptors(value))) {
+    if (!("value" in entry) || !deepFrozen(entry.value)) return false;
+  }
+  return true;
+}
 
 function positive(name: string, value: number): number {
   if (!Number.isInteger(value) || value <= 0) throw new RangeError(`${name} must be a positive integer`);
@@ -64,6 +81,22 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
   let nextId = 1;
   let closed = false;
   let chain: Promise<unknown> = Promise.resolve();
+  /** Kept configurations by catalog, then capabilities object: deeply frozen pairs only, so the text cannot go stale. */
+  const configs = new WeakMap<object, WeakMap<object, Required<Config>>>();
+  let nextConfigKey = 1;
+
+  /** Throws when the pair is not JSON. A frozen pair is serialised once per runner; any other pair per render. */
+  function configOf(catalog: RunnerOptions["catalog"], capabilities: RunnerOptions["capabilities"]): Config {
+    const kept = configs.get(catalog)?.get(capabilities);
+    if (kept) return kept;
+    const text = JSON.stringify({ catalog, capabilities });
+    if (!frozenDocument(catalog) || !frozenDocument(capabilities)) return { text };
+    const config = { key: nextConfigKey++, text };
+    const byCapabilities = configs.get(catalog) ?? new WeakMap<object, Required<Config>>();
+    configs.set(catalog, byCapabilities);
+    byCapabilities.set(capabilities, config);
+    return config;
+  }
 
   function settle(answer: Answer): void {
     const active = pending;
@@ -92,8 +125,9 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
         const reply = message as ChildMessage;
         if (current?.proc !== proc) return;
         if (reply.type === "ready") ready();
+        else if (reply.type === "config-unknown" && pending?.id === reply.id) settle({ configUnknown: true });
         else if (reply.type === "result" && pending?.id === reply.id) settle(reply);
-        else if (reply.type === "result") {
+        else {
           // An answer for a render nobody asked for: the child is not trusted any more.
           retire(child);
           settle({ error: "The sandbox answered a render it was not asked for" });
@@ -109,13 +143,18 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     // The child never keeps the host alive; its death with the host is `disconnect` in the child
     // and, when the child is stuck in a native call, this hook.
     proc.unref();
-    const child: Child = { proc, ready: started };
+    const child: Child = { proc, ready: started, configs: new Set() };
     current = child;
     return child;
   }
 
+  /**
+   * One render on the current child. A kept configuration is sent only to a child not known to hold its
+   * key; a child that answers `config-unknown` loses the key here, so asking again sends it.
+   */
   async function exchange(
-    job: Omit<RenderRequest, "type" | "id" | "limits">,
+    job: Omit<RenderRequest, "type" | "id" | "limits" | "config" | "configKey">,
+    config: Config,
     limits: Limits,
   ): Promise<Answer | { readonly refused: string }> {
     let child = current ?? start();
@@ -128,7 +167,10 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     if (closed) return { refused: "Runner closed" };
     child = current ?? child;
     const id = nextId++;
-    return new Promise<Answer>((resolve) => {
+    const { key, text } = config;
+    const held = key !== undefined && child.configs.has(key);
+    if (key !== undefined) child.configs.add(key);
+    const answer = await new Promise<Answer>((resolve) => {
       const hard = setTimeout(() => {
         retire(child);
         settle({ killed: true });
@@ -140,8 +182,17 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
           resolve(answer);
         },
       };
-      child.proc.send({ type: "render", id, ...job, limits } satisfies RenderRequest);
+      child.proc.send({
+        type: "render",
+        id,
+        ...job,
+        ...(key === undefined ? {} : { configKey: key }),
+        ...(held ? {} : { config: text }),
+        limits,
+      } satisfies RenderRequest);
     });
+    if ("configUnknown" in answer && key !== undefined) child.configs.delete(key);
+    return answer;
   }
 
   const killAtExit = () => current?.proc.kill("SIGKILL");
@@ -163,10 +214,10 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     if (!linked.ok) return linked;
     const timeoutMs = runnerOptions.timeoutMs ?? defaultTimeoutMs;
     const { catalog, capabilities, urlHosts, surfaceId, revision, limits, debug } = runnerOptions;
-    let config: string;
+    let config: Config;
     let request: string;
     try {
-      config = JSON.stringify({ catalog, capabilities });
+      config = configOf(catalog, capabilities);
       request = JSON.stringify({
         inputs,
         options: {
@@ -180,16 +231,17 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     } catch {
       return failed("render-failed", "The render inputs must be JSON");
     }
-    const answer = await exchange(
-      {
-        code: linked.value.code,
-        libraries: linked.value.libraries,
-        config,
-        request,
-        ...(reuse === "package" ? { key: pkg.hash } : {}),
-      },
-      { memoryBytes, stackBytes, timeoutMs },
-    );
+    const job = {
+      code: linked.value.code,
+      libraries: linked.value.libraries,
+      request,
+      ...(reuse === "package" ? { key: pkg.hash } : {}),
+    };
+    const limitsOfRender = { memoryBytes, stackBytes, timeoutMs };
+    let answer = await exchange(job, config, limitsOfRender);
+    // The child evicted the configuration, or is a replacement: send it with the render, once.
+    if ("configUnknown" in answer) answer = await exchange(job, config, limitsOfRender);
+    if ("configUnknown" in answer) return failed("render-failed", "The sandbox did not keep its configuration");
     if ("refused" in answer) return failed("render-failed", answer.refused);
     if ("killed" in answer)
       return failed("limit-exceeded", `Render stopped: timeout (killed after ${timeoutMs + KILL_GRACE_MS} ms)`);

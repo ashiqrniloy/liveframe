@@ -1,9 +1,10 @@
-import { afterAll, expect, test } from "bun:test";
-import { num, obj, str, validateCapabilities } from "@arnilo/liveframe";
+import { afterAll, expect, spyOn, test } from "bun:test";
+import { num, obj, str, validateCapabilities, validateCatalog } from "@arnilo/liveframe";
 import { canonicalJson, pack, type WidgetPackage } from "@arnilo/liveframe/pack";
 import { inProcessRunner, templateRunner } from "@arnilo/liveframe/preview";
 import runnerFixtures from "../../../../conformance/runner/fixtures.json" with { type: "json" };
 import { quickjsRunner } from "../index.ts";
+import type { RenderRequest } from "../protocol.ts";
 import {
   capabilities,
   catalog,
@@ -328,4 +329,169 @@ test("reuse_none_is_unchanged", async () => {
     expect(actual.ok, probe.package).toBe(true);
     if (actual.ok && expected.ok) expect(JSON.stringify(actual.value)).toBe(JSON.stringify(expected.value));
   }
+});
+
+// Plan 050 Task 4: the configuration is sent once per child and key.
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null) {
+    for (const entry of Object.values(value)) deepFreeze(entry);
+    Object.freeze(value);
+  }
+  return value;
+}
+const frozenCatalog = deepFreeze(value(validateCatalog(JSON.parse(JSON.stringify(catalog)))));
+const frozenCapabilities = (args: ReturnType<typeof obj>) =>
+  deepFreeze(
+    value(
+      validateCapabilities({
+        ...JSON.parse(JSON.stringify(capabilities)),
+        actions: { ...capabilities.actions, "test.act": { description: "Test action", args } },
+      }),
+    ),
+  );
+const numberCaps = frozenCapabilities(obj({ n: num() }));
+const stringCaps = frozenCapabilities(obj({ n: str({ maxLength: 32 }) }));
+/** Presses `test.act` with `{ n: 1 }`: valid under `numberCaps`, an `invalid-prop` under `stringCaps`. */
+const pressing = value(
+  pack(
+    {
+      files: {
+        "entry.ts":
+          'import { action, jsx, primitive } from "@arnilo/liveframe/sdk";\nexport default () => jsx(primitive("button"), { label: "Go", onPress: action("test.act", { n: 1 }) });',
+      },
+      entry: "entry.ts",
+      manifest: {
+        format: "liveframe-manifest/1",
+        id: "t.press",
+        version: "1",
+        catalogId: catalog.catalogId,
+        params: obj({}),
+        state: obj({}),
+        context: obj({}),
+        initialState: {},
+        sources: {},
+        actions: ["test.act"],
+      },
+      scenarios: [{ name: "default", params: {}, context: {}, data: {} }],
+    },
+    { catalog, capabilities: numberCaps },
+  ),
+);
+const installed = (capabilities: typeof numberCaps, revision = 1) => ({
+  catalog: frozenCatalog,
+  capabilities,
+  surfaceId: "s",
+  revision,
+  timeoutMs: 5000,
+});
+
+const spawn = Bun.spawn;
+/** Records every render message a runner opened inside `body` sends; `rewrite` may change one on its way. */
+async function spying(
+  body: (sent: RenderRequest[]) => Promise<void>,
+  rewrite: (message: RenderRequest, index: number) => RenderRequest = (message) => message,
+) {
+  const sent: RenderRequest[] = [];
+  const spy = spyOn(Bun, "spawn").mockImplementation(((...args: Parameters<typeof spawn>) => {
+    const proc = spawn(...args);
+    const send = proc.send.bind(proc);
+    proc.send = (message: RenderRequest) => {
+      sent.push(message);
+      return send(rewrite(message, sent.length - 1));
+    };
+    return proc;
+  }) as typeof spawn);
+  try {
+    await body(sent);
+  } finally {
+    spy.mockRestore();
+  }
+}
+const carrying = (sent: RenderRequest[]) => sent.filter((message) => message.config !== undefined).length;
+
+test("configuration_is_sent_once_per_child", async () => {
+  await spying(async (sent) => {
+    const runner = await open({ timeoutMs: 5000 });
+    for (let i = 0; i < 20; i++)
+      expect((await runner.render(pressing, inputs, installed(numberCaps, i))).ok).toBe(true);
+    expect(sent).toHaveLength(20);
+    expect(carrying(sent)).toBe(1);
+    expect(new Set(sent.map((message) => message.configKey)).size).toBe(1);
+  });
+});
+
+test("an_unfrozen_configuration_is_sent_with_every_render", async () => {
+  await spying(async (sent) => {
+    const runner = await open({ timeoutMs: 5000 });
+    for (let i = 0; i < 3; i++)
+      expect(textOf(await runner.render(widget("t.ok", 'export default () => show("ok");'), inputs, long))).toBe("ok");
+    expect(carrying(sent)).toBe(3);
+    expect(sent.every((message) => message.configKey === undefined)).toBe(true);
+  });
+});
+
+test("a_replaced_child_is_configured_again", async () => {
+  await spying(async (sent) => {
+    const runner = await open();
+    const hold = widget("t.hold", 'export default () => show("a".repeat(1e7).indexOf("a".repeat(5e6) + "b"));');
+    expect((await runner.render(pressing, inputs, installed(numberCaps))).ok).toBe(true);
+    const held = await runner.render(hold, inputs, { ...installed(numberCaps), timeoutMs: 100 });
+    expect(!held.ok && held.errors[0]).toMatchObject({ kind: "limit-exceeded" });
+    expect((await runner.render(pressing, inputs, installed(numberCaps, 2))).ok).toBe(true);
+    // The first child got it once; the replacement got it with its first render.
+    expect(sent.map((message) => message.config !== undefined)).toEqual([true, false, true]);
+  });
+}, 5000);
+
+test("two_installs_share_one_child", async () => {
+  await spying(async (sent) => {
+    const runner = await open({ timeoutMs: 5000, reuse: "package" });
+    for (let i = 0; i < 3; i++) {
+      expect((await runner.render(pressing, inputs, installed(numberCaps, i))).ok).toBe(true);
+      const other = await runner.render(pressing, inputs, installed(stringCaps, i));
+      expect(!other.ok && other.errors[0]).toMatchObject({ kind: "invalid-prop" });
+    }
+    expect(carrying(sent)).toBe(2);
+    const keys = sent.map((message) => message.configKey);
+    expect(new Set(keys).size).toBe(2);
+    expect(keys.filter((_, i) => i % 2 === 0).every((key) => key === keys[0])).toBe(true);
+    // Each message's configuration is the one its key was first sent with.
+    const texts = new Map(sent.filter((m) => m.config).map((m) => [m.configKey, JSON.parse(m.config as string)]));
+    expect(texts.get(keys[0])?.capabilities).toEqual(numberCaps);
+    expect(texts.get(keys[1])?.capabilities).toEqual(stringCaps);
+  });
+});
+
+test("a_child_that_lost_the_configuration_is_sent_it_again", async () => {
+  await spying(
+    async (sent) => {
+      const runner = await open({ timeoutMs: 5000 });
+      const first = await runner.render(pressing, inputs, installed(numberCaps));
+      expect(first.ok ? [] : first.errors).toEqual([]);
+      // The first message lost its text, so the child answered "configuration unknown" and the host asked again.
+      expect(sent.map((message) => message.config !== undefined)).toEqual([true, true]);
+      expect((await runner.render(pressing, inputs, installed(numberCaps, 2))).ok).toBe(true);
+      expect(carrying(sent)).toBe(2);
+    },
+    (message, index) => {
+      if (index !== 0) return message;
+      const { config: _dropped, ...rest } = message;
+      return rest;
+    },
+  );
+});
+
+test("a_wrong_configuration_yields_a_rejected_tree", async () => {
+  // The host installs `stringCaps`; the child is told `numberCaps`, builds the button and returns it.
+  const wrong = JSON.stringify({ catalog: frozenCatalog, capabilities: numberCaps });
+  await spying(
+    async () => {
+      const runner = await open({ timeoutMs: 5000 });
+      const result = await runner.render(pressing, inputs, installed(stringCaps));
+      expect(result.ok).toBe(false);
+      expect(!result.ok && result.errors[0]).toMatchObject({ kind: "invalid-prop" });
+    },
+    (message) => (message.config === undefined ? message : { ...message, config: wrong }),
+  );
 });

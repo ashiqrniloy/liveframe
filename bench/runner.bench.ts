@@ -122,6 +122,65 @@ console.log(
   `quickjs hold, kill, recover and next render (timeoutMs 50): median ${recovery.toFixed(1)} ms (budget 300)`,
 );
 
+// Plan 050 T4: the bytes the host sends the child per render of agent-home. A deeply frozen install's
+// configuration goes to a child once; an unfrozen one goes with every render, as before.
+{
+  const freeze = <T>(value: T): T => {
+    if (typeof value === "object" && value !== null) {
+      for (const entry of Object.values(value)) freeze(entry);
+      Object.freeze(value);
+    }
+    return value;
+  };
+  const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+  const frozen = {
+    ...options,
+    catalog: freeze(clone(renderOptions.catalog)),
+    capabilities: freeze(clone(renderOptions.capabilities)),
+  };
+  const spawn = Bun.spawn;
+  let sent: number[] = [];
+  Bun.spawn = ((...args: Parameters<typeof spawn>) => {
+    const proc = spawn(...args);
+    const send = proc.send.bind(proc);
+    proc.send = (message: unknown) => {
+      sent.push(JSON.stringify(message).length);
+      return send(message);
+    };
+    return proc;
+  }) as typeof spawn;
+  console.log("quickjs bytes sent per render (agent-home): install, reuse, first, later median, later median ms");
+  try {
+    for (const [installName, install] of [
+      ["unfrozen", options],
+      ["frozen", frozen],
+    ] as const) {
+      for (const reuse of ["none", "package"] as const) {
+        const runner = await quickjsRunner({ reuse });
+        sent = [];
+        const times: number[] = [];
+        for (let i = 0; i < 31; i++) {
+          const start = performance.now();
+          const result = await runner.render(agentHome, homeInputs as never, install);
+          times.push(performance.now() - start);
+          assert(result.ok, "render failed");
+        }
+        runner.close();
+        const [first = 0, ...later] = sent;
+        const key = `runner.quickjs.${installName}.${reuse}.bytesPerRender`;
+        metric(`${key}.first`, first);
+        metric(`${key}.later`, median(later));
+        metric(`runner.quickjs.${installName}.${reuse}.agent-home.medianMs`, median(times.slice(1)));
+        console.log(
+          `  ${installName.padEnd(9)} ${reuse.padEnd(8)} ${String(first).padStart(7)} ${String(median(later)).padStart(7)} ${median(times.slice(1)).toFixed(1).padStart(8)}`,
+        );
+      }
+    }
+  } finally {
+    Bun.spawn = spawn;
+  }
+}
+
 // Plan 033 T9: inProcessRunner warm overhead over direct `render()` in CPU time (budget <= 0.1 ms/render).
 let inProcessOverhead = 0;
 {
