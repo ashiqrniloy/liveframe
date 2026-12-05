@@ -122,3 +122,46 @@ test("runner_fixture_document_matches_the_suite", async () => {
     for (const id of probe.libraries ?? []) expect(shipped.libraries[id], id).toBeDefined();
   }
 });
+
+// Plan 050 T5: the `renderMany` tier (LF-32).
+const renderManyCases = ["runner_render_many_answers_in_job_order", "runner_render_many_answers_an_empty_batch"];
+
+test("runner_suite_with_render_many_fails_closed_without_it", async () => {
+  const outcomes = await run(
+    runnerSuite({ runner: () => inProcessRunner(), ...install, packages, renderMany: true }),
+    renderManyCases,
+  );
+  expect(outcomes.size).toBe(2);
+  for (const rule of renderManyCases) {
+    expect(outcomes.get(rule), rule).toBeInstanceOf(ConformanceFailure);
+    expect(JSON.stringify((outcomes.get(rule) as ConformanceFailure).details)).toContain(
+      "the runner has no renderMany",
+    );
+  }
+  // Without the option the tier is absent.
+  const names = runnerSuite({ runner: () => inProcessRunner(), ...install, packages }).map((c) => c.name);
+  for (const rule of renderManyCases) expect(names).not.toContain(rule);
+});
+
+test("render_many_tier_passes_a_batching_runner_and_fails_a_reordering_one", async () => {
+  const batching = (reorder: boolean): Runner => {
+    const inner = inProcessRunner();
+    return {
+      render: (pkg, inputs, options) => inner.render(pkg, inputs, options),
+      async renderMany(jobs) {
+        const results = await Promise.all(jobs.map((job) => inner.render(job.pkg, job.inputs, job.options)));
+        return reorder ? results.reverse() : results;
+      },
+    };
+  };
+  const good = await run(
+    runnerSuite({ runner: () => batching(false), ...install, packages, renderMany: true }),
+    renderManyCases,
+  );
+  expect(passes(good)).toEqual([]);
+  const reordered = await run(
+    runnerSuite({ runner: () => batching(true), ...install, packages, renderMany: true }),
+    renderManyCases,
+  );
+  expect(reordered.get("runner_render_many_answers_in_job_order")).toBeInstanceOf(ConformanceFailure);
+});

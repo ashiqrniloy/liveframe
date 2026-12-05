@@ -1169,5 +1169,37 @@
     "reason": "The opaque value `renderCache()` returns (LF-29).",
     "hostAction": "None.",
     "task": "050 T3"
+  },
+  {
+    "subpath": "./preview",
+    "name": "RenderJob",
+    "change": "added",
+    "reason": "One job of a `Runner.renderMany` batch: `render`'s three arguments (LF-32).",
+    "hostAction": "None.",
+    "task": "050 T5"
+  },
+  {
+    "subpath": "./preview",
+    "name": "renderAll",
+    "change": "added",
+    "reason": "Renders a batch through `renderMany` when the runner has it and one `render` per job otherwise; a malformed batch answer fails every job with `render-failed` (LF-32).",
+    "hostAction": "None.",
+    "task": "050 T5"
+  },
+  {
+    "subpath": "./preview",
+    "name": "Runner",
+    "change": "widened",
+    "reason": "Adds the optional `renderMany(jobs)`: one result per job, in order, a failed or killed job changing no other; the host validates every tree. `renderPlacements` uses it for a page (LF-32).",
+    "hostAction": "None.",
+    "task": "050 T5"
+  },
+  {
+    "subpath": "./conformance",
+    "name": "RunnerSuiteOptions",
+    "change": "widened",
+    "reason": "Adds optional `renderMany`: the batch cases, which fail when the runner has no `renderMany` (LF-32).",
+    "hostAction": "None.",
+    "task": "050 T5"
   }
 ]

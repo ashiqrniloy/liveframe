@@ -87,6 +87,18 @@ Regenerate with `bun --conditions liveframe:source bench/runner.bench.ts` (secti
 - What remains per render is the request (inputs and manifest) and the code. With `reuse: "none"`, each new runtime still copies the configuration into QuickJS and parses it.
 - The wall times are not comparable with the medians above. At load 28 every QuickJS budget row of `bench/runner.bench.ts` missed, including the cold start and recovery rows, which this task did not touch.
 
+### Row 3 after Task 5 (2026-12-06): a twelve-widget page
+
+Regenerate with `bun --conditions liveframe:source bench/runner.bench.ts` (section "quickjs twelve-widget page"). Twelve renders of agent-home on a deeply frozen install, each with its own revision: twelve `render` calls started together (what `renderAll` does for a runner without `renderMany`), then one `renderMany` call, alternating, median of 7 pages after one warm-up of each. Load 40, from other projects on the machine.
+
+| `reuse` | 12 × `render`, median | 1 × `renderMany`, median | Change |
+|---|---:|---:|---:|
+| `"none"` | 3,037.5 ms | 2,880.3 ms | −5.2% |
+| `"package"` | 2,238.7 ms | 2,146.7 ms | −4.1% |
+
+- The batch is not slower, which is the gate (`budget`, wall). The gain is small: the child renders the jobs one after another either way, and what the batch saves is one host round trip per job (the child no longer waits for the host's next message). Task 6's pool is what spreads renders across processes.
+- The per-render medians in this run are 2.5 to 3 times the plan-031 figures, as in Task 4's run: every QuickJS wall budget row missed at this load. Two later runs at load 40–60 could not finish: one because a rebuild of `dist/` replaced the kit bundle the child loads while it ran, and one because a single `reuse: "none"` render took over 5 s in the first section (a stress run of 150 sequential renders on the same code right after had no failure, maximum 1.24 s).
+
 ## Row 4: `applyPatch` with 200 operations on 5,000 rows (LF-38)
 
 2.36 ms CPU (load 8.9). The request's audit run recorded 6 ms.

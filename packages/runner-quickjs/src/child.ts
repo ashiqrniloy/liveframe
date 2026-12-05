@@ -1,7 +1,7 @@
 // The child process entry: it holds the QuickJS wasm module and renders what its parent sends.
 // Run only by `quickjsRunner()`; the parent owns the channel, the deadline and `SIGKILL`.
 import { fileURLToPath } from "node:url";
-import { type ChildMessage, MAX_CONFIGS, type RenderRequest } from "./protocol.ts";
+import { type BatchRequest, type ChildMessage, MAX_CONFIGS, type RenderRequest } from "./protocol.ts";
 import { createEngine } from "./runtime.ts";
 
 const send = (message: ChildMessage): void => {
@@ -30,11 +30,15 @@ function configOf(request: RenderRequest): string | undefined {
   return text;
 }
 
-process.on("message", async (message) => {
-  const request = message as RenderRequest;
-  if (request.type !== "render") return;
+async function answer(request: RenderRequest): Promise<void> {
   const config = configOf(request);
   if (config === undefined) send({ type: "config-unknown", id: request.id });
   else send({ type: "result", id: request.id, ...(await engine.render({ ...request, config })) });
+}
+
+process.on("message", async (message) => {
+  const request = message as RenderRequest | BatchRequest;
+  if (request.type === "render") await answer(request);
+  else if (request.type === "batch") for (const job of request.jobs) await answer(job);
 });
 send({ type: "ready" });

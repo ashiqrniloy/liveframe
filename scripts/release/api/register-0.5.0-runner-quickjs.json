@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "subpath": ".",
+    "name": "QuickJsRunner",
+    "change": "widened",
+    "reason": "Now `Required<Runner> & { close() }`: it has `renderMany`, which sends a batch's code jobs to the child in one message; a killed job is `limit-exceeded` and the jobs behind it run on the replacement child (LF-32).",
+    "hostAction": "None.",
+    "task": "050 T5"
+  }
+]

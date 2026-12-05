@@ -45,6 +45,8 @@ It is a `Runner` (spec §7.5): use it wherever the app passes one, for example `
 
 Deeply freeze `catalog` and `capabilities`: the runner then sends that configuration to its child once, not with every render (on agent-home, 33 KB of the 104 KB each render sent). An unfrozen pair is sent every time. The host validates every tree with its own install either way.
 
+`renderMany(jobs)` sends a batch's code jobs to the child in one message, and `renderPlacements` uses it for a page. The child renders the jobs in order and answers each as it finishes; each job's kill deadline starts when the job before it answers. A killed job is `limit-exceeded`, and the jobs behind it are sent again to the replacement child. On a twelve-widget page of agent-home it measured 4–5% faster than twelve `render` calls (one run at load 40; `bench/runner.bench.ts`).
+
 Measured on one Linux machine (Bun 1.4.4), agent-home (679 nodes): a fresh render is about 70 ms, of which about 30 ms is the fixed cost of a runtime and the kit; the child starts in about 21 ms; killing a stuck child and rendering the next request takes about 140–190 ms. See `plans/evidence/031-runner-options.md` in the repository. Templates and trusted code are cheaper with `templateRunner()` and `workerRunner()`.
 
 Prove a runner with `runnerSuite()` from `@arnilo/liveframe/conformance`; this package passes the contract and isolation cases.

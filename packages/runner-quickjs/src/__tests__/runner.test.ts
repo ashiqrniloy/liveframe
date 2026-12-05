@@ -1,10 +1,10 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
-import { num, obj, str, validateCapabilities, validateCatalog } from "@arnilo/liveframe";
+import { num, obj, type Result, str, type UiTree, validateCapabilities, validateCatalog } from "@arnilo/liveframe";
 import { canonicalJson, pack, type WidgetPackage } from "@arnilo/liveframe/pack";
 import { inProcessRunner, templateRunner } from "@arnilo/liveframe/preview";
 import runnerFixtures from "../../../../conformance/runner/fixtures.json" with { type: "json" };
 import { quickjsRunner } from "../index.ts";
-import type { RenderRequest } from "../protocol.ts";
+import type { BatchRequest, RenderRequest } from "../protocol.ts";
 import {
   capabilities,
   catalog,
@@ -494,4 +494,86 @@ test("a_wrong_configuration_yields_a_rejected_tree", async () => {
     },
     (message) => (message.config === undefined ? message : { ...message, config: wrong }),
   );
+});
+
+// Plan 050 T5: `renderMany` sends a batch to the child in one message (LF-32).
+type Sent = RenderRequest | BatchRequest;
+const jobsOf = (message: Sent | undefined): readonly RenderRequest[] =>
+  message === undefined ? [] : message.type === "batch" ? message.jobs : [message];
+const pressingAt = (revision: number) => ({ pkg: pressing, inputs, options: installed(numberCaps, revision) });
+const revisionOf = (result: Result<UiTree> | undefined) => (result?.ok ? result.value.revision : result);
+
+test("render_many_answers_in_job_order_in_one_message", async () => {
+  await spying(async (sent) => {
+    const runner = await open({ timeoutMs: 5000 });
+    const results = await runner.renderMany([1, 2, 3, 4, 5, 6].map(pressingAt));
+    expect(results.map(revisionOf)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(sent).toHaveLength(1);
+    expect((sent[0] as Sent).type).toBe("batch");
+    // The configuration rides on the first job of its key only.
+    expect(jobsOf(sent[0]).map((job) => job.config !== undefined)).toEqual([true, false, false, false, false, false]);
+    expect(await runner.renderMany([])).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+test("a_killed_job_is_stopped_and_the_rest_answer_on_the_replacement_child", async () => {
+  const loop = widget("t.batch-loop", "export default () => { for (;;) {} };");
+  // The child is told a long limit for the loop, so only the host's hard deadline can end it: a kill.
+  const unbounded = (message: Sent) =>
+    ({
+      ...message,
+      ...(message.type === "batch"
+        ? {
+            jobs: message.jobs.map((job) =>
+              job.code.includes("for (;;)") ? { ...job, limits: { ...job.limits, timeoutMs: 60000 } } : job,
+            ),
+          }
+        : {}),
+    }) as RenderRequest;
+  await spying(
+    async (sent) => {
+      const runner = await open({ timeoutMs: 5000 });
+      const results = await runner.renderMany([
+        pressingAt(1),
+        { pkg: loop, inputs, options: { ...installed(numberCaps), timeoutMs: 100 } },
+        pressingAt(3),
+        pressingAt(4),
+      ]);
+      expect([0, 2, 3].map((i) => revisionOf(results[i]))).toEqual([1, 3, 4]);
+      expect(!results[1]?.ok && results[1]?.errors[0]).toMatchObject({
+        kind: "limit-exceeded",
+        message: "Render stopped: timeout (killed after 200 ms)",
+      });
+      // The two jobs behind the kill went to a new child, which was sent the configuration again.
+      expect(sent.map((message) => jobsOf(message).length)).toEqual([4, 2]);
+      expect(jobsOf(sent[1]).map((job) => job.config !== undefined)).toEqual([true, false]);
+    },
+    (message) => unbounded(message as Sent),
+  );
+}, 10000);
+
+test("a_batch_answers_templates_and_refusals_without_the_child", async () => {
+  await spying(async (sent) => {
+    const runner = await open({ timeoutMs: 5000 });
+    const scenario = templatePackage.scenarios[0] as WidgetPackage["scenarios"][number];
+    const templateInputs = {
+      params: scenario.params,
+      state: templatePackage.manifest.initialState,
+      context: scenario.context,
+      data: scenario.data,
+      actions: {},
+    };
+    const tampered = { ...pressing, hash: "0".repeat(64) };
+    const [template, refused, rendered] = await runner.renderMany([
+      { pkg: templatePackage, inputs: templateInputs, options: long },
+      { pkg: tampered, inputs, options: installed(numberCaps) },
+      pressingAt(7),
+    ]);
+    expect(template?.ok).toBe(true);
+    expect(!refused?.ok && refused?.errors[0]?.kind).toBe("hash-mismatch");
+    expect(revisionOf(rendered)).toBe(7);
+    // Only the one code job reached the child, as a plain render.
+    expect(sent.map((message) => (message as Sent).type)).toEqual(["render"]);
+  });
 });

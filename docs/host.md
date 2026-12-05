@@ -506,7 +506,10 @@ for (const [i, result] of page.entries()) {
   A `resolve` that rejects fails every call of the page, with no text copied, as it does for one render.
   A store that rejects (an I/O failure, not a typed refusal) rejects the call, as `renderPlacement` does.
 - **Each `served` is what `renderPlacement` would return** for the same arguments, tree, key, patch and
-  events included. Runners still render one widget at a time.
+  events included.
+- **One runner call when the runner takes a batch.** A runner with `renderMany` (spec §7.5), such as
+  `quickjsRunner()`, gets every placement the render cache (if any) did not answer as one batch; one without it
+  gets a `render` per placement, as before. The host validates each tree itself either way.
 
 ## Share a render across viewers
 

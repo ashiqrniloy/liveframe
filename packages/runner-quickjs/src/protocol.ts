@@ -28,6 +28,12 @@ export type RenderRequest = {
   readonly key?: string;
 };
 
+/**
+ * Several renders in one message. The child renders them in order and answers each by its id, as for a single
+ * `render`, so the host's deadline for a job starts when the job before it is answered.
+ */
+export type BatchRequest = { readonly type: "batch"; readonly jobs: readonly RenderRequest[] };
+
 export type EngineFailure = {
   readonly error: string;
   /** A thrown sandbox value. When absent, the diagnostic came from the engine or transport. */

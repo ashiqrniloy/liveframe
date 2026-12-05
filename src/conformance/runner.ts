@@ -4,7 +4,7 @@ import type { Catalog } from "../formats/catalog.ts";
 import type { WidgetPackage } from "../formats/package.ts";
 import { canonicalJson } from "../pack/hash.ts";
 import { inProcessRunner } from "../preview/in-process.ts";
-import type { Runner, RunnerOptions } from "../preview/runner.ts";
+import type { RenderJob, Runner, RunnerOptions } from "../preview/runner.ts";
 import { templateRunner } from "../preview/template.ts";
 import { type ConformanceCase, ConformanceFailure, check } from "./case.ts";
 import { type Probe, runnerFixtures } from "./runner-fixtures.ts";
@@ -19,6 +19,8 @@ export type RunnerSuiteOptions = {
   packages: readonly WidgetPackage[];
   /** Adds the isolation cases: hostile code, the limits and a hold in one native call. */
   isolation?: boolean;
+  /** Adds the batch cases of `Runner.renderMany`; each fails when the runner has no `renderMany`. */
+  renderMany?: boolean;
   /** The package kinds the runner renders; the other kind must be refused with `invalid-document`. */
   accepts?: "code" | "template" | "both";
   /** The limit handed to the probes that must be stopped (default 100, at most 200). */
@@ -174,6 +176,68 @@ export function runnerSuite(options: RunnerSuiteOptions): ConformanceCase[] {
       }
     }
   });
+
+  if (options.renderMany) {
+    /** The runner's `renderMany`, or a failure under `rule`: the option claims the runner has it. */
+    const batchOf = (runner: Runner, rule: string) => {
+      const renderMany = runner.renderMany;
+      check(typeof renderMany === "function", rule, SPEC, [
+        "renderMany: true was given, but the runner has no renderMany",
+      ]);
+      return (jobs: readonly RenderJob[]) => (renderMany as NonNullable<Runner["renderMany"]>).call(runner, jobs);
+    };
+    const job = (name: string, limit = OK_TIMEOUT_MS): RenderJob => ({
+      pkg: package_(name),
+      inputs: fixtures.inputs,
+      options: probeOptions(limit),
+    });
+    /** What a result says, so two runs of one job compare: its text, or its first error's kind. */
+    const outcome = (result: Result<unknown> | undefined) =>
+      result === undefined ? "missing" : result.ok ? `text ${hasText(result, "ok")}` : `${result.errors[0]?.kind}`;
+
+    add("runner_render_many_answers_in_job_order", async (runner) => {
+      const rule = "runner_render_many_answers_in_job_order";
+      const renderMany = batchOf(runner, rule);
+      // A failing job sits between good ones: it fails alone.
+      const names = [
+        okName,
+        ...(accepted("code") ? ["throws", "invalidTree", "tamperedCode"] : []),
+        "templateOk",
+        okName,
+      ];
+      const jobs = names.map((name) => job(name));
+      const batch = await renderMany(jobs);
+      check(Array.isArray(batch) && batch.length === jobs.length, rule, SPEC, [
+        `Expected ${jobs.length} results, one per job`,
+      ]);
+      for (const [i, name] of names.entries()) {
+        const alone = await runner.render(jobs[i]?.pkg as WidgetPackage, fixtures.inputs, probeOptions(OK_TIMEOUT_MS));
+        check(outcome(batch[i]) === outcome(alone), rule, SPEC, [
+          `Job ${i} (${name}): the batch answered ${outcome(batch[i])}, a render alone ${outcome(alone)}`,
+        ]);
+      }
+      check(hasText(batch[0] as Result<unknown>, "ok") && hasText(batch.at(-1) as Result<unknown>, "ok"), rule, SPEC, [
+        `The good jobs around a failing one must render: ${firstError(batch[0] as Result<unknown>)}`,
+      ]);
+    });
+    add("runner_render_many_answers_an_empty_batch", async (runner) => {
+      const rule = "runner_render_many_answers_an_empty_batch";
+      const batch = await batchOf(runner, rule)([]);
+      check(Array.isArray(batch) && batch.length === 0, rule, SPEC, ["An empty batch must answer an empty list"]);
+    });
+    if (options.isolation && accepted("code"))
+      add("runner_isolation_render_many_held_job", async (runner) => {
+        const rule = "runner_isolation_render_many_held_job";
+        const renderMany = batchOf(runner, rule);
+        const [before, held, after] = await renderMany([job("ok"), job("nativeHold", timeoutMs), job("ok")]);
+        check(!held?.ok && held?.errors[0]?.kind === "limit-exceeded", rule, SPEC, [
+          `The held job: expected limit-exceeded, got ${held ? firstError(held) : "nothing"}`,
+        ]);
+        check(hasText(before as Result<unknown>, "ok") && hasText(after as Result<unknown>, "ok"), rule, SPEC, [
+          "The jobs around a stopped one must render",
+        ]);
+      });
+  }
 
   if (!options.isolation) return cases;
 

@@ -4,7 +4,7 @@ import type { WidgetPackage } from "../formats/package.ts";
 import type { Json, UiTree } from "../formats/tree.ts";
 import { at, withoutDebug } from "../internal.ts";
 import { digest, isLoneSurrogateError, renderKey } from "../pack/hash.ts";
-import type { RunnerOptions } from "../preview/runner.ts";
+import { type RenderJob, type Runner, type RunnerOptions, renderAll } from "../preview/runner.ts";
 import { validatorFor } from "../runner-kit/cache.ts";
 import type { LanguageSchema } from "../schema.ts";
 import type { WidgetInputs } from "../sdk/types.ts";
@@ -393,10 +393,42 @@ export async function renderPlacements<V>(
     prepared.flatMap((step) => (step.ok ? step.value.calls : [])),
   );
 
-  // R5–R11 per placement.
-  return Promise.all(
-    prepared.map((step, i) => (step.ok ? finish(pages[i] as RenderArgs<V>, step.value, results) : step)),
+  // R5–R11 per placement, the runner calls of R8 in one batch. A placement that shares a render (R7a) waits on it.
+  const batch = batching(wiring.runner);
+  const finished = prepared.map((step, i) =>
+    step.ok ? finish({ ...(pages[i] as RenderArgs<V>), runner: batch.runner }, step.value, results) : step,
   );
+  batch.flush();
+  return Promise.all(finished);
+}
+
+/**
+ * R8 for a page: every `render` the returned runner is asked for before `flush()` joins one `renderAll` batch.
+ * `finish` reaches its runner call without awaiting, so each placement's call is made before `flush()`; one made
+ * after it goes straight to the runner.
+ */
+function batching(runner: Runner): { readonly runner: Runner; flush(): void } {
+  let held: { readonly job: RenderJob; readonly settle: (result: Result<UiTree>) => void }[] | undefined = [];
+  return {
+    runner: {
+      render(pkg, inputs, options) {
+        if (!held) return runner.render(pkg, inputs, options);
+        const queue = held;
+        return new Promise((settle) => queue.push({ job: { pkg, inputs, options }, settle }));
+      },
+    },
+    flush() {
+      const jobs = held ?? [];
+      held = undefined;
+      if (jobs.length === 0) return;
+      void renderAll(
+        runner,
+        jobs.map(({ job }) => job),
+      ).then((results) => {
+        for (const [i, { settle }] of jobs.entries()) settle(results[i] as Result<UiTree>);
+      });
+    },
+  };
 }
 
 /** R2 (reports) to R11 for a placement the caller has already loaded; `handleIntent` shares it after a state write. */

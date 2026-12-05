@@ -680,9 +680,23 @@ default export that is not a function, is `render-failed`. It does not time the
 render; your sandbox does.
 
 To show several scenarios of one package, pack once and render each scenario with
-its own inputs: the module loads once and the validator is cached, so there is no
-batch call to add. Validate each tree you receive on the host, whatever sandbox
-produced it.
+its own inputs: the module loads once and the validator is cached. Validate each tree
+you receive on the host, whatever sandbox produced it.
+
+When crossing into your sandbox costs more than a render (a child process, an IPC hop),
+also implement the optional `renderMany(jobs)`: `renderPlacements` then sends a page's
+renders in one call. Answer one `Result<UiTree>` per job, in job order, and let a job that
+fails, is stopped or is killed change no other job's answer. Your host half still validates
+each tree. `renderAll(runner, jobs)` from `@arnilo/liveframe/preview` is what the host calls:
+it falls back to one `render` per job, and fails every job of a batch answer that throws,
+is not an array or has the wrong length. Prove it with `runnerSuite({ renderMany: true })`.
+
+```ts
+const runner: Runner = {
+  render: (pkg, inputs, options) => sandbox.render(pkg, inputs, options),
+  renderMany: (jobs) => sandbox.renderBatch(jobs), // one crossing; one answer per job, in order
+};
+```
 
 Validate it with `validatorFor({ catalog, capabilities, manifest, urlHosts? }, pkg.hash)`,
 where `pkg.hash` is the package's verified hash. It returns the one validator this copy of

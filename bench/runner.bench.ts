@@ -181,6 +181,61 @@ console.log(
   }
 }
 
+// Plan 050 T5: a twelve-widget page of agent-home through twelve `render` calls (what a host without
+// `renderMany` does) and through one `renderMany`, on a frozen install. Median of 7 pages after 1 warm-up.
+const pages: Record<string, { render: number; renderMany: number }> = {};
+{
+  const freeze = <T>(value: T): T => {
+    if (typeof value === "object" && value !== null) {
+      for (const entry of Object.values(value)) freeze(entry);
+      Object.freeze(value);
+    }
+    return value;
+  };
+  const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+  const install = {
+    ...options,
+    catalog: freeze(clone(renderOptions.catalog)),
+    capabilities: freeze(clone(renderOptions.capabilities)),
+  };
+  const jobs = Array.from({ length: 12 }, (_, i) => ({
+    pkg: agentHome,
+    inputs: homeInputs as never,
+    options: { ...install, revision: i + 1 },
+  }));
+  console.log("quickjs twelve-widget page (agent-home): reuse, 12 x render median ms, 1 x renderMany median ms");
+  for (const reuse of ["none", "package"] as const) {
+    const runner = await quickjsRunner({ reuse });
+    const page = async (batch: boolean) => {
+      const start = performance.now();
+      const results = batch
+        ? await runner.renderMany(jobs)
+        : await Promise.all(jobs.map((job) => runner.render(job.pkg, job.inputs, job.options)));
+      const ms = performance.now() - start;
+      assert(
+        results.every((result) => result.ok),
+        "page render failed",
+      );
+      return ms;
+    };
+    const times = { render: [] as number[], renderMany: [] as number[] };
+    await page(false);
+    await page(true);
+    for (let i = 0; i < 7; i++) {
+      times.render.push(await page(false));
+      times.renderMany.push(await page(true));
+    }
+    runner.close();
+    const figure = { render: median(times.render), renderMany: median(times.renderMany) };
+    pages[reuse] = figure;
+    metric(`runner.quickjs.${reuse}.page12.renderMs`, figure.render);
+    metric(`runner.quickjs.${reuse}.page12.renderManyMs`, figure.renderMany);
+    console.log(
+      `  ${reuse.padEnd(8)} ${figure.render.toFixed(1).padStart(8)} ${figure.renderMany.toFixed(1).padStart(8)}`,
+    );
+  }
+}
+
 // Plan 033 T9: inProcessRunner warm overhead over direct `render()` in CPU time (budget <= 0.1 ms/render).
 let inProcessOverhead = 0;
 {
@@ -262,3 +317,9 @@ budget(
 );
 budget(coldStart <= 60, `quickjs child cold start ${coldStart.toFixed(1)} ms exceeds 60 ms`, "wall");
 budget(recovery <= 300, `quickjs recovery ${recovery.toFixed(1)} ms exceeds 300 ms`, "wall");
+for (const [reuse, figure] of Object.entries(pages))
+  budget(
+    figure.renderMany <= figure.render,
+    `quickjs ${reuse} twelve-widget page: renderMany ${figure.renderMany.toFixed(1)} ms is slower than 12 x render ${figure.render.toFixed(1)} ms`,
+    "wall",
+  );

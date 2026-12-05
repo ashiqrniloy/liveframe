@@ -13,6 +13,7 @@ import {
   type HostEvent,
   type PageRequest,
   type Rendered,
+  renderCache,
   renderPlacement,
   renderPlacements,
   type Served,
@@ -20,7 +21,7 @@ import {
   type SourceResult,
 } from "@arnilo/liveframe/host";
 import { pack } from "@arnilo/liveframe/pack";
-import { templateRunner } from "@arnilo/liveframe/preview";
+import { type RenderJob, type Runner, templateRunner } from "@arnilo/liveframe/preview";
 import { memoryStore, type Store } from "@arnilo/liveframe/store";
 import type { Template } from "@arnilo/liveframe/template";
 import catalogDoc from "./fixtures/proof/catalog.json" with { type: "json" };
@@ -388,4 +389,96 @@ test("the_viewer_reaches_resolve_unread", async () => {
   await renderPlacements({ ...wiring(store, resolve), viewer }, [request("p0"), request("p1")]);
   expect(seenViewers).toHaveLength(1);
   expect(seenViewers[0]).toBe(viewer);
+});
+
+// Plan 050 T5: R8 for a page goes through one `renderMany` call when the runner has it (LF-32).
+
+/** `templateRunner()` with a `renderMany` that records every batch; `answer` may rewrite what it returns. */
+function batchingRunner(answer = (results: Result<unknown>[]): unknown => results) {
+  const inner = templateRunner();
+  const seen = { batches: [] as (readonly RenderJob[])[], renders: 0 };
+  const runner: Runner = {
+    render(pkg, inputs, options) {
+      seen.renders++;
+      return inner.render(pkg, inputs, options);
+    },
+    async renderMany(jobs) {
+      seen.batches.push(jobs);
+      const results = await Promise.all(jobs.map((job) => inner.render(job.pkg, job.inputs, job.options)));
+      return answer(results) as Result<never>[];
+    },
+  };
+  return { runner, seen };
+}
+
+test("a_page_renders_through_one_render_many_call", async () => {
+  const { store } = spied(await installed(), true);
+  const { resolve } = noting();
+  const { runner, seen } = batchingRunner();
+  const page = await renderPlacements(
+    wiring(store, resolve, { runner }),
+    ids.map((id) => request(id)),
+  );
+  expect(seen.batches.map((jobs) => jobs.length)).toEqual([12]);
+  expect(seen.renders).toBe(0);
+  const plain = await renderPlacements(
+    wiring(store, resolve),
+    ids.map((id) => request(id)),
+  );
+  expect(page.map(comparable)).toEqual(plain.map(comparable));
+  // A single placement keeps its one `render` call.
+  await renderPlacement({ ...wiring(store, resolve, { runner }), ...request("p0") });
+  expect([seen.batches.length, seen.renders]).toEqual([1, 1]);
+});
+
+test("a_forged_tree_in_a_batch_is_rejected_alone", async () => {
+  const { store } = spied(await installed(), true);
+  const { resolve } = noting();
+  const events: HostEvent[] = [];
+  const forged = { ok: true, value: { format: "liveframe-tree/1", surfaceId: "p1", revision: 1, root: { forged: 1 } } };
+  const { runner } = batchingRunner((results) => results.map((result, i) => (i === 1 ? forged : result)));
+  const page = await renderPlacements(wiring(store, resolve, { runner, onEvent: (e: HostEvent) => events.push(e) }), [
+    request("p0"),
+    request("p1"),
+    request("p2"),
+  ]);
+  expect(texts(value(page[0] as Result<Rendered>).served)).toEqual(["label p0", "note p0"]);
+  expect(texts(value(page[2] as Result<Rendered>).served)).toEqual(["label p2", "note p2"]);
+  expect(errorsOf(page[1] as Result<Rendered>).length).toBeGreaterThan(0);
+  expect(events.filter((e) => e.type === "tree-rejected").map((e) => e.placementId)).toEqual(["p1"]);
+});
+
+test("a_malformed_batch_answer_fails_every_job_of_the_page", async () => {
+  const { store } = spied(await installed(), true);
+  const { resolve } = noting();
+  for (const answer of [(results: unknown[]) => results.slice(1), () => ({ length: 2 }), () => null]) {
+    const { runner } = batchingRunner(answer);
+    const page = await renderPlacements(wiring(store, resolve, { runner }), [request("p0"), request("p1")]);
+    for (const entry of page)
+      expect(errorsOf(entry)).toEqual([{ kind: "render-failed", pointer: "", message: "Runner failed" }]);
+  }
+});
+
+test("a_shared_render_does_not_enter_the_batch", async () => {
+  const { store } = spied(await installed(), true);
+  const { resolve } = noting();
+  const { runner, seen } = batchingRunner();
+  const events: HostEvent[] = [];
+  const host = wiring(store, resolve, {
+    runner,
+    renderCache: renderCache(),
+    onEvent: (e: HostEvent) => events.push(e),
+  });
+  // p0 twice with equal inputs: one job, and the second placement waits on it.
+  const page = await renderPlacements(host, [request("p0"), request("p1"), request("p0")]);
+  expect(seen.batches.map((jobs) => jobs.length)).toEqual([2]);
+  expect(page.map((entry) => texts(value(entry).served))).toEqual([
+    ["label p0", "note p0"],
+    ["label p1", "note p1"],
+    ["label p0", "note p0"],
+  ]);
+  expect(events.filter((e) => e.type === "render-shared")).toHaveLength(1);
+  // A second page hits the cache for every placement: no batch at all.
+  await renderPlacements(host, [request("p0"), request("p1")]);
+  expect(seen.batches).toHaveLength(1);
 });

@@ -1,10 +1,10 @@
 import { fileURLToPath } from "node:url";
 import type { Result, UiTree } from "@arnilo/liveframe";
 import type { WidgetPackage } from "@arnilo/liveframe/pack";
-import type { Runner, RunnerOptions } from "@arnilo/liveframe/preview";
+import type { RenderJob, Runner, RunnerOptions } from "@arnilo/liveframe/preview";
 import { renderTemplatePackage } from "@arnilo/liveframe/runner-kit";
 import { hashMatches, prepare } from "./load.ts";
-import type { ChildMessage, EngineFailure, Limits, RenderRequest } from "./protocol.ts";
+import type { BatchRequest, ChildMessage, EngineFailure, Limits, RenderRequest } from "./protocol.ts";
 import { accept, engineFailure, failed } from "./result.ts";
 
 export type QuickJsRunnerOptions = {
@@ -27,7 +27,8 @@ export type QuickJsRunnerOptions = {
   readonly maxRuntimes?: number;
 };
 
-export type QuickJsRunner = Runner & { close(): void };
+/** `renderMany` sends a batch to the child in one message (spec §7.5). */
+export type QuickJsRunner = Required<Runner> & { close(): void };
 
 /** The hard kill comes this long after the soft deadline: QuickJS cannot interrupt one native call. */
 const KILL_GRACE_MS = 100;
@@ -35,7 +36,25 @@ const childEntry = fileURLToPath(new URL(`./child${import.meta.url.endsWith(".ts
 
 /** `configs`: the configuration keys this child was sent and has not reported unknown. */
 type Child = { readonly proc: Bun.Subprocess; readonly ready: Promise<void>; readonly configs: Set<number> };
-type Answer = { readonly json: string } | EngineFailure | { readonly killed: true } | { readonly configUnknown: true };
+/** `lost`: the child died or was killed while an earlier job ran, so this one is sent again. */
+type Answer =
+  | { readonly json: string }
+  | EngineFailure
+  | { readonly killed: true }
+  | { readonly configUnknown: true }
+  | { readonly lost: true };
+type Waiting = { readonly id: number; readonly timeoutMs: number; readonly settle: (answer: Answer) => void };
+/** One render's message body, its configuration and its limits. */
+type Send = {
+  readonly job: Omit<RenderRequest, "type" | "id" | "limits" | "config" | "configKey">;
+  readonly config: Config;
+  readonly limits: Limits;
+};
+/** A code render ready to send, and how its answer becomes a result. */
+type Ready = {
+  readonly send: Send;
+  finish(answer: Answer | { readonly refused: string }): Result<UiTree>;
+};
 /** A render's configuration: its text, and the key it is kept under when the host keeps the text. */
 type Config = { readonly key?: number; readonly text: string };
 
@@ -77,7 +96,9 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
   const reuse = options.reuse ?? "none";
 
   let current: Child | undefined;
-  let pending: { readonly id: number; readonly settle: (answer: Answer) => void } | undefined;
+  /** The answers the current child owes, in the order it gives them; the first runs under the hard deadline. */
+  let pending: Waiting[] = [];
+  let hard: ReturnType<typeof setTimeout> | undefined;
   let nextId = 1;
   let closed = false;
   let chain: Promise<unknown> = Promise.resolve();
@@ -98,10 +119,30 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     return config;
   }
 
-  function settle(answer: Answer): void {
-    const active = pending;
-    pending = undefined;
-    active?.settle(answer);
+  /** Starts the hard deadline of the first owed answer: past it, the child is killed. */
+  function arm(child: Child): void {
+    clearTimeout(hard);
+    const head = pending[0];
+    if (!head) return;
+    hard = setTimeout(() => {
+      retire(child);
+      fail({ killed: true });
+    }, head.timeoutMs + KILL_GRACE_MS);
+  }
+
+  /** The child gave the first owed answer: the next job's deadline starts now. */
+  function answered(child: Child, answer: Answer): void {
+    pending.shift()?.settle(answer);
+    arm(child);
+  }
+
+  /** The child is gone or not trusted: the first owed answer is `answer`, and every job behind it is sent again. */
+  function fail(answer: Answer): void {
+    clearTimeout(hard);
+    const [head, ...rest] = pending;
+    pending = [];
+    head?.settle(answer);
+    for (const waiting of rest) waiting.settle({ lost: true });
   }
 
   /** Kills the child and forgets it; the next render starts a new one. */
@@ -125,19 +166,19 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
         const reply = message as ChildMessage;
         if (current?.proc !== proc) return;
         if (reply.type === "ready") ready();
-        else if (reply.type === "config-unknown" && pending?.id === reply.id) settle({ configUnknown: true });
-        else if (reply.type === "result" && pending?.id === reply.id) settle(reply);
+        else if ((reply.type === "result" || reply.type === "config-unknown") && pending[0]?.id === reply.id)
+          answered(child, reply.type === "result" ? reply : { configUnknown: true });
         else {
-          // An answer for a render nobody asked for: the child is not trusted any more.
+          // An answer for a render nobody asked for, or out of order: the child is not trusted any more.
           retire(child);
-          settle({ error: "The sandbox answered a render it was not asked for" });
+          fail({ error: "The sandbox answered a render it was not asked for" });
         }
       },
       onExit(_, code) {
         if (current?.proc !== proc) return;
         current = undefined;
         refuse(new Error(`The QuickJS child process exited before it was ready (code ${code})`));
-        settle({ error: `The QuickJS child process exited (code ${code})` });
+        fail({ error: `The QuickJS child process exited (code ${code})` });
       },
     });
     // The child never keeps the host alive; its death with the host is `disconnect` in the child
@@ -149,50 +190,46 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
   }
 
   /**
-   * One render on the current child. A kept configuration is sent only to a child not known to hold its
-   * key; a child that answers `config-unknown` loses the key here, so asking again sends it.
+   * Renders on the current child in one message: a `render` for one job, a `batch` for more. A kept configuration
+   * is sent only with the first job of its key that the child is not known to hold; a child that answers
+   * `config-unknown` loses the key here, so asking again sends it.
    */
-  async function exchange(
-    job: Omit<RenderRequest, "type" | "id" | "limits" | "config" | "configKey">,
-    config: Config,
-    limits: Limits,
-  ): Promise<Answer | { readonly refused: string }> {
+  async function exchange(sends: readonly Send[]): Promise<(Answer | { readonly refused: string })[]> {
     let child = current ?? start();
     try {
       await child.ready;
     } catch (error) {
-      return { refused: error instanceof Error ? error.message : "The QuickJS child process did not start" };
+      const refused = error instanceof Error ? error.message : "The QuickJS child process did not start";
+      return sends.map(() => ({ refused }));
     }
     // `closed` may have been set while the child started.
-    if (closed) return { refused: "Runner closed" };
+    if (closed) return sends.map(() => ({ refused: "Runner closed" }));
     child = current ?? child;
-    const id = nextId++;
-    const { key, text } = config;
-    const held = key !== undefined && child.configs.has(key);
-    if (key !== undefined) child.configs.add(key);
-    const answer = await new Promise<Answer>((resolve) => {
-      const hard = setTimeout(() => {
-        retire(child);
-        settle({ killed: true });
-      }, limits.timeoutMs + KILL_GRACE_MS);
-      pending = {
-        id,
-        settle(answer) {
-          clearTimeout(hard);
-          resolve(answer);
-        },
-      };
-      child.proc.send({
+    const messages = sends.map(({ job, config: { key, text }, limits }): RenderRequest => {
+      const held = key !== undefined && child.configs.has(key);
+      if (key !== undefined) child.configs.add(key);
+      return {
         type: "render",
-        id,
+        id: nextId++,
         ...job,
         ...(key === undefined ? {} : { configKey: key }),
         ...(held ? {} : { config: text }),
         limits,
-      } satisfies RenderRequest);
+      };
     });
-    if ("configUnknown" in answer && key !== undefined) child.configs.delete(key);
-    return answer;
+    const answers = Promise.all(
+      messages.map(
+        ({ id, limits }) => new Promise<Answer>((settle) => pending.push({ id, timeoutMs: limits.timeoutMs, settle })),
+      ),
+    );
+    arm(child);
+    child.proc.send(messages.length === 1 ? messages[0] : ({ type: "batch", jobs: messages } satisfies BatchRequest));
+    const settled = await answers;
+    for (const [i, answer] of settled.entries()) {
+      const key = sends[i]?.config.key;
+      if ("configUnknown" in answer && key !== undefined) child.configs.delete(key);
+    }
+    return settled;
   }
 
   const killAtExit = () => current?.proc.kill("SIGKILL");
@@ -205,11 +242,11 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     throw error;
   }
 
-  async function renderCode(
-    pkg: WidgetPackage,
-    inputs: Parameters<Runner["render"]>[1],
-    runnerOptions: RunnerOptions,
-  ): Promise<Result<UiTree>> {
+  /** A code render ready to send, or its result when it is answered without the sandbox. */
+  function begin({ pkg, inputs, options: runnerOptions }: RenderJob): Result<UiTree> | Ready {
+    if (closed) return failed("render-failed", "Runner closed");
+    if (!hashMatches(pkg)) return failed("hash-mismatch", "Package content does not match its hash", "/hash");
+    if (pkg.template !== undefined) return renderTemplate(pkg, pkg.template, inputs, runnerOptions, defaultTimeoutMs);
     const linked = prepare(pkg, runnerOptions.libraries);
     if (!linked.ok) return linked;
     const timeoutMs = runnerOptions.timeoutMs ?? defaultTimeoutMs;
@@ -237,42 +274,78 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
       request,
       ...(reuse === "package" ? { key: pkg.hash } : {}),
     };
-    const limitsOfRender = { memoryBytes, stackBytes, timeoutMs };
-    let answer = await exchange(job, config, limitsOfRender);
-    // The child evicted the configuration, or is a replacement: send it with the render, once.
-    if ("configUnknown" in answer) answer = await exchange(job, config, limitsOfRender);
-    if ("configUnknown" in answer) return failed("render-failed", "The sandbox did not keep its configuration");
-    if ("refused" in answer) return failed("render-failed", answer.refused);
-    if ("killed" in answer)
-      return failed("limit-exceeded", `Render stopped: timeout (killed after ${timeoutMs + KILL_GRACE_MS} ms)`);
-    if ("error" in answer) return engineFailure(answer, debug === true);
-    return accept(
-      answer.json,
-      { catalog, capabilities, manifest: pkg.manifest, ...(urlHosts ? { urlHosts } : {}) },
-      pkg.hash,
-      limits ? { limits } : undefined,
-      debug === true,
-    );
+    return {
+      send: { job, config, limits: { memoryBytes, stackBytes, timeoutMs } },
+      finish(answer) {
+        if ("configUnknown" in answer) return failed("render-failed", "The sandbox did not keep its configuration");
+        if ("refused" in answer) return failed("render-failed", answer.refused);
+        if ("killed" in answer)
+          return failed("limit-exceeded", `Render stopped: timeout (killed after ${timeoutMs + KILL_GRACE_MS} ms)`);
+        if ("error" in answer) return engineFailure(answer, debug === true);
+        if ("lost" in answer) return failed("render-failed", "The sandbox lost the render");
+        return accept(
+          answer.json,
+          { catalog, capabilities, manifest: pkg.manifest, ...(urlHosts ? { urlHosts } : {}) },
+          pkg.hash,
+          limits ? { limits } : undefined,
+          debug === true,
+        );
+      },
+    };
+  }
+
+  /**
+   * Sends the renders until each is answered. A job behind a killed or lost one is sent again on the replacement
+   * child, and a job whose configuration the child did not hold is sent once more with it.
+   */
+  async function renderCode(items: readonly Ready[]): Promise<Result<UiTree>[]> {
+    const results: Result<UiTree>[] = [];
+    const resent = new Set<number>();
+    let todo = items.map((_, i) => i);
+    while (todo.length > 0) {
+      if (closed) {
+        for (const i of todo) results[i] = failed("render-failed", "Runner closed");
+        break;
+      }
+      const answers = await exchange(todo.map((i) => (items[i] as Ready).send));
+      const again: number[] = [];
+      for (const [n, answer] of answers.entries()) {
+        const i = todo[n] as number;
+        if ("lost" in answer) again.push(i);
+        else if ("configUnknown" in answer && !resent.has(i)) {
+          resent.add(i);
+          again.push(i);
+        } else results[i] = (items[i] as Ready).finish(answer);
+      }
+      todo = again;
+    }
+    return results;
+  }
+
+  /** One result per job, in order: the code renders go to the child as one message, after any render before them. */
+  function run(jobs: readonly RenderJob[]): Promise<Result<UiTree>[]> {
+    const started = jobs.map(begin);
+    const sent = started.flatMap((item, i) => ("ok" in item ? [] : [i]));
+    if (sent.length === 0) return Promise.resolve(started as Result<UiTree>[]);
+    const rendered = chain.then(() => renderCode(sent.map((i) => started[i] as Ready)));
+    chain = rendered.catch(() => undefined);
+    return rendered.then((answers) => {
+      const results = [...started];
+      for (const [n, i] of sent.entries()) results[i] = answers[n] as Result<UiTree>;
+      return results as Result<UiTree>[];
+    });
   }
 
   return {
-    render(pkg, inputs, runnerOptions) {
-      if (closed) return Promise.resolve(failed("render-failed", "Runner closed"));
-      if (!hashMatches(pkg))
-        return Promise.resolve(failed("hash-mismatch", "Package content does not match its hash", "/hash"));
-      if (pkg.template !== undefined)
-        return Promise.resolve(renderTemplate(pkg, pkg.template, inputs, runnerOptions, defaultTimeoutMs));
-      const run = chain.then(() =>
-        closed ? failed("render-failed", "Runner closed") : renderCode(pkg, inputs, runnerOptions),
-      );
-      chain = run.catch(() => undefined);
-      return run;
+    async render(pkg, inputs, options) {
+      return (await run([{ pkg, inputs, options }]))[0] as Result<UiTree>;
     },
+    renderMany: run,
     close() {
       closed = true;
       process.off("exit", killAtExit);
       if (current) retire(current);
-      settle({ error: "Runner closed" });
+      fail({ error: "Runner closed" });
     },
   };
 }
