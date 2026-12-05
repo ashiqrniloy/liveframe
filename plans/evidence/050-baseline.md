@@ -1,0 +1,93 @@
+# Plan 050 baseline: host throughput on the tree plan 049 left
+
+Plan 050 Task 1, 2026-12-05. Tasks 2 to 9a each report one of these rows before and after their change. Each later task adds an "after" column to its row.
+
+- **Script:** `bun --conditions liveframe:source plans/evidence/050-baseline.ts` regenerates every row. The `timings` argument skips the profiles.
+- **Host:** Bun 1.4.5, Linux 7.3.5-2-cachyos, AMD Ryzen 9 PRO 7940HS, 16 logical CPUs.
+- **Load:** load average 7.6 to 10.2 during the recorded run (1-minute figure per row below). This host is not quiet under plan 049's rule. Ratios and profile shares are the reliable part; read milliseconds as upper bounds.
+- **Earlier run:** a run at load 19 to 36 gave the same shares and about twice the milliseconds.
+- **Profile method:** a share is the fraction of non-idle main-thread samples (`bun --cpu-prof`) whose stack holds the function. Module evaluation outside the measured loop is excluded. The fixtures pack every draft on import, and without this exclusion setup would be about a third of the samples.
+
+## Row 1: validation's share of `renderPlacement` (LF-31)
+
+The tree is the 679-node `agent-home` with the verified cache. There is no `previous`, so R6 never skips and every call runs the widget.
+
+| Runner | `renderPlacement` CPU / wall (ms) | `runner.render` CPU / wall (ms) | One host walk (ms CPU) | Main-thread share in the validator walk | Load |
+|---|---:|---:|---:|---:|---|
+| `inProcessRunner` | 11.60 / 9.45 | 2.63 / 2.12 | 1.14 | 14.7% | 7.6 |
+| `templateRunner` | 11.58 / 9.24 | 2.12 / 2.01 | 1.03 | 13.4% | 7.6 |
+| `workerRunner` | 17.93 / 13.45 | 8.37 / 7.24 | 1.07 | 27.1% | 7.7 |
+| `quickjsRunner` `reuse: "none"` | 13.92 / 101.9 | 7.37 / 97.6 | 1.04 | 21.8% | 9.0 |
+| `quickjsRunner` `reuse: "package"` | 13.47 / 56.96 | 6.51 / 50.93 | 1.05 | 21.7% | 9.3 |
+
+- **The share is 13% to 27%, not the 65% to 77% the request recorded.** On the host, `render()` or `renderTemplate` walks the tree once and R9 walks it again: about 2.2 ms of the 11.6 ms. The worker and QuickJS runners walk once more on the host, in their host half. The walk inside the worker or the child does not show on the main thread.
+- **Finding for Task 2 and Task 3:** without `previous`, `validatorFor` (`src/host/render.ts:218-222`) calls `compileFor` on every call. `compileValidator` costs 1.07 ms CPU for `agent-home`, even with the catalog cache warm (load 9.9). This is the case of every new viewer, including all 1,000 viewers of plan 049's row. One validator per `(install, package hash)`, which is Task 2's accessor, removes this cost. The R9 skip saves one walk (about 1.1 ms).
+- **Unexplained remainder:** the in-process pipeline spends about 6.8 ms outside the runner, the walks and the compile, in store load, verification, binding, `renderKey` and copies. No task here owns that cost. Task 10 names it if it is still there.
+
+## Row 2: CPU per render with the verified cache (LF-29)
+
+- The request recorded 7.1 ms. Row 1's in-process figure, 11.6 ms CPU at load 7.6, is the same pipeline without `previous`, and it includes the compile above.
+- `bench/scale.bench.ts`'s `scale.viewers.perViewerCpuMs` (budget 18 ms) is the 1,000-viewer row that Task 3 tightens.
+
+## Row 3: QuickJS medians and bytes per render (LF-32)
+
+| Measure | Value | Request |
+|---|---:|---:|
+| Median wall, `reuse: "none"` (30 renders) | 103.1 ms | 79 ms |
+| Median wall, `reuse: "package"` (100 renders) | 48.8 ms | 40.7 ms |
+| Bytes per render: configuration (`{ catalog, capabilities }`) | 28,533 | |
+| Bytes per render: request (inputs and manifest) | 35,539 | |
+| Bytes per render: code | 28,232 | |
+| Bytes per render: total | 92,304 | |
+
+The configuration is 31% of every message. Task 4 removes it after a child's first render.
+
+## Row 4: `applyPatch` with 200 operations on 5,000 rows (LF-38)
+
+2.36 ms CPU (load 8.9). The request's audit run recorded 6 ms.
+
+## Row 5: one-point update of the starter `chart` at its caps (LF-38)
+
+The chart has 4 series of 100 values, and one value changes.
+
+| Measure | Value |
+|---|---:|
+| Patch bytes, whole `set` | 2,648 |
+| Patch bytes, the proposed `splice` (`/series/0/values`) | 207 |
+| `applyPatch` of the `set` | 0.096 ms CPU |
+| `validatePatched` of the `set` | 0.161 ms CPU |
+
+The fine operation would cut the bytes by 12.8 times. Apply time is already small.
+
+## Row 6: copies in a one-row `validatePatched` at 4,994 nodes (2026-12-04 audit)
+
+The tree is the cap queue of `bench/fixtures/scale.ts`. Each patch is chained on the one before.
+
+| Measure | Value |
+|---|---:|
+| One-row `validatePatched` | 0.224 ms CPU |
+| `new Map(index)` copy alone | 0.063 ms CPU |
+| Two `new Set(ids)` copies alone | 0.111 ms CPU |
+| The copies as a share of the call, from the timings | 78% |
+| Profile: `applyIndexed` inclusive | 42.3% |
+| Profile: `seedFrom` inclusive | 35.6% |
+| Profile: Map/Set leaf time, under `seedFrom` | 35.2% |
+| Profile: Map/Set leaf time, under `applyIndexed` | 29.1% |
+
+The audit measured `applyIndexed` at 23.0% and `seedFrom` at 1.8% of a whole client update in Chromium, which also includes the core's work. On the host side alone the copies are most of the call. Task 9's hand-on is called for.
+
+## Row 7: `render()` on the cap queue (2026-12-04 audit)
+
+`render()` costs 17.81 ms CPU at 4,994 nodes (load 8.9; `bench/scale.bench.ts` budget 32 ms).
+
+| Profile share of `render()` | Value | Audit |
+|---|---:|---:|
+| `encodeSegment` inclusive | 8.1% | 8.1% |
+| `Object.freeze` leaf, total | 10.3% | 7.8% |
+| ↳ from `createElement` (`src/sdk/element.ts`) | 7.1% | |
+| ↳ from `isJsonContainer` (`src/sdk/render.ts`) | 1.1% | |
+| ↳ from `action` (`src/sdk/intents.ts`) | 0.5% | |
+| ↳ from the fixture's own data | 0.4% | |
+| ↳ from `setState` (`src/sdk/intents.ts`) | 0.2% | |
+
+Both costs are as the audit reported, so Task 9a is called for.
