@@ -20,6 +20,7 @@ import {
   handleIntent,
   memoryServedStore,
   type Rendered,
+  renderCache,
   renderPlacement,
   renderPlacements,
   reviveServed,
@@ -189,8 +190,9 @@ test("host_guide_examples_send_nothing_for_a_skipped_render", async () => {
   );
 
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
-  expect(blocks).toHaveLength(11);
-  const [renderBlock, resolveBlock, , , , , , , intentBlock, coordinateBlock, pageBlock] = blocks as [
+  expect(blocks).toHaveLength(12);
+  const [renderBlock, resolveBlock, , , , , , , intentBlock, coordinateBlock, pageBlock, shareBlock] = blocks as [
+    string,
     string,
     string,
     string,
@@ -542,6 +544,42 @@ test("host_guide_examples_send_nothing_for_a_skipped_render", async () => {
   expect(resolved[0]!.map((call) => [call.placementId, call.alias])).toEqual([["detail", "selected"]]);
   const drawnIds = ["tasks", "list", "detail"].filter((_, i) => !(page[i] as { value: Rendered }).value.skipped);
   expect(sent.slice(countBeforePage).map((entry) => entry.target)).toEqual(drawnIds);
+
+  // 6. Run the guide's `Share a render across viewers` example: two viewers with equal inputs, one widget run.
+  let runs = 0;
+  const counted = {
+    render: (...args: Parameters<typeof runner.render>) => {
+      runs++;
+      return runner.render(...args);
+    },
+  };
+  const runShareExample = compileBlock(shareBlock, [
+    "renderCache",
+    "renderPlacement",
+    "store",
+    "runner",
+    "installs",
+    "resolve",
+    "placementId",
+    "catalogId",
+    "alice",
+    "bob",
+    "context",
+  ]);
+  await runShareExample(
+    renderCache,
+    renderPlacement,
+    store,
+    counted,
+    { "acme.ui@1": install },
+    resolve,
+    "detail",
+    "acme.ui@1",
+    "alice",
+    "bob",
+    { locale: "en" },
+  );
+  expect(runs).toBe(1);
 });
 
 test("guide_pending_example_answers_pending_then_rerenders_the_readers", async () => {

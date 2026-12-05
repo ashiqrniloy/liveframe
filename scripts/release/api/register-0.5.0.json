@@ -35,9 +35,9 @@
     "subpath": "./host",
     "name": "HostWiring",
     "change": "widened",
-    "reason": "Adds the optional `admit(pkg, viewer)` hook: the app admits each verified package and library identity before any runner call, state write or dispatch; anything but `true` refuses the load as `not-admitted` (LF-19).",
+    "reason": "Adds the optional `admit(pkg, viewer)` hook: the app admits each verified package and library identity before any runner call, state write or dispatch; anything but `true` refuses the load as `not-admitted` (LF-19). Adds the optional `renderCache`: a `renderCache()` value that shares one render among viewers with equal render inputs (LF-29).",
     "hostAction": "None.",
-    "task": "043 T6"
+    "task": "043 T6, 050 T3"
   },
   {
     "subpath": ".",
@@ -285,9 +285,9 @@
     "subpath": "./host",
     "name": "HostEvent",
     "change": "widened",
-    "reason": "Adds the `unconfirmed` reason to `intent-refused` for a confirm-required action lacking the confirmation assertion (LF-22), the `duplicate` reason for an intent id the store already claimed (LF-23), and the `busy` reason for an action whose result key is still pending (LF-23). Adds `session-unrevivable`, raised by `createSession` for a stored record it cannot revive (LF-28).",
+    "reason": "Adds the `unconfirmed` reason to `intent-refused` for a confirm-required action lacking the confirmation assertion (LF-22), the `duplicate` reason for an intent id the store already claimed (LF-23), and the `busy` reason for an action whose result key is still pending (LF-23). Adds `session-unrevivable`, raised by `createSession` for a stored record it cannot revive (LF-28). Adds `render-shared`, raised when a render for equal inputs is served in the caller's frame (LF-29).",
     "hostAction": "Handle `unconfirmed` if you switch on refusal reasons.",
-    "task": "044 T4, 044 T5, 044 T6, 045 T5"
+    "task": "044 T4, 044 T5, 044 T6, 045 T5, 050 T3"
   },
   {
     "subpath": "./host",
@@ -1153,5 +1153,21 @@
     "reason": "The one validator kept per verified package hash under an install's `catalog`, `capabilities` and `urlHosts`, shared by `renderPlacement`'s R9 and the reference runners, so a tree one of them accepted is not walked again and a new viewer compiles nothing (LF-31).",
     "hostAction": "None.",
     "task": "050 T2"
+  },
+  {
+    "subpath": "./host",
+    "name": "renderCache",
+    "change": "added",
+    "reason": "An in-process cache of validated tree bodies for `HostWiring.renderCache`: the runner runs and R9 validates once per install object, `renderKey` and run options, with single flight, a bound and least-recently-used eviction (LF-29).",
+    "hostAction": "None.",
+    "task": "050 T3"
+  },
+  {
+    "subpath": "./host",
+    "name": "RenderCache",
+    "change": "added",
+    "reason": "The opaque value `renderCache()` returns (LF-29).",
+    "hostAction": "None.",
+    "task": "050 T3"
   }
 ]

@@ -9,7 +9,7 @@ import {
 import { at, isRecord } from "../formats/capabilities.ts";
 import type { UiNode, UiTree } from "../formats/tree.ts";
 import { isThenable, widgetThrown } from "../internal.ts";
-import { type Accepted, recordAccepted } from "../validate/accepted.ts";
+import { type Accepted, markSealed, recordAccepted } from "../validate/accepted.ts";
 import { isGated, MAX_TREE_EXPRESSION_NODES } from "../validate/bindings.ts";
 import {
   BIND_MEMBER_BYTES,
@@ -515,6 +515,7 @@ function seal(ctx: RenderContext, tree: UiTree): void {
   };
   visit(tree.root, 1);
   Object.freeze(tree);
+  markSealed(tree);
   recordAccepted(
     tree,
     ctx.facts,

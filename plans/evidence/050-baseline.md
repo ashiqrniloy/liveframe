@@ -45,6 +45,20 @@ The tree is the 679-node `agent-home` with the verified cache. There is no `prev
 - The request recorded 7.1 ms. Row 1's in-process figure, 11.6 ms CPU at load 7.6, is the same pipeline without `previous`, and it includes the compile above.
 - `bench/scale.bench.ts`'s `scale.viewers.perViewerCpuMs` (budget 18 ms) is the 1,000-viewer row that Task 3 tightens.
 
+### Row 2 after Task 3 (2026-12-06)
+
+`bun --conditions liveframe:source bench/scale.bench.ts`, row 4: 1,000 viewers of `agent-home` (679 nodes), each in its own scope with equal inputs, `inProcessRunner()`, `memoryStore`, `verifiedPackages()`, install documents not frozen. Three runs at load 17 to 26; CPU time per viewer.
+
+| Variant | Runner calls | CPU per viewer (ms) |
+|---|---:|---|
+| No cache (`scale.viewers.perViewerCpuMs`, budget 18) | 1,000 | 15.14 / 13.70 / 13.14 |
+| `renderCache()`, equal inputs (`scale.viewers.sharedPerViewerCpuMs`, budget 9) | 0 after the warm-up | 6.02 / 6.32 / 5.46 |
+| `renderCache()`, every lookup misses (`scale.viewers.missPerViewerCpuMs`, recorded; a new install object per viewer) | 200 of 200 | 10.73 |
+
+- A profile of 2,000 shared viewers (`bun --cpu-prof`, 6.18 ms per viewer) puts R7a, the framing and R9 together at about 1% of a shared viewer, about 0.06 ms. R6's `renderKey` is 12%, about 0.75 ms. R2 is about 70%: the memory store's JSON copy of the package (22%), `verifyStoredPackage`'s `sameJson` (13%), and `installKey` hashing the bench's unfrozen catalog on every load (20%).
+- So R6 to R11 with `diffTrees` excluded costs about 0.8 ms per shared viewer at this load, `renderKey` included, and about 0.06 ms without it. The plan's 0.5 ms proposal holds for the cache's own steps. The gate is on the whole viewer, at half the unshared budget, because R1 to R6 dominate and are not this task's.
+- Misses cost no more than the unshared row, so writing the cache is not measurable. The different-data assertion still holds with the cache.
+
 ## Row 3: QuickJS medians and bytes per render (LF-32)
 
 | Measure | Value | Request |

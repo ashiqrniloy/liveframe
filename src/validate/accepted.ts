@@ -37,3 +37,14 @@ export function acceptedBy(tree: unknown, key: object | undefined): Accepted | u
   if (key === undefined || tree === null || typeof tree !== "object") return undefined;
   return records.get(tree)?.get(key);
 }
+
+/** Trees whose every object is frozen, by the build that made them (`render()`'s seal) or by the render cache. */
+const sealed = new WeakSet<object>();
+
+/** @internal Note that every object of `tree` is frozen. Called only after freezing it. */
+export function markSealed(tree: object): void {
+  sealed.add(tree);
+}
+
+/** @internal Whether every object of this very tree is known to be frozen. */
+export const isSealed = (tree: unknown): boolean => typeof tree === "object" && tree !== null && sealed.has(tree);

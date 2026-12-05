@@ -187,6 +187,15 @@ Request-time host pipeline measured in Plan 034 on the 204.6 KB `agent-home` cod
 | Split: `renderKey` (single-pass streaming SHA-256) | 0.51 ms |
 | Split: `inProcessRunner().render` + host `validateTree` + `diffTrees` | 4.45 ms + 2.64 ms + 1.32 ms |
 
+Viewers with equal inputs can share one render ([host guide](host.md#share-a-render-across-viewers)). With `renderCache()` on the wiring, 1,000 viewers of `agent-home` in their own scopes make no runner call after the first, and what each still pays is its own load, reads and `renderKey` (`bench/scale.bench.ts`, `memoryStore`, install documents not frozen; Bun 1.4.5 under host load 17–26, CPU time; `plans/evidence/050-baseline.md` row 2):
+
+| Per viewer, 679 nodes | Cost |
+|---|---|
+| `renderPlacement`, no cache | 13.1–15.1 ms |
+| `renderPlacement`, shared render (gate: under 9 ms) | 5.5–6.3 ms |
+| `renderPlacement`, cache miss | 10.7 ms |
+| Of a shared render: the lookup, the framing and R9 | about 0.06 ms |
+
 ## Who owns what
 
 | Concern | Liveframe | Host | Author | Browser |

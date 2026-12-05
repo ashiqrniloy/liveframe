@@ -508,6 +508,35 @@ for (const [i, result] of page.entries()) {
 - **Each `served` is what `renderPlacement` would return** for the same arguments, tree, key, patch and
   events included. Runners still render one widget at a time.
 
+## Share a render across viewers
+
+Many viewers of one placement often see the same thing: an operator board, a shared dashboard. Put a
+`renderCache()` on the wiring and the widget runs once for all of them:
+
+```ts
+import { renderCache, renderPlacement } from "@arnilo/liveframe/host";
+
+const host = { store, runner, installs, resolve, renderCache: renderCache({ maxEntries: 256 }) };
+await renderPlacement({ ...host, placementId, catalogId, viewer: alice, context }); // runs the widget
+await renderPlacement({ ...host, placementId, catalogId, viewer: bob, context }); // equal inputs: reuses it
+```
+
+- **Sharing is decided by the inputs, after each viewer's own reads.** Each call still loads, admits and
+  resolves its sources as its viewer. Two calls share a render only when their `renderKey`s are equal
+  (package, catalog id, params, state, resolved data, context and action statuses), under the same install
+  object and the same `runOptions` limits and `debug`. Viewers whose data differs never share a tree.
+- **Each viewer gets its own frame.** The shared tree body comes back with the caller's `surfaceId` and
+  `revision`, a `render-shared` event, and a `patch` against that caller's own `previous`. The host's
+  validator accepted the body once; each frame is checked again on its own fields only.
+- **Concurrent callers wait for one render.** A call that arrives while the render is in flight takes its
+  result. A failure is never kept: every caller of a failed render receives it, and the next call runs the
+  widget again.
+- **Bounded and in-process.** At most `maxEntries` renders, least recently used evicted first. Replacing
+  `installs[catalogId]` with a new object starts afresh. The cache is not shared between processes.
+- **Keep viewer-specific values in the inputs.** A widget sees only its inputs, so anything that must differ
+  between viewers has to reach it through `data`, `context` or `params`. A shared render is faster than a fresh
+  one, so response timing can tell a viewer that another viewer had equal inputs.
+
 ## What stays yours
 
 The library never holds these, on purpose. The [security checklist](security-checklist.md) lists every duty, with what the library checks beside it.
@@ -551,12 +580,13 @@ The library never holds these, on purpose. The [security checklist](security-che
   `id@version` (`hash-mismatch` at `/widget/hash`) before any runner call. Revocation goes in
   [`admit`](#admit-packages).
 - **Caching beyond `renderKey`.** A `verified` cache hit still reads the stored
-  records and compares the package record with the cached frozen copy; for a very
-  hot path, cache the `Served`.
+  records and compares the package record with the cached frozen copy, and a
+  [shared render](#share-a-render-across-viewers) still loads, resolves and hashes the
+  inputs per viewer; for a very hot path, cache the `Served`.
 
 ## Events
 
-`onEvent` receives frozen objects: `render-skipped`, `state-reset`, `state-migrated`, `source-failed`
+`onEvent` receives frozen objects: `render-skipped`, `render-shared`, `state-reset`, `state-migrated`, `source-failed`
 (with `reason` `unauthorized`, `unavailable`, `stale`, `failed` or `invalid-result`), `source-pending`,
 `tree-rejected`, `load-failed` and `render-failed`, and from `handleIntent` `intent-refused`
 (with `reason` `stale`, `not-offered`, `unconfirmed`, `duplicate`, `busy`, `unauthorized`, `invalid-state`, `limit` or `conflict`),

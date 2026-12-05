@@ -89,6 +89,7 @@ test("host_export_surface", () => {
     "dependents",
     "handleIntent",
     "memoryServedStore",
+    "renderCache",
     "renderPlacement",
     "renderPlacements",
     "reviveServed",

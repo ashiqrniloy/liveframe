@@ -40,6 +40,7 @@ Changed:
 
 Added:
 
+- **`renderCache()` and `RenderCache` (`/host`, LF-29).** Put it on the wiring as `renderCache` and viewers whose render inputs are equal share one render: the runner runs and R9 validates once per install object, `renderKey` and run options, also for concurrent calls, and each viewer gets the tree in its own `surfaceId` and `revision` with a `render-shared` event. Sources are still read as each viewer first. A failure is never kept; the cache holds `maxEntries` renders (default 256).
 - **`validatorFor(install, hash)` (`/runner-kit`, LF-31).** The one validator this copy of the library keeps per verified package hash under an install's `catalog`, `capabilities` and `urlHosts`. A custom runner's host half that validates with it spares the host a second walk.
 
 - **Layout style props for dense product UI (LF-45).** `styleProps` gains `insetLeft` and `insetRight` (`space.*`, projected as `inset-inline-start`/`-end`), `layer`, `overflow` (`visible | clip`), `placeArea` (a grid area name), `columnSpan` and `rowSpan` (1–12), and `container` (`none | inline`, a named query container below the surface). `position` also takes `relative`, and `basis` also takes `space.*`, `size.*`, `fill` and bounded `ch`/`%` while numbers stay `px`. A malformed value is `invalid-prop` at the prop. A catalog that uses none of them projects the same bytes; every design-system sheet grows by their responsive rules.

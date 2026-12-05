@@ -5,6 +5,7 @@ import type { Manifest } from "../formats/manifest.ts";
 import type { ActionStatus, Json, UiTree } from "../formats/tree.ts";
 import type { TreePatch } from "../formats/tree-patch.ts";
 import type { Runner } from "../preview/runner.ts";
+import type { RenderCache } from "./render-cache.ts";
 import type { Store, verifiedPackages } from "../store/index.ts";
 import type { TemplateLimits } from "../template/render.ts";
 import type { CompiledValidator } from "../validate/compile.ts";
@@ -67,6 +68,12 @@ export type HostWiring<V> = {
     viewer: V,
   ) => boolean | Promise<boolean>;
   readonly runOptions?: { readonly timeoutMs?: number; readonly limits?: TemplateLimits; readonly debug?: boolean };
+  /**
+   * Share one render among viewers whose render inputs are equal (spec §7.7 R7a): the runner runs and R9 validates
+   * once per install, `renderKey` and run options, and each viewer gets the tree in its own `surfaceId` and
+   * `revision`. Sources are still read as each viewer first.
+   */
+  readonly renderCache?: RenderCache;
   /** Receives a frozen event per decision; ids, kinds, reasons and errors, never values. A throw is contained. */
   readonly onEvent?: (event: HostEvent) => unknown;
 };
@@ -123,6 +130,8 @@ export type Actions = Readonly<Record<string, ActionStatus>>;
  */
 export type HostEvent = Readonly<
   | { type: "render-skipped"; placementId: string; revision: number }
+  /** R7a found a render for equal inputs and served it in this placement's frame. */
+  | { type: "render-shared"; placementId: string; revision: number }
   | { type: "state-reset"; placementId: string; errors: readonly LiveframeError[] }
   | { type: "state-migrated"; placementId: string; errors: readonly LiveframeError[] }
   | {

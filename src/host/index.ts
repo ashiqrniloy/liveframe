@@ -9,6 +9,7 @@ export {
   type IntentContext,
 } from "./intent.ts";
 export { type PageRequest, type RenderArgs, renderPlacement, renderPlacements } from "./render.ts";
+export { type RenderCache, renderCache } from "./render-cache.ts";
 export { type ReviveWiring, reviveServed, toServedRecord } from "./served.ts";
 export { memoryServedStore, type ServedStore } from "./served-store.ts";
 export {

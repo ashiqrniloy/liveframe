@@ -4,7 +4,8 @@
 //   2. A burst of 200 one-row patches on it: applyPatch and validatePatched (LF-35), and the patch bytes.
 //   3. A full re-sort: diffTrees to the reversed rows, the patch's operations and bytes, and applyPatch of it.
 //   4. 1,000 viewers of one placement: renderPlacement per viewer scope, and the retained heap per Served (LF-29's
-//      baseline: no render is shared, and two viewers with different data get different trees).
+//      baseline: no render is shared, and two viewers with different data get different trees). Then the same viewers
+//      with renderCache() (plan 050 Task 3): one runner call, and the cost of a viewer whose lookup misses.
 //   5. A store with simulated latency: round trips and wall time for one placement, a page of twelve, the setState
 //      path and a session render (LF-30).
 // Budgets: plans/evidence/049-scale-baseline.md § "Scale rows".
@@ -17,6 +18,7 @@ import type { TreePatch } from "../src/formats/tree-patch.ts";
 import {
   createSession,
   memoryServedStore,
+  renderCache,
   renderPlacement,
   renderPlacements,
   reviveServed,
@@ -87,6 +89,8 @@ const BUDGET = {
   resortBytes: 40_000,
   resortApplyMs: 9,
   viewerMs: 18,
+  // A shared viewer costs at most half an unshared one's budget (plan 050 Task 3): what is left is R1–R6, not the render.
+  sharedViewerMs: 9,
   viewerHeapBytes: 512 * 1024,
   oneRounds: 1,
   pageRounds: 1,
@@ -269,6 +273,54 @@ console.log(
   `viewers: ${VIEWERS} scopes of one ${homeNodes}-node placement, equal inputs; ${viewersTotalMs.toFixed(0)} ms CPU in total, ${viewerMs.toFixed(3)} ms per viewer; retained heap ${(viewerHeapBytes / 1024).toFixed(1)} KiB per Served`,
 );
 
+// 4b. The same 1,000 viewers with `renderCache()` on the wiring (spec §7.7 R7a): one runner call, and each viewer pays
+// R1–R7, the cache lookup and the framing only. No `previous`, so `diffTrees` does not run.
+const counting = inProcessRunner();
+let runnerCalls = 0;
+const sharedWiring = {
+  ...wiring,
+  renderCache: renderCache(),
+  runner: {
+    render: (...args: Parameters<typeof counting.render>) => {
+      runnerCalls++;
+      return counting.render(...args);
+    },
+  },
+};
+const sharedSeen = value(await renderPlacement({ ...sharedWiring, scope: "a", viewer: "same" })).served.tree;
+const sharedOther = value(await renderPlacement({ ...sharedWiring, scope: "b", viewer: "other" })).served.tree;
+assert.notDeepEqual(sharedSeen.root, sharedOther.root, "a shared render must never cross different data");
+for (let i = 0; i < 20; i++) await renderPlacement({ ...sharedWiring, scope: `warm${i}` });
+runnerCalls = 0;
+const sharedKept: Served[] = [];
+const sharedStart = process.cpuUsage();
+for (let i = 0; i < VIEWERS; i++)
+  sharedKept.push(value(await renderPlacement({ ...sharedWiring, scope: `shared${i}`, viewer: `v${i}` })).served);
+const sharedUsed = process.cpuUsage(sharedStart);
+const sharedViewerMs = (sharedUsed.user + sharedUsed.system) / 1000 / VIEWERS;
+assert.equal(runnerCalls, 0, "1,000 viewers with equal inputs must reuse the one render the warm-up ran");
+assert.equal(new Set(sharedKept.map((served) => served.tree.root)).size, 1, "every viewer must share one tree body");
+// Every lookup misses: each viewer gets its own install object with the same documents, so each runs the widget
+// and writes the cache, and nothing else differs from the unshared row.
+const MISSES = 200;
+const missStart = process.cpuUsage();
+for (let i = 0; i < MISSES; i++)
+  value(
+    await renderPlacement({
+      ...sharedWiring,
+      scope: `miss${i}`,
+      installs: { [install.catalog.catalogId]: { ...install } },
+    }),
+  );
+const missUsed = process.cpuUsage(missStart);
+const missViewerMs = (missUsed.user + missUsed.system) / 1000 / MISSES;
+assert.equal(runnerCalls, MISSES, "a viewer under another install object must not share a render");
+metric("scale.viewers.sharedPerViewerCpuMs", sharedViewerMs);
+metric("scale.viewers.missPerViewerCpuMs", missViewerMs);
+console.log(
+  `viewers shared: ${VIEWERS} scopes with renderCache(), 0 runner calls, ${sharedViewerMs.toFixed(3)} ms CPU per viewer; ${MISSES} misses ${missViewerMs.toFixed(3)} ms CPU per viewer`,
+);
+
 // 5. A store with simulated latency: every call waits DELAY_MS. Rounds are the waits a request makes in sequence.
 const DELAY_MS = 5;
 const slow = slowStore(store, DELAY_MS);
@@ -361,6 +413,7 @@ const gates: readonly (readonly [string, number, number, "cpu" | "count" | "wall
   ["resort bytes", resortBytes, BUDGET.resortBytes, "count"],
   ["resort applyPatch ms", resortApplyMs, BUDGET.resortApplyMs, "cpu"],
   ["viewer ms per viewer", viewerMs, BUDGET.viewerMs, "cpu"],
+  ["shared viewer ms per viewer", sharedViewerMs, BUDGET.sharedViewerMs, "cpu"],
   ["viewer heap bytes per Served", viewerHeapBytes, BUDGET.viewerHeapBytes, "count"],
   ["one placement rounds", one.rounds, BUDGET.oneRounds, "count"],
   ["page of twelve rounds", page.rounds, BUDGET.pageRounds, "count"],

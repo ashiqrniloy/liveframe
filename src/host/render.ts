@@ -12,8 +12,10 @@ import { type LoadRequest, type loadPlacement, loadPlacements } from "../store/l
 import { type CompiledValidator, factsOf } from "../validate/compile.ts";
 import { diffTrees } from "../validate/patch.ts";
 import { compileSchema } from "../validate/schema.ts";
+import { reframe } from "../validate/framed.ts";
 import { acceptedWithin } from "../validate/tree.ts";
 import { notifier } from "./events.ts";
+import { type Outcome, sharedRender } from "./render-cache.ts";
 import type { Actions, HostWiring, Installs, Rendered, Served, SourceCall, SourceResult } from "./types.ts";
 
 const MAX_MESSAGE = 500;
@@ -212,6 +214,10 @@ function checkTree(
  */
 export const hostValidator = (pkg: WidgetPackage, install: Installs[string]): CompiledValidator =>
   validatorFor({ ...install, manifest: pkg.manifest }, pkg.hash);
+
+/** R7a's key: the inputs' `renderKey` and every run option that can change what R8 and R9 answer. */
+const runKey = (key: string, options: HostWiring<unknown>["runOptions"]): string =>
+  JSON.stringify([key, options?.limits ?? null, options?.debug === true]);
 
 /** R10. A patch is only meaningful between trees of one surface and catalog. */
 const comparable = (previous: Served, tree: UiTree): boolean =>
@@ -493,25 +499,44 @@ async function finish<V>(args: RenderArgs<V>, prepared: Prepared, results: unkno
     // R7. The revision: at least one past `previous`, and at least the caller's floor.
     const revision = previous ? Math.max(args.revision ?? 0, previous.revision + 1) : (args.revision ?? 1);
 
-    // R8. Run the widget.
-    const rendered = await runWidget(
-      args,
-      pkg,
-      { params, state, context, data, actions },
-      {
-        ...install, // catalog, capabilities and urlHosts, as the host's validator is compiled
+    // R8 and R9: run the widget and validate the tree on the host, once for every viewer with these inputs when the
+    // host shares renders (R7a). A tree this validator already accepted is not walked again.
+    const validator = hostValidator(pkg, install);
+    const limits = args.runOptions?.limits;
+    const produce = async (): Promise<Outcome> => {
+      const rendered = await runWidget(
+        args,
+        pkg,
+        { params, state, context, data, actions },
+        {
+          ...install, // catalog, capabilities and urlHosts, as the host's validator is compiled
+          surfaceId,
+          revision,
+          ...(libraries ? { libraries } : {}),
+        },
+      );
+      if (!rendered.ok) return { ok: false, type: "render-failed", errors: rendered.errors };
+      const checked = checkTree(validator, rendered.value, surfaceId, revision, limits);
+      return checked.ok ? checked : { ok: false, type: "tree-rejected", errors: checked.errors };
+    };
+    const { result, shared } = args.renderCache
+      ? await sharedRender(args.renderCache, install, runKey(key, args.runOptions), produce)
+      : { result: await produce(), shared: false };
+    if (!result.ok) return failed(result.type, result.errors);
+    let tree = result.value;
+    if (shared) {
+      // The shared body in this viewer's frame, recorded by difference, then R9's own check.
+      const checked = checkTree(
+        validator,
+        reframe(tree, surfaceId, revision, validator, limits),
         surfaceId,
         revision,
-        ...(libraries ? { libraries } : {}),
-      },
-    );
-    if (!rendered.ok) return failed("render-failed", rendered.errors);
-
-    // R9. Validate on the host, unless this validator already accepted this very tree.
-    const validator = hostValidator(pkg, install);
-    const checked = checkTree(validator, rendered.value, surfaceId, revision, args.runOptions?.limits);
-    if (!checked.ok) return failed("tree-rejected", checked.errors);
-    const tree = checked.value;
+        limits,
+      );
+      if (!checked.ok) return failed("tree-rejected", checked.errors);
+      tree = checked.value;
+      notify?.({ type: "render-shared", placementId, revision });
+    }
 
     // R10. A patch when the last tree is comparable; a failure to diff simply means "send the whole tree".
     const patch = previous && comparable(previous, tree) ? diffTrees(previous.tree, tree) : undefined;
