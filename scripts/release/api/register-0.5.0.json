@@ -1145,5 +1145,13 @@
       "file": "src/__tests__/surface-live-browser.test.ts",
       "test": "overlay_responsive_values_follow_the_surface"
     }
+  },
+  {
+    "subpath": "./runner-kit",
+    "name": "validatorFor",
+    "change": "added",
+    "reason": "The one validator kept per verified package hash under an install's `catalog`, `capabilities` and `urlHosts`, shared by `renderPlacement`'s R9 and the reference runners, so a tree one of them accepted is not walked again and a new viewer compiles nothing (LF-31).",
+    "hostAction": "None.",
+    "task": "050 T2"
   }
 ]

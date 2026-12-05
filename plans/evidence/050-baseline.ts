@@ -2,6 +2,7 @@
 //
 //   bun --conditions liveframe:source plans/evidence/050-baseline.ts            # every row, profiles included
 //   bun --conditions liveframe:source plans/evidence/050-baseline.ts timings    # the timed rows only
+//   bun --conditions liveframe:source plans/evidence/050-baseline.ts row1       # row 1 and its profile shares
 //
 // The profiled rows run this file again under `bun --cpu-prof` with a `profile:<name>` argument, then read the
 // profile: a function's share is the fraction of non-idle main-thread samples whose stack holds it.
@@ -437,16 +438,23 @@ function byCaller(all: string[][], test: (frame: string) => boolean): Record<str
 /** The validator's walk: `walk` and `enterTree` in src/validate/tree.ts, wherever it is called from. */
 const validating = (frame: string) => /^(walk|enterTree|validateTree|seededWalk)@tree\.ts$/.test(frame);
 
-async function profiledRows() {
+/** Row 1's profile shares: the validator walk, and compiling a validator (`compileValidator` in compile.ts). */
+async function placementProfiles() {
   const out: Record<string, unknown> = {};
   for (const row of runnerRows) {
     const all = stacks(await profile(`placement:${row.key}`));
     out[`placement.${row.key}`] = {
       samples: all.length,
       validationShareOfMainThread: Number(share(all, validating).toFixed(4)),
+      compileShareOfMainThread: Number(share(all, (frame) => frame === "compileValidator@compile.ts").toFixed(4)),
       load: load(),
     };
   }
+  return out;
+}
+
+async function profiledRows() {
+  const out: Record<string, unknown> = await placementProfiles();
   {
     const all = stacks(await profile("patched"));
     out.patched = {
@@ -487,6 +495,11 @@ if (mode.startsWith("profile:")) {
 }
 console.log(`Bun ${Bun.version}; ${platform()} ${release()}; ${cpus()[0]?.model}; ${cpus().length} logical CPUs`);
 console.log(`Load average at start (1/5/15 min): ${load()}`);
+if (mode === "row1") {
+  // Row 1 alone, with its profile shares, for a task that reports it before and after.
+  console.log(JSON.stringify({ placement: await placementRows(), profiles: await placementProfiles() }, null, 2));
+  process.exit(0);
+}
 const results: Record<string, unknown> = {
   placement: await placementRows(),
   quickjs: await quickjsRows(),

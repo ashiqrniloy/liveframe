@@ -451,7 +451,12 @@ test("authoring_export_surface", () => {
 });
 
 test("runner_kit_export_surface", () => {
-  expect(Object.keys(runnerKit).sort()).toEqual(["linkPackage", "renderModule", "renderTemplatePackage"]);
+  expect(Object.keys(runnerKit).sort()).toEqual([
+    "linkPackage",
+    "renderModule",
+    "renderTemplatePackage",
+    "validatorFor",
+  ]);
   expect(Object.keys(template).sort()).toEqual(["checkExpression", "evaluate", "renderTemplate", "validateTemplate"]);
 });
 

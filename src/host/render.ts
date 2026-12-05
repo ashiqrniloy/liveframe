@@ -5,21 +5,16 @@ import type { Json, UiTree } from "../formats/tree.ts";
 import { at, withoutDebug } from "../internal.ts";
 import { digest, isLoneSurrogateError, renderKey } from "../pack/hash.ts";
 import type { RunnerOptions } from "../preview/runner.ts";
+import { validatorFor } from "../runner-kit/cache.ts";
 import type { LanguageSchema } from "../schema.ts";
 import type { WidgetInputs } from "../sdk/types.ts";
 import { type LoadRequest, type loadPlacement, loadPlacements } from "../store/load.ts";
-import { type CompiledValidator, compileValidator } from "../validate/compile.ts";
+import { type CompiledValidator, factsOf } from "../validate/compile.ts";
 import { diffTrees } from "../validate/patch.ts";
 import { compileSchema } from "../validate/schema.ts";
+import { acceptedWithin } from "../validate/tree.ts";
 import { notifier } from "./events.ts";
 import type { Actions, HostWiring, Installs, Rendered, Served, SourceCall, SourceResult } from "./types.ts";
-
-/**
- * What install each validator was compiled for, so a stale `previous` is never reused against a new install.
- * This records the host's install, not what the validator was compiled from (that is `factsOf` in
- * `validate/compile.ts`).
- */
-const compiledFor = new WeakMap<CompiledValidator, Installs[string]>();
 
 const MAX_MESSAGE = 500;
 /** A host's free text, cut to what a widget may be shown. */
@@ -187,7 +182,11 @@ async function runWidget<V>(
   return result.ok || args.runOptions?.debug === true ? result : { ok: false, errors: withoutDebug(result.errors) };
 }
 
-/** R9. Validate on the host (law 2), then check the two fields `checkOffered` will later trust. */
+/**
+ * R9. Validate on the host (law 2), then check the two fields `checkOffered` will later trust. A tree this very
+ * validator already accepted in this realm, under totals within the host's limits, is not walked again: the
+ * record is written only by this library's own walk and build (spec §10).
+ */
 function checkTree(
   validator: CompiledValidator,
   tree: unknown,
@@ -195,7 +194,9 @@ function checkTree(
   revision: number,
   limits?: RunnerOptions["limits"],
 ): Result<UiTree> {
-  const checked = validator.validateTree(tree, limits ? { limits } : undefined);
+  const checked: Result<UiTree> = acceptedWithin(tree, factsOf(validator), limits)
+    ? { ok: true, value: tree as UiTree }
+    : validator.validateTree(tree, limits ? { limits } : undefined);
   if (!checked.ok) return checked;
   if (checked.value.surfaceId !== surfaceId)
     return { ok: false, errors: refuse("invalid-document", "/surfaceId", "Unexpected surface") };
@@ -205,21 +206,12 @@ function checkTree(
 }
 
 /**
- * Compile a validator for a verified package under one install, and record the install so R9 reuses it.
- * Exported for `reviveServed` only; `/host` does not re-export it.
+ * The validator for a verified package under one install: the one `/runner-kit` keeps, so the reference runners
+ * and R9 hold the same object and a new viewer compiles nothing. Exported for `reviveServed`; `/host` does not
+ * re-export it.
  */
-export function compileFor(pkg: WidgetPackage, install: Installs[string]): CompiledValidator {
-  const validator = compileValidator({ ...install, manifest: pkg.manifest });
-  compiledFor.set(validator, install);
-  return validator;
-}
-
-/** R9. The validator is reused only for the same install and package; anything else is compiled afresh. */
-function validatorFor(previous: Served | undefined, pkg: WidgetPackage, install: Installs[string]): CompiledValidator {
-  if (previous && previous.package.hash === pkg.hash && compiledFor.get(previous.validator) === install)
-    return previous.validator;
-  return compileFor(pkg, install);
-}
+export const hostValidator = (pkg: WidgetPackage, install: Installs[string]): CompiledValidator =>
+  validatorFor({ ...install, manifest: pkg.manifest }, pkg.hash);
 
 /** R10. A patch is only meaningful between trees of one surface and catalog. */
 const comparable = (previous: Served, tree: UiTree): boolean =>
@@ -515,8 +507,8 @@ async function finish<V>(args: RenderArgs<V>, prepared: Prepared, results: unkno
     );
     if (!rendered.ok) return failed("render-failed", rendered.errors);
 
-    // R9. Validate on the host. The validator is reused only for the same install and package.
-    const validator = validatorFor(previous, pkg, install);
+    // R9. Validate on the host, unless this validator already accepted this very tree.
+    const validator = hostValidator(pkg, install);
     const checked = checkTree(validator, rendered.value, surfaceId, revision, args.runOptions?.limits);
     if (!checked.ok) return failed("tree-rejected", checked.errors);
     const tree = checked.value;

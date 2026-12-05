@@ -2,6 +2,8 @@
 // Plan 045 T3: reviveServed on the 679-node agent-home tree (budget 12 ms).
 // Plan 045 T7: a page of twelve placements through renderPlacements against twelve renderPlacement calls (CPU no
 // higher, within 10% for noise), with one `Store.load` call and one `resolve` call per page.
+// Plan 050 T2: R9 on a tree its validator already accepted is one record lookup (budget 0.05 ms), and the
+// validator itself a cache hit, where 0.4 compiled one per call without `previous`.
 // Plan 045 T5: a skipped createSession render on that tree over memoryServedStore (budget 27 ms, twice the first measurement): the skip plus one revive and one copy.
 
 import { strict as assert } from "node:assert";
@@ -39,11 +41,13 @@ import { renderKey } from "../src/pack/hash.ts";
 import { checkPackages, pack } from "../src/pack/index.ts";
 import { inProcessRunner, templateRunner } from "../src/preview/index.ts";
 import type { Runner } from "../src/preview/runner.ts";
+import { validatorFor } from "../src/runner-kit/index.ts";
 import { fileStore } from "../src/store/fs/index.ts";
 import { loadPlacement, memoryStore, type Store, verifiedPackages, verifyPlacementInputs } from "../src/store/index.ts";
 import { verifyStoredPackage } from "../src/store/verified.ts";
-import { compileValidator } from "../src/validate/compile.ts";
+import { compileValidator, factsOf } from "../src/validate/compile.ts";
 import { compileSchema } from "../src/validate/schema.ts";
+import { acceptedWithin } from "../src/validate/tree.ts";
 import { budget, metric } from "./metrics.ts";
 
 /** Nodes in a tree, for per-node figures. */
@@ -608,6 +612,14 @@ try {
   });
   // Its split: compiling the validator from the verified manifest, which no in-process `previous` pays.
   const homeCompile = await timeCode(() => compileValidator({ ...homeInstall, manifest: homePkg.manifest }));
+  // Plan 050 T2: what R9 costs when the runner's build recorded the tree, and the shared validator's lookup.
+  assert(homeSecond.validator === homeFirst.validator);
+  const homeR9 = await timeCode(() => {
+    assert(acceptedWithin(homeSecond.tree, factsOf(homeSecond.validator)));
+  });
+  const homeValidatorFor = await timeCode(() =>
+    validatorFor({ ...homeInstall, manifest: homePkg.manifest }, homePkg.hash),
+  );
   // Plan 045 T5: the same request through a session, which keeps no `Served` in the process.
   const { store: _s, runner: _r, installs: _i, resolve: _x, verified: _v, runOptions: _o, ...homeRequest } = homeWiring;
   const homeServed = memoryServedStore();
@@ -653,6 +665,7 @@ try {
         diffTreesMs: homeDiff,
       },
       revive: { reviveMs: homeRevive, compileValidatorMs: homeCompile },
+      r9: { recordedMs: homeR9, validatorForMs: homeValidatorFor },
       session: { skippedRenderMs: homeSessionMs },
     }),
   );
@@ -683,6 +696,9 @@ try {
   metric("code_revive_ms", homeRevive);
   metric("code_revive_compile_validator_ms", homeCompile);
   metric("code_session_render_ms", homeSessionMs);
+  metric("code_r9_recorded_ms", homeR9);
+  metric("code_validator_for_ms", homeValidatorFor);
+  budget(homeR9 <= 0.05, `agent-home R9 on a recorded tree ${homeR9.toFixed(4)} ms exceeds the 0.05 ms budget`, "cpu");
   budget(load <= 0.8, `template verified loadPlacement ${load.toFixed(3)} ms exceeds the 0.8 ms budget`, "cpu");
   for (const [name, measured, limit] of pipelineRows) {
     budget(measured <= limit, `agent-home ${name} ${measured.toFixed(3)} ms exceeds the ${limit} ms budget`, "cpu");

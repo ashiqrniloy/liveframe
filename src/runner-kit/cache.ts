@@ -48,6 +48,23 @@ export function compiledValidator(
   return validator;
 }
 
+/**
+ * The one validator this copy of the library keeps for a verified package under an install: the host's R9,
+ * the reference runners and a custom runner's host half all receive the same object, so a tree one of them
+ * accepted is not walked again by another (spec §7.5, §7.7 R9). `hash` must be the package's verified hash.
+ */
+export function validatorFor(
+  install: {
+    readonly catalog: Catalog;
+    readonly capabilities: Capabilities;
+    readonly manifest: Manifest;
+    readonly urlHosts?: readonly string[];
+  },
+  hash: string,
+): CompiledValidator {
+  return compiledValidator(install, hash);
+}
+
 function hostsKey(urlHosts: unknown): string {
   try {
     return JSON.stringify(urlHosts) ?? "";

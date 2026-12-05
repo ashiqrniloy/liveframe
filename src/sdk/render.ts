@@ -9,6 +9,7 @@ import {
 import { at, isRecord } from "../formats/capabilities.ts";
 import type { UiNode, UiTree } from "../formats/tree.ts";
 import { isThenable, widgetThrown } from "../internal.ts";
+import { type Accepted, recordAccepted } from "../validate/accepted.ts";
 import { isGated, MAX_TREE_EXPRESSION_NODES } from "../validate/bindings.ts";
 import {
   BIND_MEMBER_BYTES,
@@ -24,11 +25,12 @@ import {
   WHEN_MEMBER_BYTES,
 } from "../validate/bytes.ts";
 import {
-  buildFacts,
   type CompiledBuild,
   type CompiledValidator,
   type KindFacts,
+  knownFacts,
   propTarget,
+  type ValidatorFacts,
 } from "../validate/compile.ts";
 import type { SchemaCheck, SchemaSink } from "../validate/schema.ts";
 import { encodeSegment, type JsonWalk, newTally, tallyKind, walkJson } from "../validate/structure.ts";
@@ -299,7 +301,8 @@ export function streamBuild(
  */
 type RenderContext = {
   readonly validator: CompiledValidator;
-  /** The validator's facts, read once per render. */
+  /** The validator's facts, read once per render; accepted trees are recorded under them. */
+  readonly facts: ValidatorFacts;
   readonly build: CompiledBuild;
   readonly kinds: ReadonlyMap<string, KindFacts>;
   readonly structure: CompiledBuild["structure"];
@@ -356,7 +359,8 @@ function rootParent(roots: UiNode[]): Parent {
 }
 
 function createContext(options: RenderOptions, sourcePointers: WeakMap<Element, string> | undefined): RenderContext {
-  const build = buildFacts(options.validator);
+  const facts = knownFacts(options.validator);
+  const { build } = facts;
   const { kinds, structure } = build;
   const budget = options.limits ? { ...DEFAULT_LIMITS, ...options.limits } : DEFAULT_LIMITS;
   const maxErrors = options.maxErrors ?? DEFAULT_MAX_ERRORS;
@@ -365,6 +369,7 @@ function createContext(options: RenderOptions, sourcePointers: WeakMap<Element, 
   const ancestors = new Set<object>();
   const ctx: RenderContext = {
     validator: options.validator,
+    facts,
     build,
     kinds,
     structure,
@@ -465,10 +470,75 @@ function conclude(
   if (ctx.errors.length) return { ok: false, errors: finish(ctx) };
   const { surfaceId, revision } = options;
   const root = roots[0];
-  const tree = focus
-    ? { format: FORMAT, catalogId, surfaceId, revision, focus: focus.id, root }
-    : { format: FORMAT, catalogId, surfaceId, revision, root };
-  return { ok: true, value: tree as UiTree };
+  const tree = (
+    focus
+      ? { format: FORMAT, catalogId, surfaceId, revision, focus: focus.id, root }
+      : { format: FORMAT, catalogId, surfaceId, revision, root }
+  ) as UiTree;
+  seal(ctx, tree);
+  return { ok: true, value: tree };
+}
+
+/**
+ * Deep-freezes a built tree and records it as the validator's walk would have (spec §10), so the host's
+ * R9 and the first `checkOffered` find it accepted and do not walk it again. The freeze is what makes the
+ * record safe: a widget that kept a prop container cannot change the tree after it was checked.
+ */
+function seal(ctx: RenderContext, tree: UiTree): void {
+  const references: Accepted["references"][number][] = [];
+  // Only a node that took a reference prop can hold one; most trees have none, so no node looks up its kind.
+  const referring = ctx.references.length ? new Set(ctx.references.map((reference) => reference.id)) : undefined;
+  const path: (string | number)[] = ["root"];
+  let depth = 0;
+  const visit = (node: UiNode, level: number): void => {
+    if (level > depth) depth = level;
+    const record = node as unknown as Record<string, unknown>;
+    // The walk's `collectReferences`: each declared reference prop holding a string, in declaration order.
+    const names = referring?.has(node.id) ? ctx.kinds.get(node.kind)?.refProps : undefined;
+    if (names)
+      for (const name of names) {
+        const target = (node.props as Record<string, unknown>)[name];
+        if (typeof target === "string") references.push({ target, nodeId: node.id, path: path.slice(), name });
+      }
+    for (const field in record) if (field !== "children") freezeValue(record[field]);
+    const { children } = node;
+    if (children) {
+      path.push("children", 0);
+      for (let i = 0; i < children.length; i++) {
+        path[path.length - 1] = i;
+        visit(children[i] as UiNode, level + 1);
+      }
+      path.length -= 2;
+      Object.freeze(children);
+    }
+    Object.freeze(node);
+  };
+  visit(tree.root, 1);
+  Object.freeze(tree);
+  recordAccepted(
+    tree,
+    ctx.facts,
+    Object.freeze({
+      nodes: ctx.nodes,
+      bytes: ctx.bytes,
+      depth,
+      expressions: ctx.sink.expressions?.nodes ?? 0,
+      ids: ctx.ids,
+      gated: ctx.gated,
+      references,
+      focus: tree.focus,
+    }),
+  );
+}
+
+/** Freezes a JSON value in place; the SDK's own copies and deeply frozen caller data are already immutable. */
+function freezeValue(value: unknown): void {
+  if (value === null || typeof value !== "object") return;
+  if (Object.isFrozen(value)) {
+    if (ownedCopies.has(value) || deepFrozen.has(value)) return;
+  } else Object.freeze(value);
+  if (Array.isArray(value)) for (const item of value) freezeValue(item);
+  else for (const key in value) if (Object.hasOwn(value, key)) freezeValue((value as Record<string, unknown>)[key]);
 }
 
 function renderValue(

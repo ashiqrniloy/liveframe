@@ -151,7 +151,8 @@ test("record_round_trips_through_json_and_revives_to_an_equal_served", async () 
   const { validator, manifest: revivedManifest, ...revivedData } = revived;
   expect(revivedData).toEqual(data);
   expect(revivedManifest).toEqual(f.first.manifest);
-  expect(validator).not.toBe(f.first.validator);
+  // The validator is the one `/runner-kit` keeps for this install and package (LF-31), not a new compile.
+  expect(validator).toBe(f.first.validator);
 
   // As `previous`, the revived value renders exactly as the original does: a skip, then the same tree and patch.
   for (const previous of [f.first, revived])

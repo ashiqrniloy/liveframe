@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import {
+  checkOffered,
+  compileValidator,
   type Json,
   type LiveframeError,
   obj,
@@ -13,10 +15,16 @@ import { renderPlacement } from "@arnilo/liveframe/host";
 import { pack, type Scenario } from "@arnilo/liveframe/pack";
 import { inProcessRunner, type Runner, templateRunner } from "@arnilo/liveframe/preview";
 import { workerRunner } from "@arnilo/liveframe/preview/worker";
+import { validatorFor } from "@arnilo/liveframe/runner-kit";
+import { primitive, ref, render } from "@arnilo/liveframe/sdk";
+import { jsx } from "@arnilo/liveframe/sdk/jsx-runtime";
 import { loadPlacement, memoryStore, verifiedPackages } from "@arnilo/liveframe/store";
 import type { Template } from "@arnilo/liveframe/template";
+import { CAP_ROWS, queueRows, queueValidator, queueWidget } from "../../bench/fixtures/scale.ts";
 import { quickjsRunner } from "../../packages/runner-quickjs/src/index.ts";
 import type { HostEvent, Rendered, SourceResult } from "../host/index.ts";
+import { acceptedBy } from "../validate/accepted.ts";
+import { factsOf } from "../validate/compile.ts";
 import catalogDoc from "./fixtures/proof/catalog.json" with { type: "json" };
 
 function value<T>(result: Result<T>): T {
@@ -504,11 +512,12 @@ test("throwing_on_event_contained", async () => {
 test("validator_reused_only_for_the_same_install", async () => {
   const args = base(await installed({}, {}), spyRunner());
   const first = served(await renderPlacement(args));
-  const same = served(await renderPlacement({ ...args, state: { label: "b" }, previous: first }));
-  expect(same.validator).toBe(first.validator);
-  // An equal but distinct install document is not trusted to have compiled the same validator.
-  const other = { "proof.ui@1": { ...install } };
-  const fresh = served(await renderPlacement({ ...args, installs: other, state: { label: "c" }, previous: same }));
+  // A new viewer with no `previous` compiles nothing: the kit keeps one validator per install and package.
+  const again = served(await renderPlacement({ ...args, state: { label: "b" } }));
+  expect(again.validator).toBe(first.validator);
+  // Another catalog document, even an equal one, gets its own validator.
+  const other = { "proof.ui@1": { ...install, catalog: { ...catalog } } };
+  const fresh = served(await renderPlacement({ ...args, installs: other, state: { label: "c" }, previous: again }));
   expect(fresh.validator).not.toBe(first.validator);
 });
 
@@ -669,4 +678,260 @@ test("no_admit_hook_changes_nothing", async () => {
   const admitted = served(await renderPlacement(base(store, spyRunner(), { admit: async () => true })));
   expect(admitted.tree).toEqual(without.tree);
   expect(admitted.key).toBe(without.key);
+});
+
+// LF-31: a tree is validated once per realm, by the host's validator (spec §7.5, §7.7 R9).
+
+const WIDGET = `import { primitive } from "@arnilo/liveframe/sdk";
+import { jsx } from "@arnilo/liveframe/sdk/jsx-runtime";
+const Text = primitive("text");
+export default ({ state }) => jsx(Text, { text: state.label });`;
+const [Text, Box, Select] = (["text", "box", "select"] as const).map((kind) => primitive(kind));
+
+/** A store holding one placement of a code widget, and the package. */
+async function codeStore() {
+  const pkg = value(
+    pack(
+      {
+        files: { "entry.ts": WIDGET },
+        entry: "entry.ts",
+        manifest: manifest({}),
+        scenarios: [{ name: "default", params: {}, state: { label: "first" }, context: {}, data: {} }],
+      },
+      install,
+    ),
+  );
+  const store = memoryStore();
+  await store.putPackage(pkg);
+  await store.putPlacement({ id: "p1", slot: "main", widget: { id: "notes", version: "1.0.0" }, params: {} });
+  return { store, pkg };
+}
+
+/** The template placement's package, as `installed` packs it. */
+const templatePkg = () =>
+  value(
+    pack(
+      {
+        template,
+        manifest: manifest({}),
+        scenarios: [{ name: "default", params: {}, state: { label: "first" }, context: {}, data: {} }],
+      },
+      install,
+    ),
+  );
+
+/** Counts the walks of the shared validator for `pkg` until `restore` is called. */
+function walksOf(pkg: { manifest: unknown; hash: string }) {
+  const validator = validatorFor({ ...install, manifest: pkg.manifest as never }, pkg.hash) as {
+    validateTree: (tree: unknown, options?: unknown) => unknown;
+  };
+  const real = validator.validateTree;
+  let count = 0;
+  validator.validateTree = (tree, options) => {
+    count++;
+    return real(tree, options);
+  };
+  return {
+    get count() {
+      return count;
+    },
+    restore: () => {
+      validator.validateTree = real;
+    },
+  };
+}
+
+/** A same-realm runner that builds the tree with `render()` and the given validator, then may touch it. */
+function sdkRunner(
+  validator: (pkg: { manifest: never; hash: string }) => ReturnType<typeof compileValidator>,
+  widget: (inputs: { state: { label: string } }) => unknown,
+  after?: (tree: unknown) => void,
+): Runner {
+  return {
+    async render(pkg, inputs, options) {
+      const result = render(widget as never, inputs as never, {
+        validator: validator(pkg as never),
+        surfaceId: options.surfaceId,
+        revision: options.revision,
+      });
+      if (result.ok) after?.(result.value);
+      return result;
+    },
+  };
+}
+
+test("render_placement_validates_once_with_a_same_realm_runner", async () => {
+  const code = await codeStore();
+  const cases = [
+    { store: await installed({}, {}), pkg: templatePkg(), runner: templateRunner() },
+    { store: code.store, pkg: code.pkg, runner: inProcessRunner() },
+  ];
+  for (const { store, pkg, runner } of cases) {
+    const walks = walksOf(pkg);
+    try {
+      const out = served(await renderPlacement(base(store, runner, { state: { label: "once" } })));
+      expect(out.tree.root).toMatchObject({ kind: "text", props: { text: "once" } });
+      // The runner's one-pass build is the only check: R9 found its record and did not walk.
+      expect(walks.count).toBe(0);
+    } finally {
+      walks.restore();
+    }
+  }
+});
+
+test("forged_tree_from_a_cross_boundary_runner_is_still_rejected", async () => {
+  const store = await installed({}, {});
+  const walks = walksOf(templatePkg());
+  try {
+    // A runner that answers with parsed JSON: no record, so the host walks and rejects the unknown kind.
+    const forged = spyRunner((result) => {
+      const tree = JSON.parse(JSON.stringify(value(result as Result<{ root: object }>)));
+      return { ok: true, value: { ...tree, root: { ...tree.root, kind: "script" } } };
+    });
+    const events: HostEvent[] = [];
+    const rejected = await renderPlacement(base(store, forged, { onEvent: (e: HostEvent) => events.push(e) }));
+    expect(errorsOf(rejected)[0]?.kind).toBe("unknown-component");
+    expect(events.map((event) => event.type)).toEqual(["tree-rejected"]);
+    // A faithful copy of a valid tree is walked too, and accepted.
+    const copied = spyRunner((result) => JSON.parse(JSON.stringify(result)));
+    served(await renderPlacement(base(store, copied)));
+    expect(walks.count).toBe(2);
+  } finally {
+    walks.restore();
+  }
+});
+
+test("a_record_from_another_validator_does_not_skip", async () => {
+  const store = await installed({}, {});
+  const walks = walksOf(templatePkg());
+  try {
+    // Accepted by a validator compiled for another manifest: its record is not this validator's.
+    const other = compileValidator({ ...install, manifest: { ...manifest({}), id: "other" } as never });
+    const runner = sdkRunner(
+      () => other,
+      ({ state }) => jsx(Text, { text: state.label }),
+    );
+    served(await renderPlacement(base(store, runner)));
+    expect(walks.count).toBe(1);
+  } finally {
+    walks.restore();
+  }
+});
+
+test("stricter_host_limits_are_enforced_after_a_runner_accepted_the_tree", async () => {
+  const store = await installed({}, {});
+  const runner = sdkRunner(
+    (pkg) => validatorFor({ ...install, manifest: pkg.manifest }, pkg.hash),
+    () =>
+      jsx(Box, {
+        children: Array.from({ length: 99 }, (_, i) => jsx(Text, { text: `row ${i}` }, `r${i}`)),
+      }),
+  );
+  // The runner accepted 100 nodes under the defaults; the host allows 50.
+  served(await renderPlacement(base(store, runner)));
+  const limited = await renderPlacement(base(store, runner, { runOptions: { limits: { nodes: 50 } } }));
+  expect(errorsOf(limited)[0]?.kind).toBe("limit-exceeded");
+});
+
+test("a_tree_changed_after_validation_does_not_pass", async () => {
+  const store = await installed({}, {});
+  let kept: { value: string; label: string }[] = [];
+  const attempts: unknown[] = [];
+  const runner = sdkRunner(
+    (pkg) => validatorFor({ ...install, manifest: pkg.manifest }, pkg.hash),
+    () => {
+      kept = [{ value: "a", label: "A" }];
+      return jsx(Select, { label: "Pick", options: kept });
+    },
+    (tree) => {
+      // The widget kept its prop container; changing it, or the tree, after the build throws.
+      for (const change of [
+        () => kept.push({ value: "b", label: "<script>" }),
+        () => {
+          (kept[0] as { label: string }).label = "x".repeat(500);
+        },
+        () => {
+          (tree as { root: { kind: string } }).root.kind = "script";
+        },
+      ]) {
+        try {
+          change();
+          attempts.push("changed");
+        } catch (error) {
+          attempts.push(error instanceof TypeError ? "refused" : error);
+        }
+      }
+    },
+  );
+  const out = served(await renderPlacement(base(store, runner)));
+  expect(attempts).toEqual(["refused", "refused", "refused"]);
+  expect(out.tree.root).toMatchObject({ kind: "select", props: { options: [{ value: "a", label: "A" }] } });
+});
+
+test("first_check_offered_does_not_walk_a_served_tree", async () => {
+  const store = await installed({}, {});
+  const walks = walksOf(templatePkg());
+  try {
+    const out = served(await renderPlacement(base(store, templateRunner())));
+    const origin = { surfaceId: out.tree.surfaceId, revision: out.revision, nodeId: "root", event: "onPress" };
+    const checked = checkOffered(out.tree, origin, { type: "setState", key: "label" } as never, out.validator);
+    expect(errorsOf(checked)[0]?.kind).toBe("undeclared-event");
+    expect(walks.count).toBe(0);
+  } finally {
+    walks.restore();
+  }
+});
+
+test("quickjs_and_host_share_one_validator", async () => {
+  const { store, pkg } = await codeStore();
+  const runner = await quickjsRunner();
+  const walks = walksOf(pkg);
+  try {
+    const out = served(await renderPlacement(base(store, runner, { runOptions: { timeoutMs: 5000 } })));
+    expect(out.tree.root).toMatchObject({ kind: "text", props: { text: "first" } });
+    // The host half's walk is the only one on the host: R9 reads its record.
+    expect(walks.count).toBe(1);
+    expect(out.validator).toBe(validatorFor({ ...install, manifest: pkg.manifest }, pkg.hash));
+  } finally {
+    walks.restore();
+    runner.close();
+  }
+});
+
+test("render_records_the_totals_the_walk_would", () => {
+  const [Stack, TextField] = (["stack", "textField"] as const).map((kind) => primitive(kind));
+  const proof = compileValidator({ ...install, manifest: manifest({}) as never });
+  const cases = [
+    {
+      validator: queueValidator(),
+      widget: queueWidget,
+      inputs: { params: {}, state: { selected: "task:0" }, data: { rows: queueRows(CAP_ROWS) }, context: {} },
+    },
+    {
+      validator: proof,
+      widget: () =>
+        jsx(Stack, {
+          children: [
+            jsx(Text, { text: "Hint", $anchor: "hint" }, "hint"),
+            jsx(TextField, { label: "Name", describedBy: ref("hint"), focus: true }, "name"),
+            jsx(TextField, { label: "Other", describedBy: "root/hint" }, "other"),
+          ],
+        }),
+      inputs: { params: {}, state: { label: "x" }, data: {}, context: {} },
+    },
+  ];
+  const plain = (record: ReturnType<typeof acceptedBy>) => ({
+    ...record,
+    ids: [...(record?.ids ?? [])].sort(),
+    gated: [...(record?.gated ?? [])],
+  });
+  for (const { validator, widget, inputs } of cases) {
+    const built = value(render(widget as never, inputs as never, { validator, surfaceId: "s", revision: 3 }));
+    const copy = structuredClone(built);
+    value(validator.validateTree(copy));
+    const key = factsOf(validator);
+    expect(acceptedBy(built, key)).toBeDefined();
+    expect(plain(acceptedBy(built, key))).toEqual(plain(acceptedBy(copy, key)));
+    expect(Object.isFrozen(built.root)).toBe(true);
+  }
 });

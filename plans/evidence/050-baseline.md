@@ -24,6 +24,22 @@ The tree is the 679-node `agent-home` with the verified cache. There is no `prev
 - **Finding for Task 2 and Task 3:** without `previous`, `validatorFor` (`src/host/render.ts:218-222`) calls `compileFor` on every call. `compileValidator` costs 1.07 ms CPU for `agent-home`, even with the catalog cache warm (load 9.9). This is the case of every new viewer, including all 1,000 viewers of plan 049's row. One validator per `(install, package hash)`, which is Task 2's accessor, removes this cost. The R9 skip saves one walk (about 1.1 ms).
 - **Unexplained remainder:** the in-process pipeline spends about 6.8 ms outside the runner, the walks and the compile, in store load, verification, binding, `renderKey` and copies. No task here owns that cost. Task 10 names it if it is still there.
 
+### Row 1 after Task 2 (2026-12-05)
+
+`bun --conditions liveframe:source plans/evidence/050-baseline.ts row1` on HEAD `a91b35a` (before, from a worktree) and on the Task 2 tree (after), one after the other. The host carried other projects' builds and a local cluster (load 11 to 44), so only the shares compare; the milliseconds are upper bounds.
+
+| Runner | Walk share before | Walk share after | Compile share before | Compile share after | `renderPlacement` CPU before / after (ms) |
+|---|---:|---:|---:|---:|---|
+| `inProcessRunner` | 14.9% | 0% | 5.0% | 0.1% | 19.60 / 15.45 |
+| `templateRunner` | 14.3% | 0% | 5.3% | 0.1% | 18.14 / 14.79 |
+| `workerRunner` | 28.7% | 21.2% | 6.7% | 0.5% | 31.74 / 28.07 |
+| `quickjsRunner` `reuse: "none"` | 20.9% | 14.9% | 5.0% | 0.9% | 26.45 / 20.77 |
+| `quickjsRunner` `reuse: "package"` | 23.0% | 17.2% | 5.8% | 0.3% | 22.78 / 21.10 |
+
+- A same-realm runner's tree is no longer walked on the host: its build records it, and R9 reads the record. The worker and QuickJS runners keep exactly one host walk, their host half's, which R9 then reads.
+- No new viewer compiles a validator: `validatorFor` is a cache hit, 0.0008 ms CPU, where a compile was 1.46 ms in the same run of `bench/host.bench.ts`. R9 on a recorded tree costs 0.001 ms CPU (`code_r9_recorded_ms`, budget 0.05 ms).
+- The price is the build's freeze: about 0.4 ms on the template build and 0.65 ms on the in-process build of `agent-home`, measured as a separate deep-freeze pass, against the 1.1 ms walk it replaces. The freeze runs inside the build, so it shows in `runner.render`, not as a walk.
+
 ## Row 2: CPU per render with the verified cache (LF-29)
 
 - The request recorded 7.1 ms. Row 1's in-process figure, 11.6 ms CPU at load 7.6, is the same pipeline without `previous`, and it includes the compile above.

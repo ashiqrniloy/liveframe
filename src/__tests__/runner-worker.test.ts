@@ -360,8 +360,8 @@ export default () => __lf_sdk0.jsx(__lf_sdk0.primitive("text"), { text: "spam" }
 
 test("worker_tree_failing_host_validation_is_rejected", async () => {
   const runner = workerRunner({ timeoutMs: 2000 });
-  // The worker validates this tree before the widget's microtask spoils it, so
-  // only the clone the host receives carries the invalid prop.
+  // The worker's build freezes the tree it validated (LF-31), so the widget's microtask cannot spoil the
+  // clone the host receives: the change throws in the worker and the render fails.
   const mutated = `import * as __lf_sdk0 from "@arnilo/liveframe/sdk";
 export default () => {
   const options = [{ value: "a", label: "A" }];
@@ -371,8 +371,7 @@ export default () => {
 };`;
   try {
     const result = await runner.render(withCode(mutated), inputs, options);
-    expect(result).toMatchObject({ ok: false, errors: [{ kind: "invalid-prop", nodeId: "root" }] });
-    if (!result.ok) expect(result.errors[0]?.pointer).toBe("/root/props/options/0/value");
+    expect(result).toMatchObject({ ok: false, errors: [{ kind: "render-failed" }] });
     expect((await runner.render(withCode(simpleCode), inputs, options)).ok).toBe(true);
   } finally {
     runner.close();

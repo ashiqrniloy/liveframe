@@ -145,6 +145,8 @@ function known(validator: CompiledValidator): ValidatorFacts {
 
 /** @internal `render()`'s one-pass builder facts; throws `LiveframeFailure` for an unknown validator. */
 export const buildFacts = (validator: CompiledValidator): CompiledBuild => known(validator).build;
+/** @internal All of a validator's facts, which `render()` also records accepted trees under; throws like `buildFacts`. */
+export const knownFacts = (validator: CompiledValidator): ValidatorFacts => known(validator);
 /** @internal The renderer's action flags; throws `LiveframeFailure` for an unknown validator. */
 export const actionFacts = (validator: CompiledValidator): ActionFacts => known(validator).actions;
 /** @internal The manifest's local state; throws `LiveframeFailure` for an unknown validator. */

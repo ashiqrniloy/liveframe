@@ -64,14 +64,16 @@ describe("sdk build work", () => {
       }),
     };
     // Recorded before the build pass took its parent as one value, on the agent-home
-    // workload (679 nodes), through `render()` and through `renderElements`.
+    // workload (679 nodes), through `render()` and through `renderElements`. Plan 050 T2 (LF-31) adds the
+    // acceptance record (one WeakMap read, two writes) and, while freezing the tree, one frozen-set check per
+    // value that was already frozen (intents and input copies).
     expect(counts).toEqual({
-      render: { sets: 736, weakMapGet: 5, weakMapSet: 0, weakSetHas: 58, weakSetAdd: 3, mapGet: 6950, setHas: 14117 },
+      render: { sets: 736, weakMapGet: 6, weakMapSet: 2, weakSetHas: 170, weakSetAdd: 3, mapGet: 6950, setHas: 14117 },
       elements: {
         sets: 684,
-        weakMapGet: 680,
-        weakMapSet: 679,
-        weakSetHas: 0,
+        weakMapGet: 681,
+        weakMapSet: 681,
+        weakSetHas: 128,
         weakSetAdd: 0,
         mapGet: 6891,
         setHas: 17812,

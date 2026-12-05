@@ -1,7 +1,7 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import { type ServedRecord, validateServedEnvelope } from "../formats/served.ts";
 import { verifyStoredPackage } from "../store/verified.ts";
-import { compileFor } from "./render.ts";
+import { hostValidator } from "./render.ts";
 import type { HostWiring, Installs, Served } from "./types.ts";
 
 /** What `reviveServed` reads from the host's wiring: the store and the install it trusts, never the record. */
@@ -64,7 +64,7 @@ export async function reviveServed(record: unknown, wiring: ReviveWiring): Promi
   if (pkg.manifest.id !== identity.id || pkg.manifest.version !== identity.version)
     return refuse("invalid-document", "/package", "Package identity does not match the record");
 
-  const validator = compileFor(pkg, install);
+  const validator = hostValidator(pkg, install);
   const valid = validator.validateTree(tree, limits ? { limits } : undefined);
   if (!valid.ok) return under("/tree", valid.errors);
   if (valid.value.revision !== data.revision)

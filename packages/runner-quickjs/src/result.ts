@@ -1,13 +1,13 @@
-import type { UiTree } from "@arnilo/liveframe";
-import {
-  type Capabilities,
-  type Catalog,
-  type CompiledValidator,
-  compileValidator,
-  type LiveframeError,
-  type Manifest,
-  type Result,
+import type {
+  Capabilities,
+  Catalog,
+  CompiledValidator,
+  LiveframeError,
+  Manifest,
+  Result,
+  UiTree,
 } from "@arnilo/liveframe";
+import { validatorFor } from "@arnilo/liveframe/runner-kit";
 import { type EngineFailure, limitOf } from "./protocol.ts";
 
 const KINDS = new Set<LiveframeError["kind"]>([
@@ -127,44 +127,6 @@ type Install = {
   readonly manifest: Manifest;
   readonly urlHosts?: readonly string[];
 };
-
-/** Compiled validators per `(catalog, capabilities)` and verified package hash; the 64 most recent are kept. */
-const validators = new WeakMap<Catalog, WeakMap<Capabilities, Map<string, CompiledValidator>>>();
-const MAX_VALIDATORS = 64;
-
-export function validatorFor(install: Install, packageHash: string): CompiledValidator {
-  // Two deployments running one package never share a validator.
-  const hash = install.urlHosts === undefined ? packageHash : `${packageHash}\n${hostsKey(install.urlHosts)}`;
-  let byCapabilities = validators.get(install.catalog);
-  if (!byCapabilities) {
-    byCapabilities = new WeakMap();
-    validators.set(install.catalog, byCapabilities);
-  }
-  let byHash = byCapabilities.get(install.capabilities);
-  if (!byHash) {
-    byHash = new Map();
-    byCapabilities.set(install.capabilities, byHash);
-  }
-  const known = byHash.get(hash);
-  if (known) {
-    byHash.delete(hash);
-    byHash.set(hash, known);
-    return known;
-  }
-  const validator = compileValidator(install);
-  byHash.set(hash, validator);
-  const oldest = byHash.keys().next();
-  if (byHash.size > MAX_VALIDATORS && !oldest.done) byHash.delete(oldest.value);
-  return validator;
-}
-
-function hostsKey(urlHosts: unknown): string {
-  try {
-    return JSON.stringify(urlHosts) ?? "";
-  } catch {
-    return ""; // Not JSON: the compile refuses it, so nothing is cached under this key.
-  }
-}
 
 /**
  * The host's answer to the sandbox's one JSON string (law 2): the text is parsed here, a failure list is

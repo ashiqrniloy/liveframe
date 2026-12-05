@@ -457,6 +457,12 @@ Adopter checklist:
 
 These are not registered breaks, but code that relied on the old behaviour notices them:
 
+- **`render()` returns a deeply frozen tree.** A successful `render()`, template build or reference runner render
+  freezes the tree it returns, including arrays and objects a widget passed as props, and the host no longer walks
+  it again at R9 (LF-31). A widget that keeps a prop container and changes it after returning, for example a
+  module-level array it refills on the next render, now throws `TypeError`: build a new container per render.
+  Code that edited a rendered tree in place builds a changed copy, or a patch, instead
+  ([spec §7.2](spec.md#72-the-sdk)).
 - **`starter.ui@2` declares its icon names.** Its `icon.name`, `button.icon` and `menuItem.icon` take only the
   eleven names its glyphs draw (`vocabulary.icons`: `check`, `close`, `plus`, `minus`, `alert`, `info`, `search`,
   `chevron-down`, `chevron-right`, `arrow-right`, `refresh`); any other name is `invalid-prop` at the prop, where

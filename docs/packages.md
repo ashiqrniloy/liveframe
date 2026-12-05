@@ -638,7 +638,7 @@ not permission to run widgets in a browser.
 ## Build a runner with the kit
 
 `@arnilo/liveframe/runner-kit` is the in-sandbox half of a runner, for a host that
-runs packages in its own sandbox. It has two pure functions and no host APIs; both
+runs packages in its own sandbox. It has pure functions and no host APIs; both
 reference runners use them.
 
 `linkPackage(code, resolve): Result<string>` prepares `pkg.code` for the sandbox's
@@ -681,6 +681,19 @@ To show several scenarios of one package, pack once and render each scenario wit
 its own inputs: the module loads once and the validator is cached, so there is no
 batch call to add. Validate each tree you receive on the host, whatever sandbox
 produced it.
+
+Validate it with `validatorFor({ catalog, capabilities, manifest, urlHosts? }, pkg.hash)`,
+where `pkg.hash` is the package's verified hash. It returns the one validator this copy of
+the library keeps for that package under those install documents, the same object
+`renderPlacement` uses at R9, so a tree your host half accepted is not walked a second
+time there, and a new viewer compiles nothing. A tree validated with any other validator,
+or passed on as parsed JSON, is walked again by the host.
+
+```ts
+import { validatorFor } from "@arnilo/liveframe/runner-kit";
+
+const tree = validatorFor({ ...install, manifest: pkg.manifest }, pkg.hash).validateTree(JSON.parse(text), { limits });
+```
 
 The kit is not an isolation boundary: it runs wherever you call it, with that
 realm's authority, and it never belongs in the browser. Isolation is your sandbox's
