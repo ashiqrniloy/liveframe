@@ -196,6 +196,8 @@ Viewers with equal inputs can share one render ([host guide](host.md#share-a-ren
 | `renderPlacement`, cache miss | 10.7 ms |
 | Of a shared render: the lookup, the framing and R9 | about 0.06 ms |
 
+An isolated runner's cost is mostly the sandbox, not the library. Inside the sandbox, the runner kit renders `agent-home` warm in 3.2–5.9 ms of CPU and with a new configuration (parse, compile, render) in 11–13 ms; the single-file bundle costs the same (`bench/runner-kit.bench.ts`). The QuickJS runner's warm render of the same widget is about 50 ms of wall time. Its `concurrency` option spreads renders across child processes: four children gave 2.3 to 4.9 times one child's renders per second (`bench/runner.bench.ts`; Bun 1.4.5, 16 logical CPUs, host load 12–27; both tables are in [Build a runner with the kit](packages.md#build-a-runner-with-the-kit) and [Choosing a runner](packages.md#choosing-a-runner)).
+
 ## Who owns what
 
 | Concern | Liveframe | Host | Author | Browser |

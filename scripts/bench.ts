@@ -43,6 +43,8 @@ export const stages: readonly Stage[] = [
   // Added by plan 049 Task 9a: the motion and `/dom` budgets are evaluated only on the production build.
   { file: "bench/motion.bench.ts", args: ["--production"], name: "motion-production" },
   { file: "bench/dom.bench.ts", args: ["--production"], name: "dom-production" },
+  // Added by plan 050 Task 7: the kit's own cost, with no sandbox.
+  { file: "bench/runner-kit.bench.ts" },
 ];
 
 /** Bench files that are not stages, with the reason. */

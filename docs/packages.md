@@ -583,6 +583,17 @@ const runner = await quickjsRunner({ concurrency: 4, reuse: "package", timeoutMs
 
 The runner then owns four children, each with its own queue, limits and memory, each killed and replaced on its own. A render goes to an idle child, then to the shortest queue; with `reuse: "package"` it prefers, among equals, a child that already holds the package's runtime, and `maxRuntimes` applies per child. `renderMany` spreads a batch across the children, and `close()` stops all of them. Measured (`bench/runner.bench.ts`): a second render asked for while one is held answers in 53 ms at `concurrency: 2`, against 473 ms at 1. One hostile widget now holds one child; as many held at once as there are children still stall the rest, so keep `timeoutMs` low for untrusted authors. Prove a pool of your own with `runnerSuite({ concurrent: true })`.
 
+Throughput, 48 renders started together on one runner with a deeply frozen install (`bench/runner.bench.ts`, 16 logical CPUs, load average 27 from other work, so absolute figures are low; wall time, renders per second):
+
+| `reuse` | Widget | `concurrency: 1` | 4 | 16 |
+|---|---|---:|---:|---:|
+| `"none"` | one node | 4.7 | 22.9 | 17.1 |
+| `"none"` | `agent-home` | 3.1 | 13.3 | 18.5 |
+| `"package"` | one node | 550 | 1,211 | 1,735 |
+| `"package"` | `agent-home` | 9.2 | 23.2 | 30.9 |
+
+Over two runs at load 20–27, four children gave 2.3 to 4.9 times one child's renders per second (the bench checks at least 2 on a host with 8 or more CPUs). The exception is the one-node widget with `reuse: "package"`, at 1.9 to 2.2 times: its render takes about 2 ms, mostly the host's own work. Sixteen children added much less than four did, and in some rows they were slower: the machine had few idle cores, and the host still validates every tree on its own thread, which more children do not spread. Size `concurrency` to the cores you can give the runner.
+
 ## Runner limits and ownership
 
 `Runner` and `RunnerOptions` are types from `/preview`. A custom runner implements
@@ -722,6 +733,33 @@ const tree = validatorFor({ ...install, manifest: pkg.manifest }, pkg.hash).vali
 The kit is not an isolation boundary: it runs wherever you call it, with that
 realm's authority, and it never belongs in the browser. Isolation is your sandbox's
 job.
+
+What the kit costs with no sandbox around it, so you can subtract it from your runner's
+total and see what your sandbox adds (`bench/runner-kit.bench.ts`; Bun 1.4.5, Linux, AMD
+Ryzen 9 PRO 7940HS, 16 logical CPUs, load average 12–14 from other work, so read the
+figures as upper bounds; CPU time, median of 9). "First" is a new configuration: parse
+the catalog, capabilities and manifest, compile the validator and render. "Warm" is a
+render on the cached validator.
+
+| Scenario | Nodes | First | Warm | Warm per node |
+|---|---:|---:|---:|---:|
+| A one-node widget | 1 | 2.1–2.7 ms | 0.010 ms | 10 µs |
+| `agent-home` / `ready` | 679 | 11–13 ms | 3.2–5.9 ms | 4.8–8.8 µs |
+| `agent-home` / `host-ready` | 123 | 2.4–5.3 ms | 0.94–0.99 ms | 7.6–8.1 µs |
+| `core-queue` / `full` | 473 | 4.3–5.4 ms | 2.0–2.9 ms | 4.3–6.2 µs |
+| `harness` / `ready` | 216 | 2.2–3.7 ms | 0.95–2.1 ms | 4.4–9.9 µs |
+
+`runner-kit.bundle.js` costs the same: across every scenario its warm renders summed to
+0.997 times the subpath's in an interleaved run (the bench's gate is 1.10). The QuickJS
+runner's warm `reuse: "package"` render of `agent-home` is about 50 ms on the same host,
+so almost all of it is the sandbox: the engine, the copy of inputs and tree across the
+process boundary, and the host's own validation.
+
+To measure your installed copy, check out the repository at the tag of your installed
+version, run `bun install` and `bun run build`, then run the bench without the source
+condition: `bun bench/runner-kit.bench.ts`. It then loads `@arnilo/liveframe/runner-kit`
+and `runner-kit.bundle.js` from `dist/`. With `--conditions liveframe:source` it measures
+the checkout's source and a bundle built from it.
 
 ### Embed the single-file bundle
 

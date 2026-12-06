@@ -111,6 +111,40 @@ Regenerate with `bun --conditions liveframe:source bench/runner.bench.ts` (secti
 - At 1 the second render waits for the kill (350 ms) and the replacement child's start; at 2 the other child answers it at once. The gate is that at 2 it answers in under the hold's `timeoutMs` (`budget`, wall): met.
 - The same run missed three older wall rows at this load (QuickJS agent-home 132.9 against 110 ms and 60.2 against 50 ms, recovery 318.4 against 300 ms). A side-by-side of the recovery loop against the Task 5 runner, nine rounds each, gave 283–307 ms for the old runner and 288–290 ms for this one, so the pool adds nothing to the single-child path.
 
+### Row 3 after Task 7 (2026-12-06): throughput and the kit alone
+
+Regenerate with `bun --conditions liveframe:source bench/runner.bench.ts` (section "quickjs throughput") and `bun --conditions liveframe:source bench/runner-kit.bench.ts`.
+
+**Throughput.** 48 renders started together on one runner, deeply frozen install, one warm-up round of 2 × `concurrency` renders first; wall time, renders per second. Load average 27 on 16 logical CPUs.
+
+| `reuse` | Widget | `concurrency: 1` | 4 | 16 | 4 over 1 |
+|---|---|---:|---:|---:|---:|
+| `"none"` | `smallest` | 4.7 | 22.9 | 17.1 | 4.9× |
+| `"none"` | `agent-home` | 3.1 | 13.3 | 18.5 | 4.3× |
+| `"package"` | `smallest` | 549.5 | 1,210.6 | 1,734.9 | 2.2× |
+| `"package"` | `agent-home` | 9.2 | 23.2 | 30.9 | 2.5× |
+
+A second run at load 20 to 40 gave, in the same order: 11.2 / 31.0 / 36.6 (2.8×), 5.0 / 12.1 / 15.5 (2.4×), 469.6 / 907.6 / 768.3 (1.9×) and 9.3 / 21.3 / 27.6 (2.3×).
+
+- The gate (4 over 1 at least 2, ratio class, on 8 or more CPUs) covers three rows: it held on both runs. `"package"` on `smallest` (1.9× and 2.2×) is reported, not gated: its render is about 2 ms, mostly the host's work on its one thread, which more children do not spread. The baseline is Task 5's page rows and Task 6's held-render row: at 1 the runner is the plan-031 single child.
+- At these loads 16 children added little over 4, and in two rows less than nothing; few cores were idle, and the host validates every tree on its main thread. The QuickJS medians in the same run (agent-home 192.7 ms `"none"`, 101.8 ms `"package"`) are about twice the quiet-host figures, so read the absolute rates as lower bounds.
+- One earlier run at load 35 failed a throughput render; the failure was not captured. The assertion now prints the failing result. Both runs above passed.
+
+**The kit alone.** `renderModule` from `/runner-kit` (source) and from a `runner-kit.bundle.js` built from the same source, every scenario of the five proof code packages and a one-node widget; median of 9 rounds, the two kits alternating; CPU time. Load average 12 to 14. "First" parses a new catalog, capabilities and manifest, compiles the validator and renders.
+
+| Scenario | Nodes | Module first / warm (ms) | Bundle first / warm (ms) | Warm µs per node |
+|---|---:|---|---|---:|
+| `smallest` | 1 | 2.70 / 0.010 | 2.07 / 0.010 | 10.3 |
+| `agent-home/ready` | 679 | 11.34 / 5.95 | 13.33 / 6.51 | 8.8–9.6 |
+| `agent-home/claim-failed` | 680 | 5.15 / 3.92 | 6.57 / 3.96 | 5.8 |
+| `core-queue/full` | 473 | 5.40 / 2.92 | 5.04 / 2.68 | 5.7–6.2 |
+| `rack-module/benchmark` | 236 | 2.81 / 1.33 | 2.62 / 1.29 | 5.5–5.6 |
+| `harness/ready` | 216 | 3.67 / 2.13 | 5.05 / 2.21 | 9.9–10.2 |
+
+- The bundle's warm CPU, summed over every scenario, is 0.997 times the module's (gate 1.10, ratio class). A first, non-interleaved run measured the module first and then the bundle and gave 1.118; the order, not the bundle, was the difference, so the bench alternates them.
+- Two runs at load 12 to 14 gave `agent-home/ready` warm 3.2 and 5.9 ms and first 13.0 and 11.3 ms. The budgets (CPU class) are 10 ms warm and 25 ms first, about twice that. The host was not quiet under plan 049's rule; a quiet run should tighten them.
+- The kit's warm `agent-home` render, 3–6 ms CPU, against the QuickJS runner's about 50 ms wall on a quieter host, puts most of an isolated render in the sandbox.
+
 ## Row 4: `applyPatch` with 200 operations on 5,000 rows (LF-38)
 
 2.36 ms CPU (load 8.9). The request's audit run recorded 6 ms.

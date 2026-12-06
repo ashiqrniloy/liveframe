@@ -32,6 +32,21 @@ const smallInputs = { params: {}, state: {}, context: {}, data: {}, actions: {} 
 // A render must outlive nothing: a long limit keeps a slow host from failing a measured render.
 const options = { ...renderOptions, timeoutMs: 5000 };
 
+// A deeply frozen install, as a host that follows `docs/packages.md` passes it: its configuration reaches a child once.
+const freeze = <T>(value: T): T => {
+  if (typeof value === "object" && value !== null) {
+    for (const entry of Object.values(value)) freeze(entry);
+    Object.freeze(value);
+  }
+  return value;
+};
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+const frozenInstall = {
+  ...options,
+  catalog: freeze(clone(renderOptions.catalog)),
+  capabilities: freeze(clone(renderOptions.capabilities)),
+};
+
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1] as number;
 const p95 = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length * 0.95)] as number;
 
@@ -147,19 +162,7 @@ console.log(
 // Plan 050 T4: the bytes the host sends the child per render of agent-home. A deeply frozen install's
 // configuration goes to a child once; an unfrozen one goes with every render, as before.
 {
-  const freeze = <T>(value: T): T => {
-    if (typeof value === "object" && value !== null) {
-      for (const entry of Object.values(value)) freeze(entry);
-      Object.freeze(value);
-    }
-    return value;
-  };
-  const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-  const frozen = {
-    ...options,
-    catalog: freeze(clone(renderOptions.catalog)),
-    capabilities: freeze(clone(renderOptions.capabilities)),
-  };
+  const frozen = frozenInstall;
   const spawn = Bun.spawn;
   let sent: number[] = [];
   Bun.spawn = ((...args: Parameters<typeof spawn>) => {
@@ -207,19 +210,7 @@ console.log(
 // `renderMany` does) and through one `renderMany`, on a frozen install. Median of 7 pages after 1 warm-up.
 const pages: Record<string, { render: number; renderMany: number }> = {};
 {
-  const freeze = <T>(value: T): T => {
-    if (typeof value === "object" && value !== null) {
-      for (const entry of Object.values(value)) freeze(entry);
-      Object.freeze(value);
-    }
-    return value;
-  };
-  const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-  const install = {
-    ...options,
-    catalog: freeze(clone(renderOptions.catalog)),
-    capabilities: freeze(clone(renderOptions.capabilities)),
-  };
+  const install = frozenInstall;
   const jobs = Array.from({ length: 12 }, (_, i) => ({
     pkg: agentHome,
     inputs: homeInputs as never,
@@ -257,6 +248,41 @@ const pages: Record<string, { render: number; renderMany: number }> = {};
     );
   }
 }
+
+// Plan 050 T7: throughput. N renders started together on one runner, renders per second at `concurrency` 1, 4 and
+// 16, on a frozen install. Wall time: reported, and gated only as a ratio (4 children at least twice 1) on a host with
+// 8 or more logical CPUs. One warm-up round of 2 x concurrency renders first, so every child has started.
+const THROUGHPUT_RENDERS = 48;
+const throughput: Record<string, number> = {};
+console.log(
+  `quickjs throughput (${THROUGHPUT_RENDERS} renders started together): reuse, surface, renders/s at concurrency 1, 4, 16`,
+);
+for (const reuse of ["none", "package"] as const)
+  for (const [surface, pkg, inputs] of [
+    ["smallest", smallest, smallInputs],
+    ["agent-home", agentHome, homeInputs],
+  ] as const) {
+    const line: string[] = [];
+    for (const concurrency of [1, 4, 16]) {
+      const runner = await quickjsRunner({ reuse, concurrency });
+      const round = async (count: number) => {
+        const results = await Promise.all(
+          Array.from({ length: count }, () => runner.render(pkg, inputs as never, frozenInstall)),
+        );
+        const failed = results.find((result) => !result.ok);
+        assert(!failed, `throughput render failed: ${JSON.stringify(failed)}`);
+      };
+      await round(2 * concurrency);
+      const start = performance.now();
+      await round(THROUGHPUT_RENDERS);
+      const perSecond = THROUGHPUT_RENDERS / ((performance.now() - start) / 1000);
+      runner.close();
+      throughput[`${reuse}.${surface}.${concurrency}`] = perSecond;
+      metric(`runner.quickjs.${reuse}.${surface}.concurrency${concurrency}.rendersPerSecond`, perSecond);
+      line.push(perSecond.toFixed(1).padStart(8));
+    }
+    console.log(`  ${reuse.padEnd(8)} ${surface.padEnd(10)} ${line.join(" ")}`);
+  }
 
 // Plan 033 T9: inProcessRunner warm overhead over direct `render()` in CPU time (budget <= 0.1 ms/render).
 let inProcessOverhead = 0;
@@ -350,3 +376,25 @@ for (const [reuse, figure] of Object.entries(pages))
     `quickjs ${reuse} twelve-widget page: renderMany ${figure.renderMany.toFixed(1)} ms is slower than 12 x render ${figure.render.toFixed(1)} ms`,
     "wall",
   );
+// A `reuse: "package"` render of `smallest` is about 2 ms, mostly the host's own work on its one thread, so more
+// children cannot double it (1.9 to 2.2 times measured): it is reported, not gated.
+const scaling = [
+  ["none", "smallest"],
+  ["none", "agent-home"],
+  ["package", "agent-home"],
+] as const;
+for (const [reuse, surface] of [...scaling, ["package", "smallest"] as const])
+  metric(
+    `runner.quickjs.${reuse}.${surface}.concurrency4Over1`,
+    (throughput[`${reuse}.${surface}.4`] as number) / (throughput[`${reuse}.${surface}.1`] as number),
+  );
+if (cpus().length >= 8)
+  for (const [reuse, surface] of scaling) {
+    const scale = (throughput[`${reuse}.${surface}.4`] as number) / (throughput[`${reuse}.${surface}.1`] as number);
+    budget(
+      scale >= 2,
+      `quickjs ${reuse} ${surface} throughput at concurrency 4 is ${scale.toFixed(2)} times concurrency 1, under 2`,
+      "ratio",
+    );
+  }
+else console.log(`quickjs throughput scaling not gated: ${cpus().length} logical CPUs, under 8`);
