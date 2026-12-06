@@ -1,0 +1,1420 @@
+[
+  {
+    "name": "a prop sets one member",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "next": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 2,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Revenue",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "prop",
+          "id": "root/chart",
+          "path": "/label",
+          "value": "Revenue"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a prop deletes one member",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "next": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 2,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "prop",
+          "id": "root/chart",
+          "path": "/label"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a splice appends one point to a nested array",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "next": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 2,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "splice",
+          "id": "root/chart",
+          "path": "/series/0/values",
+          "index": 3,
+          "remove": 0,
+          "items": [
+            4
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a splice replaces one point",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "next": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 2,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    9,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "splice",
+          "id": "root/chart",
+          "path": "/series/0/values",
+          "index": 1,
+          "remove": 1,
+          "items": [
+            9
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a splice removes a run",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "next": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 2,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "splice",
+          "id": "root/chart",
+          "path": "/series/0/values",
+          "index": 1,
+          "remove": 2
+        }
+      ]
+    }
+  },
+  {
+    "name": "adjacent inserted children are one insert of nodes",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "next": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 2,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          },
+          {
+            "id": "root/b",
+            "kind": "text",
+            "props": {
+              "text": "B"
+            }
+          },
+          {
+            "id": "root/c",
+            "kind": "text",
+            "props": {
+              "text": "C"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "insert",
+          "parent": "root",
+          "index": 2,
+          "nodes": [
+            {
+              "id": "root/b",
+              "kind": "text",
+              "props": {
+                "text": "B"
+              }
+            },
+            {
+              "id": "root/c",
+              "kind": "text",
+              "props": {
+                "text": "C"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "rejects a prop on an unknown node",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "prop",
+          "id": "root/none",
+          "path": "/label",
+          "value": "x"
+        }
+      ]
+    },
+    "error": {
+      "kind": "not-found",
+      "pointer": "/ops/0/id"
+    }
+  },
+  {
+    "name": "rejects a pointer that does not resolve",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "prop",
+          "id": "root/chart",
+          "path": "/series/7/name",
+          "value": "x"
+        }
+      ]
+    },
+    "error": {
+      "kind": "invalid-document",
+      "pointer": "/ops/0/path"
+    }
+  },
+  {
+    "name": "rejects a pointer that names a prototype key",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "prop",
+          "id": "root/chart",
+          "path": "/__proto__/polluted",
+          "value": true
+        }
+      ]
+    },
+    "error": {
+      "kind": "invalid-document",
+      "pointer": "/ops/0/path"
+    }
+  },
+  {
+    "name": "rejects a pointer of more than 8 segments",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "prop",
+          "id": "root/chart",
+          "path": "/a/b/c/d/e/f/g/h/i",
+          "value": 1
+        }
+      ]
+    },
+    "error": {
+      "kind": "invalid-document",
+      "pointer": "/ops/0/path"
+    }
+  },
+  {
+    "name": "rejects a pointer outside props",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "prop",
+          "id": "root/chart",
+          "path": "",
+          "value": {}
+        }
+      ]
+    },
+    "error": {
+      "kind": "invalid-document",
+      "pointer": "/ops/0/path"
+    }
+  },
+  {
+    "name": "rejects a splice of a value that is not an array",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "splice",
+          "id": "root/chart",
+          "path": "/label",
+          "index": 0,
+          "remove": 0
+        }
+      ]
+    },
+    "error": {
+      "kind": "invalid-document",
+      "pointer": "/ops/0/path"
+    }
+  },
+  {
+    "name": "rejects a splice index outside the array",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "splice",
+          "id": "root/chart",
+          "path": "/series/0/values",
+          "index": 4,
+          "remove": 0,
+          "items": [
+            1
+          ]
+        }
+      ]
+    },
+    "error": {
+      "kind": "invalid-document",
+      "pointer": "/ops/0/index"
+    }
+  },
+  {
+    "name": "rejects a splice that removes past the end",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "splice",
+          "id": "root/chart",
+          "path": "/series/0/values",
+          "index": 2,
+          "remove": 2
+        }
+      ]
+    },
+    "error": {
+      "kind": "invalid-document",
+      "pointer": "/ops/0/remove"
+    }
+  },
+  {
+    "name": "rejects an insert of no nodes",
+    "prev": {
+      "format": "liveframe/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "revision": 1,
+      "root": {
+        "id": "root",
+        "kind": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "root/chart",
+            "kind": "chart",
+            "props": {
+              "label": "Sales",
+              "type": "line",
+              "labels": [
+                "q1",
+                "q2",
+                "q3"
+              ],
+              "series": [
+                {
+                  "name": "a",
+                  "values": [
+                    1,
+                    2,
+                    3
+                  ]
+                },
+                {
+                  "name": "b",
+                  "values": [
+                    5,
+                    5,
+                    5
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "root/a",
+            "kind": "text",
+            "props": {
+              "text": "A"
+            }
+          }
+        ]
+      }
+    },
+    "patch": {
+      "format": "liveframe/tree-patch/1",
+      "catalogId": "test@1",
+      "surfaceId": "vectors",
+      "base": 1,
+      "revision": 2,
+      "ops": [
+        {
+          "op": "insert",
+          "parent": "root",
+          "index": 0,
+          "nodes": []
+        }
+      ]
+    },
+    "error": {
+      "kind": "invalid-document",
+      "pointer": "/ops/0/nodes"
+    }
+  }
+]

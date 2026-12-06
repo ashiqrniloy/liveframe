@@ -238,6 +238,12 @@ back as `previous`.
 - **Send the patch only to a client that can take it.** `patch.base` is
   `previous.revision`. Send it to a client whose last accepted revision is
   `base`; send the whole `tree` to anyone else.
+- **Finer patches are opt-in.** With `finePatches: true` on the wiring, the
+  patch changes one prop or splices one array (`prop` and `splice`) where that
+  is smaller than replacing the node, and inserts adjacent children in one
+  operation. A client older than 0.5.0 rejects those operations: leave the
+  option off, or send such a client the whole `tree`, until every client is on
+  0.5.0 or later.
 - **A revision floor.** If you can lose `previous` while a client stays connected
   (a restart), pass `revision: Date.now()` or a persisted counter on every call
   so the client does not ignore the first tree as stale (spec §11). With

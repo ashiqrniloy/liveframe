@@ -28,7 +28,7 @@ const FORMAT_KINDS = {
     "undeclared-action",
     "limit-exceeded",
   ],
-  "tree-patch": ["stale-patch", "not-found", "invalid-document", "duplicate-key"],
+  "tree-patch": ["stale-patch", "not-found", "invalid-document", "duplicate-key", "invalid-prop"],
   package: ["invalid-document", "limit-exceeded", "hash-mismatch", "forbidden-import"],
   placement: ["invalid-document"],
   "style-record": ["invalid-document"],

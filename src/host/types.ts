@@ -74,6 +74,11 @@ export type HostWiring<V> = {
    * `revision`. Sources are still read as each viewer first.
    */
   readonly renderCache?: RenderCache;
+  /**
+   * Send `prop`, `splice` and multi-node `insert` operations in R10's patch where they are smaller (spec §9.1).
+   * A client older than 0.5.0 rejects them: leave this off until every client is 0.5.0 or later.
+   */
+  readonly finePatches?: boolean;
   /** Receives a frozen event per decision; ids, kinds, reasons and errors, never values. A throw is contained. */
   readonly onEvent?: (event: HostEvent) => unknown;
 };

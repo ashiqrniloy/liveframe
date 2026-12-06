@@ -1,7 +1,7 @@
 import type { LiveframeError, Result } from "../errors.ts";
-import type { UiNode, UiTree } from "../formats/tree.ts";
+import type { Json, UiNode, UiTree } from "../formats/tree.ts";
 import { type PatchOp, type TreePatch, validateTreePatch } from "../formats/tree-patch.ts";
-import { realmError } from "../internal.ts";
+import { at, realmError } from "../internal.ts";
 import { difference } from "./difference.ts";
 
 /** One node of a tree's index: the node and its parent's id (`undefined` at the root). */
@@ -41,6 +41,92 @@ const failure = (kind: LiveframeError["kind"], pointer: string, message: string)
   ok: false,
   errors: [{ kind, pointer, message }],
 });
+
+type Props = UiNode["props"];
+type Container = Readonly<Record<string, Json>> | readonly Json[];
+type Fine = Extract<PatchOp, { op: "prop" | "splice" }>;
+/** Keys a pointer may not name, as element sections refuse them (LF-27). */
+const PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const INDEX = /^(0|[1-9][0-9]*)$/;
+const isContainer = (value: Json | undefined): value is Container => typeof value === "object" && value !== null;
+
+/** The member `key` names in a container, if it holds one. */
+function member(container: Container, key: string): Json | undefined {
+  if (!Array.isArray(container)) return Object.hasOwn(container, key) ? (container as Props)[key] : undefined;
+  return INDEX.test(key) && Number(key) < container.length ? container[Number(key)] : undefined;
+}
+
+/** A copy of `container` with `key` set to `value`, or without it when `value` is `undefined`. */
+function replaced(container: Container, key: string, value: Json | undefined): Container {
+  if (Array.isArray(container)) {
+    const copy = container.slice();
+    copy[Number(key)] = value as Json;
+    return copy;
+  }
+  if (value !== undefined) return { ...(container as Props), [key]: value };
+  const { [key]: _old, ...rest } = container as Props;
+  return rest;
+}
+
+/** The nodes an `insert` carries, in order. */
+const insertedBy = (op: Extract<PatchOp, { op: "insert" }>): readonly UiNode[] =>
+  "nodes" in op ? op.nodes : [op.node];
+
+/** `node` after a `set`, `prop` or `splice`: its id and children are kept. */
+function replacement(
+  node: UiNode,
+  op: Extract<PatchOp, { op: "set" | "prop" | "splice" }>,
+  at: string,
+): Result<UiNode> {
+  if (op.op !== "set") {
+    const props = editProps(node.props, op, at);
+    return props.ok ? { ok: true, value: { ...node, props: props.value } } : props;
+  }
+  const { op: _op, ...own } = op;
+  return { ok: true, value: node.children === undefined ? own : { ...own, children: node.children } };
+}
+
+/**
+ * `props` with a `prop` or `splice` operation applied, copying only the containers on its path (spec §9.1).
+ * The schema has checked the pointer's grammar and its 1 to 8 segments.
+ */
+function editProps(props: Props, op: Fine, at: string): Result<Props> {
+  const keys = op.path
+    .slice(1)
+    .split("/")
+    .map((key) => key.replaceAll("~1", "/").replaceAll("~0", "~"));
+  if (keys.some((key) => PROTOTYPE_KEYS.has(key)))
+    return failure("invalid-document", `${at}/path`, "Pointer names a prototype key");
+  const parents: Container[] = [props];
+  for (const key of keys.slice(0, -1)) {
+    const next = member(parents[parents.length - 1] as Container, key);
+    if (!isContainer(next)) return failure("invalid-document", `${at}/path`, "Pointer does not resolve");
+    parents.push(next);
+  }
+  const parent = parents[parents.length - 1] as Container;
+  const last = keys[keys.length - 1] as string;
+  const found = member(parent, last);
+  let value: Json | undefined;
+  if (op.op === "prop") {
+    const array = Array.isArray(parent);
+    if (array ? found === undefined : op.value === undefined && found === undefined)
+      return failure("invalid-document", `${at}/path`, "Pointer does not resolve");
+    if (array && op.value === undefined)
+      return failure("invalid-document", `${at}/path`, "Remove an array item with splice");
+    value = op.value;
+  } else {
+    if (!Array.isArray(found)) return failure("invalid-document", `${at}/path`, "Splice target is not an array");
+    if (op.index > found.length) return failure("invalid-document", `${at}/index`, "Index outside the array");
+    if (op.remove > found.length - op.index)
+      return failure("invalid-document", `${at}/remove`, "Removes past the end of the array");
+    const items = found.slice();
+    items.splice(op.index, op.remove, ...(op.items ?? []));
+    value = items;
+  }
+  for (let i = keys.length - 1; i >= 0; i--)
+    value = replaced(parents[i] as Container, keys[i] as string, value) as Json;
+  return { ok: true, value: value as Props };
+}
 
 /**
  * Apply structural edits atomically, sharing untouched subtrees. The base must be validated.
@@ -105,8 +191,8 @@ export function applyIndexed(
     }
     root = replacement;
   }
-  function add(node: UiNode, parentId: string) {
-    const pending: Entry[] = [{ node, parentId }];
+  function add(nodes: readonly UiNode[], parentId: string) {
+    const pending: Entry[] = nodes.map((node) => ({ node, parentId }));
     while (pending.length) {
       const entry = pending.pop();
       if (!entry) break;
@@ -133,17 +219,19 @@ export function applyIndexed(
   }
   function edit(op: PatchOp, entry: Entry, path: string): Result<void> {
     const node = current(entry);
-    if (op.op === "set") {
-      const { op: _op, ...own } = op;
-      update(entry, { ...own, ...(node.children !== undefined ? { children: node.children } : {}) });
+    if (op.op === "set" || op.op === "prop" || op.op === "splice") {
+      const replaced = replacement(node, op, path);
+      if (!replaced.ok) return replaced;
+      update(entry, replaced.value);
       return { ok: true, value: undefined };
     }
     if (op.op === "insert") {
       const children = node.children?.slice() ?? [];
       if (op.index > children.length) return failure("invalid-document", `${path}/index`, "Index outside children");
-      children.splice(op.index, 0, op.node);
+      const nodes = insertedBy(op);
+      children.splice(op.index, 0, ...nodes);
       update(entry, { ...node, children });
-      add(op.node, node.id);
+      add(nodes, node.id);
       return { ok: true, value: undefined };
     }
     {
@@ -189,7 +277,13 @@ export function applyIndexed(
  * i, the patched list holds the kept children in their old order minus the ones a move already took,
  * and `first` points at the first of them, so no array is spliced. Ids are unique in a valid tree.
  */
-function diffChildren(before: UiNode, after: UiNode, ops: PatchOp[], visit: (before: UiNode, after: UiNode) => void) {
+function diffChildren(
+  before: UiNode,
+  after: UiNode,
+  ops: PatchOp[],
+  visit: (before: UiNode, after: UiNode) => void,
+  fine: boolean,
+) {
   const prior = before.children ?? [];
   const wanted = new Set((after.children ?? []).map((child) => child.id));
   const retained = new Map(prior.map((child) => [child.id, child]));
@@ -200,12 +294,24 @@ function diffChildren(before: UiNode, after: UiNode, ops: PatchOp[], visit: (bef
   }
   const kept = ops.length === removes ? prior : prior.filter((child) => wanted.has(child.id));
   const moved = new Set<UiNode>();
+  // With `fine`, adjacent inserts become one insert of `nodes`: the last insert this loop pushed, while it is last.
+  let run: { op: PatchOp; readonly index: number; readonly nodes: UiNode[] } | undefined;
   let first = 0;
   for (const [i, child] of (after.children ?? []).entries()) {
     while (first < kept.length && moved.has(kept[first] as UiNode)) first++;
     const old = retained.get(child.id);
     if (!old) {
-      ops.push({ op: "insert", parent: after.id, index: i, node: child });
+      if (fine && run && ops[ops.length - 1] === run.op && run.index + run.nodes.length === i) {
+        run.nodes.push(child);
+        if (run.nodes.length === 2) {
+          run.op = { op: "insert", parent: after.id, index: run.index, nodes: run.nodes };
+          ops[ops.length - 1] = run.op;
+        }
+        continue;
+      }
+      const op: PatchOp = { op: "insert", parent: after.id, index: i, node: child };
+      ops.push(op);
+      run = { op, index: i, nodes: [child] };
       continue;
     }
     if (kept[first] === old) first++;
@@ -230,8 +336,80 @@ export function ownChanged(before: UiNode, after: UiNode): boolean {
   );
 }
 
-/** Diff validated, immutable SDK-form trees; send the whole tree if diffing fails. */
-export function diffTrees(prev: UiTree, next: UiTree): Result<TreePatch> {
+/** A pointer's segments: `prop` and `splice` reach at most this deep into `props`. */
+const MAX_SEGMENTS = 8;
+
+/** Where a props comparison puts the operations it finds. */
+type FineWalk = { readonly id: string; readonly ops: PatchOp[] };
+const same = (a: Json | undefined, b: Json | undefined) => difference(a, b) === undefined;
+/** Whether `b` replaces `a` as a container of the same shape that a pointer of `depth` segments may enter. */
+const enters = (a: Json | undefined, b: Json | undefined, depth: number): boolean =>
+  isContainer(a) &&
+  isContainer(b) &&
+  Array.isArray(a) === Array.isArray(b) &&
+  depth <= (Array.isArray(b) ? MAX_SEGMENTS : MAX_SEGMENTS - 1);
+
+/** Adds the operations from `a` to `b` at `path`; false when one would name a prototype key. */
+function compareProps(walk: FineWalk, a: Container, b: Container, path: string, depth: number): boolean {
+  return Array.isArray(a)
+    ? compareItems(walk, a, b as readonly Json[], path, depth)
+    : compareMembers(walk, a as Props, b as Props, path, depth);
+}
+
+/** One `splice` over the run between the equal prefix and suffix, or the one container that changed in place. */
+function compareItems(walk: FineWalk, a: readonly Json[], b: readonly Json[], path: string, depth: number): boolean {
+  const shorter = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < shorter && same(a[start], b[start])) start++;
+  let end = 0;
+  while (end < shorter - start && same(a[a.length - 1 - end], b[b.length - 1 - end])) end++;
+  const remove = a.length - start - end;
+  const items = b.slice(start, b.length - end);
+  if (remove === 1 && items.length === 1 && enters(a[start], items[0], depth + 1))
+    return compareProps(walk, a[start] as Container, items[0] as Container, at(path, start), depth + 1);
+  walk.ops.push({ op: "splice", id: walk.id, path, index: start, remove, ...(items.length ? { items } : {}) });
+  return true;
+}
+
+/** A `prop` per member deleted, added or replaced; a member of the same shape is entered. */
+function compareMembers(walk: FineWalk, was: Props, now: Props, path: string, depth: number): boolean {
+  for (const key of Object.keys(was)) {
+    if (Object.hasOwn(now, key)) continue;
+    if (PROTOTYPE_KEYS.has(key)) return false;
+    walk.ops.push({ op: "prop", id: walk.id, path: at(path, key) });
+  }
+  for (const key of Object.keys(now)) {
+    const kept = Object.hasOwn(was, key);
+    const value = now[key] as Json;
+    if (kept && same(was[key], value)) continue;
+    if (PROTOTYPE_KEYS.has(key)) return false;
+    if (!kept || !enters(was[key], value, depth + 1))
+      walk.ops.push({ op: "prop", id: walk.id, path: at(path, key), value });
+    else if (!compareProps(walk, was[key] as Container, value as Container, at(path, key), depth + 1)) return false;
+  }
+  return true;
+}
+
+/**
+ * The `prop` and `splice` operations that turn `before`'s props into `after`'s, when only props differ, no pointer
+ * names a prototype key, and they are smaller as JSON than `set`; otherwise `undefined`, and the caller sends `set`.
+ */
+function fineOps(before: UiNode, after: UiNode, set: PatchOp): PatchOp[] | undefined {
+  const { props: _before, children: _beforeChildren, ...ownBefore } = before;
+  const { props: _after, children: _afterChildren, ...ownAfter } = after;
+  if (difference(ownBefore, ownAfter) !== undefined) return undefined;
+  const walk: FineWalk = { id: after.id, ops: [] };
+  if (!compareProps(walk, before.props, after.props, "", 0)) return undefined;
+  return JSON.stringify(walk.ops).length < JSON.stringify([set]).length ? walk.ops : undefined;
+}
+
+/**
+ * Diff validated, immutable SDK-form trees; send the whole tree if diffing fails. With `fine`, a node whose props
+ * alone changed gets `prop` and `splice` operations when they are smaller than `set`, and adjacent inserted children
+ * one `insert` of `nodes`; a client older than 0.5.0 rejects those (spec §9.1).
+ */
+export function diffTrees(prev: UiTree, next: UiTree, options: { readonly fine?: boolean } = {}): Result<TreePatch> {
+  const fine = options.fine === true;
   for (const tree of [prev, next]) {
     const error = realmError(tree);
     if (error) return { ok: false, errors: [error] };
@@ -256,9 +434,12 @@ export function diffTrees(prev: UiTree, next: UiTree): Result<TreePatch> {
   function visit(before: UiNode, after: UiNode) {
     if (ownChanged(before, after)) {
       const { children: _children, ...own } = after;
-      ops.push({ op: "set", ...own });
+      const set: PatchOp = { op: "set", ...own };
+      const edits = fine ? fineOps(before, after, set) : undefined;
+      if (edits) ops.push(...edits);
+      else ops.push(set);
     }
-    if (before.children || after.children) diffChildren(before, after, ops, visit);
+    if (before.children || after.children) diffChildren(before, after, ops, visit, fine);
   }
   visit(prev.root, next.root);
   return {

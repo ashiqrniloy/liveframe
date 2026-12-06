@@ -781,7 +781,7 @@ function streamPatch(before: UiTree, after: UiTree): TreePatch | undefined {
 
 /**
  * Adds the operations from `before` to `after`, one node of the open path in both trees, or returns
- * false when they are not an append. New children follow the last old one.
+ * false when they are not an append. New children follow the last old one, in one insert.
  */
 function appended(before: UiNode, after: UiNode, ops: PatchOp[]): boolean {
   if (ownChanged(before, after)) {
@@ -791,8 +791,8 @@ function appended(before: UiNode, after: UiNode, ops: PatchOp[]): boolean {
   const next = after.children ?? [];
   const from = lastChild(before.children ?? [], next, ops);
   if (from === undefined) return false;
-  for (let i = from; i < next.length; i++)
-    ops.push({ op: "insert", parent: after.id, index: i, node: next[i] as UiNode });
+  if (next.length - from === 1) ops.push({ op: "insert", parent: after.id, index: from, node: next[from] as UiNode });
+  else if (next.length > from) ops.push({ op: "insert", parent: after.id, index: from, nodes: next.slice(from) });
   return true;
 }
 

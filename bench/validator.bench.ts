@@ -17,6 +17,7 @@ import {
   validateManifest,
   validateVocabulary,
 } from "../src/index.ts";
+import { catalog as starterCatalog } from "../packages/starter/src/catalog.ts";
 import { compileSchema, type SchemaSink } from "../src/validate/schema.ts";
 import { budget, metric, timed } from "./metrics.ts";
 
@@ -186,6 +187,64 @@ console.log(
   `diffTrees: 679 nodes, 50 rows, one row status per revision; 200 warm-ups, 1000 samples; median ${diffMedian.toFixed(4)} ms (<= 1.5 ms)`,
 );
 budget(diffMedian <= 1.5, "diffTrees exceeded 1.5 ms median", "wall");
+
+// Plan 050 Task 8 (LF-38): a one-point update of the starter `chart` at its caps (4 series of 100 values), sent as a
+// whole `set` and as the `splice` that `diffTrees(…, { fine: true })` emits. Bytes are counted; apply is CPU time.
+{
+  const chartProps = (last: number) => ({
+    label: "Throughput",
+    type: "line",
+    labels: Array.from({ length: 100 }, (_, i) => `t${i}`),
+    series: Array.from({ length: 4 }, (_, s) => ({
+      name: `series ${s}`,
+      values: Array.from({ length: 100 }, (_, i) => (s === 0 && i === 99 ? last : i * 1.5 + s)),
+    })),
+  });
+  const chartTree = (revision: number, last: number) => ({
+    format: "liveframe/1" as const,
+    catalogId: starterCatalog.catalogId,
+    surfaceId: "chart",
+    revision,
+    root: {
+      id: "root",
+      kind: "stack",
+      props: {},
+      children: [{ id: "root/chart", kind: "chart", props: chartProps(last) }],
+    },
+  });
+  const before = chartTree(1, 0);
+  const after = chartTree(2, 42);
+  const set = diffTrees(before, after);
+  const fine = diffTrees(before, after, { fine: true });
+  assert(set.ok && fine.ok);
+  assert.deepEqual(
+    fine.value.ops.map((op) => op.op),
+    ["splice"],
+  );
+  const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+  const setBytes = bytesOf(set.value);
+  const fineBytes = bytesOf(fine.value);
+  const applyCpu = (doc: TreePatch) => {
+    for (let i = 0; i < 200; i++) assert(applyPatch(before, doc).ok);
+    const batches = Array.from({ length: 5 }, () => timed(() => applyPatch(before, doc), 200).cpuMs);
+    return batches.sort((a, b) => a - b)[2] as number;
+  };
+  const setCpu = applyCpu(set.value);
+  const fineCpu = applyCpu(fine.value);
+  metric("chartPoint.setPatchBytes", setBytes);
+  metric("chartPoint.finePatchBytes", fineBytes);
+  metric("chartPoint.setApplyCpuMs", setCpu);
+  metric("chartPoint.fineApplyCpuMs", fineCpu);
+  console.log(
+    `chart one-point update at caps: set ${setBytes} B, apply ${setCpu.toFixed(4)} ms CPU; fine splice ${fineBytes} B, ` +
+      `apply ${fineCpu.toFixed(4)} ms CPU (bytes at most a tenth of the set's)`,
+  );
+  budget(
+    fineBytes * 10 <= setBytes,
+    `chart fine patch ${fineBytes} B is over a tenth of the set's ${setBytes} B`,
+    "count",
+  );
+}
 
 // Plan 022 Task 4: catalog-level work is reused across manifests; a first compile stays the cost.
 const catalogDocument = (await Bun.file(

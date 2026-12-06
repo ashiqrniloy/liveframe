@@ -363,8 +363,10 @@ Things to know:
   sending one per frame; the loop takes and sends per frame and not per change.
   Run end to end with its client (`validatePatched`, then the surface core), this
   loop streams a 4,003-node document in 4-character chunks in about 150 ms at one
-  frame per 1,024 characters, sending about 2.3 times the document's bytes
-  (`bench/stream-e2e.bench.ts` gates it under 500 ms and 2.5 times). Sending every
+  frame per 1,024 characters, sending about 1.34 times the document's bytes: a
+  take's new children go in one `insert` of `nodes` (spec §9.1), which a client
+  older than 0.5.0 rejects (`bench/stream-e2e.bench.ts` gates it under 500 ms and
+  1.5 times). Sending every
   change instead takes about 1 s and 4.4 times the bytes.
 
 ## Sources that may be pending

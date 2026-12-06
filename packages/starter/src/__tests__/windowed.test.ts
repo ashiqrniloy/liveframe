@@ -32,7 +32,7 @@ test("range_change_patch_holds_only_entering_and_leaving_rows", () => {
   expect(ops.length).toBeLessThanOrEqual(42);
   expect(ops.filter((op) => op.op === "set").map((op) => ("id" in op ? op.id : ""))).toEqual(["root"]);
   const removed = ops.flatMap((op) => (op.op === "remove" ? [op.id] : []));
-  const inserted = ops.flatMap((op) => (op.op === "insert" ? [op.node.id] : []));
+  const inserted = ops.flatMap((op) => (op.op === "insert" && "node" in op ? [op.node.id] : []));
   expect(removed.sort()).toEqual(Array.from({ length: 20 }, (_, i) => `root/${1000 + i}`).sort());
   expect(inserted.sort()).toEqual(Array.from({ length: 20 }, (_, i) => `root/${1200 + i}`).sort());
   expect(ops.some((op) => op.op === "move")).toBe(false);

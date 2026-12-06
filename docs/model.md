@@ -167,7 +167,7 @@ A streamed surface is gated end to end: the loop of [Draw agent JSON while it st
 
 | Row, 4,003 nodes (Bun 1.4.5, host load 16–18, wall time) | Total | Updates | Bytes sent |
 |---|---|---|---|
-| One take per 1,024 characters (gate: under 500 ms and 2.5 times the document) | 154 ms | 226 | 2.26× |
+| One take per 1,024 characters (gate: under 500 ms and 1.5 times the document) | 154 ms | 226 | 2.26×; 1.34× with the multi-node `insert` (plan 050 Task 8, load 36) |
 | A take after every change (recorded) | 1,018 ms | 4,002 | 4.36× |
 
 Each update still costs the client work that grows with the tree (the carried id index and id set are copied), so sending every change grows with the square of the document.

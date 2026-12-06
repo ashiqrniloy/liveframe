@@ -23,15 +23,15 @@ import { budget, metric } from "./metrics.ts";
 // The guide's clock is replaced by one counted in the text, so the figures do not depend on the host's load:
 // - everyChange: every push is a new frame, so each push that reports a change is taken and sent (the worst case).
 // - perFrame: one frame per 1,024 characters, about one 16 ms frame of a 64 KB/s source.
-// Gates at 4,003 nodes, on the per-frame row: the total under 500 ms and the bytes sent under 2.5 times the
-// document's (plan 050 tightens this to 1.5 times with its multi-node insert). The every-change row is recorded,
+// Gates at 4,003 nodes, on the per-frame row: the total under 500 ms and the bytes sent under 1.5 times the
+// document's (plan 050 Task 8: the new children of a frame go in one multi-node insert). The every-change row is recorded,
 // not gated: each of its 4,002 updates still costs work that grows with the tree (the carried id index and id
 // set are copied, and the growing list's children are compared by identity), so its total grows with the square
 // of the document; plan 050 owns that cost. The 1,003-node rows show the growth.
 const CHUNK = 4;
 const FRAME_CHARS = 1_024;
 const BUDGET_MS = 500;
-const BYTES_BUDGET = 2.5;
+const BYTES_BUDGET = 1.5;
 const GATED = 4_003;
 
 const arg = (name: string) => {

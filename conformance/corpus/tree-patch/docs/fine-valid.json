@@ -1,0 +1,42 @@
+{
+  "format": "liveframe/tree-patch/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "base": 1,
+  "revision": 2,
+  "ops": [
+    {
+      "op": "prop",
+      "id": "root/text",
+      "path": "/text",
+      "value": "Patched"
+    },
+    {
+      "op": "prop",
+      "id": "root/button",
+      "path": "/label",
+      "value": "Go"
+    },
+    {
+      "op": "insert",
+      "parent": "root",
+      "index": 2,
+      "nodes": [
+        {
+          "id": "root/x",
+          "kind": "text",
+          "props": {
+            "text": "X"
+          }
+        },
+        {
+          "id": "root/y",
+          "kind": "text",
+          "props": {
+            "text": "Y"
+          }
+        }
+      ]
+    }
+  ]
+}

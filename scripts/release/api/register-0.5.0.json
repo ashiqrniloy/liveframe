@@ -35,9 +35,9 @@
     "subpath": "./host",
     "name": "HostWiring",
     "change": "widened",
-    "reason": "Adds the optional `admit(pkg, viewer)` hook: the app admits each verified package and library identity before any runner call, state write or dispatch; anything but `true` refuses the load as `not-admitted` (LF-19). Adds the optional `renderCache`: a `renderCache()` value that shares one render among viewers with equal render inputs (LF-29).",
+    "reason": "Adds the optional `admit(pkg, viewer)` hook: the app admits each verified package and library identity before any runner call, state write or dispatch; anything but `true` refuses the load as `not-admitted` (LF-19). Adds the optional `renderCache`: a `renderCache()` value that shares one render among viewers with equal render inputs (LF-29). Adds the optional `finePatches`: R10's patch carries `prop`, `splice` and multi-node `insert` operations where they are smaller; a client older than 0.5.0 rejects them (LF-38).",
     "hostAction": "None.",
-    "task": "043 T6, 050 T3"
+    "task": "043 T6, 050 T3, 050 T8"
   },
   {
     "subpath": ".",
@@ -392,6 +392,14 @@
     "task": "044 T7"
   },
   {
+    "subpath": "./conformance/patch/*",
+    "name": "conformance/patch/fine.json",
+    "change": "added",
+    "reason": "Vectors for `diffTrees(prev, next, { fine: true })` and `applyPatch` with `prop`, `splice` and `insert` of `nodes`, and one rejection per malformed case with its kind and pointer (LF-38).",
+    "hostAction": "None.",
+    "task": "050 T8"
+  },
+  {
     "subpath": "./conformance/react",
     "name": "BrowserFixtures",
     "change": "changed",
@@ -682,6 +690,22 @@
     "task": "046 T3"
   },
   {
+    "subpath": ".",
+    "name": "PatchOp",
+    "change": "widened",
+    "reason": "Adds `prop` (set or, without `value`, delete the value at a JSON Pointer of 1 to 8 segments inside a node's `props`) and `splice` (remove `remove` items of the array at `path` from `index` and insert `items`), and an `insert` that carries `nodes` in place of `node` (LF-38). `applyPatch` refuses a pointer that does not resolve or names `__proto__`, `constructor` or `prototype`, a splice of a non-array, and an index or count outside the array, as `invalid-document`.",
+    "hostAction": "Code that reads patch operations handles `prop`, `splice` and `insert` with `nodes`; nothing changes for code that only passes patches to `applyPatch` or `validatePatched`.",
+    "task": "050 T8"
+  },
+  {
+    "subpath": ".",
+    "name": "diffTrees",
+    "change": "widened",
+    "reason": "Takes an optional third argument `{ fine?: boolean }`. With `fine: true`, a node whose props alone changed gets `prop` and `splice` operations when they are smaller than its `set`, and adjacent inserted children one `insert` of `nodes`; without it the output is byte-identical (LF-38).",
+    "hostAction": "None.",
+    "task": "050 T8"
+  },
+  {
     "subpath": "./sdk",
     "name": "ElementStream",
     "change": "changed",
@@ -785,9 +809,9 @@
     "subpath": "./schemas/*",
     "name": "tree-patch.json",
     "change": "widened",
-    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (LF-48).",
+    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (LF-48). An operation may be `prop` (`{ op, id, path, value? }`) or `splice` (`{ op, id, path, index, remove, items? }`), with `path` a JSON Pointer of 1 to 8 segments inside the node's `props`, and `insert` may carry `nodes` (at least one) in place of `node` (LF-38).",
     "hostAction": "None.",
-    "task": "047 T3, 047 T6"
+    "task": "047 T3, 047 T6, 050 T8"
   },
   {
     "subpath": ".",

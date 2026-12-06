@@ -162,6 +162,22 @@ The chart has 4 series of 100 values, and one value changes.
 
 The fine operation would cut the bytes by 12.8 times. Apply time is already small.
 
+### Row 5 after Task 8 (2026-12-06)
+
+`bench/validator.bench.ts` "chart one-point update at caps": the same chart, the last value of the first series changed, diffed by `diffTrees` with and without `{ fine: true }`; apply is `applyPatch`, CPU time, median of 5 batches of 200. Load average 26 to 40.
+
+| Measure | Value |
+|---|---:|
+| Patch bytes, whole `set` | 2,648 |
+| Patch bytes, `splice` from `diffTrees(…, { fine: true })` | 207 |
+| `applyPatch` of the `set` | 0.201 ms CPU |
+| `applyPatch` of the `splice` | 0.043 ms CPU |
+
+- The bytes match the proposal. The gate (count class) is the fine patch at most a tenth of the `set`.
+- The `set` applies slower than in Task 1's row (0.096 ms) only because the host was busier; the `splice` checks one small array where the `set` checks the whole props in the patch schema.
+- The stream's per-frame row (`streamE2e.4003.perFrame.patchBytesRatio`) fell from 2.26 to 1.34 times the document with the multi-node `insert`, and its gate tightened from 2.5 to 1.5 (load 36). The every-change row (4.36 times, 2.7 s at that load) is Task 9's.
+- `diffTrees` and `applyPatch` without the option, on the 679-node fixture, matched the unchanged tree run alternately at the same load (1.29–1.56 ms against 1.46–1.53 ms; 0.24–0.30 ms against 0.28–0.29 ms). A first draft with two `insert` alternatives in the patch schema's `oneOf` turned off the checker's dispatch on `op` for every operation; the shipped schema has one alternative per `op`.
+
 ## Row 6: copies in a one-row `validatePatched` at 4,994 nodes (2026-12-04 audit)
 
 The tree is the cap queue of `bench/fixtures/scale.ts`. Each patch is chained on the one before.

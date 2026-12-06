@@ -568,6 +568,15 @@ A patch may carry `focus`: a node id sets the tree's mark, `null` clears it, and
 
 Operations address node ids and run in order: `set` replaces kind, props and optional variant/style/events/when/bind, deleting omitted optional fields and preserving id/children; `insert` carries `{ parent, index, node }` and accepts zero through current child count; `remove` carries `{ id }` and omits children when the last is removed; `move` carries `{ id, index }` within the current parent, with the index measured after detachment. Root set is allowed; root removal/move is rejected. Parent changes require remove plus insert with new key-path ids. Inserted descendants are immediately addressable; removed descendants cease to be targets.
 
+Three finer operations change less than a whole node (0.5.0; a 0.4.x reader rejects them). `insert` may carry `nodes`, one or more subtrees inserted in order from `index`, in place of `node`. `prop` carries `{ id, path, value? }` and sets the value at `path`, a JSON Pointer of 1 to 8 segments inside the node's `props` (`/series/0/name`), or deletes it when `value` is absent. `splice` carries `{ id, path, index, remove, items? }` and replaces `remove` items of the array at `path` from `index` with `items`:
+
+```ts
+// One new point on the first series of a chart: about 200 bytes, where a `set` of the node at 4 × 100 values is 2,648.
+{ op: "splice", id: "root/chart", path: "/series/0/values", index: 100, remove: 0, items: [42] }
+```
+
+Every segment but the last must name an existing member or item. A pointer that does not resolve, a segment `__proto__`, `constructor` or `prototype`, a `splice` of a non-array and an index or count outside the array are `invalid-document` at the operation's `/path`, `/index` or `/remove`. Array items are removed only by `splice`. The result is validated like any other, so a fine operation cannot pass the prop's schema, its bounds or its URL rules.
+
 `applyPatch` returns `stale-patch` for a wrong surface or base revision, `not-found` for an absent target/parent, and `invalid-document` for malformed patches, catalog mismatch, invalid indexes or root removal/move. An ambiguous duplicate target is `duplicate-key`; otherwise full-tree validation rejects duplicates and checks catalog rules and destination key paths. Application is atomic and never returns a partial result.
 
 **Validate the complete result before accepting or serving it.** Application is structural only; renderer arrival validation remains independent. `checkOffered` uses the accepted patched revision and rejects superseded origins. On failure retain the accepted tree and request a whole tree. A host must never reuse one catalog/surface/revision for different content; patches carry no content hash.
@@ -584,6 +593,8 @@ send(result.ok ? result.value : rendered);
 ```
 
 Diffs compare JSON objects independent of property insertion order and arrays in order. At each retained parent in next-tree preorder: set changed own fields, remove absent children in reverse sibling order, then insert or move children left to right and recurse. Inserted and removed subtrees need no descendant ops. Parent changes use removal and insertion with new key-path ids. Canonical JSON is deterministic; a minimal edit script is not promised. [Patch vectors](conformance.md#tree-diff-vectors) pin the order.
+
+`diffTrees(prev, next, { fine: true })` emits the finer operations: a node whose props alone changed gets `prop` and `splice` operations when they are smaller as JSON than its `set` (an array is spliced over the run between its equal prefix and suffix), and adjacent inserted children one `insert` of `nodes`. Without the option the output is byte-identical to 0.4.x. Send fine patches only to clients on 0.5.0 or later; `renderPlacement` does so when `HostWiring.finePatches` is true.
 
 ## Element JSON
 

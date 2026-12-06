@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   checkOffered,
   compileValidator,
+  diffTrees,
   type Json,
   type LiveframeError,
   obj,
@@ -204,6 +205,17 @@ test("patch_when_previous_matches_whole_tree_otherwise", async () => {
   expect(second.served.state).toEqual({ label: "second" });
   const other = drawn(await renderPlacement({ ...args, surfaceId: "elsewhere", previous: second.served }));
   expect(other.patch).toBeUndefined();
+});
+
+test("fine_patches_are_sent_only_on_opt_in", async () => {
+  for (const finePatches of [undefined, false, true]) {
+    const args = base(await installed({}, {}), spyRunner(), finePatches === undefined ? {} : { finePatches });
+    const first = drawn(await renderPlacement(args));
+    const second = drawn(await renderPlacement({ ...args, state: { label: "second" }, previous: first.served }));
+    const fine = finePatches === true;
+    expect(second.patch).toEqual(value(diffTrees(first.served.tree, second.served.tree, { fine })));
+    expect(second.patch?.ops.some((op) => op.op === "prop" || op.op === "splice")).toBe(fine);
+  }
 });
 
 test("resolver_failure_becomes_outcome_envelope", async () => {

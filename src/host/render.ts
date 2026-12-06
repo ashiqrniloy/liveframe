@@ -571,7 +571,10 @@ async function finish<V>(args: RenderArgs<V>, prepared: Prepared, results: unkno
     }
 
     // R10. A patch when the last tree is comparable; a failure to diff simply means "send the whole tree".
-    const patch = previous && comparable(previous, tree) ? diffTrees(previous.tree, tree) : undefined;
+    const patch =
+      previous && comparable(previous, tree)
+        ? diffTrees(previous.tree, tree, { fine: args.finePatches === true })
+        : undefined;
 
     // R11. The host stores `served` as `previous`; the rest belongs to this call.
     const served: Served = {
