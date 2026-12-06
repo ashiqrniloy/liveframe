@@ -149,6 +149,38 @@ A second run at load 20 to 40 gave, in the same order: 11.2 / 31.0 / 36.6 (2.8×
 
 2.36 ms CPU (load 8.9). The request's audit run recorded 6 ms.
 
+### Rows 4 and 6 after Task 9 (2026-12-06)
+
+The result of a patch takes the base's index and id sets and changes them in place; each changed parent's children are copied once per application. Interleaved A/B against the commit before (`timeout 3600 bun bench/ab.ts HEAD bench/patched.bench.ts --runs 5` and `bench/validator.bench.ts --runs 4`), medians, CPU time, load 15 to 37. The two controls were outside their band, so only the large ratios are read.
+
+| Row | Before | After | After / before [95%] |
+|---|---:|---:|---|
+| `patched.accept4900.cpuMs`, one-row `validatePatched` and `core.accept` at 4,900 nodes | 1.162 ms | 0.465 ms | 0.402 [0.346, 0.925] |
+| 100 chained one-row `applyPatch` at 4,900 nodes, in all | 100.5 ms | 8.0 ms | 0.078 [0.064, 0.087] |
+| 200 operations on 5,000 rows, one base again and again | 3.83 ms | 2.45 ms | 0.495 [0.420, 1.221] |
+| `applyPatch.medianMs`, 679 nodes, one row (wall) | 0.241 ms | 0.091 ms | 0.380 [0.299, 0.484] |
+
+- **Row 4's shape changed.** Applying one patch again and again to one base now rebuilds the base's index each time (the result took it), about 3 ms of a 4.6 ms run at load 15, where the copy used to be about 0.1 ms. A client applies each patch to the last result, so `bench/validator.bench.ts` gates the chained form, `applyPatch.ops200rows5000.cpuMs`, at 2 ms (1.32 ms at load 15, 2.59 at load 27), and records the same-base form as `applyPatch.ops200rows5000.sameBaseCpuMs` (4.6 ms).
+- **One index for a chain.** `applyPatch.chain100at4900.cpuMs` includes the first index build; a count gate checks that the last result holds the first tree's index map.
+- **Gate.** `bench/patched.bench.ts`'s budget tightened from 1 to 0.75 ms. Single runs gave 0.27 ms at load 19 and 0.54 to 0.87 ms at load 46 to 48, so the gate can miss on a host that busy, as the 1 ms gate did before this task (1.16 to 1.39 ms at load 35).
+- **The chart rows** (`chartPoint.*ApplyCpuMs`, one base applied again) were inconclusive in the A/B: a two-node rebuild is negligible.
+- **The rest of `bench/validator.bench.ts`.** `ab.ts` called the run `fail` on a gated row this task does not reach (the compile, `validateCatalog` and per-node rows), with every control outside its band; those paths did not change.
+
+### The stream rows after Task 9 (2026-12-06)
+
+Single runs, before at load 20 to 22 and after at load 13 to 14 (`bench/stream-e2e.bench.ts`, `bench/stream-loop.bench.ts`).
+
+| Row | Before | After |
+|---|---:|---:|
+| `streamE2e.4003.everyChange.ms` (4,002 updates) | 2,682 ms (client 2,315) | 965 ms (client 783) |
+| `streamE2e.4003.perFrame.ms` | 299 ms | 152 ms |
+| `streamLoop.coalesced.4003`, per update | 8.9 ms (7 updates, client 62 ms) | 7.4 ms (6 updates, client 45 ms) |
+| `streamLoop.perTree.4003` (client `applyPatch` then a whole walk) | 30.7 s | 14.4 s |
+
+- **The every-change row is not gated under 500 ms.** A profile of the run after the change (`bun --cpu-prof … bench/stream-e2e.bench.ts`) puts what is left that grows with the list in three places: `validatePatched`'s per-child identity passes over the growing parent (`leaveChildren`, `classify` with `queueMoved`, `arriveChildren`: about 24% of samples), the surface core's (`drawnItems`, `subtreeOf`, `shareNodes`: about 20%, plan 057's area), and the one copy of the growing children array per apply (`own` and `splice`: about 8%, which an immutable tree needs). Removing the first share alone leaves the row near 730 ms, so it stays recorded. Skipping an append's in-place prefix in both sets of passes goes to Task 10's sweep.
+- The coalesced row's first suspect, a slice of the long child array per insert, is now one copy per application; its per-update cost is within noise of plan 046's 7 to 14 ms.
+- Plan 057's `bench/surface-cost.bench.ts` does not exist yet, so its one-row update rows have no before figure here; plan 057 sets that budget.
+
 ## Row 5: one-point update of the starter `chart` at its caps (LF-38)
 
 The chart has 4 series of 100 values, and one value changes.

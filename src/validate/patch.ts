@@ -8,17 +8,26 @@ import { difference } from "./difference.ts";
 export type Entry = { readonly node: UiNode; readonly parentId: string | undefined };
 /** A tree's nodes by id. An id more than one node holds maps to all of them; a validated tree has none. */
 export type TreeIndex = ReadonlyMap<string, Entry | readonly Entry[]>;
-type Index = Map<string, Entry | readonly Entry[]>;
-const entriesOf = (found: Entry | readonly Entry[] | undefined): readonly Entry[] =>
+type Found = Entry | readonly Entry[];
+type Index = Map<string, Found>;
+const entriesOf = (found: Found | undefined): readonly Entry[] =>
   found === undefined ? [] : "node" in found ? [found] : found;
-function put(index: Index, entry: Entry): void {
+/** Indexes that have held an id for two nodes: an index carried through them may not be exact. */
+const ambiguous = new WeakSet<Index>();
+/** Adds `entry` through `write`; an id already held becomes a list and marks the index ambiguous. */
+function put(
+  index: Index,
+  entry: Entry,
+  write: (id: string, found: Found) => void = (id, found) => index.set(id, found),
+): void {
   const found = index.get(entry.node.id);
-  index.set(entry.node.id, found === undefined ? entry : [...entriesOf(found), entry]);
+  if (found !== undefined) ambiguous.add(index);
+  write(entry.node.id, found === undefined ? entry : [...entriesOf(found), entry]);
 }
 
-const indexes = new WeakMap<UiTree, TreeIndex>();
-/** @internal A tree's index, built once on first use and kept while the tree lives. */
-export function indexTree(tree: UiTree): TreeIndex {
+const indexes = new WeakMap<UiTree, Index>();
+/** The index of `tree`, built once on first use and kept while the tree lives or until an apply hands it on. */
+function indexOf(tree: UiTree): Index {
   const cached = indexes.get(tree);
   if (cached) return cached;
   const index: Index = new Map();
@@ -32,6 +41,8 @@ export function indexTree(tree: UiTree): TreeIndex {
   indexes.set(tree, index);
   return index;
 }
+/** @internal A tree's index, built once on first use and kept while the tree lives. */
+export const indexTree = (tree: UiTree): TreeIndex => indexOf(tree);
 
 /** The node with `id` in a validated tree, whose ids are unique; the index is shared with `applyPatch`. */
 export function findNode(tree: UiTree, id: string): UiNode | undefined {
@@ -135,25 +146,30 @@ function editProps(props: Props, op: Fine, at: string): Result<Props> {
  */
 export function applyPatch(base: UiTree, patch: unknown): Result<UiTree> {
   const applied = applyIndexed(base, patch);
-  return applied.ok ? { ok: true, value: applied.value.tree } : applied;
+  if (!applied.ok) return applied;
+  // An exact index describes the result as a walk would, so the result keeps it and the base rebuilds its own.
+  applied.value.settle(applied.value.exact);
+  return { ok: true, value: applied.value.tree };
 }
 
-/**
- * @internal Keep `index` as the index of `tree`. Only for an index `applyIndexed` carried to a tree whose ids
- * a validator has proved unique, so it describes that tree exactly and `applyPatch` need not rebuild it.
- */
-export function keepIndex(tree: UiTree, index: TreeIndex): void {
-  indexes.set(tree, index);
-}
+/** @internal An applied patch whose index is still in hand: the caller settles it once, before anything reads it. */
+export type Applied = {
+  readonly tree: UiTree;
+  /** What the base's index held for `id` before the application: a view of the base for the caller's checks. */
+  readonly baseEntry: (id: string) => Entry | readonly Entry[] | undefined;
+  /** Whether the carried index is exactly the tree's: no id was held by two nodes at any point. */
+  readonly exact: boolean;
+  /** `true` hands the base's index to the tree; `false` gives it back to the base as it was. */
+  readonly settle: (keep: boolean) => void;
+};
 
 /**
- * @internal `applyPatch`, also returning the base's index carried to the result: each touched entry points at
- * its replacement, inserted entries are added and removed ones deleted. Exact when the result's ids are unique.
+ * @internal `applyPatch`, carrying the base's index to the result in place instead of copying it: each touched
+ * entry points at its replacement, inserted entries are added and removed ones deleted, and each change is logged
+ * so the base's index can be given back. Until `settle`, the index is the result's, and the base is read through
+ * `baseEntry`. A failed application gives it back before returning. Exact when the result's ids are unique.
  */
-export function applyIndexed(
-  base: UiTree,
-  patch: unknown,
-): Result<{ readonly tree: UiTree; readonly index: TreeIndex }> {
+export function applyIndexed(base: UiTree, patch: unknown): Result<Applied> {
   const error = realmError(base);
   if (error) return { ok: false, errors: [error] };
   const checked = validateTreePatch(patch);
@@ -163,10 +179,23 @@ export function applyIndexed(
   if (doc.base !== base.revision) return failure("stale-patch", "/base", "Patch base revision differs from tree");
   if (doc.catalogId !== base.catalogId)
     return failure("invalid-document", "/catalogId", "Patch catalog differs from base");
-  // Each application owns its index map; cached entries always describe the original tree.
-  const index: Index = new Map(indexTree(base));
+  const index = indexOf(base);
+  const wasAmbiguous = ambiguous.has(index);
+  /** The base's value of each id the application changed, so the work to give the index back grows with the patch. */
+  const previous = new Map<string, Found | undefined>();
+  function write(id: string, found: Found | undefined) {
+    if (!previous.has(id)) previous.set(id, index.get(id));
+    if (found === undefined) index.delete(id);
+    else index.set(id, found);
+  }
+  function restore() {
+    for (const [id, found] of previous) found === undefined ? index.delete(id) : index.set(id, found);
+    if (!wasAmbiguous) ambiguous.delete(index);
+  }
   const replacements = new Map<Entry, UiNode>();
   const current = (entry: Entry) => replacements.get(entry) ?? entry.node;
+  /** Nodes this application made. Their children arrays are its own too, so it changes them in place. */
+  const made = new Set<UiNode>();
   /** The entry whose node holds `node` as a child. Only a base with duplicate ids needs the containment test. */
   function parentOf(entry: Entry, node: UiNode): Entry | undefined {
     if (entry.parentId === undefined) return undefined;
@@ -175,6 +204,7 @@ export function applyIndexed(
     return found.find((candidate) => current(candidate).children?.includes(node));
   }
   let root = base.root;
+  /** Puts `node` in `entry`'s place. Each ancestor is copied once per application, after that changed in place. */
   function update(entry: Entry, node: UiNode) {
     let old = current(entry);
     replacements.set(entry, node);
@@ -182,21 +212,39 @@ export function applyIndexed(
     let replacement = node;
     for (let parent = parentOf(child, old); parent; parent = parentOf(child, old)) {
       const before = current(parent);
-      const children = (before.children ?? []).slice();
-      for (let at = children.indexOf(old); at >= 0; at = children.indexOf(old, at + 1)) children[at] = replacement;
+      // A node this application made is already in the result, and so is every ancestor of it.
+      if (made.has(before)) {
+        swap(before.children as UiNode[], old, replacement);
+        return;
+      }
+      const children = swap((before.children ?? []).slice(), old, replacement);
       replacement = { ...before, children };
+      made.add(replacement);
       old = before;
       replacements.set(parent, replacement);
       child = parent;
     }
     root = replacement;
   }
+  /** `entry`'s node as one this application made, with its own children array, copied at most once. */
+  function own(entry: Entry): Working {
+    const node = current(entry);
+    if (made.has(node)) {
+      const working = node as unknown as Working;
+      working.children ??= [];
+      return working;
+    }
+    const copy = { ...node, children: node.children?.slice() ?? [] };
+    update(entry, copy);
+    made.add(copy);
+    return copy;
+  }
   function add(nodes: readonly UiNode[], parentId: string) {
     const pending: Entry[] = nodes.map((node) => ({ node, parentId }));
     while (pending.length) {
       const entry = pending.pop();
       if (!entry) break;
-      put(index, entry);
+      put(index, entry, write);
       for (const child of entry.node.children ?? []) pending.push({ node: child, parentId: entry.node.id });
     }
   }
@@ -206,8 +254,7 @@ export function applyIndexed(
       const target = pending.pop();
       if (!target) break;
       const rest = entriesOf(index.get(target.node.id)).filter((value) => value !== target);
-      if (rest.length) index.set(target.node.id, rest.length === 1 ? (rest[0] as Entry) : rest);
-      else index.delete(target.node.id);
+      write(target.node.id, rest.length === 0 ? undefined : rest.length === 1 ? (rest[0] as Entry) : rest);
       // Each child is one entry; two entries alike in node and parent stand for the same place.
       for (const child of current(target).children ?? []) {
         const found = entriesOf(index.get(child.id)).find(
@@ -222,54 +269,102 @@ export function applyIndexed(
     if (op.op === "set" || op.op === "prop" || op.op === "splice") {
       const replaced = replacement(node, op, path);
       if (!replaced.ok) return replaced;
+      // The replacement keeps the node's children array, which is this application's own when the node is.
+      if (made.has(node)) made.add(replaced.value);
       update(entry, replaced.value);
       return { ok: true, value: undefined };
     }
     if (op.op === "insert") {
-      const children = node.children?.slice() ?? [];
-      if (op.index > children.length) return failure("invalid-document", `${path}/index`, "Index outside children");
+      if (op.index > (node.children?.length ?? 0))
+        return failure("invalid-document", `${path}/index`, "Index outside children");
       const nodes = insertedBy(op);
-      children.splice(op.index, 0, ...nodes);
-      update(entry, { ...node, children });
+      own(entry).children.splice(op.index, 0, ...nodes);
       add(nodes, node.id);
       return { ok: true, value: undefined };
     }
-    {
-      const parentEntry = parentOf(entry, node);
-      if (!parentEntry) return failure("invalid-document", `${path}/id`, "Cannot remove or move root");
-      const parent = current(parentEntry);
-      const children = [...(parent.children ?? [])];
-      const position = children.indexOf(node);
-      if (op.op === "move" && op.index >= children.length)
-        return failure("invalid-document", `${path}/index`, "Index outside remaining children");
-      if (op.op === "move" && op.index === position) return { ok: true, value: undefined };
-      children.splice(position, 1);
-      if (op.op === "move") children.splice(op.index, 0, node);
-      else remove(entry);
-      const { children: _children, ...own } = parent;
-      update(parentEntry, children.length ? { ...own, children } : own);
+    return relocate(op, entry, node, path);
+  }
+  /** A `remove` or `move`: the parent's children array is changed in place once the application owns it. */
+  function relocate(op: Extract<PatchOp, { op: "remove" | "move" }>, entry: Entry, node: UiNode, path: string) {
+    const parentEntry = parentOf(entry, node);
+    if (!parentEntry) return failure("invalid-document", `${path}/id`, "Cannot remove or move root");
+    const length = current(parentEntry).children?.length ?? 0;
+    const position = current(parentEntry).children?.indexOf(node) ?? -1;
+    if (op.op === "move" && op.index >= length)
+      return failure("invalid-document", `${path}/index`, "Index outside remaining children");
+    if (op.op === "move" && op.index === position) return done;
+    const parent: { children?: UiNode[] } = own(parentEntry);
+    const children = parent.children ?? [];
+    children.splice(position, 1);
+    if (op.op === "move") children.splice(op.index, 0, node);
+    else remove(entry);
+    // As a copy without the member and then with it: `children` goes last, and an empty list is omitted.
+    delete parent.children;
+    if (children.length) parent.children = children;
+    return done;
+  }
+  function run(): Result<UiTree> {
+    for (const [i, op] of doc.ops.entries()) {
+      const field = op.op === "insert" ? "parent" : "id";
+      const id = op.op === "insert" ? op.parent : op.id;
+      const path = `/ops/${i}`;
+      const entry = index.get(id);
+      if (!entry) return failure("not-found", `${path}/${field}`, "Unknown target node");
+      if (!("node" in entry)) return failure("duplicate-key", `${path}/${field}`, "Ambiguous target node");
+      const edited = edit(op, entry, path);
+      if (!edited.ok) return edited;
     }
-    return { ok: true, value: undefined };
+    for (const [entry, node] of replacements)
+      if (index.get(node.id) === entry) write(node.id, { node, parentId: entry.parentId });
+    return { ok: true, value: framed(base, doc, root) };
   }
-  for (const [i, op] of doc.ops.entries()) {
-    const field = op.op === "insert" ? "parent" : "id";
-    const id = op.op === "insert" ? op.parent : op.id;
-    const path = `/ops/${i}`;
-    const entry = index.get(id);
-    if (!entry) return failure("not-found", `${path}/${field}`, "Unknown target node");
-    if (!("node" in entry)) return failure("duplicate-key", `${path}/${field}`, "Ambiguous target node");
-    const edited = edit(op, entry, path);
-    if (!edited.ok) return edited;
+  let ran: Result<UiTree>;
+  try {
+    ran = run();
+  } catch (error) {
+    restore();
+    throw error;
   }
-  for (const [entry, node] of replacements)
-    if (index.get(node.id) === entry) index.set(node.id, { node, parentId: entry.parentId });
+  if (!ran.ok) {
+    restore();
+    return ran;
+  }
+  let settled = false;
+  return {
+    ok: true,
+    value: {
+      tree: ran.value,
+      baseEntry: (id) => (previous.has(id) ? previous.get(id) : index.get(id)),
+      exact: !ambiguous.has(index),
+      settle(keep) {
+        if (settled) return;
+        settled = true;
+        if (!keep) return restore();
+        indexes.delete(base);
+        indexes.set(ran.value, index);
+      },
+    },
+  };
+}
+
+const done: Result<void> = { ok: true, value: undefined };
+
+/** The patched tree: the base's fields, the patch's revision and focus, and the new root. */
+function framed(base: UiTree, doc: TreePatch, root: UiNode): UiTree {
   const { focus: _focus, ...framing } = base;
   const focus = doc.focus === undefined ? base.focus : doc.focus;
-  const tree: UiTree =
-    focus === null || focus === undefined
-      ? { ...framing, revision: doc.revision, root }
-      : { ...framing, revision: doc.revision, focus, root };
-  return { ok: true, value: { tree, index } };
+  return focus === null || focus === undefined
+    ? { ...framing, revision: doc.revision, root }
+    : { ...framing, revision: doc.revision, focus, root };
+}
+
+/** A node an application made and still changes: its children array is its own. */
+type Working = { children: UiNode[] };
+
+/** Replaces every `old` in `children` with `node`, by identity. */
+function swap(children: UiNode[], old: UiNode, node: UiNode): UiNode[] {
+  for (let at = children.indexOf(old); at >= 0; at = children.indexOf(old, at + 1)) children[at] = node;
+  return children;
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   obj,
   str,
   type UiTree,
+  validatePatched,
 } from "../index.ts";
 import { complete } from "../validate/complete.ts";
 import * as numeric from "./fixtures/numeric-events.ts";
@@ -403,4 +404,33 @@ test("host_checks_a_set_state_filled_from_local", () => {
   expect(check({ type: "setState", key: "reason", value: "x".repeat(201) }).ok).toBe(false);
   expect(check({ type: "setState", key: "reason" }).ok).toBe(false);
   expect(check({ type: "setState", key: "reason", value: "review", fromLocal: "draft" }).ok).toBe(false);
+});
+
+test("an_intent_on_a_removed_node_is_not_found_after_an_apply", () => {
+  // Plan 050 Task 9: the index a patch carries to its result must never resolve a removed node (law 2).
+  const { validator } = surfaceProps;
+  const field = { ...bound.root, id: "root/field" };
+  const base: UiTree = { ...bound, root: { id: "root", kind: "stack", props: {}, children: [field] } };
+  const source = { ...origin(base), nodeId: "root/field" };
+  expect(validator.validateTree(base).ok).toBe(true);
+  expect(checkOffered(base, source, intent, validator).ok).toBe(true);
+  const patch = (tree: UiTree, ops: unknown[]) => ({
+    format: "liveframe/tree-patch/1",
+    catalogId: tree.catalogId,
+    surfaceId: tree.surfaceId,
+    base: tree.revision,
+    revision: tree.revision + 1,
+    ops,
+  });
+  const removing = patch(base, [{ op: "remove", id: "root/field" }]);
+  for (const result of [validatePatched(base, removing, validator), applyPatch(base, removing)]) {
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    const after = { ...source, revision: result.value.revision };
+    expect(checkOffered(result.value, after, intent, validator)).toMatchObject({
+      ok: false,
+      errors: [{ kind: "not-found", pointer: "/origin/nodeId" }],
+    });
+  }
+  // The base, whose index went to the results, still offers the event.
+  expect(checkOffered(base, source, intent, validator).ok).toBe(true);
 });

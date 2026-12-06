@@ -1,10 +1,11 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { applyPatch, compileValidator, diffTrees } from "@arnilo/liveframe";
 import { canonicalJson } from "@arnilo/liveframe/pack";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { schemaDocument } from "../formats/registry.ts";
 import { type PatchOp, type Result, type TreePatch, type UiNode, type UiTree, validateTreePatch } from "../index.ts";
 import { difference } from "../validate/difference.ts";
+import { findNode } from "../validate/patch.ts";
 import manifest from "./fixtures/proof/agent-home.manifest.json" with { type: "json" };
 import capabilities from "./fixtures/proof/capabilities.json" with { type: "json" };
 import proofCatalog from "./fixtures/proof/catalog.json" with { type: "json" };
@@ -444,4 +445,142 @@ test("shared_json_comparison_preserves_mismatch_pointers", () => {
     [{ a: 1 }, { extra: 2 }, "/a"],
   ] as const)
     expect(difference(expected, actual)).toBe(pointer);
+});
+
+// Plan 050 Task 9: the index is carried from each applied tree to the next, and each child array copied once.
+describe("the carried index (plan 050 Task 9)", () => {
+  /** Rows under the root, and one subtree no patch touches whose `children` read counts the walks of the tree. */
+  function counted(rows: number) {
+    const walks = { count: 0 };
+    const leaf = node("root/counted/leaf");
+    const kids = [leaf];
+    const quiet = {
+      id: "root/counted",
+      kind: "stack",
+      props: {},
+      get children() {
+        walks.count++;
+        return kids;
+      },
+    } as UiNode;
+    const children = [quiet, ...Array.from({ length: rows }, (_, i) => node(`root/r${i}`))];
+    const tree: UiTree = { ...base, root: { id: "root", kind: "stack", props: {}, children } };
+    return { tree, walks, quiet };
+  }
+  const next = (tree: UiTree, ops: readonly PatchOp[]): TreePatch => ({
+    ...patch(ops),
+    base: tree.revision,
+    revision: tree.revision + 1,
+  });
+
+  test("a_chain_of_applies_indexes_once", () => {
+    const { tree, walks } = counted(20);
+    let current = tree;
+    for (let i = 0; i < 12; i++) {
+      const ops: PatchOp[] = [
+        { op: "set", id: `root/r${i}`, kind: "text", props: { text: `set ${i}` } },
+        { op: "prop", id: `root/r${i + 1}`, path: "/text", value: `prop ${i}` },
+        { op: "insert", parent: "root", index: 1, nodes: [node(`root/new${i}`), node(`root/more${i}`)] },
+        { op: "remove", id: `root/more${i}` },
+        { op: "move", id: `root/r${i + 2}`, index: 2 },
+      ];
+      if (i > 0) ops.push({ op: "remove", id: `root/new${i - 1}` });
+      current = value(applyPatch(current, next(current, ops)));
+    }
+    expect(walks.count).toBe(1);
+    expect(findNode(current, "root/new11")?.id).toBe("root/new11");
+    expect(findNode(current, "root/new10")).toBeUndefined();
+    expect(findNode(current, "root/r3")?.props).toEqual({ text: "set 3" });
+    expect(walks.count).toBe(1);
+  });
+
+  test("the_base_is_still_usable_after_an_apply", () => {
+    const { tree, walks } = counted(5);
+    const removed = findNode(tree, "root/r1");
+    const first = value(applyPatch(tree, next(tree, [{ op: "remove", id: "root/r1" }])));
+    // The base gave its index to `first` and rebuilds its own on its next use, with the original answers.
+    expect(findNode(tree, "root/r1")).toBe(removed as UiNode);
+    expect(walks.count).toBe(2);
+    expect(findNode(first, "root/r1")).toBeUndefined();
+    const second = value(applyPatch(tree, next(tree, [{ op: "set", id: "root/r1", kind: "text", props: {} }])));
+    expect(findNode(second, "root/r1")?.props).toEqual({});
+    expect(findNode(first, "root/r2")).toBe(tree.root.children?.[3] as UiNode);
+  });
+
+  test("a_failed_apply_leaves_no_index_on_anything", () => {
+    const { tree, walks } = counted(5);
+    const r1 = findNode(tree, "root/r1");
+    const failed = applyPatch(
+      tree,
+      next(tree, [
+        { op: "insert", parent: "root", index: 0, node: node("root/new") },
+        { op: "remove", id: "root/r1" },
+        { op: "set", id: "root/r2", kind: "text", props: { text: "changed" } },
+        { op: "move", id: "root/r3", index: 99 },
+      ]),
+    );
+    expect(failed.ok).toBe(false);
+    // The base's index is as it was: not rebuilt, nothing inserted, nothing removed, nothing replaced.
+    expect(findNode(tree, "root/new")).toBeUndefined();
+    expect(findNode(tree, "root/r1")).toBe(r1 as UiNode);
+    expect(findNode(tree, "root/r2")?.props).toEqual({ text: "root/r2" });
+    expect(walks.count).toBe(1);
+    expect(tree.root.children?.length).toBe(6);
+  });
+
+  test("untouched_subtrees_keep_their_identity", () => {
+    const { tree, quiet } = counted(30);
+    const result = value(
+      applyPatch(
+        tree,
+        next(tree, [
+          { op: "set", id: "root/r4", kind: "text", props: {} },
+          { op: "insert", parent: "root", index: 31, node: node("root/new") },
+          { op: "remove", id: "root/r9" },
+        ]),
+      ),
+    );
+    const after = result.root.children ?? [];
+    expect(after[0]).toBe(quiet);
+    for (const child of tree.root.children ?? [])
+      if (!["root/r4", "root/r9", "root/counted"].includes(child.id))
+        expect(after.find((candidate) => candidate.id === child.id)).toBe(child);
+    expect(tree.root.children?.length).toBe(31);
+    expect(after.length).toBe(31);
+  });
+
+  test("a_parent_child_array_is_copied_at_most_once_per_application", () => {
+    const group = (id: string): UiNode => ({
+      id,
+      kind: "stack",
+      props: {},
+      children: Array.from({ length: 10 }, (_, i) => node(`${id}/r${i}`)),
+    });
+    const tree: UiTree = { ...base, root: { ...base.root, children: [group("root/g0"), group("root/g1")] } };
+    const ops: PatchOp[] = [];
+    for (let i = 0; i < 10; i++) ops.push({ op: "set", id: `root/g0/r${i}`, kind: "text", props: {} });
+    ops.push({ op: "insert", parent: "root/g1", index: 0, node: node("root/g1/new") });
+    ops.push({ op: "remove", id: "root/g1/r3" }, { op: "move", id: "root/g1/r5", index: 0 });
+    ops.push({ op: "insert", parent: "root", index: 2, node: node("root/g2") }, { op: "remove", id: "root/g2" });
+    // Count every copy of a list of nodes the apply makes.
+    let copies = 0;
+    const isNodes = (list: unknown) =>
+      Array.isArray(list) &&
+      list.length > 0 &&
+      list.every((item) => typeof item === "object" && item !== null && "kind" in item && !("op" in item));
+    const { slice } = Array.prototype;
+    Array.prototype.slice = function (this: unknown[], ...args: [number?, number?]) {
+      if (isNodes(this)) copies++;
+      return slice.apply(this, args);
+    };
+    let result: Result<UiTree>;
+    try {
+      result = applyPatch(tree, next(tree, ops));
+    } finally {
+      Array.prototype.slice = slice;
+    }
+    expect(value(result).root.children?.[0]?.children?.map((child) => child.props)).toEqual(Array(10).fill({}));
+    // One copy each for root, root/g0 and root/g1: the three parents the patch changes.
+    expect(copies).toBe(3);
+  });
 });

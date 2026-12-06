@@ -5,7 +5,7 @@ import { validateJson } from "../formats/json.ts";
 import { treeSchema, type UiTree } from "../formats/tree.ts";
 import { realmError } from "../internal.ts";
 import { str } from "../schema.ts";
-import { type Accepted, acceptedBy, recordAccepted } from "./accepted.ts";
+import { type Accepted, RELEASED, recordAccepted, recordOf } from "./accepted.ts";
 import { isGated } from "./bindings.ts";
 import { CONTAINER_BYTES, memberBytes, SEPARATOR_BYTES } from "./bytes.ts";
 import { closed, field } from "./checks.ts";
@@ -164,13 +164,34 @@ export function acceptedWithin(
   key: object | undefined,
   limits?: ValidateTreeOptions["limits"],
 ): Accepted | undefined {
-  const accepted = acceptedBy(tree, key);
+  const found = recordOf(tree, key);
+  const accepted = found === RELEASED ? rewalk(tree, key as object, limits) : found;
   if (!accepted) return undefined;
   const budget = { ...DEFAULT_LIMITS, ...limits };
   for (const name of ["nodes", "depth", "bytes"] as const) {
     const bound = budget[name];
     if (!Number.isSafeInteger(bound) || bound < 1 || accepted[name] > bound) return undefined;
   }
+  return accepted;
+}
+
+/**
+ * The record of a tree whose record was handed on to a patched result (`validatePatched`), rebuilt by a whole walk
+ * with the checks compiled for `key` under `limits`; `undefined` when that walk rejects it.
+ */
+function rewalk(tree: unknown, key: object, limits: ValidateTreeOptions["limits"]): Accepted | undefined {
+  const ctx = seededWalk(key, limits, () => false);
+  if (!ctx) return undefined;
+  try {
+    walk(ctx, tree, "tree", 0, "root", "");
+  } catch {
+    return undefined;
+  }
+  checkReferences(ctx);
+  checkFocus(ctx);
+  if (ctx.errors.length) return undefined;
+  const accepted = totals(ctx);
+  recordAccepted(tree as UiTree, key, accepted);
   return accepted;
 }
 

@@ -1,5 +1,5 @@
 import type { UiTree } from "../formats/tree.ts";
-import { isSealed, markSealed, recordAccepted } from "./accepted.ts";
+import { isSealed, markSealed, recordAccepted, shareSets } from "./accepted.ts";
 import { type CompiledValidator, factsOf } from "./compile.ts";
 import { acceptedWithin, type Seed, seededWalk, totals, type ValidateTreeOptions, walk } from "./tree.ts";
 
@@ -39,6 +39,9 @@ export function reframe(
   const after = seededWalk(key, limits, skipNodes, seed);
   if (!after || before.errors.length) return tree;
   walk(after, tree, "tree", 0, "root", "");
-  if (!after.errors.length) recordAccepted(tree, key, totals(after));
+  if (after.errors.length) return tree;
+  // The two records hold the same id sets, so a patch of either copies them rather than taking them.
+  shareSets(known);
+  recordAccepted(tree, key, totals(after));
   return tree;
 }

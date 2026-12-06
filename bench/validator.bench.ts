@@ -11,6 +11,7 @@ import {
   str,
   type TreePatch,
   type UiNode,
+  type UiTree,
   union,
   validateCapabilities,
   validateCatalog,
@@ -18,6 +19,7 @@ import {
   validateVocabulary,
 } from "../src/index.ts";
 import { catalog as starterCatalog } from "../packages/starter/src/catalog.ts";
+import { indexTree } from "../src/validate/patch.ts";
 import { compileSchema, type SchemaSink } from "../src/validate/schema.ts";
 import { budget, metric, timed } from "./metrics.ts";
 
@@ -244,6 +246,78 @@ budget(diffMedian <= 1.5, "diffTrees exceeded 1.5 ms median", "wall");
     `chart fine patch ${fineBytes} B is over a tenth of the set's ${setBytes} B`,
     "count",
   );
+}
+
+// Plan 050 Task 9 (LF-38): applying patches to a long list, CPU time. "200 operations on 5,000 rows" applies a patch
+// of 200 row `set`s to the last result, as a client does, so the index is carried (gated); the same patch applied
+// again and again to one base also rebuilds that base's index each time, which the result took (recorded).
+// "100 chained one-row applies" shows the tree is indexed once: the last result holds the first tree's index map.
+{
+  const rowsTree = (rows: number): UiTree => ({
+    format: "liveframe/1",
+    catalogId: "bench@1",
+    surfaceId: "bench",
+    revision: 1,
+    root: {
+      id: "root",
+      kind: "stack",
+      props: {},
+      children: Array.from({ length: rows }, (_, i) => ({
+        id: `root/r${i}`,
+        kind: "text",
+        props: { text: `row ${i}` },
+      })),
+    },
+  });
+  const rowPatch = (base: UiTree, rows: readonly number[], tag: number): TreePatch => ({
+    format: "liveframe/tree-patch/1",
+    catalogId: base.catalogId,
+    surfaceId: base.surfaceId,
+    base: base.revision,
+    revision: base.revision + 1,
+    ops: rows.map((row) => ({ op: "set", id: `root/r${row}`, kind: "text", props: { text: `row ${row} v${tag}` } })),
+  });
+  const mid = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1] as number;
+  const wideRows = Array.from({ length: 200 }, (_, i) => (i * 7919) % 5000);
+
+  let wide = rowsTree(5000);
+  const step = (i: number) => {
+    const applied = applyPatch(wide, rowPatch(wide, wideRows, i));
+    assert(applied.ok);
+    wide = applied.value;
+  };
+  for (let i = 0; i < 20; i++) step(i);
+  const wideCpu = mid(Array.from({ length: 5 }, () => timed(step, 20).cpuMs));
+  const again = rowPatch(wide, wideRows, -1);
+  const sameBaseCpu = mid(Array.from({ length: 5 }, () => timed(() => applyPatch(wide, again), 20).cpuMs));
+  metric("applyPatch.ops200rows5000.cpuMs", wideCpu);
+  metric("applyPatch.ops200rows5000.sameBaseCpuMs", sameBaseCpu);
+  console.log(
+    `applyPatch, 200 operations on 5,000 rows: ${wideCpu.toFixed(4)} ms CPU chained (budget 2 ms); ` +
+      `${sameBaseCpu.toFixed(4)} ms CPU to one base again and again (recorded)`,
+  );
+  budget(wideCpu <= 2, `applyPatch of 200 operations on 5,000 rows took ${wideCpu.toFixed(3)} ms CPU`, "cpu");
+
+  const CHAIN = 100;
+  let indexedOnce = true;
+  const chain = () => {
+    let current = rowsTree(4899);
+    const first = indexTree(current);
+    for (let i = 0; i < CHAIN; i++) {
+      const applied = applyPatch(current, rowPatch(current, [(i * 7919) % 4899], i));
+      assert(applied.ok);
+      current = applied.value;
+    }
+    indexedOnce &&= indexTree(current) === first;
+  };
+  for (let i = 0; i < 5; i++) chain();
+  const chainCpu = mid(Array.from({ length: 5 }, () => timed(chain, 1).cpuMs));
+  metric("applyPatch.chain100at4900.cpuMs", chainCpu);
+  console.log(
+    `applyPatch, ${CHAIN} chained one-row applies at 4,900 nodes: ${chainCpu.toFixed(4)} ms CPU in all, ` +
+      "the first index build included (one index for the whole chain)",
+  );
+  budget(indexedOnce, "a chain of applies built a second index of the tree", "count");
 }
 
 // Plan 022 Task 4: catalog-level work is reused across manifests; a first compile stays the cost.

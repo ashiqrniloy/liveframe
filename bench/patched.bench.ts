@@ -16,7 +16,8 @@ const ROWS = 4899;
 const BATCH = 200;
 const BATCHES = 9;
 const WARMUP = 400;
-const BUDGET_MS = 1;
+// Tightened from 1 ms by plan 050 Task 9, which hands the base's index and id sets on instead of copying them.
+const BUDGET_MS = 0.75;
 
 const catalog = rawCatalog as unknown as Catalog;
 const validator = compileValidator({ catalog, capabilities, manifest });

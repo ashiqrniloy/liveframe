@@ -23,7 +23,12 @@ export type Accepted = {
  * written only by the compiled walk, so no data can forge an entry: a copy of a tree, a tree from another realm
  * and a validator this copy did not compile all find none.
  */
-const records = new WeakMap<object, WeakMap<object, Accepted>>();
+const records = new WeakMap<object, WeakMap<object, Accepted | typeof RELEASED>>();
+/** In place of a record handed on to a patched result (`release`): the tree is valid, and its record is rebuilt. */
+export const RELEASED: unique symbol = Symbol("released");
+
+/** Id sets more than one record holds: a reframed tree's record shares its body's (`reframe`). */
+const shared = new WeakSet<object>();
 
 /** @internal Record that the walk compiled with facts `key` accepted `tree`. Called only by that walk. */
 export function recordAccepted(tree: object, key: object, accepted: Accepted): void {
@@ -32,10 +37,33 @@ export function recordAccepted(tree: object, key: object, accepted: Accepted): v
   else records.set(tree, new WeakMap([[key, accepted]]));
 }
 
-/** @internal What the validator with facts `key` recorded for this very object, or `undefined`. */
-export function acceptedBy(tree: unknown, key: object | undefined): Accepted | undefined {
+/** @internal Note that a second record holds `accepted`'s id sets. Every other record's sets are its own. */
+export function shareSets(accepted: Accepted): void {
+  shared.add(accepted.ids);
+  shared.add(accepted.gated);
+}
+
+/** @internal Whether no other record holds the id sets of the record `accepted`, so they may change. */
+export const ownsSets = (accepted: Accepted): boolean => !shared.has(accepted.ids) && !shared.has(accepted.gated);
+
+/**
+ * @internal Drop `tree`'s record for `key`, whose id sets a patched result now holds and has changed. The tree is
+ * still valid, so `acceptedWithin` rebuilds the record with a whole walk the next time it is asked.
+ */
+export function release(tree: object, key: object): void {
+  records.get(tree)?.set(key, RELEASED);
+}
+
+/** @internal What the validator with facts `key` recorded for this very object, `RELEASED`, or `undefined`. */
+export function recordOf(tree: unknown, key: object | undefined): Accepted | typeof RELEASED | undefined {
   if (key === undefined || tree === null || typeof tree !== "object") return undefined;
   return records.get(tree)?.get(key);
+}
+
+/** @internal What the validator with facts `key` recorded for this very object, or `undefined`. */
+export function acceptedBy(tree: unknown, key: object | undefined): Accepted | undefined {
+  const found = recordOf(tree, key);
+  return found === RELEASED ? undefined : found;
 }
 
 /** Trees whose every object is frozen, by the build that made them (`render()`'s seal) or by the render cache. */

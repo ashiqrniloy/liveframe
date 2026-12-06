@@ -11,6 +11,9 @@ import {
 } from "../index.ts";
 import { type Accepted, acceptedBy } from "../validate/accepted.ts";
 import { factsOf } from "../validate/compile.ts";
+import { reframe } from "../validate/framed.ts";
+import { findNode, indexTree } from "../validate/patch.ts";
+import { acceptedWithin } from "../validate/tree.ts";
 import { loadCases } from "./corpus-cases.ts";
 import manifest from "./fixtures/proof/agent-home.manifest.json" with { type: "json" };
 import agentHome from "./fixtures/proof/agent-home.tree.json" with { type: "json" };
@@ -272,14 +275,15 @@ describe("validatePatched (spec §9.1)", () => {
 
   test("second_patch_on_the_same_base_is_also_incremental", () => {
     const base = known(rows(50));
-    const record = acceptedBy(base, factsOf(validator));
+    const record = comparable(acceptedBy(base, factsOf(validator)));
     const first = patchOf(base, [{ op: "set", id: "root/r1", kind: "text", props: { text: "one" } }]);
     const second = patchOf(base, [{ op: "remove", id: "root/r2" }]);
     for (const patch of [first, second]) expect(same(base, patch).walks).toBe(0);
-    // The base keeps its own record, unedited.
-    expect(acceptedBy(base, factsOf(validator))).toBe(record as Accepted);
-    expect(record?.ids.size).toBe(51);
-    expect(record?.nodes).toBe(51);
+    // Each result took the base's record; the base rebuilds its own, unedited, when asked (plan 050 Task 9).
+    const rebuilt = acceptedWithin(base, factsOf(validator));
+    expect(comparable(rebuilt)).toEqual(record);
+    expect(rebuilt?.ids.size).toBe(51);
+    expect(rebuilt?.nodes).toBe(51);
   });
 
   test("a_patched_result_is_patched_incrementally_in_turn", () => {
@@ -290,6 +294,124 @@ describe("validatePatched (spec §9.1)", () => {
       expect(walks).toBe(0);
       if (!result.ok) throw new Error(JSON.stringify(result.errors));
       current = result.value;
+    }
+  });
+});
+
+describe("validatePatched hands the base's index and id sets on (plan 050 Task 9)", () => {
+  const key = () => factsOf(validator) as object;
+  const oneRow = (base: UiTree, row: number) =>
+    patchOf(base, [{ op: "set", id: `root/r${row}`, kind: "text", props: { text: `changed ${row}` }, when }]);
+
+  /** The Map and Set writes one accept makes, whatever the tree's size, and the base's index and record before. */
+  function writes(size: number) {
+    const base = known(rows(size));
+    const index = indexTree(base);
+    const record = acceptedBy(base, key()) as Accepted;
+    let count = 0;
+    const counted = <T extends { prototype: object }>(type: T, name: "set" | "add" | "delete") => {
+      const proto = type.prototype as Record<string, (...args: unknown[]) => unknown>;
+      const original = proto[name] as (...args: unknown[]) => unknown;
+      proto[name] = function (this: unknown, ...args: unknown[]) {
+        count++;
+        return original.apply(this, args);
+      };
+      return () => {
+        proto[name] = original;
+      };
+    };
+    const restores = [counted(Map, "set"), counted(Map, "delete"), counted(Set, "add"), counted(Set, "delete")];
+    let result: ReturnType<typeof patched>;
+    try {
+      result = patched(base, oneRow(base, size >> 1));
+    } finally {
+      for (const restore of restores) restore();
+    }
+    return { size, index, record, count, ...result };
+  }
+
+  test("a_one_row_patch_on_a_known_base_copies_no_index_and_no_id_set", () => {
+    const small = writes(200);
+    const large = writes(4000);
+    for (const { size, result, walks, index, record } of [small, large]) {
+      expect(walks).toBe(0);
+      if (!result.ok) throw new Error(JSON.stringify(result.errors));
+      // The result holds the base's own index map and id sets, changed, not copies of them.
+      expect(indexTree(result.value)).toBe(index);
+      const taken = acceptedBy(result.value, key());
+      expect(taken?.ids).toBe(record.ids);
+      expect(taken?.gated).toBe(record.gated);
+      // The row the patch gave a `when` is in the taken set: the change reached it.
+      expect([...(taken?.gated ?? [])]).toEqual([`root/r${size >> 1}`]);
+    }
+    // The writes do not grow with the tree: twenty times the rows, the same count.
+    expect(large.count).toBe(small.count);
+    expect(small.count).toBeLessThan(100);
+  });
+
+  test("a_base_reused_after_its_index_was_handed_on_gives_the_original_answers", () => {
+    const base = known(rows(30));
+    const original = comparable(acceptedBy(base, key()));
+    const node = findNode(base, "root/r7");
+    const first = patched(base, patchOf(base, [{ op: "remove", id: "root/r7" }]));
+    expect(first.walks).toBe(0);
+    if (!first.result.ok) throw new Error(JSON.stringify(first.result.errors));
+    // The base is read again: its index and record are its own, rebuilt, not the result's.
+    expect(findNode(base, "root/r7")).toBe(node as UiNode);
+    expect(findNode(first.result.value, "root/r7")).toBeUndefined();
+    expect(comparable(acceptedWithin(base, key()))).toEqual(original);
+    expect(acceptedWithin(base, key(), { nodes: 30 })).toBeUndefined();
+    const second = patchOf(base, [{ op: "set", id: "root/r7", kind: "text", props: { text: "again" } }]);
+    expect(same(base, second).walks).toBe(0);
+    expect(comparable(acceptedBy(first.result.value, key()))?.ids).not.toContain("root/r7");
+  });
+
+  test("id_sets_another_record_shares_are_copied_not_taken", () => {
+    // A reframed tree's record shares its body's id sets (`reframe`); taking them would change the body's record.
+    const body = known(rows(20));
+    const framed = reframe(body, "other", 5, validator);
+    const shared = acceptedBy(framed, key()) as Accepted;
+    expect(shared.ids).toBe((acceptedBy(body, key()) as Accepted).ids);
+    const before = comparable(acceptedBy(body, key()));
+    const { result, walks } = same(framed, patchOf(framed, [{ op: "remove", id: "root/r4" }]));
+    expect(walks).toBe(0);
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    expect(acceptedBy(result.value, key())?.ids).not.toBe(shared.ids);
+    expect(comparable(acceptedBy(body, key()))).toEqual(before);
+    expect(acceptedBy(framed, key())).toBe(shared);
+  });
+
+  test("a_rejected_patch_leaves_the_base_index_and_record_untouched", () => {
+    const base = known(rows(30));
+    const index = indexTree(base);
+    const record = acceptedBy(base, key()) as Accepted;
+    const before = comparable(record);
+    const rejected: PatchOp[][] = [
+      // Rejected by the walk after the apply: an empty text row is fine, an unknown kind is not.
+      [
+        { op: "remove", id: "root/r1" },
+        { op: "insert", parent: "root", index: 0, node: { id: "root/x", kind: "nope", props: {} } },
+      ],
+      // A duplicate id, found by the seeded walk.
+      [{ op: "insert", parent: "root", index: 0, node: { id: "root/r2", kind: "text", props: { text: "dup" } } }],
+      // Rejected by the apply itself, after earlier operations changed the index.
+      [
+        { op: "remove", id: "root/r3" },
+        { op: "insert", parent: "root", index: 0, node: { id: "root/y", kind: "text", props: { text: "y" } } },
+        { op: "move", id: "root/r4", index: 99 },
+      ],
+    ];
+    for (const ops of rejected) {
+      const { result } = patched(base, patchOf(base, ops));
+      expect(result.ok).toBe(false);
+      expect(indexTree(base)).toBe(index);
+      expect(acceptedBy(base, key())).toBe(record);
+      expect(comparable(record)).toEqual(before);
+      expect(findNode(base, "root/r1")?.id).toBe("root/r1");
+      expect(findNode(base, "root/r3")?.id).toBe("root/r3");
+      expect(findNode(base, "root/x")).toBeUndefined();
+      expect(findNode(base, "root/y")).toBeUndefined();
+      expect(findNode(base, "root/r2")?.props).toEqual({ text: "row 2" });
     }
   });
 });
