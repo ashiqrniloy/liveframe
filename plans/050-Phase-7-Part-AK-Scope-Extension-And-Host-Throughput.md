@@ -672,7 +672,26 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - **Scope.** One function changed. No export, no register entry, no spec or doc change: ids, stored documents and conformance vectors are unchanged. CHANGELOG under 0.5.0.
     - **`bun run check`**: build, `gen:check`, typecheck, lint and format pass. The full test run (load 20 to 30) gave 2,808 pass, 6 skip and 1 fail. The failure was `authoring_packs_and_renders_a_template_draft`, at its 100 ms render limit; `template-authoring.test.ts` passes alone, 13 of 13, at load 29.
 
-- [ ] Task 10: Analyze architectural impact and dispose of every finding
+- [x] Task 10a: Execute the impact findings F1 to F5 (owner's approval 2026-12-07)
+  - Acceptance Criteria:
+    - Functional: the release documents name plan 050's items and entries (F1); `docs/security.md`'s 0.5.0 audit has a bullet with its rejection tests for LF-31, LF-32 and LF-38 (F2); the design note has an "As shipped" section (F3); `a_replaced_child_is_configured_again` forces the kill (F4); plan 057 owns the every-change row and both prefix skips (F5).
+    - Performance: n/a — documents, one test and a plan amendment.
+    - Code Quality: the CHANGELOG's register lines are the registers' own `reason` text, in the block's existing form.
+    - Security: F2 states the rejection test for each addition; no runtime path changes.
+  - Approach:
+    - Skills to Use: `liveframe-execution`, `create-plan` (the plan 057 amendment).
+    - Chosen Approach: the dispositions recorded in [the impact analysis](evidence/050-impact-analysis.md).
+    - Files to Create/Edit: `CHANGELOG.md`, `README.md`, `docs/compatibility.md`, `docs/adopters-0.5.md`, `docs/security.md`, `plans/evidence/050-host-throughput-design.md`, `packages/runner-quickjs/src/__tests__/runner.test.ts`, `plans/057-…md`, `plans/056-…md` (F9's amendment), `plans/backlog.md`.
+  - Test Cases to Write:
+    - none new; `a_replaced_child_is_configured_again` is changed to force the kill.
+  - Notes (executed 2026-12-07):
+    - **F1.** The CHANGELOG's 0.5.0 intro now lists LF-29, LF-31, LF-32 and LF-38, and LF-36's 1.5 times frame bound. The register block gains the 15 core lines it lacked (12 new, and `HostWiring`, `HostEvent` and `tree-patch.json` brought up to the registers' current reasons) and a `@arnilo/liveframe-runner-quickjs` section with its two entries. The sentence saying the runner changes no declaration now names only A2UI, here and in `docs/compatibility.md` § 0.5.0. The README rows name `renderCache()`, `renderMany`/`renderAll()`, `validatorFor()` and `diffTrees`' `fine` option. `docs/adopters-0.5.md`'s remaining Synapta rows read "Scheduled for this release", linking the scope extension.
+    - **F2.** Three bullets in `docs/security.md` § "0.5.0 audit": one walk per realm (LF-31), batches, the configuration per child and the pool (LF-32), and per-prop and splice patches (LF-38), each with its rejection tests.
+    - **F3.** `plans/evidence/050-host-throughput-design.md` § "As shipped": one row per task where the shipped shape differs.
+    - **F4.** `a_replaced_child_is_configured_again` passes `spying` a rewrite that tells the child a 60 s limit for the hold, as `spawned` does for `each_child_is_replaced_on_its_own`, so only the host's kill ends it and a child is always replaced. It passed 3 of 3 runs alone at load 29 to 46.
+    - **F5.** Plan 057's handoffs gain "The every-change stream row comes here", with the two sets of passes, their shares, the 730 ms that one alone would leave, and the gate. Its verification runs the `stream-e2e` stage.
+
+- [x] Task 10: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/050-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists every row of `plans/evidence/050-baseline.md` before and after, with host load, and says which budgets were proved on a quiet host.
@@ -699,6 +718,20 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/050-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-07):
+    - **Sweep:** [`plans/evidence/050-impact-analysis.md`](evidence/050-impact-analysis.md): the twelve areas, the laws per addition with their rejection tests, the code-quality sweep and every baseline row before and after with its load. Ten findings. The owner approved every recommended disposition ("As recommended"): F1 to F4 executed in Task 10a; F5 amends plan 057; F6 to F8 are new backlog entries (P4, P4, P3); F9 and F10 update existing entries, and F9 amends plan 056 Task 6 to record the budgets this plan left open.
+    - **Amendment dispositions.** Task 9's prefix skip goes to plan 057 with the every-change gate (F5). The same-base copy is not brought back: no library path applies twice to one base, and spec §9.1 states the cost (F6). Task 9a's second walk of intents is backlogged until measured (F7). The 3 µs/node render rows and the cap `render()` budget go to the owner from plan 056 Task 6's qualifying run (F9).
+    - **Code quality.** Every register entry has a CHANGELOG line, and the generated block now lists them (F1). No file under `conformance/` that existed before the plan changed; nine were added. The three validator caches are one: R9 and `reviveServed`, the worker host half and the QuickJS host half all reach `compiledValidator` in `src/runner-kit/cache.ts`.
+    - **Security.** `docs/security.md` was re-read against the shared render cache and the pooled runner, and both hold as shipped. The audit's missing LF-31, LF-32 and LF-38 bullets were added (F2).
+    - **Demo host, LF-62 and Synapta.** The demo host uses none of the additions, and needs none for one viewer on `workerRunner()` (F10). The client transport needed no change. Synapta's `deno_core` runner may add `renderMany`, has the kit baseline to compare against, and must call the host's `validatorFor` for R9 to skip.
+    - **Verification** (load 27 to 60 throughout; the host was never quiet):
+      - `bun run check` (before Task 10a's edits): build, `gen:check`, typecheck, lint and format pass. Tests: 2,807 pass, 6 skip, 2 fail, both 5 s timeouts: `proof_implementations_pass_the_renderer_server_cases` (`proof/tests/conformance.test.ts`, 18 of 18 alone) and `stream_patch_matches_diff_trees_in_effect` (`sdk-stream`, 26 of 26 alone with a 60 s limit, as Tasks 8 and 9 found).
+      - After Task 10a: `bun run typecheck` passes; `biome check` on the changed test passes; the doc and API-gate tests (`acceptance-script`, `docs-links`, `docs-spec-structure`, `docs-wording`, `migration-guide`, `readme-guide`, `security-guide`, `api-stability`) give 60 of 60; `a_replaced_child_is_configured_again` passes 3 of 3.
+      - `bun run demo:test`: 118 pass. `bun run guide:test`: pass.
+      - `bun run release:gate`: the first run failed the core's runner step on a 100 ms render limit at load 30 to 60; the second run passed every step of all four packages.
+      - `bun run bench --only patched,stream-e2e,render,scale` at load 28 to 60: `patched` passed (0.506 ms CPU, budget 0.75). `render` passed its CPU budgets and missed its wall rows. `stream-e2e` passed its gates (per-frame 1.34 times); the recorded every-change row read 7,404 ms wall (CPU 1,765), against 965 ms at load 13 to 14 in Task 9. `scale` failed its CPU budgets: cap `render()` 54.0 ms and then 44.7 ms against 32, and cap `validateTree` 15.7 against 15, a path this plan did not change.
+      - To tell load from regression, four rounds alternated plan 050's base `a8b42dd` and HEAD, each running its own `bench/scale.bench.ts` (`bench/ab.ts` cannot, since HEAD's bench imports `renderCache`). At load 27 to 45, cap `render()` gave base 23.9 to 53.6 ms (median 33.9) and head 20.1 to 58.7 ms (median 37.0), with pairwise ratios of 0.65 to 1.96. Each side's spread is wider than any difference, so the run shows no regression and proves none either. Task 9a's interleaved A/B (0.887 [0.814, 0.973]) remains the comparison. The budgets wait for plan 056 Task 6 (F9).
+    - **Files:** the evidence file, this plan (Tasks 10a and 10, Compromises Made, Further Actions), `plans/backlog.md`, `roadmap.md` §3, and Task 10a's files.
 
 ## Verification (whole plan)
 
@@ -712,8 +745,20 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **Started before plan 049 Task 14.** Tasks 2 to 10 ran while plan 049's impact analysis was still open, on the owner's direct request. Plan 049 Task 14 may still find work that touches this plan's paths.
+- **No budget proved on a qualifying host.** Every row ran at load 7 to 46. The gated `cpu` and `count` rows met their budgets, but the `wall` and `ratio` rows (the twelve-widget page, the held render, throughput) and the budgets left to be set (the 3 µs/node render rows, the cap `render()` budget, the kit budgets) wait for plan 056 Task 6 ([F9](evidence/050-impact-analysis.md)).
+- **The every-change stream row is recorded, not gated** (965 ms against 500). Plan 057 owns it with both prefix skips (F5).
+- **Applying many patches to one base got dearer** (Task 9): the base rebuilds its index, about 3 ms at 5,000 rows. No library path does it, so the chained form is gated and the same-base form recorded (F6).
+- **Task 3's gate is on the whole shared viewer** (9 ms), not on R6 to R11 alone, because the bench cannot time the steps apart without instrumenting the pipeline; R2 is most of what is left (F8).
+- **Task 7 gates three of the four throughput rows**: `"package"` on `smallest` is mostly host work on one thread.
+- **Full `bun run check` runs failed only on timing under load** in Tasks 7 to 9a and 10; each failing file passed alone (F9).
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **Both prefix skips and the every-change gate** — plan 057 (handoff added by Task 10a, F5). Rationale: the row reaches 500 ms only when `validatePatched` and the surface core both skip an append's in-place prefix.
+- **Prove and set the remaining budgets** — plan 056 Task 6 (amended, F9); [backlog](backlog.md#re-run-the-full-benchmark-suite-on-a-quiet-host). Priority P1 for the release.
+- **Cut a shared viewer's load cost** — [backlog P3](backlog.md#cut-a-shared-viewers-load-cost) (F8). Rationale: R2 is about 70% of a shared viewer.
+- **Timing failures under load in `bun run check`** — [backlog P3](backlog.md#stop-browser-and-timing-tests-timing-out-under-load-in-bun-run-check) (F9).
+- **Decide whether a host that applies many patches to one base needs the index copy back** — [backlog P4](backlog.md#decide-whether-a-host-that-applies-many-patches-to-one-base-needs-the-index-copy-back) (F6). Rationale: reopen only on an adopter's workload.
+- **Skip the second walk of SDK-made intents in `render()`** — [backlog P4](backlog.md#skip-the-second-walk-of-sdk-made-intents-in-render) (F7). Rationale: estimated under 1%; measure first.
+- **Show `renderCache()` and `finePatches` in the demo host** — [backlog P4](backlog.md#show-confirmation-and-a-second-viewer-in-the-demo-host) (F10).

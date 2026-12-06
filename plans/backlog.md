@@ -564,6 +564,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Update (2026-11-29, plan 045 Task 11): at load 13–16 the small-fixture skipped `renderPlacement` row (`skippedMs`, no budget) read 0.186–0.190 ms before plan 045 and 0.246–0.275 ms after, in two samples each, likely the concurrent reads of Task 6; the 0.2 ms pipeline gate held (0.130 → 0.131 ms in the second sample). Compare it on the quiet host, paired with `bench/ab.ts` ([impact analysis](evidence/045-impact-analysis.md) F9).
 - Update (2026-12-01, plan 047 Task 9): [impact analysis](evidence/047-impact-analysis.md) F13. Plan 047's Tasks 2–8 each deferred a validator A/B to Task 9; Task 9 ran `bun bench/ab.ts 09cd978 bench/validator.bench.ts` on a loaded host (see the record), so it does not settle the 2% budget for documents that use none of plan 047's additions. The quiet-host run should also take, paired against `09cd978`: `bench/validator.bench.ts` (with its new `parents` row) and `bench/selection.bench.ts` (with its new `localToggle.256.medianMs` row). Plan 049 Task 10 names them.
 - Update (2026-12-03, plan 048 Task 13): [impact analysis](evidence/048-impact-analysis.md) F8. Tasks 2–4 and 9 deferred a quiet-host run of `bench/validator.bench.ts` and `bench/css.bench.ts` to Task 13, which ran three interleaved before/after rounds of the validator, CSS, motion and DOM benches against `f8226cc` at load 7–19. The validator's absolute `agent-home` (1.650 → 1.803 µs/node median) and `bindings: 50 when` gates missed on base and head alike, and `compileValidator`'s reused-catalog row missed its 0.25 ms median in two head runs and one base run. The CSS bench's `browserSwitch.*` maxima rose in two of three head runs, and `starter` read 24.2 ms (density 17.4 ms) against 16.67 ms once at load 15. The quietest head run matched the base (agent-home 6.7 ms, starter 7.1 ms), and `bun run check`'s switch test read 6.5 ms (density 5.0 ms). Plan 049 Task 10 records these rows (its handoff list names them).
+- Update (2026-12-07, plan 050 Task 10): [impact analysis](evidence/050-impact-analysis.md) F9. Plan 050's rows ran at load 7 to 46, so none of its `wall` or `ratio` budgets was proved quietly, and four were left to be set from a qualifying run: `bench/render.bench.ts`'s 3 µs/node rows and `bench/scale.bench.ts`'s cap `render()` budget (32 ms; 19.72 ms CPU after Task 9a), `bench/runner-kit.bench.ts`'s 10 ms and 25 ms, and `quickjs_throughput_scales_with_concurrency`. [Plan 056](056-Phase-7-Part-AQ-Release-0-5-0.md) Task 6 is amended to record each figure for the owner.
 
 ## Name the realm mismatch in a compiled validator's `validateTree`
 
@@ -1212,6 +1213,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md Tasks 3, 8, 9 and 11, plans/evidence/043-impact-analysis.md F8
 - What: full `bun run check` runs (14–31 minutes at load 8–44) fail a different Playwright or timing test each time: proof host and renderer browser cases, `conformance-renderer-browser`, starter `browser.test.ts`, `render_module_caches_validator_bounded`, a `cli-mcp` case, and on 2026-11-25 `dom_law_4_a_renderer_that_forwards_set_local_fails_only_its_rule` (`goto: Timeout 10000ms exceeded`). Each file passes alone. Find what the parallel run starves (browser launches, a shared port, fixed `goto` timeouts) and make the suite deterministic under load, for example by bounding concurrent browsers or scaling timeouts with measured start-up.
 - Why: every plan task needs a green `bun run check`. Rerunning flaky files by hand hides a real regression the day one appears.
+- Update (2026-12-07, plan 050 Task 10): [impact analysis](evidence/050-impact-analysis.md) F9. Plan 050's full runs (load 20 to 45) failed these on the base and the head alike, each passing alone or with a longer limit: `sdk-stream`'s `stream_patch_matches_diff_trees_in_effect` (5 s limit; 10 to 14 s alone at load 24 to 31), the QuickJS `each_child_is_replaced_on_its_own` (a render killed at 5.1 s), `authoring_packs_and_renders_a_template_draft` and `a_shared_tree_carries_each_viewers_surface_and_revision` (100 ms render limits), `render_module_caches_validator_bounded` and `runner_loads_library_before_dependent`. Task 10a fixed the one that was a test flaw, not load: `a_replaced_child_is_configured_again` now forces the kill.
 
 ## Give custom capture backends a conformance check for `allowHosts`
 
@@ -1252,6 +1254,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/044-Phase-7-Part-AE-Intent-Boundary.md Task 11 and Task 12, plans/evidence/044-impact-analysis.md F7
 - What: the demo host has no `confirm: true` action and one viewer, so `demo_host_passes_host_suite` skips `host_refuses_an_unconfirmed_action` and `host_refuses_another_sessions_surface`. Add a confirm-required action with a `confirm` prompt in the client and a second session, and drop both skips.
 - Why: the demo is the runnable example an adopter starts from; today only the in-repo reference host proves those two cases.
+- Update (2026-12-07, plan 050 Task 10): [impact analysis](evidence/050-impact-analysis.md) F10. The demo host uses none of plan 050's additions: no `renderCache` (one viewer, so nothing to share), no `renderMany` (`workerRunner()` does not implement it, and a batch would save it nothing), and no `finePatches`. The second viewer this entry adds is where `renderCache()` belongs, and the demo client's `createTransport` already accepts `prop` and `splice`, so `finePatches: true` can be turned on with it to show LF-38.
 
 ## Let `<Surface>` and `mount()` set `emitQueue`
 
@@ -1311,3 +1314,27 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md Task 13, plans/evidence/048-impact-analysis.md F7
 - What: `<Preview>`, `createPreview` and `liveframe preview capture` take scenario, width, theme and design-system axes, but not plan 048's density (`vocabulary.densities`, `<Surface density>`). Add an optional density axis, read from the catalog, that passes `density` to each cell's surface and names it in the URL state and the capture index.
 - Why: an author or agent cannot see a widget at a compact density before a host ships it, and a density overlay that breaks a layout shows up only in the host.
+
+## Decide whether a host that applies many patches to one base needs the index copy back
+
+- Section: Tree patches (spec §9.1)
+- Priority: P4
+- Source: plans/050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md Task 9 and Task 10, plans/evidence/050-impact-analysis.md F6
+- What: since plan 050 Task 9, an applied result takes its base's node index and id sets, so applying a second patch to the same base rebuilds the base's index with one walk: about 3 ms at 5,000 rows, where the copy cost about 0.1 ms (`applyPatch.ops200rows5000.sameBaseCpuMs`, recorded). No library path does this: `createTransport` always applies to the last result. Spec §9.1 and `docs/formats.md` state the cost. If an adopter reports a fan-out of many patches from one base, measure it and consider a copy for a base that is used again.
+- Why: the chained form (every client) is gated and got 12 times cheaper; the same-base form got dearer, and only an adopter's workload can say whether that matters.
+
+## Skip the second walk of SDK-made intents in `render()`
+
+- Section: SDK (spec §7.2)
+- Priority: P4
+- Source: plans/050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md Task 9a and Task 10, plans/evidence/050-impact-analysis.md F7
+- What: `seal`'s `freezeValue` (`src/sdk/render.ts`) finds an intent in a node's props already frozen but not in `ownedCopies`, so it walks the intent's members again, about 0.7 walks per node on the cap queue. The intent helpers (`freeze` in `src/sdk/intents.ts`) deep-freeze what they return, so recording those objects in a set `freezeValue` reads would skip the walk. Estimated under 1% of `render()`: each walk visits a few frozen objects. Measure with `plans/evidence/050-baseline.ts row7` before changing it.
+- Why: plan 050's rule is measure, then change; the walk is real but small, and the fix couples `intents.ts` to `render.ts`'s ownership sets.
+
+## Cut a shared viewer's load cost
+
+- Section: Host pipeline (spec §7.7)
+- Priority: P3
+- Source: plans/050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md Task 1 (row 1's unexplained remainder), Task 3 and Task 10, plans/evidence/050-impact-analysis.md F8
+- What: with `renderCache()`, a shared viewer of `agent-home` costs 5.5 to 6.3 ms CPU, and about 70% of it is R2, the load: `memoryStore`'s JSON copy of the package on every read (22%), `verifyStoredPackage`'s `sameJson` (13%) and `installKey` hashing the bench's unfrozen catalog on every load (20%). The cache's own steps are about 0.06 ms. Add a deeply frozen install variant to `bench/scale.bench.ts`'s viewer rows (deeply frozen `catalog` and `capabilities` memoise `installKey`, as `docs/security.md` says, and `quickjsRunner()` needs them frozen to send its configuration once), then decide whether the reference memory store should hand out frozen records instead of JSON copies and whether a hit can skip `sameJson` for a record object it already verified.
+- Why: R1 to R6 are now most of a shared viewer, so they bound how many viewers a host serves per core.
