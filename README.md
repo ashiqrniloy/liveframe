@@ -174,7 +174,7 @@ if (patch.ok) {
 
 | Import | Holds |
 |---|---|
-| `@arnilo/liveframe` | Definition, catalog, theme, design-system, UI-tree and tree-patch formats; `validateTreePatch`, `diffTrees`, `applyPatch` and `validatePatched`; the validator; the recipe resolver; `LiveframeFailure` and `LiveframeError` |
+| `@arnilo/liveframe` | Definition, catalog, theme, design-system, UI-tree and tree-patch formats; `validateTreePatch`, `diffTrees` (with `{ fine: true }`, per-prop and array-splice operations), `applyPatch` and `validatePatched`; the validator; the recipe resolver; `LiveframeFailure` and `LiveframeError` |
 | `@arnilo/liveframe/sdk` | The JSX runtime (`/sdk/jsx-runtime`, `/sdk/jsx-dev-runtime`), intent helpers, `render()`, `renderElements()` and `streamElements()` |
 | `@arnilo/liveframe/sdk/gen` | The host-side emitters behind `liveframe gen`: `generate()`, `generateDefinitions()`, `generateElementsSchema()`, `generateTemplateSchema()` and `generateDigest()` (the agent digest, `liveframe gen --digest`) |
 | `@arnilo/liveframe/react` | The renderer: `createRenderer()`, `<Surface>` and `implement()`, whose `{ portal: true }` declaration gives an overlay implementation the scoped portal (`PortalProps`) |
@@ -182,11 +182,11 @@ if (patch.ok) {
 | `@arnilo/liveframe/css` | The scoped CSS projection and the class, style, scope and variable helpers; the host inserts sheets |
 | `@arnilo/liveframe/pack` | Package and scenario formats, structural validators, `pack()`, `verifyPackage()`, `checkPackages()`, `canonicalJson()` and `packageHash()` |
 | `@arnilo/liveframe/store` | Record formats, the `Store` interface with its paged listing and optional `load`, `memoryStore()`, `loadPlacement()` and `recordMigrations` (what `liveframe migrate` applies) |
-| `@arnilo/liveframe/host` | `renderPlacement()`, `renderPlacements()`, `handleIntent()` and `dependents()`: the ordered, stateless request-time render and intent pipeline, and which placements a change touches; `toServedRecord()`, `reviveServed()`, `memoryServedStore()` and `createSession()`, which keep a served surface across replicas |
+| `@arnilo/liveframe/host` | `renderPlacement()`, `renderPlacements()`, `handleIntent()` and `dependents()`: the ordered, stateless request-time render and intent pipeline, and which placements a change touches; `renderCache()`, which runs a widget once for viewers with equal inputs; `toServedRecord()`, `reviveServed()`, `memoryServedStore()` and `createSession()`, which keep a served surface across replicas |
 | `@arnilo/liveframe/store/fs` | `fileStore(dir)`, which reads and writes the file system |
-| `@arnilo/liveframe/preview` | The `Runner` interface, `inProcessRunner()`, `templateRunner()` and `createPreview()` |
+| `@arnilo/liveframe/preview` | The `Runner` interface and its optional `renderMany`, `renderAll()`, `inProcessRunner()`, `templateRunner()` and `createPreview()` |
 | `@arnilo/liveframe/authoring` | Nine typed authoring operations without MCP; the host supplies its runner |
-| `@arnilo/liveframe/runner-kit` | `renderModule()` and `linkPackage()`, the in-sandbox half of a runner |
+| `@arnilo/liveframe/runner-kit` | `renderModule()` and `linkPackage()`, the in-sandbox half of a runner, and `validatorFor()`, the one validator per package that the host and the reference runners share |
 | `@arnilo/liveframe/template` | `validateTemplate()`, `renderTemplate()` and the expression language of template widgets |
 | `@arnilo/liveframe/runner-kit.bundle.js` | The kit, SDK and validator as one import-free ES module for isolates |
 | `@arnilo/liveframe/validator.bundle.js` | The root exports as one import-free ES module for hosts that validate without rendering |

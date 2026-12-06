@@ -434,16 +434,21 @@ test("an_unfrozen_configuration_is_sent_with_every_render", async () => {
 });
 
 test("a_replaced_child_is_configured_again", async () => {
-  await spying(async (sent) => {
-    const runner = await open();
-    const hold = widget("t.hold", 'export default () => show("a".repeat(1e7).indexOf("a".repeat(5e6) + "b"));');
-    expect((await runner.render(pressing, inputs, installed(numberCaps))).ok).toBe(true);
-    const held = await runner.render(hold, inputs, { ...installed(numberCaps), timeoutMs: 100 });
-    expect(!held.ok && held.errors[0]).toMatchObject({ kind: "limit-exceeded" });
-    expect((await runner.render(pressing, inputs, installed(numberCaps, 2))).ok).toBe(true);
-    // The first child got it once; the replacement got it with its first render.
-    expect(sent.map((message) => message.config !== undefined)).toEqual([true, false, true]);
-  });
+  await spying(
+    async (sent) => {
+      const runner = await open();
+      const hold = widget("t.hold", 'export default () => show("a".repeat(1e7).indexOf("a".repeat(5e6) + "b"));');
+      expect((await runner.render(pressing, inputs, installed(numberCaps))).ok).toBe(true);
+      const held = await runner.render(hold, inputs, { ...installed(numberCaps), timeoutMs: 100 });
+      expect(!held.ok && held.errors[0]).toMatchObject({ kind: "limit-exceeded" });
+      expect((await runner.render(pressing, inputs, installed(numberCaps, 2))).ok).toBe(true);
+      // The first child got it once; the replacement got it with its first render.
+      expect(sent.map((message) => message.config !== undefined)).toEqual([true, false, true]);
+    },
+    // The child is told a 60 s limit for the hold, so only the host's kill ends it and a child is always replaced.
+    (message) =>
+      message.code.includes("indexOf(") ? { ...message, limits: { ...message.limits, timeoutMs: 60000 } } : message,
+  );
 }, 5000);
 
 test("two_installs_share_one_child", async () => {

@@ -34,3 +34,19 @@ These come from the re-check of 2026-12-05. Plan 050's citations are amended to 
 - **Task 2: deep freeze of a recorded tree.** Option one: deep-freeze the recorded tree. Option two: refuse the skip for a tree that is not frozen. The task measures the freeze first. Row 7 puts `Object.freeze` at 10% of `render()` already, which argues for checking `Object.isFrozen` on the record path over freezing more.
 - **Task 8: a touched node is validated whole.** Validating only the inserted items is not taken. Row 5's `validatePatched` of a whole chart `set` is 0.16 ms, so a narrower check saves little.
 - **Task 4: the configuration key is an object-identity counter, not a hash.** The configuration is 28.5 KB of a 92.3 KB message (row 3), and hashing it per render would cost what the change saves.
+
+## As shipped
+
+Plan 050 Task 10 (2026-12-07) recorded where Tasks 2 to 9a shipped a shape other than the one above. Each task's Notes in the plan give the reason.
+
+| Task | Planned | Shipped |
+|---|---|---|
+| 2 | The record is written by a successful `render()` or template build. Option one or two for the freeze. | Option one. `render()`'s `conclude` ends in `seal`, which deep-freezes the tree and records it with the walk's totals in the walk's order. Values a widget passed as props are frozen in place: a later write throws (a migration note). `compiledFor`, `compileFor` and the `previous` reuse are gone, so there is one validator cache (`src/runner-kit/cache.ts`). |
+| 3 | Key `(install object, renderKey, limits)`. A hit is "framed and recorded". | The key also holds `debug` (`runKey`). A hit is `reframe`d into a new frozen tree object, recorded by difference with a seeded walk that skips the nodes, and then passes R9 like any tree. A runner's unfrozen tree is deep-frozen once on the miss; `seal` marks its own trees (`markSealed`) so the cache skips them. The gate is on the whole shared viewer (9 ms), not on R6 to R11 alone. |
+| 4 | A private `configure` message, and `config` replaced by `configKey`. | No separate message. A render carries `configKey`, and also `config` when the host does not know the child holds it. A child that evicted the key answers `config-unknown` and the render is sent once more with the text. |
+| 5 | R8 split out of `finish` for the batch. | `finish` is unchanged. `renderPlacements` gives each `finish` a collecting runner (`batching`) and flushes it once every `finish` has reached its runner call, so a cache hit never enters the batch. |
+| 6 | A lost job goes to any idle child. | A lost job is sent again on its own unit's replacement child. |
+| 7 | Throughput gated at 4 over 1 on every row. | Three of the four rows are gated. `"package"` on `smallest` is reported only, because its render is mostly the host's own work on one thread. |
+| 8 | Two `insert` alternatives in the schema. | One `insert` alternative whose inner `oneOf` needs exactly one of `node` and `nodes`, because the checker dispatches on `op` only when every tag is unique. `HostWiring.finePatches` opts a host into fine operations at R10. |
+| 9 | The base's entries are dropped and the result takes the index and id sets. | The base's own map is changed in place with an undo log, and `settle` gives it to the result or restores it. The id sets are read through a `Changes` view and committed only on accept. A taken record leaves `RELEASED` in the record map, and `acceptedWithin` rebuilds it with one walk. Applying many patches to one base now rebuilds the base's index each time (about 3 ms at 5,000 rows, against a 0.1 ms copy); the chained form is gated. |
+| 9a | Remove a freeze the count proves redundant. | The count found none (5.72 freezes per node, none on an object already frozen), so only `encodeSegment` changed. |
