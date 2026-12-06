@@ -6,5 +6,13 @@
     "reason": "Now `Required<Runner> & { close() }`: it has `renderMany`, which sends a batch's code jobs to the child in one message; a killed job is `limit-exceeded` and the jobs behind it run on the replacement child (LF-32).",
     "hostAction": "None.",
     "task": "050 T5"
+  },
+  {
+    "subpath": ".",
+    "name": "QuickJsRunnerOptions",
+    "change": "widened",
+    "reason": "Adds optional `concurrency` (default 1, at most 32): that many child processes, each with its own queue, killed and replaced on its own; a held render stalls only its own child (LF-32).",
+    "hostAction": "None.",
+    "task": "050 T6"
   }
 ]

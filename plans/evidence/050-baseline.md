@@ -99,6 +99,18 @@ Regenerate with `bun --conditions liveframe:source bench/runner.bench.ts` (secti
 - The batch is not slower, which is the gate (`budget`, wall). The gain is small: the child renders the jobs one after another either way, and what the batch saves is one host round trip per job (the child no longer waits for the host's next message). Task 6's pool is what spreads renders across processes.
 - The per-render medians in this run are 2.5 to 3 times the plan-031 figures, as in Task 4's run: every QuickJS wall budget row missed at this load. Two later runs at load 40–60 could not finish: one because a rebuild of `dist/` replaced the kit bundle the child loads while it ran, and one because a single `reuse: "none"` render took over 5 s in the first section (a stress run of 150 sequential renders on the same code right after had no failure, maximum 1.24 s).
 
+### Row 3 after Task 6 (2026-12-06): a render behind a hold
+
+Regenerate with `bun --conditions liveframe:source bench/runner.bench.ts` (section "quickjs second render while one is held"). A render held in one native call (`timeoutMs` 250, so the child is killed at 350 ms) and, right after it, a render of the one-node widget with `reuse: "none"`; the row is that second render's wall time, median of 5. Load average 17.3 on 16 logical CPUs.
+
+| `concurrency` | Second render while one is held, median |
+|---|---:|
+| 1 | 473.3 ms |
+| 2 | 52.9 ms |
+
+- At 1 the second render waits for the kill (350 ms) and the replacement child's start; at 2 the other child answers it at once. The gate is that at 2 it answers in under the hold's `timeoutMs` (`budget`, wall): met.
+- The same run missed three older wall rows at this load (QuickJS agent-home 132.9 against 110 ms and 60.2 against 50 ms, recovery 318.4 against 300 ms). A side-by-side of the recovery loop against the Task 5 runner, nine rounds each, gave 283–307 ms for the old runner and 288–290 ms for this one, so the pool adds nothing to the single-child path.
+
 ## Row 4: `applyPatch` with 200 operations on 5,000 rows (LF-38)
 
 2.36 ms CPU (load 8.9). The request's audit run recorded 6 ms.

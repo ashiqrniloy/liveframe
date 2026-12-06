@@ -23,8 +23,13 @@ export type QuickJsRunnerOptions = {
    * to behave but have not tested, not for hostile code.
    */
   readonly reuse?: "none" | "package";
-  /** Runtimes kept with `reuse: "package"`, least recently used evicted first (default 16). */
+  /** Runtimes kept with `reuse: "package"` in each child, least recently used evicted first (default 16). */
   readonly maxRuntimes?: number;
+  /**
+   * Child processes rendering at once (default 1, at most 32). Each has its own queue and limits, and is killed
+   * and replaced on its own, so a held render stalls only the renders queued on its child.
+   */
+  readonly concurrency?: number;
 };
 
 /** `renderMany` sends a batch to the child in one message (spec §7.5). */
@@ -32,10 +37,28 @@ export type QuickJsRunner = Required<Runner> & { close(): void };
 
 /** The hard kill comes this long after the soft deadline: QuickJS cannot interrupt one native call. */
 const KILL_GRACE_MS = 100;
+const MAX_CONCURRENCY = 32;
 const childEntry = fileURLToPath(new URL(`./child${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url));
 
-/** `configs`: the configuration keys this child was sent and has not reported unknown. */
-type Child = { readonly proc: Bun.Subprocess; readonly ready: Promise<void>; readonly configs: Set<number> };
+/**
+ * `configs`: the configuration keys this child was sent and has not reported unknown. `runtimes`: the package
+ * hashes it was sent with `reuse: "package"`, most recent last, as many as it keeps.
+ */
+type Child = {
+  readonly proc: Bun.Subprocess;
+  readonly ready: Promise<void>;
+  readonly configs: Set<number>;
+  readonly runtimes: Set<string>;
+};
+/** One child slot of the pool. `queued`: the jobs given to it and not yet answered. */
+type Unit = {
+  queued: number;
+  readonly ready: Promise<void>;
+  holds(key: string): boolean;
+  render(items: readonly Ready[]): Promise<Result<UiTree>[]>;
+  kill(): void;
+  close(): void;
+};
 /** `lost`: the child died or was killed while an earlier job ran, so this one is sent again. */
 type Answer =
   | { readonly json: string }
@@ -72,6 +95,13 @@ function deepFrozen(value: unknown): boolean {
   return true;
 }
 
+/** Marks `key` most recently used in `kept`, forgetting the oldest past `limit`. */
+function keep(kept: Set<string>, key: string, limit: number): void {
+  kept.delete(key);
+  kept.add(key);
+  if (kept.size > limit) kept.delete(kept.values().next().value as string);
+}
+
 function positive(name: string, value: number): number {
   if (!Number.isInteger(value) || value <= 0) throw new RangeError(`${name} must be a positive integer`);
   return value;
@@ -81,9 +111,10 @@ function positive(name: string, value: number): number {
  * An isolated runner: widget code runs in QuickJS (WebAssembly) inside a Bun child process this
  * runner owns. The realm holds no host API, has a heap and stack limit and a soft deadline; a render
  * that outlives the soft deadline plus 100 ms (one native call QuickJS cannot interrupt) is ended by
- * killing the child, which the next render replaces. The host verifies the package hash and the
+ * killing the child, which the next render replaces. With `concurrency` above 1 the runner owns that many
+ * children and sends each render to an idle one. The host verifies the package hash and the
  * library pins before anything is loaded, and validates every tree the child returns (law 2).
- * Template packages run no author code and render on the host. `close()` kills the child.
+ * Template packages run no author code and render on the host. `close()` kills every child.
  *
  * The child runs with the host's privileges and an empty environment; only QuickJS stands between
  * widget code and the file system and network. Wrap it in an OS sandbox for defence in depth.
@@ -95,13 +126,10 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
   const maxRuntimes = positive("maxRuntimes", options.maxRuntimes ?? 16);
   const reuse = options.reuse ?? "none";
 
-  let current: Child | undefined;
-  /** The answers the current child owes, in the order it gives them; the first runs under the hard deadline. */
-  let pending: Waiting[] = [];
-  let hard: ReturnType<typeof setTimeout> | undefined;
+  const concurrency = positive("concurrency", options.concurrency ?? 1);
+  if (concurrency > MAX_CONCURRENCY) throw new RangeError(`concurrency must be at most ${MAX_CONCURRENCY}`);
   let nextId = 1;
   let closed = false;
-  let chain: Promise<unknown> = Promise.resolve();
   /** Kept configurations by catalog, then capabilities object: deeply frozen pairs only, so the text cannot go stale. */
   const configs = new WeakMap<object, WeakMap<object, Required<Config>>>();
   let nextConfigKey = 1;
@@ -119,126 +147,188 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     return config;
   }
 
-  /** Starts the hard deadline of the first owed answer: past it, the child is killed. */
-  function arm(child: Child): void {
-    clearTimeout(hard);
-    const head = pending[0];
-    if (!head) return;
-    hard = setTimeout(() => {
-      retire(child);
-      fail({ killed: true });
-    }, head.timeoutMs + KILL_GRACE_MS);
-  }
+  /** One child slot: its child, the answers that child owes, its deadline and its own order of renders. */
+  function unit(): Unit {
+    let current: Child | undefined;
+    /** The answers the current child owes, in the order it gives them; the first runs under the hard deadline. */
+    let pending: Waiting[] = [];
+    let hard: ReturnType<typeof setTimeout> | undefined;
+    let chain: Promise<unknown> = Promise.resolve();
 
-  /** The child gave the first owed answer: the next job's deadline starts now. */
-  function answered(child: Child, answer: Answer): void {
-    pending.shift()?.settle(answer);
-    arm(child);
-  }
+    /** Starts the hard deadline of the first owed answer: past it, the child is killed. */
+    function arm(child: Child): void {
+      clearTimeout(hard);
+      const head = pending[0];
+      if (!head) return;
+      hard = setTimeout(() => {
+        retire(child);
+        fail({ killed: true });
+      }, head.timeoutMs + KILL_GRACE_MS);
+    }
 
-  /** The child is gone or not trusted: the first owed answer is `answer`, and every job behind it is sent again. */
-  function fail(answer: Answer): void {
-    clearTimeout(hard);
-    const [head, ...rest] = pending;
-    pending = [];
-    head?.settle(answer);
-    for (const waiting of rest) waiting.settle({ lost: true });
-  }
+    /** The child gave the first owed answer: the next job's deadline starts now. */
+    function answered(child: Child, answer: Answer): void {
+      pending.shift()?.settle(answer);
+      arm(child);
+    }
 
-  /** Kills the child and forgets it; the next render starts a new one. */
-  function retire(child: Child): void {
-    if (current === child) current = undefined;
-    child.proc.kill("SIGKILL");
-  }
+    /** The child is gone or not trusted: the first owed answer is `answer`, and every job behind it is sent again. */
+    function fail(answer: Answer): void {
+      clearTimeout(hard);
+      const [head, ...rest] = pending;
+      pending = [];
+      head?.settle(answer);
+      for (const waiting of rest) waiting.settle({ lost: true });
+    }
 
-  function start(): Child {
-    let ready!: () => void;
-    let refuse!: (error: Error) => void;
-    const started = new Promise<void>((resolve, reject) => {
-      ready = resolve;
-      refuse = reject;
-    });
-    const proc: Bun.Subprocess = Bun.spawn([process.execPath, childEntry, String(maxRuntimes)], {
-      env: {},
-      stdio: ["ignore", "ignore", "ignore"],
-      serialization: "json",
-      ipc(message) {
-        const reply = message as ChildMessage;
-        if (current?.proc !== proc) return;
-        if (reply.type === "ready") ready();
-        else if ((reply.type === "result" || reply.type === "config-unknown") && pending[0]?.id === reply.id)
-          answered(child, reply.type === "result" ? reply : { configUnknown: true });
-        else {
-          // An answer for a render nobody asked for, or out of order: the child is not trusted any more.
-          retire(child);
-          fail({ error: "The sandbox answered a render it was not asked for" });
+    /** Kills the child and forgets it; the next render starts a new one. */
+    function retire(child: Child): void {
+      if (current === child) current = undefined;
+      child.proc.kill("SIGKILL");
+    }
+
+    function start(): Child {
+      let ready!: () => void;
+      let refuse!: (error: Error) => void;
+      const started = new Promise<void>((resolve, reject) => {
+        ready = resolve;
+        refuse = reject;
+      });
+      const proc: Bun.Subprocess = Bun.spawn([process.execPath, childEntry, String(maxRuntimes)], {
+        env: {},
+        stdio: ["ignore", "ignore", "ignore"],
+        serialization: "json",
+        ipc(message) {
+          const reply = message as ChildMessage;
+          if (current?.proc !== proc) return;
+          if (reply.type === "ready") ready();
+          else if ((reply.type === "result" || reply.type === "config-unknown") && pending[0]?.id === reply.id)
+            answered(child, reply.type === "result" ? reply : { configUnknown: true });
+          else {
+            // An answer for a render nobody asked for, or out of order: the child is not trusted any more.
+            retire(child);
+            fail({ error: "The sandbox answered a render it was not asked for" });
+          }
+        },
+        onExit(_, code) {
+          if (current?.proc !== proc) return;
+          current = undefined;
+          refuse(new Error(`The QuickJS child process exited before it was ready (code ${code})`));
+          fail({ error: `The QuickJS child process exited (code ${code})` });
+        },
+      });
+      // The child never keeps the host alive; its death with the host is `disconnect` in the child
+      // and, when the child is stuck in a native call, this hook.
+      proc.unref();
+      const child: Child = { proc, ready: started, configs: new Set(), runtimes: new Set() };
+      current = child;
+      return child;
+    }
+
+    /**
+     * Renders on the current child in one message: a `render` for one job, a `batch` for more. A kept configuration
+     * is sent only with the first job of its key that the child is not known to hold; a child that answers
+     * `config-unknown` loses the key here, so asking again sends it.
+     */
+    async function exchange(sends: readonly Send[]): Promise<(Answer | { readonly refused: string })[]> {
+      let child = current ?? start();
+      try {
+        await child.ready;
+      } catch (error) {
+        const refused = error instanceof Error ? error.message : "The QuickJS child process did not start";
+        return sends.map(() => ({ refused }));
+      }
+      // `closed` may have been set while the child started.
+      if (closed) return sends.map(() => ({ refused: "Runner closed" }));
+      child = current ?? child;
+      const messages = sends.map(({ job, config: { key, text }, limits }): RenderRequest => {
+        const held = key !== undefined && child.configs.has(key);
+        if (key !== undefined) child.configs.add(key);
+        if (job.key !== undefined) keep(child.runtimes, job.key, maxRuntimes);
+        return {
+          type: "render",
+          id: nextId++,
+          ...job,
+          ...(key === undefined ? {} : { configKey: key }),
+          ...(held ? {} : { config: text }),
+          limits,
+        };
+      });
+      const answers = Promise.all(
+        messages.map(
+          ({ id, limits }) =>
+            new Promise<Answer>((settle) => pending.push({ id, timeoutMs: limits.timeoutMs, settle })),
+        ),
+      );
+      arm(child);
+      child.proc.send(messages.length === 1 ? messages[0] : ({ type: "batch", jobs: messages } satisfies BatchRequest));
+      const settled = await answers;
+      for (const [i, answer] of settled.entries()) {
+        const key = sends[i]?.config.key;
+        if ("configUnknown" in answer && key !== undefined) child.configs.delete(key);
+      }
+      return settled;
+    }
+
+    /**
+     * Sends the renders until each is answered. A job behind a killed or lost one is sent again on the replacement
+     * child, and a job whose configuration the child did not hold is sent once more with it.
+     */
+    async function renderCode(items: readonly Ready[]): Promise<Result<UiTree>[]> {
+      const results: Result<UiTree>[] = [];
+      const resent = new Set<number>();
+      let todo = items.map((_, i) => i);
+      while (todo.length > 0) {
+        if (closed) {
+          for (const i of todo) results[i] = failed("render-failed", "Runner closed");
+          break;
         }
+        const answers = await exchange(todo.map((i) => (items[i] as Ready).send));
+        const again: number[] = [];
+        for (const [n, answer] of answers.entries()) {
+          const i = todo[n] as number;
+          if ("lost" in answer) again.push(i);
+          else if ("configUnknown" in answer && !resent.has(i)) {
+            resent.add(i);
+            again.push(i);
+          } else results[i] = (items[i] as Ready).finish(answer);
+        }
+        todo = again;
+      }
+      return results;
+    }
+
+    const self: Unit = {
+      queued: 0,
+      ready: start().ready,
+      holds: (key) => current?.runtimes.has(key) === true,
+      render(items) {
+        self.queued += items.length;
+        const rendered = chain.then(() => renderCode(items));
+        chain = rendered.catch(() => undefined);
+        return rendered.finally(() => {
+          self.queued -= items.length;
+        });
       },
-      onExit(_, code) {
-        if (current?.proc !== proc) return;
-        current = undefined;
-        refuse(new Error(`The QuickJS child process exited before it was ready (code ${code})`));
-        fail({ error: `The QuickJS child process exited (code ${code})` });
+      kill: () => current?.proc.kill("SIGKILL"),
+      close() {
+        if (current) retire(current);
+        fail({ error: "Runner closed" });
       },
-    });
-    // The child never keeps the host alive; its death with the host is `disconnect` in the child
-    // and, when the child is stuck in a native call, this hook.
-    proc.unref();
-    const child: Child = { proc, ready: started, configs: new Set() };
-    current = child;
-    return child;
+    };
+    return self;
   }
 
-  /**
-   * Renders on the current child in one message: a `render` for one job, a `batch` for more. A kept configuration
-   * is sent only with the first job of its key that the child is not known to hold; a child that answers
-   * `config-unknown` loses the key here, so asking again sends it.
-   */
-  async function exchange(sends: readonly Send[]): Promise<(Answer | { readonly refused: string })[]> {
-    let child = current ?? start();
-    try {
-      await child.ready;
-    } catch (error) {
-      const refused = error instanceof Error ? error.message : "The QuickJS child process did not start";
-      return sends.map(() => ({ refused }));
-    }
-    // `closed` may have been set while the child started.
-    if (closed) return sends.map(() => ({ refused: "Runner closed" }));
-    child = current ?? child;
-    const messages = sends.map(({ job, config: { key, text }, limits }): RenderRequest => {
-      const held = key !== undefined && child.configs.has(key);
-      if (key !== undefined) child.configs.add(key);
-      return {
-        type: "render",
-        id: nextId++,
-        ...job,
-        ...(key === undefined ? {} : { configKey: key }),
-        ...(held ? {} : { config: text }),
-        limits,
-      };
-    });
-    const answers = Promise.all(
-      messages.map(
-        ({ id, limits }) => new Promise<Answer>((settle) => pending.push({ id, timeoutMs: limits.timeoutMs, settle })),
-      ),
-    );
-    arm(child);
-    child.proc.send(messages.length === 1 ? messages[0] : ({ type: "batch", jobs: messages } satisfies BatchRequest));
-    const settled = await answers;
-    for (const [i, answer] of settled.entries()) {
-      const key = sends[i]?.config.key;
-      if ("configUnknown" in answer && key !== undefined) child.configs.delete(key);
-    }
-    return settled;
-  }
-
-  const killAtExit = () => current?.proc.kill("SIGKILL");
+  const units = Array.from({ length: concurrency }, unit);
+  const killAtExit = () => {
+    for (const each of units) each.kill();
+  };
   process.once("exit", killAtExit);
-  const first = start();
   try {
-    await first.ready;
+    await Promise.all(units.map((each) => each.ready));
   } catch (error) {
     process.off("exit", killAtExit);
+    for (const each of units) each.close();
     throw error;
   }
 
@@ -295,45 +385,30 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
   }
 
   /**
-   * Sends the renders until each is answered. A job behind a killed or lost one is sent again on the replacement
-   * child, and a job whose configuration the child did not hold is sent once more with it.
+   * The unit a code render goes to: idle first, then the shortest queue; among equals, with `reuse: "package"`,
+   * one whose child holds the package's runtime. `planned` counts the jobs of this call already given to a unit.
    */
-  async function renderCode(items: readonly Ready[]): Promise<Result<UiTree>[]> {
-    const results: Result<UiTree>[] = [];
-    const resent = new Set<number>();
-    let todo = items.map((_, i) => i);
-    while (todo.length > 0) {
-      if (closed) {
-        for (const i of todo) results[i] = failed("render-failed", "Runner closed");
-        break;
-      }
-      const answers = await exchange(todo.map((i) => (items[i] as Ready).send));
-      const again: number[] = [];
-      for (const [n, answer] of answers.entries()) {
-        const i = todo[n] as number;
-        if ("lost" in answer) again.push(i);
-        else if ("configUnknown" in answer && !resent.has(i)) {
-          resent.add(i);
-          again.push(i);
-        } else results[i] = (items[i] as Ready).finish(answer);
-      }
-      todo = again;
-    }
-    return results;
+  function pick(key: string | undefined, planned: Map<Unit, number[]>): Unit {
+    const load = (each: Unit) =>
+      (each.queued + (planned.get(each)?.length ?? 0)) * 2 + (key && each.holds(key) ? 0 : 1);
+    return units.reduce((best, each) => (load(each) < load(best) ? each : best));
   }
 
-  /** One result per job, in order: the code renders go to the child as one message, after any render before them. */
+  /** One result per job, in order: each unit's share of the code renders goes to its child as one message. */
   function run(jobs: readonly RenderJob[]): Promise<Result<UiTree>[]> {
-    const started = jobs.map(begin);
-    const sent = started.flatMap((item, i) => ("ok" in item ? [] : [i]));
-    if (sent.length === 0) return Promise.resolve(started as Result<UiTree>[]);
-    const rendered = chain.then(() => renderCode(sent.map((i) => started[i] as Ready)));
-    chain = rendered.catch(() => undefined);
-    return rendered.then((answers) => {
-      const results = [...started];
-      for (const [n, i] of sent.entries()) results[i] = answers[n] as Result<UiTree>;
-      return results as Result<UiTree>[];
-    });
+    const results = jobs.map(begin);
+    const planned = new Map<Unit, number[]>();
+    for (const [i, item] of results.entries()) {
+      if ("ok" in item) continue;
+      const chosen = pick(item.send.job.key, planned);
+      planned.set(chosen, [...(planned.get(chosen) ?? []), i]);
+    }
+    const rendered = [...planned].map(([each, indexes]) =>
+      each.render(indexes.map((i) => results[i] as Ready)).then((answers) => {
+        for (const [n, i] of indexes.entries()) results[i] = answers[n] as Result<UiTree>;
+      }),
+    );
+    return Promise.all(rendered).then(() => results as Result<UiTree>[]);
   }
 
   return {
@@ -344,8 +419,7 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
     close() {
       closed = true;
       process.off("exit", killAtExit);
-      if (current) retire(current);
-      fail({ error: "Runner closed" });
+      for (const unit of units) unit.close();
     },
   };
 }

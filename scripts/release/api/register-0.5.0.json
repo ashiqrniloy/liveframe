@@ -1198,8 +1198,8 @@
     "subpath": "./conformance",
     "name": "RunnerSuiteOptions",
     "change": "widened",
-    "reason": "Adds optional `renderMany`: the batch cases, which fail when the runner has no `renderMany` (LF-32).",
+    "reason": "Adds optional `renderMany`: the batch cases, which fail when the runner has no `renderMany` (LF-32). Adds optional `concurrent`: a render must answer while another is held, which a serialising runner fails (LF-32).",
     "hostAction": "None.",
-    "task": "050 T5"
+    "task": "050 T5, 050 T6"
   }
 ]

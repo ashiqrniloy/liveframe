@@ -241,6 +241,8 @@ test("quickjs_close_settles_and_refuses", async () => {
 test("quickjs_rejects_invalid_options", async () => {
   await expect(quickjsRunner({ timeoutMs: 0 })).rejects.toThrow(RangeError);
   await expect(quickjsRunner({ memoryBytes: 1.5 })).rejects.toThrow(RangeError);
+  await expect(quickjsRunner({ concurrency: 0 })).rejects.toThrow(RangeError);
+  await expect(quickjsRunner({ concurrency: 33 })).rejects.toThrow(RangeError);
 });
 
 test("changed_capabilities_recompile_in_a_kept_runtime", async () => {
@@ -577,3 +579,105 @@ test("a_batch_answers_templates_and_refusals_without_the_child", async () => {
     expect(sent.map((message) => (message as Sent).type)).toEqual(["render"]);
   });
 });
+
+// Plan 050 T6: a pool of children (LF-32).
+const holdCode = 'export default () => show("a".repeat(1e7).indexOf("a".repeat(5e6) + "b"));';
+const holdWidget = widget("t.pool-held", holdCode);
+/** About a second of work in the child: a render that is still running while another starts. */
+const slowCode =
+  "export default () => { let x = 0; for (let i = 0; i < 5e7; i++) x += i; return show(String(x > 0)); };";
+
+test("a_held_render_does_not_delay_another_at_concurrency_two", async () => {
+  const runner = await open({ concurrency: 2 });
+  let heldSettled = false;
+  const held = runner.render(widget("t.pool-hold", holdCode), inputs, long);
+  held.then(() => {
+    heldSettled = true;
+  });
+  expect(textOf(await runner.render(widget("t.pool-ok", 'export default () => show("ok");'), inputs, long))).toBe("ok");
+  // The hold runs under a 5 s limit: a runner that serialises answers only after it.
+  expect(heldSettled).toBe(false);
+  runner.close();
+  expect(!(await held).ok).toBe(true);
+}, 10000);
+
+/**
+ * Records the child processes the runners opened inside `body` start. The child is told a 60 s limit for the
+ * hold, so only the host's hard deadline ends it: a kill, never QuickJS's own interrupt.
+ */
+async function spawned(body: (procs: Bun.Subprocess[]) => Promise<void>) {
+  const procs: Bun.Subprocess[] = [];
+  const spy = spyOn(Bun, "spawn").mockImplementation(((...args: Parameters<typeof spawn>) => {
+    const proc = spawn(...args);
+    const send = proc.send.bind(proc);
+    proc.send = (message: Sent) =>
+      send(
+        message.type === "render" && message.code.includes("indexOf(")
+          ? { ...message, limits: { ...message.limits, timeoutMs: 60000 } }
+          : message,
+      );
+    procs.push(proc);
+    return proc;
+  }) as typeof spawn);
+  try {
+    await body(procs);
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+test("each_child_is_replaced_on_its_own", async () => {
+  await spawned(async (procs) => {
+    const runner = await open({ concurrency: 2 });
+    expect(procs).toHaveLength(2);
+    const slow = runner.render(widget("t.pool-slow", slowCode), inputs, long);
+    const held = await runner.render(holdWidget, inputs, short);
+    expect(!held.ok && held.errors[0]).toMatchObject({ kind: "limit-exceeded" });
+    // The held child was killed; the slow render on the other child was not touched.
+    expect(textOf(await slow)).toBe("true");
+    expect(procs.map((proc) => proc.killed)).toEqual([false, true]);
+    // A batch of two reaches both slots: the killed one starts its replacement.
+    const ok = widget("t.pool-ok", 'export default () => show("ok");');
+    const both = await runner.renderMany([1, 2].map(() => ({ pkg: ok, inputs, options: long })));
+    expect(both.map(textOf)).toEqual(["ok", "ok"]);
+    expect(procs).toHaveLength(3);
+    expect(procs[2]?.killed).toBe(false);
+  });
+}, 15000);
+
+test("package_reuse_prefers_the_child_that_holds_the_runtime", async () => {
+  const runner = await open({ concurrency: 2, reuse: "package" });
+  const counter = widget("t.pool-counter", "let calls = 0; export default () => show(++calls);");
+  const slow = runner.render(widget("t.pool-slow", slowCode), inputs, long);
+  // The first child is busy, so the counter starts on the second.
+  expect(textOf(await runner.render(counter, inputs, long))).toBe("1");
+  await slow;
+  // Both are idle now: the counter goes back to the child that holds its runtime.
+  expect(textOf(await runner.render(counter, inputs, long))).toBe("2");
+  expect(textOf(await runner.render(counter, inputs, long))).toBe("3");
+}, 15000);
+
+test("render_many_spreads_a_batch_across_children", async () => {
+  await spying(async (sent) => {
+    const runner = await open({ timeoutMs: 5000, concurrency: 2 });
+    const results = await runner.renderMany([1, 2, 3, 4].map(pressingAt));
+    expect(results.map(revisionOf)).toEqual([1, 2, 3, 4]);
+    // Each child got half the batch in one message, with the configuration on its first job.
+    expect(sent.map((message) => jobsOf(message).map((job) => job.config !== undefined))).toEqual([
+      [true, false],
+      [true, false],
+    ]);
+  });
+});
+
+test("close_stops_every_child", async () => {
+  await spawned(async (procs) => {
+    const runner = await quickjsRunner({ concurrency: 3 });
+    const held = runner.render(widget("t.pool-close", holdCode), inputs, long);
+    expect(procs).toHaveLength(3);
+    runner.close();
+    expect(await held).toMatchObject({ ok: false, errors: [{ message: "Runner closed" }] });
+    await Promise.all(procs.map((proc) => proc.exited));
+    expect(procs.every((proc) => proc.killed)).toBe(true);
+  });
+}, 10000);

@@ -5,7 +5,7 @@ import { inProcessRunner, templateRunner } from "@arnilo/liveframe/preview";
 import { workerRunner } from "@arnilo/liveframe/preview/worker";
 import type { Result } from "../index.ts";
 import { validateCapabilities, validateCatalog } from "../index.ts";
-import { runnerFixtureDocument } from "../conformance/runner-fixtures.ts";
+import { runnerFixtureDocument, runnerFixtures } from "../conformance/runner-fixtures.ts";
 import type { Runner } from "../preview/runner.ts";
 import catalogDoc from "./fixtures/proof/catalog.json" with { type: "json" };
 import { agentHomeTemplate } from "./fixtures/templates/agent-home.ts";
@@ -164,4 +164,43 @@ test("render_many_tier_passes_a_batching_runner_and_fails_a_reordering_one", asy
     renderManyCases,
   );
   expect(reordered.get("runner_render_many_answers_in_job_order")).toBeInstanceOf(ConformanceFailure);
+});
+
+// Plan 050 T6: the `concurrent` case (LF-32).
+const concurrentCase = "runner_concurrent_render_answers_while_one_is_held";
+
+test("concurrent_case_passes_a_concurrent_runner_and_fails_a_serial_one", async () => {
+  const hold = runnerFixtures().packages.nativeHold;
+  /** Holds the hold probe for 300 ms and renders the rest in process; `serial` queues every render behind the last. */
+  const holding = (serial: boolean): Runner => {
+    const inner = inProcessRunner();
+    let chain: Promise<unknown> = Promise.resolve();
+    return {
+      render(pkg, inputs, options) {
+        const once = async (): Promise<Result<never>> =>
+          pkg === hold
+            ? Bun.sleep(300).then(() => ({
+                ok: false,
+                errors: [{ kind: "limit-exceeded" as const, pointer: "", message: "held" }],
+              }))
+            : (inner.render(pkg, inputs, options) as Promise<Result<never>>);
+        const rendered = serial ? chain.then(once) : once();
+        chain = rendered;
+        return rendered;
+      },
+    };
+  };
+  const concurrent = await run(runnerSuite({ runner: () => holding(false), ...install, packages, concurrent: true }), [
+    concurrentCase,
+  ]);
+  expect(concurrent.size).toBe(1);
+  expect(passes(concurrent)).toEqual([]);
+  const serial = await run(runnerSuite({ runner: () => holding(true), ...install, packages, concurrent: true }), [
+    concurrentCase,
+  ]);
+  expect(serial.get(concurrentCase)).toBeInstanceOf(ConformanceFailure);
+  expect(JSON.stringify((serial.get(concurrentCase) as ConformanceFailure).details)).toContain("waited until the held");
+  // Without the option the case is absent.
+  const names = runnerSuite({ runner: () => inProcessRunner(), ...install, packages }).map((c) => c.name);
+  expect(names).not.toContain(concurrentCase);
 });

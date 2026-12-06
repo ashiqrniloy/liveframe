@@ -575,6 +575,14 @@ runner.close(); // kills the child process
 
 Deeply freeze `catalog` and `capabilities`, as for the verified-package cache ([Loading and state resets](#loading-and-state-resets)). `quickjsRunner()` then serialises the pair once and sends it to its child once, under a key that later renders name; a replacement child gets it with its first render. On `agent-home` that removes 33 KB of the 104 KB each render sent. A pair that is not deeply frozen is serialised and sent with every render, as before. With `reuse: "none"` each new runtime still parses the configuration. The child keeps at most 32 configurations; a render whose key it evicted is sent again with the configuration, once. The host validates every tree with its own install, so a wrong configuration in the child can only produce a tree the host rejects.
 
+One child renders one widget at a time, so by default a render held in one native call stalls every render behind it by up to `timeoutMs` + 100 ms plus the replacement child's start. A multi-user host passes `concurrency`:
+
+```ts
+const runner = await quickjsRunner({ concurrency: 4, reuse: "package", timeoutMs: 250 });
+```
+
+The runner then owns four children, each with its own queue, limits and memory, each killed and replaced on its own. A render goes to an idle child, then to the shortest queue; with `reuse: "package"` it prefers, among equals, a child that already holds the package's runtime, and `maxRuntimes` applies per child. `renderMany` spreads a batch across the children, and `close()` stops all of them. Measured (`bench/runner.bench.ts`): a second render asked for while one is held answers in 53 ms at `concurrency: 2`, against 473 ms at 1. One hostile widget now holds one child; as many held at once as there are children still stall the rest, so keep `timeoutMs` low for untrusted authors. Prove a pool of your own with `runnerSuite({ concurrent: true })`.
+
 ## Runner limits and ownership
 
 `Runner` and `RunnerOptions` are types from `/preview`. A custom runner implements

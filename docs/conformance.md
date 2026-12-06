@@ -478,6 +478,10 @@ for (const c of runnerSuite({ runner: () => myRunner(), catalog, capabilities, p
   `runner_render_many_answers_an_empty_batch`; with `isolation: true` also
   `runner_isolation_render_many_held_job` (a job held in one native call is `limit-exceeded`, and
   the jobs around it render). Each fails when the runner has no `renderMany`.
+- `concurrent: true` adds `runner_concurrent_render_answers_while_one_is_held`: it holds one render
+  in a native call under a long limit and asks for another, which must answer first. Claim it
+  only for a runner that renders concurrently, such as `quickjsRunner({ concurrency: 2 })`; a
+  runner that serialises fails it.
 - `conformance/runner/fixtures.json` (`@arnilo/liveframe/conformance/runner/fixtures.json`) is the
   same catalog, capabilities, packages and probe table as one document, so a runner written in
   another language can run the cases itself. Each probe names the package, the libraries it needs,

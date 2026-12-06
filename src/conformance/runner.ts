@@ -21,6 +21,8 @@ export type RunnerSuiteOptions = {
   isolation?: boolean;
   /** Adds the batch cases of `Runner.renderMany`; each fails when the runner has no `renderMany`. */
   renderMany?: boolean;
+  /** Adds the case for a runner that renders concurrently: a render answers while another is held. */
+  concurrent?: boolean;
   /** The package kinds the runner renders; the other kind must be refused with `invalid-document`. */
   accepts?: "code" | "template" | "both";
   /** The limit handed to the probes that must be stopped (default 100, at most 200). */
@@ -238,6 +240,21 @@ export function runnerSuite(options: RunnerSuiteOptions): ConformanceCase[] {
         ]);
       });
   }
+
+  if (options.concurrent && accepted("code"))
+    add("runner_concurrent_render_answers_while_one_is_held", async (runner) => {
+      const rule = "runner_concurrent_render_answers_while_one_is_held";
+      // The held render's limit is long, so a runner that serialises answers the second only after it.
+      let heldSettled = false;
+      const held = runner.render(package_("nativeHold"), fixtures.inputs, probeOptions(OK_TIMEOUT_MS));
+      const settle = () => {
+        heldSettled = true;
+      };
+      held.then(settle, settle);
+      const next = await renderOk(runner, "ok");
+      check(hasText(next, "ok"), rule, SPEC, [`The second render must succeed: ${firstError(next)}`]);
+      check(!heldSettled, rule, SPEC, ["The second render waited until the held one was stopped"]);
+    });
 
   if (!options.isolation) return cases;
 

@@ -122,6 +122,28 @@ console.log(
   `quickjs hold, kill, recover and next render (timeoutMs 50): median ${recovery.toFixed(1)} ms (budget 300)`,
 );
 
+// Plan 050 T6: a second render asked for while a hold (timeoutMs 250) runs, at concurrency 1 and 2. At 1 it
+// waits for the kill and the replacement child; at 2 another child answers it. Median of 5.
+const HOLD_MS = 250;
+const behindHold: Record<number, number> = {};
+for (const concurrency of [1, 2]) {
+  const runner = await quickjsRunner({ concurrency });
+  await once(runner, smallest, smallInputs);
+  const times: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    const held = runner.render(hold, smallInputs as never, { ...renderOptions, timeoutMs: HOLD_MS });
+    times.push(await once(runner, smallest, smallInputs));
+    const stopped = await held;
+    assert(!stopped.ok && stopped.errors[0]?.kind === "limit-exceeded", "the hold was not stopped");
+  }
+  runner.close();
+  behindHold[concurrency] = median(times);
+  metric(`runner.quickjs.concurrency${concurrency}.secondRenderWhileHeldMs`, median(times));
+}
+console.log(
+  `quickjs second render while one is held (timeoutMs ${HOLD_MS}): concurrency 1 ${behindHold[1]?.toFixed(1)} ms, concurrency 2 ${behindHold[2]?.toFixed(1)} ms (budget under ${HOLD_MS})`,
+);
+
 // Plan 050 T4: the bytes the host sends the child per render of agent-home. A deeply frozen install's
 // configuration goes to a child once; an unfrozen one goes with every render, as before.
 {
@@ -317,6 +339,11 @@ budget(
 );
 budget(coldStart <= 60, `quickjs child cold start ${coldStart.toFixed(1)} ms exceeds 60 ms`, "wall");
 budget(recovery <= 300, `quickjs recovery ${recovery.toFixed(1)} ms exceeds 300 ms`, "wall");
+budget(
+  (behindHold[2] as number) < HOLD_MS,
+  `quickjs second render while one is held at concurrency 2: ${behindHold[2]?.toFixed(1)} ms is not under ${HOLD_MS} ms`,
+  "wall",
+);
 for (const [reuse, figure] of Object.entries(pages))
   budget(
     figure.renderMany <= figure.render,
