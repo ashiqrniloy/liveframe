@@ -242,3 +242,43 @@ The audit measured `applyIndexed` at 23.0% and `seedFrom` at 1.8% of a whole cli
 | ↳ from `setState` (`src/sdk/intents.ts`) | 0.2% | |
 
 Both costs are as the audit reported, so Task 9a is called for.
+
+### Row 7 after Task 9a (2026-12-07)
+
+**Encoding.** `encodeSegment` now returns a segment unchanged when every character is in the grammar's kept set. Interleaved A/B against HEAD `6aa0cda` (`timeout 3000 bun bench/ab.ts HEAD bench/scale.bench.ts --runs 7 --gate scale.cap.render.cpuMs`, 10 rounds, load 13 to 40):
+
+| Row | Base median | Head median | Head/base [95%] | Control/base [95%] | Verdict |
+|---|---:|---:|---|---|---|
+| `scale.cap.render.cpuMs` | 22.81 | 19.72 | 0.887 [0.814, 0.973] | 1.016 [0.947, 1.143] | pass |
+| `scale.cap.render.usPerNode` | 4.567 | 3.948 | 0.887 [0.814, 0.973] | 1.016 [0.947, 1.143] | |
+| `scale.realistic.render.usPerNode` | 3.598 | 2.967 | 0.866 [0.723, 0.916] | 1.026 [0.908, 1.085] | |
+
+`bench/render.bench.ts` (14 rounds, load 13 to 25) was inconclusive: the control interval spans about ±20% at this load.
+
+| Row | Base median | Head median | Head/base [95%] | Control/base [95%] |
+|---|---:|---:|---|---|
+| `agent-home.renderCpuMs` | 3.258 | 3.175 | 0.987 [0.840, 1.079] | 1.006 [0.786, 1.077] |
+| `agent-home.renderUsPerNode` | 5.077 | 4.870 | 0.991 [0.789, 1.091] | 1.041 [0.758, 1.075] |
+| `core-queue.large.renderUsPerNode` | 5.590 | 5.100 | 0.916 [0.788, 0.989] | 0.923 [0.752, 1.034] |
+| `core-queue.full.renderUsPerNode` | 5.797 | 5.174 | 0.978 [0.863, 1.038] | 0.941 [0.812, 1.007] |
+
+The proof widgets' keys are short, so the encoding is a smaller part of their render than of the cap queue's. Both sides exceed the 3 µs/node wall budget at this load, so that budget was not proved here. It needs a quiet host.
+
+Profile (`bun --conditions liveframe:source plans/evidence/050-baseline.ts row7`, 3,296 samples, load 10, with `bun run check` running alongside): `encodeSegment` fell from 8.1% to 0.06% of `render()`.
+
+**Freezes.** A count over one cap `render()` (4,994 nodes), from a temporary wrapper around `Object.freeze` that recorded each caller and whether its argument was already frozen:
+
+| Caller | Freezes | Per node | Already frozen | Reachable outside `render()` by |
+|---|---:|---:|---:|---|
+| `freezeValue` (`src/sdk/render.ts`): node props and their members | 7,847 | 1.57 | 0 | the caller (the returned tree) |
+| `createElement` (`src/sdk/element.ts`): element and its props | 9,988 | 2.00 | 0 | widget code (spec §7.2) |
+| `seal`'s `visit` (`src/sdk/render.ts`): the node | 4,994 | 1.00 | 0 | the caller |
+| `freeze` (`src/sdk/intents.ts`): intents and their args | 3,565 | 0.71 | 0 | widget code and the tree (spec §7.2) |
+| `createElement`: element children arrays | 715 | 0.14 | 0 | widget code |
+| `seal`'s `visit`: node children arrays | 715 | 0.14 | 0 | the caller |
+| `isJsonContainer` (`src/sdk/render.ts`): input copies | 718 | 0.14 | 0 | widget code (spec §7.2) |
+| Total | 28,545 | 5.72 | 0 | |
+
+The table shows 28,542 of the 28,545 freezes. The other three are one-off freezes of the root and its record, by `renderValue` and `seal`. The stack attribution put about 4,991 of `createElement`'s freezes on the fixture's own `jsx` call lines because of inlining; they are counted under `createElement` here. No freeze hits an object that is already frozen, and every frozen object is reachable by widget code or by the caller. So no freeze is removed, as the task's rule requires. The profile shows `freeze` at 16.3% (6.6% from `createElement`, 6.0% from `seal`'s `visit`), but with `check` running alongside, and with inlining moving samples between callers, only the count is reliable.
+
+One walk that is not a freeze: `freezeValue` finds an intent in a node's props already frozen but not in `ownedCopies`, so it walks the intent's members again without freezing them. That is about 0.7 walks per node. Task 10 can weigh it.

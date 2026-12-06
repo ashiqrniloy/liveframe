@@ -12,6 +12,7 @@ import {
   type WidgetProps,
 } from "@arnilo/liveframe/sdk";
 import { compileValidator, type LiveframeError, type UiNode } from "../index.ts";
+import { encodeSegment } from "../validate/structure.ts";
 import manifest from "./fixtures/proof/agent-home.manifest.json" with { type: "json" };
 import capabilities from "./fixtures/proof/capabilities.json" with { type: "json" };
 import catalogDocument from "./fixtures/proof/catalog.json" with { type: "json" };
@@ -424,5 +425,64 @@ describe("composed components and fragments", () => {
         expect.objectContaining({ message: "Widget threw Error", debug: "x".repeat(600) }),
       ]),
     });
+  });
+});
+
+describe("plan 050 Task 9a: fixed per-node costs", () => {
+  const encodedBefore = (segment: string) => encodeURIComponent(segment).replaceAll("%3A", ":");
+
+  test("encode_segment_matches_encode_uri_component_for_every_kept_character_and_a_seeded_set", () => {
+    for (let code = 0; code < 128; code++) {
+      const char = String.fromCharCode(code);
+      expect(encodeSegment(char)).toBe(encodedBefore(char));
+      expect(encodeSegment(`row${char}4812`)).toBe(encodedBefore(`row${char}4812`));
+    }
+    expect(encodeSegment("")).toBe("");
+    expect(encodeSegment("row:4812")).toBe("row:4812");
+    // mulberry32: a fixed seed keeps every run on the same strings.
+    let seed = 9;
+    const next = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pool = ["a", "Z", "0", ":", "-", "_", "~", " ", "/", "%", "%3A", "?", "#", "é", "行", "😀", "'", "(", "*"];
+    for (let i = 0; i < 2_000; i++) {
+      const length = Math.floor(next() * 8);
+      const segment = Array.from({ length }, () => pool[Math.floor(next() * pool.length)]).join("");
+      expect(encodeSegment(segment)).toBe(encodedBefore(segment));
+    }
+    for (const lone of ["\uD800", "a\uDC00", "\uDBFFz"]) {
+      expect(() => encodedBefore(lone)).toThrow(URIError);
+      expect(() => encodeSegment(lone)).toThrow(URIError);
+    }
+  });
+
+  test("elements_intents_and_inputs_are_still_frozen", () => {
+    let seen: { element: Element; intent: unknown; inputs: Record<string, unknown> } | undefined;
+    const widget = (params: unknown, widgetState: unknown, data: unknown, context: unknown) => {
+      const intent = action("tasks.claim", { id: "row:1" });
+      const element = <Button label="Claim" onPress={intent} />;
+      seen = { element, intent, inputs: { params, state: widgetState, data, context } };
+      return <Stack>{element}</Stack>;
+    };
+    const result = render(widget as never, inputs, options);
+    expect(result.ok).toBe(true);
+    if (!seen || !result.ok) throw new Error("the widget did not run");
+    const { element, intent, inputs: given } = seen;
+    const writes: (() => void)[] = [
+      () => ((element as unknown as { key: string }).key = "x"),
+      () => ((element.props as Record<string, unknown>).label = "x"),
+      () => ((intent as { name: string }).name = "x"),
+      () => ((intent as { args: { id: string } }).args.id = "x"),
+      () => ((given.state as { selected: string }).selected = "x"),
+      () => ((given.state as { cursors: { tasks: string } }).cursors.tasks = "x"),
+      () => ((given.data as Record<string, unknown>).x = 1),
+      () => ((given.params as Record<string, unknown>).x = 1),
+      () => ((given.context as Record<string, unknown>).x = 1),
+      () => ((result.value.root as { kind: string }).kind = "x"),
+    ];
+    for (const write of writes) expect(write).toThrow(TypeError);
   });
 });

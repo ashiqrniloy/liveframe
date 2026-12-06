@@ -12,8 +12,11 @@ export const keyPath = /^(?:[a-zA-Z0-9_.!~*'():-]|%[0-9A-F]{2})+(?:\/(?:[a-zA-Z0
  * grammar's own characters stay readable, so a key `row:4812` keeps its colon (spec §7.1).
  */
 export function encodeSegment(segment: string): string {
-  return encodeURIComponent(segment).replaceAll("%3A", ":");
+  return plain.test(segment) ? segment : encodeURIComponent(segment).replaceAll("%3A", ":");
 }
+
+/** The characters `encodeURIComponent` leaves as they are, plus the colon `encodeSegment` restores. */
+const plain = /^[a-zA-Z0-9_.!~*'():-]*$/;
 
 export type ChildBounds = { readonly min: number; readonly max: number };
 export type ChildRules = "any" | "none" | ReadonlyMap<string, ChildBounds>;

@@ -162,3 +162,23 @@ test("localised_scenario_renders", () => {
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
   expect(nodes(result.value.root).some((node) => node.props.text === "Checked 28.09.2026 14:02 UTC")).toBe(true);
 });
+
+/** The encoder before plan 050 Task 9a, kept as the oracle for the ids of every proof scenario. */
+const encodedBefore = (segment: string) => encodeURIComponent(segment).replaceAll("%3A", ":");
+
+test("render_ids_are_unchanged_for_the_proof_widgets", () => {
+  let checked = 0;
+  for (const fixture of proofWidgets) {
+    const validator = compileValidator({ catalog, capabilities, manifest: fixture.manifest });
+    for (const scenario of fixture.scenarios) {
+      const result = render(fixture.widget, scenario, { validator, surfaceId: "proof", revision: 0 });
+      if (!result.ok) throw new Error(JSON.stringify(result.errors));
+      for (const node of nodes(result.value.root))
+        for (const segment of node.id.split("/")) {
+          expect(segment).toBe(encodedBefore(decodeURIComponent(segment)));
+          checked++;
+        }
+    }
+  }
+  expect(checked).toBeGreaterThan(10_000);
+});

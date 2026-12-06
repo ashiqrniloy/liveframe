@@ -500,6 +500,23 @@ if (mode === "row1") {
   console.log(JSON.stringify({ placement: await placementRows(), profiles: await placementProfiles() }, null, 2));
   process.exit(0);
 }
+if (mode === "row7") {
+  // Row 7 alone, with its profile shares, for Task 9a's before and after.
+  const all = stacks(await profile("render"));
+  const renderCap = {
+    cpuMs: cpu(() => render(queueWidget, capInputs, capOptions), { warmup: 10, size: 5 }),
+    load: load(),
+  };
+  const shares = {
+    samples: all.length,
+    encodeSegment: Number(share(all, named("encodeSegment")).toFixed(4)),
+    freeze: Number(share(all, (frame) => frame.startsWith("freeze@")).toFixed(4)),
+    freezeByCaller: byCaller(all, (frame) => frame.startsWith("freeze@")),
+    load: load(),
+  };
+  console.log(JSON.stringify({ renderCap, profile: shares }, null, 2));
+  process.exit(0);
+}
 const results: Record<string, unknown> = {
   placement: await placementRows(),
   quickjs: await quickjsRows(),
