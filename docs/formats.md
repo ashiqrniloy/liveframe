@@ -18,6 +18,7 @@ closed schema language based on JSON Schema 2020-12 with an RFC 8927 discriminat
 | `arr(items, { maxItems, minItems?, uniqueItems? })` | readonly array | Required maximum and optional minimum item count; `uniqueItems: true` (scalar items only) refuses an item equal to an earlier one |
 | `obj(required, optional?, annotations?)` | readonly object | Only declared properties; required names come from the first argument |
 | `union(discriminator, mapping, annotations?)` | readonly tagged union | 1–64 tags, each at most 64 code points; closed object entries omit the tag property |
+| `handle({ resource, of? })` | `Handle<K, N>`: `{ $handle, of }` | A host-issued token of 1–512 characters to a declared `collection` or `file` resource; `of` is required in a capabilities document and refused in a catalog definition |
 
 `num()` and `int()` also work without options. Every form accepts `description`
 and `deprecated` annotations, plus a boolean `nullable`, in its options; `obj`
@@ -790,6 +791,50 @@ if (!shipped.ok) throw new LiveframeFailure(shipped.errors);
 This removes unused operation descriptions before transfer. It preserves
 `compileValidator` behaviour and grants no authority; the host still authorises
 every operation. Retained metadata is included, so hosts control what they send.
+
+### Resources and handles
+
+An optional `resources` map (at most 256 entries, keyed by a capability name) declares what a
+`handle` form may name. A `collection` gives the row schema every page must fit and the page
+bound; a `file` gives the types and size the app's uploader accepts, as data the primitive shows.
+
+```ts
+const capabilities = {
+  format: "liveframe-capabilities/1",
+  resources: {
+    "audit.rows": { resource: "collection", row: obj({ id: str({ maxLength: 64 }), actor: str({ maxLength: 80 }) }), maxPage: 200 },
+    "documents.upload": { resource: "file", accept: ["application/pdf", ".pdf"], maxBytes: 10_485_760 },
+  },
+  sources: {
+    "audit.query": {
+      description: "Audit rows for the viewer",
+      params: obj({ filter: str({ maxLength: 200 }) }),
+      result: obj({ rows: handle({ resource: "collection", of: "audit.rows" }) }),
+    },
+  },
+  actions: {
+    "documents.attach": { description: "Attach a file", args: obj({ file: handle({ resource: "file", of: "documents.upload" }) }) },
+  },
+} as const;
+```
+
+`maxPage` is 1–1,000, `row` is an object schema with no handle form inside, `accept` holds 1–32
+unique media types (`type/subtype`, `type/*`) or extensions (`.pdf`) of at most 128 characters,
+and `maxBytes` is a positive safe integer. A handle form in a source's `result` or an action's
+`args` must name a declared resource of its kind with `of`: a missing `of`, an undeclared
+resource and a resource of the other kind are each `unknown-name` at the form's `of`. A handle form
+in a resource's `row`, a source's `params` or an action's `result` is `invalid-document` at the
+form. A catalog definition's handle prop names only the kind (`handle({ resource: "collection" })`;
+`of` there is `invalid-document`), so one primitive serves every collection the deployment
+declares; a manifest's `params`, `state`, `context` and `local` take no handle form at all
+(`invalid-document` at the form).
+
+The value is exactly `{ "$handle": "<token>", "of": "<resource name>" }`. The library copies the
+token and never reads it; the app's resolver issues it for the viewer, and the app's own endpoint
+authorises every page and every intent that carries it. In a tree, a handle prop whose value is
+not exactly that shape, whose `of` names a resource the manifest's sources and actions do not name,
+or whose resource is of the other kind is `invalid-prop` at the prop. `capabilitiesFor` keeps the
+resources the kept sources and actions name, and omits `resources` when there are none.
 
 ### Optional source outcomes
 

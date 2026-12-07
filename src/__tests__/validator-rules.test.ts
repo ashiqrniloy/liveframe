@@ -41,6 +41,9 @@ import manifest from "./fixtures/proof/agent-home.manifest.json" with { type: "j
 import proof from "./fixtures/proof/agent-home.tree.json" with { type: "json" };
 import capabilities from "./fixtures/proof/capabilities.json" with { type: "json" };
 import catalog from "./fixtures/proof/catalog.json" with { type: "json" };
+import handleCapabilities from "../../conformance/corpus/common/handle-capabilities.json" with { type: "json" };
+import handleCatalog from "../../conformance/corpus/common/handle-catalog.json" with { type: "json" };
+import handleManifest from "../../conformance/corpus/common/handle-manifest.json" with { type: "json" };
 
 // Exact bullets make additions AND edits to §10 require an explicit coverage review.
 const rules = {
@@ -49,6 +52,8 @@ const rules = {
   structure:
     "children match the definition, and each node sits under a kind its definition's `parents` lists (the root under none), and style props are declared and in range; a dimension that names a design value (`space.*`, `radius.*`, `size.*`, a breakpoint) fails when the app did not declare that name",
   variant: "variants exist",
+  handle:
+    "a `handle` prop (§5) holds exactly `{ $handle, of }`, a token of 1 to 512 characters and an `of` that names a resource of the form's kind which the manifest's sources and actions name; anything else is `invalid-prop` at the prop, with `expected` naming the kind, and for a resource of the wrong kind naming its kind (\"a handle whose of names a declared collection resource; documents.upload is a file resource\"). The check is one branch of the compiled prop check, so a kind with no handle prop pays nothing for it",
   icon: 'an `icon` prop (§5) names one of the catalog\'s `vocabulary.icons`; anything else is `invalid-prop` at the prop, with `expected` "a declared icon name" followed by up to three declared names within two edits, nearest first (`a declared icon name (nearest: check)`)',
   expressions:
     "`when` and `bind` expressions, `setLocal` intents and intent `local` writes and `fromLocal` reads are well formed, bounded and fit the manifest's `local` schema and the kind's props, and read only the `local`, `self` and `shown` roots (§8)",
@@ -110,6 +115,31 @@ const iconCatalog = {
 };
 
 const rows: readonly Row[] = [
+  {
+    rule: "handle",
+    name: "handle of the wrong resource kind",
+    source: "docs/spec.md:1562",
+    input: {
+      format: "liveframe/1",
+      catalogId: "corpus.ui@1",
+      surfaceId: "handles",
+      revision: 1,
+      root: {
+        id: "root",
+        kind: "pagedRows",
+        props: { label: "Audit", rows: { $handle: "t", of: "documents.upload" } },
+      },
+    },
+    kind: "invalid-prop",
+    nodeId: "root",
+    pointer: "/root/props/rows",
+    expected: ["documents.upload is a file resource"],
+    validator: compileValidator({
+      catalog: handleCatalog,
+      capabilities: handleCapabilities,
+      manifest: handleManifest,
+    }),
+  },
   {
     rule: "icon",
     name: "undeclared icon name",

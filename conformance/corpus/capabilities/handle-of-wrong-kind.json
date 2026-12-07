@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/handle-of-wrong-kind.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "unknown-name",
+        "pointer": "/sources/audit.query/result/properties/rows/of"
+      }
+    ]
+  }
+}

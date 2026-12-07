@@ -42,29 +42,61 @@ type UnionSchema = Annotations & {
   readonly mapping: Readonly<Record<string, ObjectSchema>>;
 };
 
-export type LanguageSchema = StringSchema | NumericSchema | BooleanSchema | ArraySchema | ObjectSchema | UnionSchema;
+/** The kinds of resource a handle names (spec §5). */
+export type ResourceKind = "collection" | "file";
+type HandleSchema = Annotations & {
+  readonly type: "handle";
+  readonly resource: ResourceKind;
+  /** The declared resource; required in a capabilities document, refused in a catalog definition (spec §5). */
+  readonly of?: string;
+};
+
+export type LanguageSchema =
+  | StringSchema
+  | NumericSchema
+  | BooleanSchema
+  | ArraySchema
+  | ObjectSchema
+  | UnionSchema
+  | HandleSchema;
+
+declare const handleKind: unique symbol;
+/**
+ * A host-issued handle to a declared resource (spec §5, §9): the token is opaque to the library. `K` brands the
+ * resource kind at the type level only, so a file handle does not fit a collection prop.
+ */
+export type Handle<K extends ResourceKind = ResourceKind, N extends string = string> = {
+  readonly $handle: string;
+  readonly of: N;
+} & { readonly [handleKind]?: K };
 
 export type Infer<S> = S extends { readonly nullable: true } ? InferForm<S> | null : InferForm<S>;
 
-type InferForm<S> = S extends { readonly type: "string"; readonly enum: readonly (infer E)[] }
-  ? E
-  : S extends { readonly type: "string" }
-    ? string
-    : S extends { readonly type: "number" | "integer" }
-      ? number
-      : S extends { readonly type: "boolean" }
-        ? boolean
-        : S extends { readonly type: "array"; readonly items: infer I }
-          ? readonly Infer<I>[]
-          : S extends { readonly type: "object"; readonly properties: infer P; readonly required: readonly (infer R)[] }
-            ? { readonly [K in keyof P as K extends R ? K : never]: Infer<P[K]> } & {
-                readonly [K in keyof P as K extends R ? never : K]?: Infer<P[K]>;
-              }
-            : S extends { readonly discriminator: infer D extends string; readonly mapping: infer M }
-              ? {
-                  [K in keyof M]: { readonly [P in D]: K extends string | number ? `${K}` : never } & InferForm<M[K]>;
-                }[keyof M]
-              : never;
+type InferForm<S> = S extends { readonly type: "handle"; readonly resource: infer K extends ResourceKind }
+  ? Handle<K, S extends { readonly of: infer N extends string } ? N : string>
+  : S extends { readonly type: "string"; readonly enum: readonly (infer E)[] }
+    ? E
+    : S extends { readonly type: "string" }
+      ? string
+      : S extends { readonly type: "number" | "integer" }
+        ? number
+        : S extends { readonly type: "boolean" }
+          ? boolean
+          : S extends { readonly type: "array"; readonly items: infer I }
+            ? readonly Infer<I>[]
+            : S extends {
+                  readonly type: "object";
+                  readonly properties: infer P;
+                  readonly required: readonly (infer R)[];
+                }
+              ? { readonly [K in keyof P as K extends R ? K : never]: Infer<P[K]> } & {
+                  readonly [K in keyof P as K extends R ? never : K]?: Infer<P[K]>;
+                }
+              : S extends { readonly discriminator: infer D extends string; readonly mapping: infer M }
+                ? {
+                    [K in keyof M]: { readonly [P in D]: K extends string | number ? `${K}` : never } & InferForm<M[K]>;
+                  }[keyof M]
+                : never;
 
 export function str<const O extends StringOptions>(options: O) {
   return { ...options, type: "string" } as const;
@@ -109,6 +141,29 @@ export function union<
   const A extends Annotations = Record<never, never>,
 >(discriminator: D, mapping: M, annotations: A = {} as A) {
   return { ...(annotations as Pick<A, keyof A & keyof Annotations>), discriminator, mapping } as const;
+}
+
+/** A handle to a declared resource (spec §5); `of` names the resource and belongs in a capabilities document only. */
+export function handle<const O extends Annotations & { readonly resource: ResourceKind; readonly of?: string }>(
+  options: O,
+) {
+  return { ...options, type: "handle" } as const;
+}
+
+/** A handle token is 1–512 characters (spec §9). */
+export const MAX_HANDLE_TOKEN = 512;
+
+/** Exactly `{ $handle, of }`, with a 1–512 character token and a string `of` (spec §9); `of` is not looked up. */
+export function isHandleValue(value: unknown): value is Handle {
+  if (!isRecord(value)) return false;
+  let keys = 0;
+  for (const key in value) if (Object.hasOwn(value, key) && ++keys > 2) return false;
+  return (
+    keys === 2 &&
+    typeof value.$handle === "string" &&
+    codePointsWithin(value.$handle, MAX_HANDLE_TOKEN, 1) &&
+    typeof value.of === "string"
+  );
 }
 
 function outcomeMapping<const S extends LanguageSchema>(result: S) {
@@ -202,7 +257,9 @@ export function checkLanguageSchema(
 
 /** A string, number, integer or boolean form: the item forms `uniqueItems` may sit on. */
 export function isScalarSchema(schema: LanguageSchema): boolean {
-  return !("discriminator" in schema) && schema.type !== "array" && schema.type !== "object";
+  return (
+    !("discriminator" in schema) && schema.type !== "array" && schema.type !== "object" && schema.type !== "handle"
+  );
 }
 
 /**
@@ -216,6 +273,24 @@ export function firstDuplicate(items: readonly unknown[]): number {
     seen.add(items[i]);
   }
   return -1;
+}
+
+/** Every `handle` form inside `schema`, with its pointer, in document order. */
+export function handleForms(
+  schema: LanguageSchema,
+  pointer = "",
+): { readonly pointer: string; readonly form: HandleSchema }[] {
+  if ("discriminator" in schema)
+    return Object.entries(schema.mapping).flatMap(([tag, entry]) =>
+      handleForms(entry, at(at(pointer, "mapping"), tag)),
+    );
+  if (schema.type === "handle") return [{ pointer, form: schema }];
+  if (schema.type === "array") return handleForms(schema.items, at(pointer, "items"));
+  if (schema.type === "object")
+    return Object.entries(schema.properties).flatMap(([key, child]) =>
+      handleForms(child, at(at(pointer, "properties"), key)),
+    );
+  return [];
 }
 
 /** The pointer of every `icon` string form inside `schema`, in document order. */
@@ -304,6 +379,13 @@ function languageRefinement(definition: unknown, check: SchemaCheck): SchemaChec
     );
 }
 
+/** What a handle prop expects, for an error's `expected` (spec §10). */
+export function handleExpected(resource: ResourceKind, of?: string): string {
+  return of === undefined
+    ? `a handle { $handle, of } to a declared ${resource} resource`
+    : `a handle { $handle, of: ${JSON.stringify(of)} } to the ${resource} resource ${of}`;
+}
+
 /** Interprets a language schema and returns at most maxErrors failures (default 20). */
 export function checkValue<const S extends LanguageSchema>(
   schema: S,
@@ -365,19 +447,17 @@ export function checkValue<const S extends LanguageSchema>(
       else visit(property, input[key], at(pointer, key));
     }
   }
+  function checkUnion(s: UnionSchema, input: unknown, pointer: string) {
+    if (!isRecord(input)) return reject(pointer, "an object");
+    const tag = Object.hasOwn(input, s.discriminator) ? input[s.discriminator] : undefined;
+    if (typeof tag !== "string" || !Object.hasOwn(s.mapping, tag))
+      return reject(at(pointer, s.discriminator), `one of: ${Object.keys(s.mapping).join(", ")}`);
+    checkObject(s.mapping[tag] as ObjectSchema, input, pointer, s.discriminator);
+  }
   function visit(s: LanguageSchema, input: unknown, pointer: string): void {
     if (full() || (s.nullable === true && input === null)) return;
     if ("discriminator" in s) {
-      if (!isRecord(input)) {
-        reject(pointer, "an object");
-        return;
-      }
-      const tag = Object.hasOwn(input, s.discriminator) ? input[s.discriminator] : undefined;
-      if (typeof tag !== "string" || !Object.hasOwn(s.mapping, tag)) {
-        reject(at(pointer, s.discriminator), `one of: ${Object.keys(s.mapping).join(", ")}`);
-        return;
-      }
-      checkObject(s.mapping[tag] as ObjectSchema, input, pointer, s.discriminator);
+      checkUnion(s, input, pointer);
       return;
     }
     switch (s.type) {
@@ -396,6 +476,10 @@ export function checkValue<const S extends LanguageSchema>(
         return;
       case "object":
         checkObject(s, input, pointer);
+        return;
+      case "handle":
+        if (!isHandleValue(input) || (s.of !== undefined && input.of !== s.of))
+          reject(pointer, handleExpected(s.resource, s.of));
         return;
     }
   }

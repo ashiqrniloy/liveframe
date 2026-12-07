@@ -59,17 +59,17 @@
     "subpath": "./schemas/*",
     "name": "schema-language.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). The schema language gains the `handle` form, `{ type: \"handle\", resource: \"collection\" | \"file\", of? }`, with `of` a capability name (LF-37).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2"
+    "task": "043 T7, 047 T2, 051 T2"
   },
   {
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers` (1–8 unique names lowest first) and `densities` (2–4 unique names default first), and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `container`, `placeArea`, `columnSpan` and `rowSpan` (LF-45). The vocabulary accepts optional `icons` (1–1,024 unique names matching `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, at most 128 characters), and a definition prop's string form accepts `icon: true`, a value from that list; it may not sit beside `enum`, `pattern` or `url`, and a catalog that uses it without `icons` is `invalid-document` (LF-51, backlog G26).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers` (1–8 unique names lowest first) and `densities` (2–4 unique names default first), and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `container`, `placeArea`, `columnSpan` and `rowSpan` (LF-45). The vocabulary accepts optional `icons` (1–1,024 unique names matching `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, at most 128 characters), and a definition prop's string form accepts `icon: true`, a value from that list; it may not sit beside `enum`, `pattern` or `url`, and a catalog that uses it without `icons` is `invalid-document` (LF-51, backlog G26). The schema language gains the `handle` form, `{ type: \"handle\", resource: \"collection\" | \"file\", of? }`, with `of` a capability name (LF-37). A definition's handle form that names `of` is `invalid-document`.",
     "hostAction": "None.",
-    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3, 048 T4, 048 T9"
+    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3, 048 T4, 048 T9, 051 T2"
   },
   {
     "subpath": ".",
@@ -83,17 +83,17 @@
     "subpath": "./schemas/*",
     "name": "capabilities.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). Optional `navigation`, a `url` rule (LF-48).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). Optional `navigation`, a `url` rule (LF-48). The schema language gains the `handle` form, `{ type: \"handle\", resource: \"collection\" | \"file\", of? }`, with `of` a capability name (LF-37). Optional `resources`: at most 256 entries keyed by capability name, each `{ resource: \"collection\", row, maxPage: 1–1000, description? }` or `{ resource: \"file\", accept: 1–32 unique media types or extensions, maxBytes, description? }` (LF-37).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2, 047 T6"
+    "task": "043 T7, 047 T2, 047 T6, 051 T2"
   },
   {
     "subpath": "./schemas/*",
     "name": "manifest.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). Optional `navigate: true` (LF-48). Optional `urlState`, 1–32 unique state property names (LF-48).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). Optional `navigate: true` (LF-48). Optional `urlState`, 1–32 unique state property names (LF-48). Its schema language parses the `handle` form so that `validateManifest` can refuse it with one `invalid-document` at the form; the validators accept no manifest that holds one (LF-37).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2, 047 T6, 047 T7"
+    "task": "043 T7, 047 T2, 047 T6, 047 T7, 051 T2"
   },
   {
     "subpath": "./schemas/*",
@@ -777,9 +777,9 @@
     "subpath": ".",
     "name": "LanguageSchema",
     "change": "widened",
-    "reason": "The `array` form gains optional `uniqueItems: true`, allowed only when `items` is a string, number, integer or boolean form; `checkValue`, the compiled validator and `checkOffered` check it in one linear pass (LF-43).",
+    "reason": "The `array` form gains optional `uniqueItems: true`, allowed only when `items` is a string, number, integer or boolean form; `checkValue`, the compiled validator and `checkOffered` check it in one linear pass (LF-43). Gains the `handle` form, `{ type: \"handle\", resource, of? }`, whose value is exactly `{ $handle, of }` with a token of 1–512 characters; `checkValue`, the compiled validator and `checkOffered` check it, and an exhaustive `switch` over `type` needs a `handle` case (LF-37).",
     "hostAction": "None.",
-    "task": "047 T2"
+    "task": "047 T2, 051 T2"
   },
   {
     "subpath": ".",
@@ -881,9 +881,9 @@
     "subpath": ".",
     "name": "Capabilities",
     "change": "widened",
-    "reason": "Optional `navigation: UrlRule`: where a widget's `navigate` may go; absent, no widget navigates (LF-48).",
+    "reason": "Optional `navigation: UrlRule`: where a widget's `navigate` may go; absent, no widget navigates (LF-48). Optional `resources: Record<string, Resource>`: the collections and files a handle may name (LF-37).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 051 T2"
   },
   {
     "subpath": ".",
@@ -1225,5 +1225,61 @@
     "reason": "Adds optional `renderMany`: the batch cases, which fail when the runner has no `renderMany` (LF-32). Adds optional `concurrent`: a render must answer while another is held, which a serialising runner fails (LF-32).",
     "hostAction": "None.",
     "task": "050 T5, 050 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "handle",
+    "change": "added",
+    "reason": "Builds the `handle` schema form: `handle({ resource: \"collection\" | \"file\", of? })` (LF-37).",
+    "hostAction": "None.",
+    "task": "051 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "Handle",
+    "change": "added",
+    "reason": "`Handle<K, N>`: a handle value `{ $handle, of: N }`, branded with its resource kind at the type level, so a file handle does not fit a collection prop; `Infer` maps the `handle` form to it (LF-37).",
+    "hostAction": "None.",
+    "task": "051 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "ResourceKind",
+    "change": "added",
+    "reason": "`\"collection\" | \"file\"`: the kinds of resource a handle names (LF-37).",
+    "hostAction": "None.",
+    "task": "051 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "Resource",
+    "change": "added",
+    "reason": "A declared resource in `Capabilities.resources`: a `CollectionResource` or a `FileResource` (LF-37).",
+    "hostAction": "None.",
+    "task": "051 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "CollectionResource",
+    "change": "added",
+    "reason": "`{ resource: \"collection\", row, maxPage, description? }`: every page's rows fit `row`, at most `maxPage` of them (LF-37).",
+    "hostAction": "None.",
+    "task": "051 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "FileResource",
+    "change": "added",
+    "reason": "`{ resource: \"file\", accept, maxBytes, description? }`: what the app's uploader accepts, as data for the primitive (LF-37).",
+    "hostAction": "None.",
+    "task": "051 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "Infer",
+    "change": "widened",
+    "reason": "Maps the `handle` form to `Handle<K, N>`: `N` is the form's `of`, or `string` for a definition prop (LF-37).",
+    "hostAction": "None.",
+    "task": "051 T2"
   }
 ]

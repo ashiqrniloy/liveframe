@@ -336,6 +336,8 @@ export function describe(schema: LanguageSchema): string {
       return "an array";
     case "object":
       return "an object";
+    case "handle":
+      return `a handle to a ${schema.resource} resource${schema.of === undefined ? "" : ` (${schema.of})`}`;
   }
 }
 
@@ -385,6 +387,16 @@ function unionShape(from: LanguageSchema, to: UnionSchema, where: string): strin
     }
 }
 
+/** A handle fits a handle form of its kind, and of its resource when the form names one. */
+function handleFits(from: LanguageSchema, to: Extract<LanguageSchema, { readonly type: "handle" }>): boolean {
+  return (
+    !("discriminator" in from) &&
+    from.type === "handle" &&
+    from.resource === to.resource &&
+    (to.of === undefined || from.of === to.of)
+  );
+}
+
 /** Shape compatibility of a present, non-literal value: shape, not constraints. */
 function shape(from: LanguageSchema, to: LanguageSchema, where: string): string | undefined {
   const bad = (what: string) => (where ? `${where}: ${what}` : what);
@@ -406,6 +418,8 @@ function shape(from: LanguageSchema, to: LanguageSchema, where: string): string 
       return from.type === "array" ? shape(from.items, to.items, `${where}[]`) : bad(describe(to));
     case "object":
       return from.type === "object" ? objectShape(from, to, where) : bad(describe(to));
+    case "handle":
+      return handleFits(from, to) ? undefined : bad(describe(to));
   }
 }
 

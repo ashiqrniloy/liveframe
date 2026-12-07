@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "doc": "docs/handle-valid.json",
+    "catalog": "../common/handle-catalog.json",
+    "capabilities": "../common/handle-capabilities.json",
+    "manifest": "../common/handle-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

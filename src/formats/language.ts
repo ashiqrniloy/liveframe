@@ -54,11 +54,15 @@ export const objectSchema = form(
   ["properties", "required", "additionalProperties"],
 );
 
+/** The grammar of a capability name, which also names a declared resource (spec §7.1). */
+export const CAPABILITY_NAME = "^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)*$";
+
 /**
  * Manifest params, state and context may not use pattern (spec §5), so its schema omits it. Only a catalog's
- * definitions may use `icon`, which names the catalog's `vocabulary.icons`.
+ * definitions may use `icon`, which names the catalog's `vocabulary.icons`. A manifest may hold no `handle`
+ * form (spec §5): the form is in the language only where `handle` is true.
  */
-export function languageForms(pattern: boolean, icon = false) {
+export function languageForms(pattern: boolean, icon = false, handle = false) {
   return {
     schema: {
       oneOf: [
@@ -82,6 +86,18 @@ export function languageForms(pattern: boolean, icon = false) {
           "maxItems",
         ]),
         objectSchema,
+        ...(handle
+          ? [
+              form(
+                "handle",
+                {
+                  resource: { type: "string", enum: ["collection", "file"] },
+                  of: { type: "string", maxLength: 128, pattern: CAPABILITY_NAME },
+                },
+                ["resource"],
+              ),
+            ]
+          : []),
         {
           type: "object",
           properties: {
@@ -106,7 +122,7 @@ export function languageForms(pattern: boolean, icon = false) {
   };
 }
 
-export const schemaLanguage = { $ref: "#/$defs/schema", $defs: languageForms(true) } as const;
+export const schemaLanguage = { $ref: "#/$defs/schema", $defs: languageForms(true, false, true) } as const;
 
 export const jsonSchema = {
   anyOf: [

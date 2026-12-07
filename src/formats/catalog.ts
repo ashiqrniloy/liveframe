@@ -1,5 +1,17 @@
 import type { Result } from "../errors.ts";
-import { arr, bool, type Infer, iconForms, int, type LanguageSchema, literal, obj, record, str } from "../schema.ts";
+import {
+  arr,
+  bool,
+  handleForms,
+  type Infer,
+  iconForms,
+  int,
+  type LanguageSchema,
+  literal,
+  obj,
+  record,
+  str,
+} from "../schema.ts";
 import type { UrlRule } from "../url.ts";
 import { maxAxisValues, maxCatalogCombinations, maxCombinations } from "./axes.ts";
 import { at, documentChecks, isRecord } from "./capabilities.ts";
@@ -227,7 +239,7 @@ export const catalogSchema = {
     vocabulary: { $ref: "#/$defs/vocabulary" },
     definitions: { type: "array", items: definitionSchema, maxItems: 256 },
   },
-  $defs: { vocabulary: vocabularySchema, ...languageForms(true, true), objectSchema },
+  $defs: { vocabulary: vocabularySchema, ...languageForms(true, true, true), objectSchema },
 } as const;
 
 type Checks = ReturnType<typeof documentChecks>;
@@ -390,6 +402,12 @@ export function validateCatalog(doc: unknown): Result<Catalog> {
     if (!icons)
       for (const form of iconForms(definition.props, `/definitions/${i}/props`))
         c.reject(`${form}/icon`, "An icon prop needs a declared vocabulary.icons");
+    for (const { pointer, form } of handleForms(definition.props, `/definitions/${i}/props`))
+      if (form.of !== undefined)
+        c.reject(
+          `${pointer}/of`,
+          "A definition's handle names a resource kind only; the capabilities document names the resource",
+        );
     checkEvents(definition, i, c);
   }
   if (c.errors.length) return { ok: false, errors: c.errors };
@@ -473,19 +491,24 @@ function compareNumericSchema(before: NumericSchema, after: NumericSchema, path:
       );
 }
 
+/** Two schemas of which at least one is a discriminated union. */
+function compareUnions(before: LanguageSchema, after: LanguageSchema, path: string, change: Change): void {
+  if (!("discriminator" in before) || !("discriminator" in after) || before.discriminator !== after.discriminator) {
+    change(true, `${path} discriminator changed`);
+    return;
+  }
+  compareNames(Object.keys(before.mapping), Object.keys(after.mapping), `${path} tag`, change);
+  for (const [tag, entry] of Object.entries(before.mapping))
+    if (Object.hasOwn(after.mapping, tag))
+      compareObjectSchema(entry, after.mapping[tag] as typeof entry, `${path}.${tag}`, change);
+}
+
 /** One language schema against another: a narrowing is major, a widening is minor. */
 function compareSchemas(before: LanguageSchema, after: LanguageSchema, path: string, change: Change): void {
   if ((before.nullable === true) !== (after.nullable === true))
     change(before.nullable === true, `${path} nullable changed`);
   if ("discriminator" in before || "discriminator" in after) {
-    if (!("discriminator" in before) || !("discriminator" in after) || before.discriminator !== after.discriminator) {
-      change(true, `${path} discriminator changed`);
-      return;
-    }
-    compareNames(Object.keys(before.mapping), Object.keys(after.mapping), `${path} tag`, change);
-    for (const [tag, entry] of Object.entries(before.mapping))
-      if (Object.hasOwn(after.mapping, tag))
-        compareObjectSchema(entry, after.mapping[tag] as typeof entry, `${path}.${tag}`, change);
+    compareUnions(before, after, path, change);
     return;
   }
   const numeric = (type: string) => type === "number" || type === "integer";
@@ -493,7 +516,9 @@ function compareSchemas(before: LanguageSchema, after: LanguageSchema, path: str
     change(!(before.type === "integer" && after.type === "number"), `${path} type changed`);
     if (!(numeric(before.type) && numeric(after.type))) return;
   }
-  if (before.type === "object" && after.type === "object") compareObjectSchema(before, after, path, change);
+  if (before.type === "handle" && after.type === "handle" && before.resource !== after.resource)
+    change(true, `${path} handle resource changed`);
+  else if (before.type === "object" && after.type === "object") compareObjectSchema(before, after, path, change);
   else if (before.type === "string" && after.type === "string") compareStringSchema(before, after, path, change);
   else if (before.type === "array" && after.type === "array") compareArraySchema(before, after, path, change);
   else if (numeric(before.type) && numeric(after.type))

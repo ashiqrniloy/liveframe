@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/handle-in-row.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/resources/audit.rows/row/properties/next"
+      }
+    ]
+  }
+}

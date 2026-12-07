@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/resource-max-page-over.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/resources/audit.rows/maxPage"
+      }
+    ]
+  }
+}

@@ -4,7 +4,7 @@ import type { Catalog } from "../formats/catalog.ts";
 import type { styleProps } from "../formats/fixed.ts";
 import type { Manifest } from "../formats/manifest.ts";
 import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
-import type { LanguageSchema } from "../schema.ts";
+import { handleForms, type LanguageSchema, MAX_HANDLE_TOKEN } from "../schema.ts";
 import { type UrlRule, urlExpected, urlPattern } from "../url.ts";
 import { MAX_BINDINGS, MAX_TREE_EXPRESSION_NODES, TREE_EXPRESSION, TREE_OPERATORS } from "../validate/bindings.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
@@ -61,6 +61,8 @@ function formType(schema: LanguageSchema, indent: string): string {
       if (!entries.length) return "Record<string, never>";
       return `{\n${entries.map(([key, child]) => member(key, !schema.required.includes(key), schemaType(child, `${indent}  `), `${indent}  `)).join("\n")}\n${indent}}`;
     }
+    case "handle":
+      return `_Handle<${quote(schema.resource)}${schema.of === undefined ? "" : `, ${quote(schema.of)}`}>`;
   }
 }
 
@@ -296,9 +298,11 @@ function manifestIntentPrelude(manifest: Manifest): string[] {
 export function generate(catalog: Catalog, options?: { readonly manifest?: Manifest }): string {
   const names = new Set<string>();
   const components = catalog.definitions.map((d) => component(d, names));
-  const imports = catalog.definitions.some((d) => d.refProps?.length)
-    ? ['import type { NodeRef as _NodeRef } from "@arnilo/liveframe";']
-    : [];
+  const types = [
+    ...(catalog.definitions.some((d) => handleForms(d.props).length) ? ["Handle as _Handle"] : []),
+    ...(catalog.definitions.some((d) => d.refProps?.length) ? ["NodeRef as _NodeRef"] : []),
+  ];
+  const imports = types.length ? [`import type { ${types.join(", ")} } from "@arnilo/liveframe";`] : [];
   const head = prelude(catalog);
   if (options?.manifest) {
     const idx = head.indexOf("  primitive,");
@@ -521,6 +525,16 @@ function formSchema(schema: Exclude<LanguageSchema, { readonly discriminator: st
     }
     case "object":
       return objectSchema(schema);
+    case "handle":
+      return {
+        type: "object",
+        properties: {
+          $handle: { type: "string", minLength: 1, maxLength: MAX_HANDLE_TOKEN },
+          of: schema.of === undefined ? { type: "string", maxLength: 128 } : { const: schema.of },
+        },
+        required: ["$handle", "of"],
+        additionalProperties: false,
+      };
   }
 }
 
@@ -1248,23 +1262,26 @@ function digestRange(min: number | undefined, max: number | undefined): string {
   return max === undefined ? "" : ` ≤${max}`;
 }
 
+function digestString(schema: Extract<LanguageSchema, { readonly type: "string" }>): string {
+  if (schema.icon) return "icon";
+  if (schema.enum) return schema.enum.join("|");
+  const length = schema.minLength ? `${schema.minLength}..${schema.maxLength}` : `≤${schema.maxLength}`;
+  if (schema.url) {
+    const { schemes, hosts, relative } = schema.url;
+    const parts = [schemes.join(", "), hosts ? `hosts ${hosts.join(", ")}` : "", relative ? "relative" : ""];
+    return `url${length}(${parts.filter(Boolean).join("; ")})`;
+  }
+  return `string${length}${schema.pattern ? ` /${schema.pattern}/` : ""}`;
+}
+
 function digestForm(schema: LanguageSchema): string {
   if ("discriminator" in schema)
     return sortedEntries(schema.mapping)
       .map(([tag, entry]) => digestMembers(entry, [`${schema.discriminator}: ${quote(tag)}`]))
       .join(" | ");
   switch (schema.type) {
-    case "string": {
-      if (schema.icon) return "icon";
-      if (schema.enum) return schema.enum.join("|");
-      const length = schema.minLength ? `${schema.minLength}..${schema.maxLength}` : `≤${schema.maxLength}`;
-      if (schema.url) {
-        const { schemes, hosts, relative } = schema.url;
-        const parts = [schemes.join(", "), hosts ? `hosts ${hosts.join(", ")}` : "", relative ? "relative" : ""];
-        return `url${length}(${parts.filter(Boolean).join("; ")})`;
-      }
-      return `string${length}${schema.pattern ? ` /${schema.pattern}/` : ""}`;
-    }
+    case "string":
+      return digestString(schema);
     case "number":
     case "integer":
       return `${schema.type}${digestRange(schema.minimum, schema.maximum)}`;
@@ -1277,6 +1294,8 @@ function digestForm(schema: LanguageSchema): string {
     }
     case "object":
       return digestMembers(schema);
+    case "handle":
+      return `handle<${schema.resource}${schema.of === undefined ? "" : ` ${schema.of}`}>`;
   }
 }
 
@@ -1375,6 +1394,8 @@ function sampleValue(schema: LanguageSchema, text: string): unknown {
       return schema.minItems ? undefined : [];
     case "object":
       return sampleProps(schema, text, []);
+    case "handle":
+      return undefined;
   }
 }
 

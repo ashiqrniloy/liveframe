@@ -1,18 +1,27 @@
 import { INVALID_CHILDREN, LiveframeFailure, UNKNOWN_COMPONENT } from "../errors.ts";
-import { at, type Capabilities, isRecord, type ObjectSchema, validateCapabilities } from "../formats/capabilities.ts";
+import {
+  at,
+  type Capabilities,
+  capabilitiesFor,
+  isRecord,
+  keptResources,
+  type ObjectSchema,
+  type Resource,
+  validateCapabilities,
+} from "../formats/capabilities.ts";
 import { type Catalog, type Definition, validateCatalog } from "../formats/catalog.ts";
 import { frozenJsonCopy, sameJson } from "../formats/json.ts";
 import { type Manifest, NO_LOCAL, validateManifest } from "../formats/manifest.ts";
 import { type Json, treeSchema } from "../formats/tree.ts";
 import { realmError } from "../internal.ts";
-import type { LanguageSchema } from "../schema.ts";
+import { handleForms, type LanguageSchema } from "../schema.ts";
 import { hostListProblem, MAX_HOST_LIST } from "../url.ts";
 import { actionsSchema, compileActions } from "./actions.ts";
 import { type BindingCheck, compileBindings } from "./bindings.ts";
 import { closed, field, reject } from "./checks.ts";
 import { carriesCheck, compileIntents } from "./intent.ts";
 import type { OfferedEvent } from "./offered.ts";
-import { compileSchema, type SchemaCheck, type SchemaSink } from "./schema.ts";
+import { compileSchema, type ResourceKinds, type SchemaCheck, type SchemaSink } from "./schema.ts";
 import { type ChildRules, type CompiledStructure, compileStructure } from "./structure.ts";
 import { compileStyles } from "./style.ts";
 import { compileTree, type TreeValidator } from "./tree.ts";
@@ -120,6 +129,8 @@ export type ValidatorFacts = {
   readonly actions: ActionFacts;
   readonly local: LocalFacts;
   readonly offered: OfferedChecks;
+  /** The resources this manifest's sources and actions name, in declaration order (spec §7.1). */
+  readonly resources: ReadonlyMap<string, Resource>;
 };
 
 /**
@@ -225,7 +236,8 @@ const fields = new Set(
 
 /** Catalog-level work: everything a validator needs that depends only on the catalog and capabilities. */
 type CatalogKind = {
-  readonly props: SchemaCheck;
+  /** Compiled once per catalog; `undefined` when the props hold a handle form, which needs the manifest's resources. */
+  readonly props: SchemaCheck | undefined;
   readonly propsSchema: ObjectSchema;
   readonly style: SchemaCheck;
   readonly variants: ReadonlySet<string>;
@@ -238,6 +250,7 @@ type CatalogWork = {
   readonly catalog: Catalog;
   readonly capabilities: Capabilities;
   readonly urlHosts: readonly string[] | undefined;
+  readonly icons: ReadonlySet<string>;
   readonly structure: CompiledStructure;
   readonly kinds: ReadonlyMap<string, CatalogKind>;
   readonly offered: ReadonlyMap<string, ReadonlyMap<string, OfferedEvent>>;
@@ -375,7 +388,7 @@ function compileCatalog(
       return valid;
     };
     kinds.set(definition.kind, {
-      props: compileSchema(definition.props, urlHosts, icons),
+      props: handleForms(definition.props).length ? undefined : compileSchema(definition.props, urlHosts, icons),
       propsSchema: definition.props,
       style,
       variants: facts.variants,
@@ -396,12 +409,16 @@ function compileCatalog(
       ),
     ]),
   );
-  return { catalog, capabilities, urlHosts, structure, kinds, offered };
+  return { catalog, capabilities, urlHosts, icons, structure, kinds, offered };
 }
 
 function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
   const { catalog } = work;
   const intent = compileIntents(work.capabilities, manifest, work.urlHosts);
+  // `validateManifest` has checked every name the manifest reaches, so the selection succeeds.
+  const kept = capabilitiesFor(work.capabilities, manifest);
+  const resources = kept.ok ? keptResources(kept.value) : new Map<string, Resource>();
+  const resourceKinds: ResourceKinds = new Map([...resources].map(([name, entry]) => [name, entry.resource]));
   const kinds = new Map<string, SchemaCheck>();
   const facts = new Map<string, KindFacts>();
   for (const [kind, spec] of work.kinds) {
@@ -411,7 +428,7 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
       kind,
       nodeCheck({
         fields,
-        props: spec.props,
+        props: spec.props ?? compileSchema(spec.propsSchema, work.urlHosts, work.icons, resourceKinds),
         style: spec.style,
         events: eventMapCheck(events, spec.eventExpected),
         variants: spec.variants,
@@ -474,6 +491,7 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
       checks: new Map(Object.entries(local.properties).map(([key, schema]) => [key, compileSchema(schema)])),
     },
     offered: { intent: intent("none"), events: work.offered },
+    resources,
   };
   // The facts entry is also the key the walk records accepted trees under (spec §10).
   const validator: CompiledValidator = {

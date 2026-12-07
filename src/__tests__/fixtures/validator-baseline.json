@@ -1,5 +1,17 @@
 [
   {
+    "name": "handle of the wrong resource kind",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/props/rows",
+        "message": "Expected a handle whose of names a declared collection resource; documents.upload is a file resource",
+        "expected": "a handle whose of names a declared collection resource; documents.upload is a file resource",
+        "nodeId": "root"
+      }
+    ]
+  },
+  {
     "name": "undeclared icon name",
     "errors": [
       {

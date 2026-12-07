@@ -1,0 +1,98 @@
+{
+  "format": "liveframe-capabilities/1",
+  "resources": {
+    "audit.rows": {
+      "resource": "collection",
+      "description": "Audit rows.",
+      "row": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "id",
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "maxPage": 1001
+    },
+    "other.rows": {
+      "resource": "collection",
+      "row": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "maxPage": 50
+    },
+    "documents.upload": {
+      "resource": "file",
+      "accept": [
+        "application/pdf",
+        ".pdf",
+        "image/*"
+      ],
+      "maxBytes": 10485760
+    }
+  },
+  "sources": {
+    "audit.query": {
+      "description": "Audit rows for the viewer.",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "handle",
+            "resource": "collection",
+            "of": "audit.rows"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "actions": {
+    "documents.attach": {
+      "description": "Attach an uploaded file.",
+      "args": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "handle",
+            "resource": "file",
+            "of": "documents.upload"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

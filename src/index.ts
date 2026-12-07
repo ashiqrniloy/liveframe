@@ -3,7 +3,14 @@ export const LIVEFRAME_FORMAT = "liveframe/1" as const;
 
 export { type LiveframeError, LiveframeFailure, type Result } from "./errors.ts";
 export { auditContrast, type ContrastFinding } from "./formats/audit.ts";
-export { type Capabilities, capabilitiesFor, validateCapabilities } from "./formats/capabilities.ts";
+export {
+  type Capabilities,
+  type CollectionResource,
+  capabilitiesFor,
+  type FileResource,
+  type Resource,
+  validateCapabilities,
+} from "./formats/capabilities.ts";
 export {
   type Catalog,
   classifyCatalogChange,
@@ -49,12 +56,15 @@ export {
   arr,
   bool,
   checkValue,
+  type Handle,
+  handle,
   type Infer,
   int,
   isLanguageSchema,
   type LanguageSchema,
   num,
   obj,
+  type ResourceKind,
   sourceOutcome,
   str,
   union,

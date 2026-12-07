@@ -1,6 +1,13 @@
 import type { LiveframeError } from "../errors.ts";
 import { pointerSegment } from "../internal.ts";
-import { codePointsWithin, firstDuplicate, type LanguageSchema } from "../schema.ts";
+import {
+  codePointsWithin,
+  firstDuplicate,
+  handleExpected,
+  isHandleValue,
+  type LanguageSchema,
+  type ResourceKind,
+} from "../schema.ts";
 import { checkUrl, deploymentExpected, narrowUrl, urlExpected } from "../url.ts";
 
 export type SchemaSink = {
@@ -126,20 +133,46 @@ function iconCheck(maxLength: number, minLength: number | undefined, icons: Read
   };
 }
 
+/** Each kept resource's kind, by name: what a handle without `of` may name (spec §10). */
+export type ResourceKinds = ReadonlyMap<string, ResourceKind>;
+
+/**
+ * A handle value (spec §9, §10). A form with `of` takes only that resource, which the capabilities document has
+ * already checked is of the form's kind. A form without `of` takes any resource of its kind in `resources`;
+ * without `resources` it accepts nothing.
+ */
+function handleCheck(
+  resource: ResourceKind,
+  of: string | undefined,
+  resources: ResourceKinds | undefined,
+): SchemaCheck {
+  const expected = handleExpected(resource, of);
+  const declared = `a handle whose of names a declared ${resource} resource`;
+  return (value, at, sink) => {
+    if (!isHandleValue(value)) return reject(at, sink, expected);
+    if (of !== undefined) return value.of === of || reject(at, sink, expected);
+    const kind = resources?.get(value.of);
+    if (kind === undefined) return reject(at, sink, declared);
+    return kind === resource || reject(at, sink, `${declared}; ${value.of} is a ${kind} resource`);
+  };
+}
+
 /**
  * Compiles an install-validated language schema; checks allocate only on failure. `urlHosts`, a deployment's
  * install-checked host list, narrows every `url` rule inside: a value must pass the rule and the list. `icons` is
- * the catalog's declared icon set; without it an `icon` form accepts nothing.
+ * the catalog's declared icon set; without it an `icon` form accepts nothing. `resources` is what a `handle` form
+ * without `of` may name.
  */
 export function compileSchema(
   schema: LanguageSchema,
   urlHosts?: readonly string[],
   icons?: ReadonlySet<string>,
+  resources?: ResourceKinds,
 ): SchemaCheck {
   const check =
     schema.type === "string" && schema.icon
       ? iconCheck(schema.maxLength, schema.minLength, icons ?? new Set())
-      : compileForm(schema, urlHosts, icons);
+      : compileForm(schema, urlHosts, icons, resources);
   return schema.nullable === true ? (value, at, sink) => value === null || check(value, at, sink) : check;
 }
 
@@ -147,6 +180,7 @@ function compileForm(
   schema: LanguageSchema,
   urlHosts: readonly string[] | undefined,
   icons: ReadonlySet<string> | undefined,
+  resources: ResourceKinds | undefined,
 ): SchemaCheck {
   if ("discriminator" in schema) {
     const { discriminator } = schema;
@@ -163,6 +197,7 @@ function compileForm(
           },
           urlHosts,
           icons,
+          resources,
         ),
       ]),
     );
@@ -222,7 +257,7 @@ function compileForm(
       return (value, at, sink) => typeof value === "boolean" || reject(at, sink, "a boolean");
     case "array": {
       const { maxItems, minItems = 0, uniqueItems } = schema;
-      const item = compileSchema(schema.items, urlHosts, icons);
+      const item = compileSchema(schema.items, urlHosts, icons, resources);
       const uniqueExpected = "an item not equal to an earlier item";
       const expected =
         schema.minItems === undefined
@@ -249,7 +284,10 @@ function compileForm(
     case "object": {
       return objectCheck({
         properties: new Map(
-          Object.entries(schema.properties).map(([key, child]) => [key, compileSchema(child, urlHosts, icons)]),
+          Object.entries(schema.properties).map(([key, child]) => [
+            key,
+            compileSchema(child, urlHosts, icons, resources),
+          ]),
         ),
         required: schema.required.map((key) => ({
           key,
@@ -259,5 +297,7 @@ function compileForm(
         objectExpected: `an object with declared properties: ${Object.keys(schema.properties).join(", ") || "none"}`,
       });
     }
+    case "handle":
+      return handleCheck(schema.resource, schema.of, resources);
   }
 }

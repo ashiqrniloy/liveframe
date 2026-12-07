@@ -325,6 +325,7 @@ test("root_export_surface", () => {
       "compileValidator",
       "checkOffered",
       "defineComponent",
+      "handle",
       "int",
       "isLanguageSchema",
       "union",

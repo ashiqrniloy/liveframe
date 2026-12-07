@@ -486,6 +486,7 @@ These are not registered breaks, but code that relied on the old behaviour notic
   `intent.type === "setLocal" ? … : intent.key`, no longer compiles: rule out `"navigate"` too. `EventMeta.type`
   and `Events<D>` gain `"navigate"` in the same way, and every event prop of a generated `ui.gen.ts`, the starter's
   `./ui` included, accepts `navigate(to)`. `Intent`, the type `onIntent` and the host receive, is unchanged.
+- **`LanguageSchema` gains the `handle` form.** A schema may now be `{ type: "handle", resource, of? }` ([handles](formats.md#resources-and-handles)). Code that walks a language schema with a `switch` over `schema.type` ending in an exhaustive `never` check no longer compiles: add a case for `"handle"`, whose value is a closed `{ $handle, of }` object. No stored document changes: a 0.4.x validator rejects a document that uses the form.
 - **`SurfaceEvent` gains `intent-failed`.** When the host's `onIntent` throws or its promise rejects, `onEvent`
   receives `{ type: "intent-failed", nodeId, event }`, which carries neither the intent nor the error. A `switch`
   over `event.type` that ends in an exhaustive `never` check no longer compiles: add a case for it. The

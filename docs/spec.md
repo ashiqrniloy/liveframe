@@ -164,7 +164,7 @@ A definition declares:
 
 **The schema language.** Props, params, state, context, action arguments and data-source shapes all use one closed schema language based on JSON Schema 2020-12, with the discriminator form from JSON Type Definition (RFC 8927).
 
-Its forms are `string` (with `maxLength` in code points, and optional `minLength`, `pattern`, `url` and string `enum`), `number` and `integer` (with optional `minimum` and `maximum`), `boolean`, `array` (with `maxItems`, optional `minItems` and optional `uniqueItems: true`) and `object` (closed: `additionalProperties: false`, with `required`).
+Its forms are `string` (with `maxLength` in code points, and optional `minLength`, `pattern`, `url` and string `enum`), `number` and `integer` (with optional `minimum` and `maximum`), `boolean`, `array` (with `maxItems`, optional `minItems` and optional `uniqueItems: true`) `object` (closed: `additionalProperties: false`, with `required`), and `handle` (with `resource` and, in a capabilities document only, `of`; see **Handles** below).
 
 Every string and array is bounded: `maxLength` and `maxItems` are required. `uniqueItems` may only be `true`, and only on an array whose `items` is a `string`, `number`, `integer` or `boolean` form (`invalid-document` at `/uniqueItems` otherwise); a value with an item equal to an earlier one fails at that item's pointer. The check is one linear pass, and every checker of a language schema runs it: install, the tree validator, `checkOffered` and the host.
 
@@ -226,6 +226,15 @@ It may not appear beside `pattern` (`invalid-document` at `url`).
 Published JSON Schemas and element schemas carry an equivalent anchored linear `pattern`.
 
 **Icon strings.** A `string` in a catalog definition's `props` may carry `icon: true` (`str({ maxLength, icon: true })`): its value is one of the catalog's `vocabulary.icons` (§6.5). The keyword is allowed nowhere else: in an event's carried schema, a capabilities schema or a manifest it is `invalid-document` at `icon`, and a bare `checkValue` refuses it, because there is no vocabulary to name. It may not appear beside `enum`, `pattern` or `url` (`invalid-document` at `icon`), and a catalog that uses it without declaring `vocabulary.icons` is `invalid-document` at the form's `icon`. The validator compiles the set once and checks a value with one lookup and no pattern (§10). Generated types narrow the prop to a union of the declared names, element and template schemas carry them as an `enum`, and the digest lists them. The library ships no icons and no icon registry: the app's implementation draws each declared name.
+
+**Handles.** `{ "type": "handle", "resource": "collection" | "file", "of"?: "<resource name>" }` names a resource kind and, in a capabilities document, the resource the app declares under `resources` (§7.1). `handle({ resource, of? })` builds it. Its value is exactly `{ "$handle": "<token>", "of": "<resource name>" }`: the token is a string of 1 to 512 characters that the app's resolver issues for the viewer, opaque to the library, which never parses, signs, expires or compares it beyond equality. No tree or template expression can build the value, because object constructors refuse `$`-prefixed keys. A handle grants nothing: the app's own endpoint authorises every page of a collection and every intent that carries one.
+
+The form is allowed in three places:
+
+- a capability source's `result` and a capability action's `args`, where `of` is required and names a declared resource of the form's kind; a missing `of`, one that names no resource and one that names a resource of another kind are `unknown-name` at the form's `of`;
+- a catalog definition's `props`, where `of` is `invalid-document` at `of`: a catalog is validated without capabilities, so it says "a collection" and the deployment says which. A definition's handle prop takes any resource of its kind that the manifest's sources and actions name.
+
+Anywhere else it is `invalid-document` at the form: a manifest's `params`, `state`, `context` and `local` (the app's placement code and the viewer's browser write those, so a handle there would reach the widget without a resolver), a resource's own `row`, a source's `params`, an action's `result`, and an event's carried schema. `Infer` maps the form to `Handle<K, N>`, `{ readonly $handle: string; readonly of: N }` branded with the kind at the type level only: a capability form gives `Handle<"collection", "audit.rows">`, a definition prop `Handle<"collection", string>`, and a file handle does not fit a collection prop. Changing a prop to or from a handle form, or changing its `resource`, is a major catalog change. An untyped string prop that an implementation passes to host context stays legal for a live primitive that reads no rows through the library.
 
 **Widget schemas carry no `pattern`.** The three schemas a widget manifest declares — `params`, `state` and `context` — are matched against values the app does not author: what a user types, what an intent carries, and what storage holds.
 
@@ -753,8 +762,14 @@ type Capabilities = {
   actions: Record<string, { description: string; args: ObjectSchema; result?: Schema; confirm?: boolean; irreversible?: boolean }>;
   sources: Record<string, { description: string; params: ObjectSchema; result: Schema }>;
   navigation?: UrlRule;   // where a widget may navigate (§8); absent ⇒ no widget navigates
+  resources?: Record<string, Resource>; // what a handle may name (§5); absent ⇒ none
 };
+type Resource =
+  | { resource: "collection"; row: ObjectSchema; maxPage: number; description?: string }   // maxPage 1–1,000
+  | { resource: "file"; accept: string[]; maxBytes: number; description?: string };       // accept 1–32
 ```
+
+`resources` holds at most 256 entries, keyed by a capability name. A collection's `row` is the object schema every row of every page must fit, with no handle form inside it, and `maxPage` bounds the rows of one page. A file's `accept` lists 1 to 32 unique media types (`type/subtype`, `type/*`) or extensions (`.pdf`), as the HTML `accept` attribute takes them, and `maxBytes` is a positive safe integer; both are data for the primitive to show and for the app's uploader, and the app enforces them where the bytes arrive. `capabilitiesFor` keeps the resources that the handle forms of the manifest's kept sources and actions name; a resource no kept form names is unreachable by that widget.
 
 `navigation` is a `url` rule (§5): its `schemes`, `relative` and `hosts` say which `navigate` targets the app's router accepts. `{ "schemes": [], "relative": true }` allows relative references only, the recommended default; an empty `schemes` without `relative: true` is `invalid-document` at `/navigation/schemes`. A deployment narrows it with `compileValidator({ urlHosts })` (§10), never widens it.
 
@@ -1452,6 +1467,7 @@ type Intent =
 - `focus` names one node of the tree that is always rendered: it exists, and neither it nor an ancestor carries a `when`, as for a `refProps` target. It is a tree field, not a prop: in TSX and element JSON the author sets `focus` (a boolean) on one element, and in a template a boolean template value; `render()` puts that node's id on the tree. A second marked element is `duplicate-key` at its `focus`, a marked fragment, a non-boolean mark and a mark on a gated node are `invalid-prop`. `focus` is reserved like `when` and `bind`: `liveframe gen` refuses a catalog prop of that name. A streamed partial tree carries no mark; the finished tree does.
 - `when`, `bind`, `focus`, `setLocal`, a local write's `op`, `navigate`, and `local` and `fromLocal` on host intents are optional fields of `liveframe/1`. A renderer or validator that predates them fails closed (it rejects unknown node and intent fields), never ignores them. `Intent` is what a host can dispatch (`setState` and `action`, with `local` and `fromLocal` stripped on completion); `LocalIntent` and `NavigateIntent` are the renderer's own (`TreeIntent` is all three).
 - An intent travels to the host with its `IntentOrigin` (§8): `{ surfaceId, revision, nodeId, event }`, the `intentId` the surface core minted for the emit and, after an approved confirmation, `confirmed: true`. The origin is transport data, not part of the tree, and no stored document holds one.
+- A handle (§5) travels as an ordinary JSON value: `{ "$handle": "<token>", "of": "<resource name>" }`, in a prop whose definition declares the `handle` form, or in an action's arguments where the capability declares one. The value is closed: exactly those two members, a token of 1 to 512 characters. A tree carries the token, never a row; rows reach an implementation only through a validated read (§11).
 - Whole-tree transport remains valid. Hosts may instead transport `liveframe/tree-patch/1` against a previously validated tree. The renderer still receives a whole tree and reconciles by `id`, so unchanged nodes keep their DOM and local state.
 
 - Optional patches follow the approved design in `decision-logs/2026-10-30-1928-tree-patch-format.md`.
@@ -1543,6 +1559,7 @@ It checks:
 - props match their schemas, and strings and arrays are bounded
 - children match the definition, and each node sits under a kind its definition's `parents` lists (the root under none), and style props are declared and in range; a dimension that names a design value (`space.*`, `radius.*`, `size.*`, a breakpoint) fails when the app did not declare that name
 - variants exist
+- a `handle` prop (§5) holds exactly `{ $handle, of }`, a token of 1 to 512 characters and an `of` that names a resource of the form's kind which the manifest's sources and actions name; anything else is `invalid-prop` at the prop, with `expected` naming the kind, and for a resource of the wrong kind naming its kind ("a handle whose of names a declared collection resource; documents.upload is a file resource"). The check is one branch of the compiled prop check, so a kind with no handle prop pays nothing for it
 - an `icon` prop (§5) names one of the catalog's `vocabulary.icons`; anything else is `invalid-prop` at the prop, with `expected` "a declared icon name" followed by up to three declared names within two edits, nearest first (`a declared icon name (nearest: check)`)
 - `when` and `bind` expressions, `setLocal` intents and intent `local` writes and `fromLocal` reads are well formed, bounded and fit the manifest's `local` schema and the kind's props, and read only the `local`, `self` and `shown` roots (§8)
 - a `navigate` appears only when the manifest opts in, and its `to` passes `capabilities.navigation`, narrowed by `urlHosts` (§8)

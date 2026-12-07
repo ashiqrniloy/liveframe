@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/handle-in-action-result.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/actions/documents.attach/result"
+      }
+    ]
+  }
+}

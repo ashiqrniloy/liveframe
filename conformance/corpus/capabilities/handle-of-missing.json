@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/handle-of-missing.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "unknown-name",
+        "pointer": "/actions/documents.attach/args/properties/file/of"
+      }
+    ]
+  }
+}

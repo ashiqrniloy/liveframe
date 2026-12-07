@@ -3,6 +3,7 @@ import { at } from "../internal.ts";
 import {
   bool,
   checkSchemaRelationships,
+  handleForms,
   type Infer,
   isRecord,
   type LanguageSchema,
@@ -14,12 +15,12 @@ import type { UrlRule } from "../url.ts";
 import { stringBytes } from "../validate/bytes.ts";
 import { checkFormat } from "./check.ts";
 import { validateJson } from "./json.ts";
-import { jsonSchema, objectSchema, schemaLanguage, urlRule } from "./language.ts";
+import { CAPABILITY_NAME, jsonSchema, objectSchema, schemaLanguage, urlRule } from "./language.ts";
 import type { Manifest } from "./manifest.ts";
 import type { Json } from "./tree.ts";
 
 export type ObjectSchema = Extract<LanguageSchema, { readonly type: "object" }>;
-export const capabilityName = str({ maxLength: 128, pattern: "^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)*$" });
+export const capabilityName = str({ maxLength: 128, pattern: CAPABILITY_NAME });
 const description = str({ maxLength: 500 });
 const actionFields = obj(
   { description, args: bool() },
@@ -33,7 +34,7 @@ const fields = obj(
     actions: bool(),
     sources: bool(),
   },
-  { navigation: bool() },
+  { resources: bool(), navigation: bool() },
 );
 export type Capabilities = {
   readonly format: "liveframe-capabilities/1";
@@ -59,14 +60,72 @@ export type Capabilities = {
     >
   >;
   /**
+   * Resources a handle may name (spec §7.1): collections a primitive reads in validated pages, and files it
+   * uploads through the app. Absent means none.
+   */
+  readonly resources?: Readonly<Record<string, Resource>>;
+  /**
    * Where a widget may navigate (spec §8): the app's router performs every `navigate` whose `to` passes this rule,
    * narrowed by `compileValidator({ urlHosts })`. Absent means no widget navigates. `{ schemes: [], relative: true }`
    * allows relative references only.
    */
   readonly navigation?: UrlRule;
 };
+/** A paged collection: every page's rows fit `row`, at most `maxPage` of them (spec §7.1). */
+export type CollectionResource = {
+  readonly resource: "collection";
+  readonly row: ObjectSchema;
+  readonly maxPage: number;
+  readonly description?: string;
+};
+/** A file the app's uploader stores: `accept` and `maxBytes` are data for the primitive and the uploader. */
+export type FileResource = {
+  readonly resource: "file";
+  readonly accept: readonly string[];
+  readonly maxBytes: number;
+  readonly description?: string;
+};
+export type Resource = CollectionResource | FileResource;
+/** At most this many declared resources (spec §7.1). */
+export const MAX_RESOURCES = 256;
+/** A media type (`type/subtype`, `type/*`) or an extension (`.pdf`), as the HTML `accept` attribute takes. */
+const ACCEPT =
+  "^(\\.[A-Za-z0-9][A-Za-z0-9._+-]*|[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/(\\*|[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*))$";
+const resourceSchema = {
+  oneOf: [
+    {
+      type: "object",
+      properties: {
+        resource: { const: "collection" },
+        row: { $ref: "#/$defs/objectSchema" },
+        maxPage: { type: "integer", minimum: 1, maximum: 1000 },
+        description,
+      },
+      required: ["resource", "row", "maxPage"],
+      additionalProperties: false,
+    },
+    {
+      type: "object",
+      properties: {
+        resource: { const: "file" },
+        accept: {
+          type: "array",
+          items: { type: "string", maxLength: 128, pattern: ACCEPT },
+          minItems: 1,
+          maxItems: 32,
+          uniqueItems: true,
+        },
+        maxBytes: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+        description,
+      },
+      required: ["resource", "accept", "maxBytes"],
+      additionalProperties: false,
+    },
+  ],
+};
+
 export function namedMap<S>(values: S, max = 512) {
-  return { ...record(capabilityName.pattern, values, max), propertyNames: capabilityName };
+  return { ...record(CAPABILITY_NAME, values, max), propertyNames: capabilityName };
 }
 export const capabilitiesSchema = {
   ...fields,
@@ -90,6 +149,7 @@ export const capabilitiesSchema = {
         meta: json,
       },
     }),
+    resources: namedMap(resourceSchema, MAX_RESOURCES),
     navigation: urlRule,
   },
   $defs: { ...schemaLanguage.$defs, objectSchema, json: jsonSchema },
@@ -175,16 +235,66 @@ export function checkMeta(meta: unknown, pointer: string, c: ReturnType<typeof d
 }
 export { at };
 
+/** Refuses every handle form inside `schema`, at the form (spec §5). */
+function noHandles(c: ReturnType<typeof documentChecks>, schema: LanguageSchema, pointer: string, where: string): void {
+  for (const { pointer: form } of handleForms(schema, pointer)) c.reject(form, `Expected no handle form in ${where}`);
+}
+
+/** Each handle form names, with `of`, a declared resource of its own kind (spec §5). */
+function namedHandles(
+  c: ReturnType<typeof documentChecks>,
+  schema: LanguageSchema,
+  pointer: string,
+  resources: Capabilities["resources"],
+): void {
+  for (const {
+    pointer: form,
+    form: { resource, of },
+  } of handleForms(schema, pointer)) {
+    const declared = of !== undefined && resources && Object.hasOwn(resources, of) ? resources[of] : undefined;
+    if (declared?.resource === resource) continue;
+    const expected = `a declared ${resource} resource`;
+    c.reject(
+      `${form}/of`,
+      of === undefined
+        ? `Expected the ${resource} resource this handle names`
+        : declared
+          ? `${of} is a ${declared.resource} resource; expected ${expected}`
+          : `Undeclared resource: ${of}`,
+      "unknown-name",
+      expected,
+    );
+  }
+}
+
 /** The language schemas of one action or source entry: arguments or parameters, and the result when there is one. */
 function entrySchemas(
   c: ReturnType<typeof documentChecks>,
   pointer: string,
   entry: Capabilities["actions"][string] | Capabilities["sources"][string],
+  resources: Capabilities["resources"],
 ): void {
-  const parameters = "args" in entry ? entry.args : entry.params;
-  c.schemaRelationships(parameters, `${pointer}/${"args" in entry ? "args" : "params"}`);
-  if (entry.result !== undefined) c.schemaRelationships(entry.result, `${pointer}/result`);
+  const action = "args" in entry;
+  const parameters = action ? entry.args : entry.params;
+  const where = `${pointer}/${action ? "args" : "params"}`;
+  c.schemaRelationships(parameters, where);
+  if (action) namedHandles(c, parameters, where, resources);
+  else noHandles(c, parameters, where, "a source's params");
+  if (entry.result === undefined) return;
+  c.schemaRelationships(entry.result, `${pointer}/result`);
+  if (action) noHandles(c, entry.result, `${pointer}/result`, "an action's result");
+  else namedHandles(c, entry.result, `${pointer}/result`, resources);
 }
+/** Each collection's `row`: a language object schema with no handle form inside (spec §7.1). */
+function resourceRows(c: ReturnType<typeof documentChecks>, resources: Capabilities["resources"]): void {
+  for (const [name, resource] of Object.entries(resources ?? {}))
+    if (resource.resource === "collection") {
+      const pointer = `${at("/resources", name)}/row`;
+      c.schemaRelationships(resource.row, pointer);
+      noHandles(c, resource.row, pointer, "a resource's row");
+    }
+}
+
 /** Describes available operations; the host still authorises every request. */
 export function validateCapabilities(doc: unknown): Result<Capabilities> {
   const json = validateJson(doc, true);
@@ -200,8 +310,9 @@ export function validateCapabilities(doc: unknown): Result<Capabilities> {
   c.collect(checkFormat(capabilitiesSchema, doc), "");
   if (c.errors.length) return { ok: false, errors: c.errors };
   const value = doc as Capabilities;
+  resourceRows(c, value.resources);
   for (const [key, entries] of Object.entries({ actions: value.actions, sources: value.sources }))
-    for (const [name, entry] of Object.entries(entries)) entrySchemas(c, at(`/${key}`, name), entry);
+    for (const [name, entry] of Object.entries(entries)) entrySchemas(c, at(`/${key}`, name), entry, value.resources);
   if (value.navigation?.schemes.length === 0 && value.navigation.relative !== true)
     c.reject(
       "/navigation/schemes",
@@ -225,13 +336,33 @@ export function capabilitiesFor(capabilities: Capabilities, manifest: Manifest):
   if (manifest.navigate === true && !capabilities.navigation)
     c.reject("/navigate", "Undeclared navigation rule", "unknown-name");
   if (c.errors.length) return { ok: false, errors: c.errors };
+  const kept = {
+    actions: Object.fromEntries(Object.entries(capabilities.actions).filter(([name]) => actions.has(name))),
+    sources: Object.fromEntries(Object.entries(capabilities.sources).filter(([name]) => sources.has(name))),
+  };
+  const resources = keptResources({ ...capabilities, ...kept });
   return {
     ok: true,
     value: {
       format: capabilities.format,
-      actions: Object.fromEntries(Object.entries(capabilities.actions).filter(([name]) => actions.has(name))),
-      sources: Object.fromEntries(Object.entries(capabilities.sources).filter(([name]) => sources.has(name))),
+      ...kept,
+      ...(resources.size ? { resources: Object.fromEntries(resources) } : {}),
       ...(manifest.navigate === true && capabilities.navigation ? { navigation: capabilities.navigation } : {}),
     },
   };
+}
+
+/**
+ * The resources a handle form names in `capabilities`' actions' `args` and sources' `result`, in declaration
+ * order (spec §7.1). Pass a document `capabilitiesFor` kept to read the resources one manifest reaches.
+ */
+export function keptResources(capabilities: Capabilities): ReadonlyMap<string, Resource> {
+  const named = new Set<string>();
+  const schemas = [
+    ...Object.values(capabilities.actions).map((action) => action.args),
+    ...Object.values(capabilities.sources).map((source) => source.result),
+  ];
+  for (const schema of schemas)
+    for (const { form } of handleForms(schema)) if (form.of !== undefined) named.add(form.of);
+  return new Map(Object.entries(capabilities.resources ?? {}).filter(([name]) => named.has(name)));
 }

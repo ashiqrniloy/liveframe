@@ -1,0 +1,17 @@
+{
+  "inputs": {
+    "doc": "docs/handle-in-params.json",
+    "catalog": "../common/handle-catalog.json",
+    "capabilities": "../common/handle-capabilities.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/params/properties/rows"
+      }
+    ]
+  }
+}

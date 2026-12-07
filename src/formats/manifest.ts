@@ -1,5 +1,15 @@
 import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
-import { arr, bool, checkValue, type Infer, isScalarSchema, type LanguageSchema, obj, str } from "../schema.ts";
+import {
+  arr,
+  bool,
+  checkValue,
+  handleForms,
+  type Infer,
+  isScalarSchema,
+  type LanguageSchema,
+  obj,
+  str,
+} from "../schema.ts";
 import { checkExpression } from "../template/expr.ts";
 import { rootScope } from "../template/scope.ts";
 import { compileSchema } from "../validate/schema.ts";
@@ -127,7 +137,8 @@ export const manifestSchema = {
     }),
   },
   $defs: {
-    ...languageForms(false),
+    // The handle form parses so that `noManifestHandles` can refuse it with one error at the form (spec §5).
+    ...languageForms(false, false, true),
     objectSchema,
     json: jsonSchema,
   },
@@ -408,6 +419,19 @@ function checkManifestStructure(doc: unknown, c: Checks): void {
     );
 }
 
+/**
+ * No handle in `params`, `state`, `context` or `local` (spec §5): the app's placement code and the viewer's
+ * browser write those, so a handle there would reach the widget without a resolver.
+ */
+function noManifestHandles(value: Manifest, c: Checks): void {
+  for (const key of ["params", "state", "context", "local"] as const) {
+    const schema = value[key];
+    if (schema)
+      for (const { pointer } of handleForms(schema, `/${key}`))
+        c.reject(pointer, `Expected no handle form in a manifest's ${key}`);
+  }
+}
+
 /** Context must contain an installed, validated catalog and capabilities. */
 export function validateManifest(
   doc: unknown,
@@ -425,6 +449,8 @@ export function validateManifest(
     for (const key of ["params", "state", "context"] as const) {
       c.schemaRelationships((doc as Manifest)[key], `/${key}`);
     }
+    noManifestHandles(doc as Manifest, c);
+    if (c.errors.length) return { ok: false, errors: c.errors };
     // Schema checks must pass before traversing author-supplied schemas.
     checkLocalSchema(doc as Manifest, c);
     if (c.errors.length) return { ok: false, errors: c.errors };
@@ -459,6 +485,8 @@ export function validateManifestShape(doc: unknown): Result<Manifest> {
   for (const key of ["params", "state", "context"] as const) {
     c.schemaRelationships(value[key], `/${key}`);
   }
+  noManifestHandles(value, c);
+  if (c.errors.length) return { ok: false, errors: c.errors };
   checkLocalSchema(value, c);
   if (!c.errors.length) checkUrlState(value, c);
   checkLibraryFields(value, c);

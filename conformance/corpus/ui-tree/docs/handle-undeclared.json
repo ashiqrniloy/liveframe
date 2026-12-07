@@ -1,0 +1,17 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "corpus.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "pagedRows",
+    "props": {
+      "label": "Audit",
+      "rows": {
+        "$handle": "v1",
+        "of": "other.rows"
+      }
+    }
+  }
+}

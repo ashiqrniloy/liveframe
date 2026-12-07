@@ -15,7 +15,7 @@ const FORMAT_KINDS = {
     "incomplete-design-system",
     "cyclic-extends",
   ],
-  capabilities: ["invalid-document", "limit-exceeded"],
+  capabilities: ["invalid-document", "unknown-name", "limit-exceeded"],
   manifest: ["invalid-document", "catalog-mismatch", "unknown-name", "limit-exceeded"],
   "ui-tree": [
     "not-found",
