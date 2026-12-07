@@ -1,6 +1,7 @@
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { Definition } from "../index.ts";
-import type { Announce, Emit, Events, Props } from "../surface/implementation.ts";
+import type { Announce, Emit, Events, HandleProps, Props } from "../surface/implementation.ts";
+import type { ResourceReader } from "../surface/page.ts";
 
 export type Item = ImplementationProps & {
   readonly id: string;
@@ -22,6 +23,12 @@ export type ImplementationProps<D extends Definition = Definition, P = Props<D>>
   readonly emit: Emit<D>;
   /** Speaks a message through the surface's live region (spec §11); see `Announce`. */
   readonly announce: Announce;
+  /**
+   * The reader for a handle prop (spec §11): `read({ cursor, limit })` asks the app's fetcher for a page and resolves
+   * only with rows that fit the resource's declared `row`; no read raises an intent. The same reader is returned while
+   * the node's handle is unchanged. Any other prop throws `RendererError`.
+   */
+  readonly resource: (prop: HandleProps<D["props"]["properties"]>) => ResourceReader;
   readonly events: Events<D>;
   readonly children: ReactNode;
   readonly items: readonly Item[];

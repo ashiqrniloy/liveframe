@@ -9,12 +9,14 @@ import type { Catalog, Definition } from "../formats/catalog.ts";
 import { carriesValue } from "../formats/events.ts";
 import { frozenJsonCopy, sameJson } from "../formats/json.ts";
 import type { Intent, IntentOrigin, Json, LocalWrite, UiNode, UiTree } from "../formats/tree.ts";
-import { isThenable } from "../internal.ts";
+import { at, isThenable } from "../internal.ts";
+import { codePointsWithin, type Handle, isHandleValue } from "../schema.ts";
 import {
   type ActionFacts,
   type CompiledValidator,
   factsOf,
   type LocalFacts,
+  type PageFacts,
   UNKNOWN_VALIDATOR as UNKNOWN_VALIDATOR_MESSAGE,
 } from "../validate/compile.ts";
 import { complete } from "../validate/complete.ts";
@@ -23,6 +25,17 @@ import type { SchemaCheck } from "../validate/schema.ts";
 import { acceptedWithin, type ValidateTreeOptions } from "../validate/tree.ts";
 import { type Announcements, type AnnouncePriority, createAnnouncements, type Speaker } from "./announce.ts";
 import { type Bindings, compileBindings, evaluateBindings, type LocalState } from "./bindings.ts";
+import {
+  checkPage,
+  DEFAULT_PAGE_BYTES,
+  MAX_CURSOR,
+  MAX_PAGE_BYTES,
+  MIN_PAGE_BYTES,
+  type ResourceFetcher,
+  type ResourcePage,
+  type ResourceReader,
+} from "./page.ts";
+import { RendererError } from "./registry.ts";
 import { shareNodes } from "./share.ts";
 
 /** What an event's intent does, as an implementation may read it (`confirm` and `irreversible` come from the action). */
@@ -60,7 +73,17 @@ export type NodeContext = {
   announce(message: string, options?: { readonly priority?: AnnouncePriority }): void;
   /** Child contexts that render: a node whose `when` is false is absent. */
   readonly items: readonly NodeContext[];
-  /** Present when the node's bindings failed: draw the node fallback instead of the implementation. */
+  /**
+   * The validated reader for a handle prop of the node's kind (spec §11): the handle is the node's own validated
+   * prop, and every page is checked against the resource's declared `row` before the read resolves. The same reader
+   * is returned while the node's id and handle value are unchanged. A prop that is not a handle prop throws
+   * `RendererError`.
+   */
+  resource(prop: string): ResourceReader;
+  /**
+   * Present when the node's bindings failed, or a page read for one of its handles was rejected: draw the node
+   * fallback instead of the implementation.
+   */
   readonly fault: readonly LiveframeError[] | undefined;
 };
 
@@ -114,6 +137,22 @@ export type SurfaceEvent = Readonly<
       type: "announcement-dropped";
       nodeId: string;
       reason: "queue-full";
+    }
+  | {
+      /**
+       * A page for the handle at `prop` failed its check (spec §11): the read rejected, nothing reached the
+       * implementation, and the node draws its fallback until its handle value at `prop` changes.
+       */
+      type: "resource-rejected";
+      nodeId: string;
+      prop: string;
+      errors: readonly LiveframeError[];
+    }
+  | {
+      /** The app's fetcher threw or rejected, or the surface has no `resources`. The fetcher's error is not carried. */
+      type: "resource-failed";
+      nodeId: string;
+      prop: string;
     }
   | {
       /** The tree's focus mark could not move focus: `no-element` when the node drew no element with its `domId` in this surface, `not-focusable` when the element did not take focus. */
@@ -190,6 +229,14 @@ export type SurfaceCoreOptions = {
    * like the callbacks; a throw or a rejected promise is contained. Nothing is built while it is absent.
    */
   readonly onEvent?: ((event: SurfaceEvent) => unknown) | undefined;
+  /**
+   * The app's page fetcher for handle props (spec §11). It runs with the viewer's own session and authorises every
+   * page; the core validates each answer before an implementation sees it. Read when used. Without it, a read
+   * rejects and raises `resource-failed`.
+   */
+  readonly resources?: ResourceFetcher | undefined;
+  /** The most JSON bytes one page may hold: an integer from 1 KiB to 16 MiB, default 1 MiB. Read when used. */
+  readonly pageBytes?: number | undefined;
 };
 
 export type SurfaceCore = {
@@ -256,6 +303,8 @@ type KindSpec = {
   readonly eventChecks: ReadonlyMap<string, SchemaCheck | undefined>;
   /** The kind's rated events only. */
   readonly rates: ReadonlyMap<string, EventRate>;
+  /** The props whose schema is a handle form; empty for most kinds. */
+  readonly handles: ReadonlySet<string>;
 };
 
 const kindSpecs = new WeakMap<Catalog, ReadonlyMap<string, KindSpec>>();
@@ -276,6 +325,11 @@ function specsFor(catalog: Catalog): ReadonlyMap<string, KindSpec> {
               const ms = throttleMs ?? debounceMs;
               return ms === undefined ? [] : [[event, { ms, throttle: throttleMs !== undefined }] as const];
             }),
+          ),
+          handles: new Set(
+            Object.entries(definition.props.properties).flatMap(([prop, schema]) =>
+              "type" in schema && schema.type === "handle" ? [prop] : [],
+            ),
           ),
         },
       ]),
@@ -381,6 +435,7 @@ type CoreFacts = {
   readonly actions: ActionFacts;
   readonly local: LocalFacts;
   readonly keys: readonly string[];
+  readonly pages: ReadonlyMap<string, PageFacts>;
 };
 
 /**
@@ -433,7 +488,15 @@ type CoreState = {
   checked: { readonly input: unknown; readonly arrival: Result<UiTree> } | undefined;
   /** The arrival last prepared. */
   staged: Prepared | undefined;
+  /** Nodes whose page was rejected, by id: each draws its fallback while its handle at `prop` is unchanged. */
+  pageFaults: Map<string, PageFault> | undefined;
+  /** Each node's readers by prop, kept while the handle value is unchanged; created on the first `resource` call. */
+  readers: Map<string, Map<string, { readonly handle: Json | undefined; readonly reader: ResourceReader }>> | undefined;
+  /** Records a rejected page and redraws the node as its fallback. */
+  readonly faultPage: (nodeId: string, fault: PageFault) => void;
 };
+
+type PageFault = { readonly prop: string; readonly handle: Json; readonly errors: readonly LiveframeError[] };
 
 /** The validator's facts, read once per core; `undefined` for a validator this copy did not compile. */
 function knownFacts(core: CoreState): CoreFacts | undefined {
@@ -445,6 +508,7 @@ function knownFacts(core: CoreState): CoreFacts | undefined {
         actions: found.actions,
         local: found.local,
         keys: Object.keys(found.local.schema.properties),
+        pages: found.pages,
       };
   }
   return core.known;
@@ -742,6 +806,109 @@ function dropRates(core: CoreState): void {
   }
 }
 
+/** Each accepted tree's nodes by id, built when a page read first needs one. */
+const nodeIndexes = new WeakMap<UiTree, ReadonlyMap<string, UiNode>>();
+
+function nodeIndex(tree: UiTree): ReadonlyMap<string, UiNode> {
+  let index = nodeIndexes.get(tree);
+  if (!index) {
+    const found = new Map<string, UiNode>();
+    const pending: UiNode[] = [tree.root];
+    for (let node = pending.pop(); node; node = pending.pop()) {
+      found.set(node.id, node);
+      if (node.children) pending.push(...node.children);
+    }
+    index = found;
+    nodeIndexes.set(tree, index);
+  }
+  return index;
+}
+
+function readFailure(kind: LiveframeError["kind"], pointer: string, message: string): RendererError {
+  return new RendererError([{ kind, pointer, message }]);
+}
+
+/**
+ * The validated read (spec §11): the handle is the node's validated prop, the fetcher is the app's, and the answer
+ * is checked against the resource's `row` before the promise resolves. A read whose node has left the tree, whose
+ * handle changed, or whose surface was replaced or unmounted rejects, and its answer is discarded unvalidated.
+ */
+async function readPage(
+  core: CoreState,
+  nodeId: string,
+  prop: string,
+  handle: Handle | undefined,
+  request: { readonly cursor?: string; readonly limit: number },
+): Promise<ResourcePage> {
+  const pointer = at("/props", prop);
+  if (!handle) throw readFailure("not-found", pointer, "The node holds no handle at this prop");
+  const page = facts(core).pages.get(handle.of);
+  if (!page) throw readFailure("unknown-name", pointer, `Not a kept collection resource: ${handle.of}`);
+  const { limit, cursor } = request ?? {};
+  if (!Number.isInteger(limit)) throw readFailure("invalid-prop", "/limit", "Expected an integer limit");
+  if (cursor !== undefined && !(typeof cursor === "string" && codePointsWithin(cursor, MAX_CURSOR)))
+    throw readFailure("invalid-prop", "/cursor", "Expected a cursor of at most 512 characters");
+  const pageBytes = core.options.pageBytes ?? DEFAULT_PAGE_BYTES;
+  if (!Number.isInteger(pageBytes) || pageBytes < MIN_PAGE_BYTES || pageBytes > MAX_PAGE_BYTES)
+    throw readFailure("invalid-document", "/pageBytes", "Expected pageBytes from 1 KiB to 16 MiB");
+  const clamped = Math.min(Math.max(limit, 1), page.maxPage);
+  const surfaceId = core.tree?.surfaceId;
+  const live = () => {
+    const { tree } = core;
+    const node = tree && !core.detached && tree.surfaceId === surfaceId ? nodeIndex(tree).get(nodeId) : undefined;
+    return node !== undefined && sameJson(node.props[prop], handle);
+  };
+  const gone = () => readFailure("not-found", pointer, "The node left the surface before its page arrived");
+  const failed = () => {
+    if (core.options.onEvent) notify(core.options, { type: "resource-failed", nodeId, prop });
+    return readFailure("render-failed", pointer, "The page could not be fetched");
+  };
+  if (!live()) throw gone();
+  const fetcher = core.options.resources;
+  if (!fetcher) throw failed();
+  let answer: unknown;
+  try {
+    answer = await fetcher(
+      Object.freeze({
+        handle: Object.freeze({ $handle: handle.$handle, of: handle.of }),
+        ...(cursor === undefined ? {} : { cursor }),
+        limit: clamped,
+      }),
+    );
+  } catch {
+    throw live() ? failed() : gone();
+  }
+  if (!live()) throw gone();
+  const checked = checkPage(answer, page.row, clamped, pageBytes);
+  if (checked.ok) return checked.value;
+  const errors = Object.freeze([...checked.errors]);
+  core.faultPage(nodeId, { prop, handle, errors });
+  if (core.options.onEvent) notify(core.options, { type: "resource-rejected", nodeId, prop, errors });
+  throw new RendererError(errors);
+}
+
+/** The node's reader for a handle prop; the same object while its handle value is unchanged (spec §11). */
+function readerOf(core: CoreState, node: UiNode, handles: ReadonlySet<string>, prop: string): ResourceReader {
+  if (!handles.has(prop))
+    throw readFailure("unknown-name", at("/props", prop), `Not a handle prop of ${node.kind}: ${prop}`);
+  const value = node.props[prop];
+  core.readers ??= new Map();
+  let byProp = core.readers.get(node.id);
+  const known = byProp?.get(prop);
+  if (known && sameJson(known.handle, value)) return known.reader;
+  const handle = isHandleValue(value) ? value : undefined;
+  const reader: ResourceReader = Object.freeze({
+    read: (request: { readonly cursor?: string; readonly limit: number }) =>
+      readPage(core, node.id, prop, handle, request),
+  });
+  if (!byProp) {
+    byProp = new Map();
+    core.readers.set(node.id, byProp);
+  }
+  byProp.set(prop, { handle: value, reader });
+  return reader;
+}
+
 /** The context of one node; `emit` reads the surface as it is when the event is raised, not when it was built. */
 function context(
   core: CoreState,
@@ -752,7 +919,7 @@ function context(
 ): NodeContext {
   const { prefix } = core;
   const { catalog } = core.options;
-  const { definition, eventChecks, rates } = spec(core, node.kind);
+  const { definition, eventChecks, rates, handles } = spec(core, node.kind);
   const projected = styleDeclarations(node.style ?? {}, catalog);
   // Validated props are enum members, so the axis values are catalog names, never free strings.
   const axes = definition.axes ? nodeAxisValues(definition, props) : undefined;
@@ -829,6 +996,7 @@ function context(
     announce(message, options) {
       core.announcements.announce(node.id, message, options);
     },
+    resource: (prop) => readerOf(core, node, handles, prop),
     items,
     fault,
   };
@@ -882,6 +1050,9 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     committed: undefined,
     checked: undefined,
     staged: undefined,
+    pageFaults: undefined,
+    readers: undefined,
+    faultPage,
   };
 
   function bindingsOf(node: UiNode): Bindings | undefined {
@@ -983,10 +1154,59 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     }
     if (!changed) return;
     core.local = Object.freeze(next);
+    redraw();
+  }
+
+  /** Rebuilds the committed tree against the current local state and tells the subscribers. */
+  function redraw(): void {
     core.root = core.tree ? build(core.tree.root, core.local) : undefined;
     const { valid, errors, tree, root, local } = core;
     core.snap = snapshotOf({ valid, errors, tree, root, local });
     for (const listener of [...listeners]) listener();
+  }
+
+  /**
+   * Records a rejected page (spec §11) and redraws: the node and its ancestors lose their recorded builds, so the
+   * node is built again as its fallback and every other node keeps its context.
+   */
+  function faultPage(nodeId: string, fault: PageFault): void {
+    const { tree } = core;
+    if (!tree) return;
+    core.pageFaults ??= new Map();
+    core.pageFaults.set(nodeId, fault);
+    const path: UiNode[] = [];
+    const find = (node: UiNode): boolean => {
+      if (node.id === nodeId || node.children?.some(find)) {
+        path.push(node);
+        return true;
+      }
+      return false;
+    };
+    find(tree.root);
+    for (const node of path) entries.delete(node);
+    redraw();
+  }
+
+  /** The errors of a rejected page while the node's handle at that prop is unchanged; a changed handle clears it. */
+  function pageFault(node: UiNode): readonly LiveframeError[] | undefined {
+    const recorded = core.pageFaults?.get(node.id);
+    if (!recorded) return undefined;
+    if (sameJson(node.props[recorded.prop], recorded.handle)) return recorded.errors;
+    core.pageFaults?.delete(node.id);
+    return undefined;
+  }
+
+  /** Forgets the faults and readers of nodes no longer in the tree, and all of them when the surface was replaced. */
+  function forgetReads(replaced: boolean): void {
+    const { tree } = core;
+    for (const map of [core.pageFaults, core.readers]) {
+      if (!map?.size) continue;
+      if (replaced || !tree) map.clear();
+      else {
+        const index = nodeIndex(tree);
+        for (const id of map.keys()) if (!index.has(id)) map.delete(id);
+      }
+    }
   }
 
   /** Local writes are applied by the renderer and never sent to the host (spec §8). */
@@ -1165,21 +1385,35 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     const evaluated = bindings ? evaluateBindings(node, bindings, local, validator, shown) : undefined;
     let result: NodeContext | undefined;
     let props: Readonly<Record<string, Json>> | undefined;
-    if (evaluated && "fault" in evaluated) {
-      const prior = before?.context;
-      if (prior?.fault && sameJson(prior.fault, evaluated.fault)) result = prior;
-      else {
-        result = context(core, node, node.props, [], evaluated.fault);
-        if (options.onEvent) reportBinding(node, evaluated.fault);
-      }
-    } else if (!(evaluated && "hidden" in evaluated)) {
-      props = evaluated?.bound ? evaluated.props : undefined;
+    const hidden = evaluated !== undefined && "hidden" in evaluated;
+    const fault = hidden ? undefined : faultOf(node, evaluated);
+    if (fault) result = faulted(node, before?.context, fault, evaluated !== undefined && "fault" in evaluated);
+    else if (!hidden) {
+      props = evaluated && "bound" in evaluated && evaluated.bound ? evaluated.props : undefined;
       result = branch(node, before, props, local, readers, previous);
     }
     const read = bindings?.readsShown ? shown : undefined;
     const seen = reads.map((key) => local[key]);
     entries.set(node, { reads, seen, context: result, props, shown: read, readers, local });
     return result;
+  }
+
+  /** A failed binding's errors, else a rejected page's while the node's handle is unchanged. */
+  function faultOf(node: UiNode, evaluated: ReturnType<typeof evaluateBindings> | undefined) {
+    if (evaluated && "fault" in evaluated) return evaluated.fault;
+    return core.pageFaults?.size ? pageFault(node) : undefined;
+  }
+
+  /** The fallback context of a faulted node: the prior one when its errors are equal. A new binding fault is reported. */
+  function faulted(
+    node: UiNode,
+    prior: NodeContext | undefined,
+    fault: readonly LiveframeError[],
+    binding: boolean,
+  ): NodeContext {
+    if (prior?.fault && sameJson(prior.fault, fault)) return prior;
+    if (binding && options.onEvent) reportBinding(node, fault);
+    return context(core, node, node.props, [], fault);
   }
 
   /** The snapshot of these fields: the committed one when nothing a renderer reads would change. */
@@ -1289,7 +1523,9 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       root: core.root,
       local: core.local,
     } = applied.snapshot);
+    const replaced = prepared.base.tree?.surfaceId !== core.tree?.surfaceId;
     core.snap = applied.snapshot;
+    if (applied.accepted && (core.pageFaults?.size || core.readers?.size)) forgetReads(replaced);
     return applied.result;
   }
 

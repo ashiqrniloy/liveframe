@@ -10,6 +10,19 @@ const page = conformancePage({
   implementations: implementations(mode),
 });
 const emissions = page.emissions;
+// Resource subjects: one that hides a rejected page from `onEvent`, and one that sends an intent per page read.
+if (mode === "hide-rejected") {
+  const events = page.events;
+  page.events = () => events().filter((e) => e.type !== "resource-rejected");
+}
+if (mode === "page-intent")
+  page.emissions = () => [
+    ...emissions(),
+    ...page.requests().map(() => ({
+      intent: { type: "setState" as const, key: "page", value: 1 },
+      origin: { surfaceId: "resources", revision: 1, nodeId: "root/rows", event: "onPage" },
+    })),
+  ];
 // Broken pages: each changes what the host channel receives, as a renderer with that defect would.
 if (mode === "forward-local") page.emissions = () => [...emissions(), ...structuredClone(forwarded)] as never;
 if (mode === "post-local")

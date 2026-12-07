@@ -58,6 +58,10 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "debounced_event_sends_once",
     "bulk_action_sends_the_selection",
     "navigate_is_delivered_to_the_app",
+    "valid_page_reaches_the_implementation",
+    "rejected_page_draws_the_node_fallback",
+    "failing_fetcher_raises_resource_failed",
+    "page_reads_raise_no_intent",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -114,7 +118,9 @@ test("conformance_form_fixture", async () => {
 }, 120000);
 
 test("reference_fixture_passes_arrival_and_interaction_browser_cases", async () => {
-  for (const c of suite().filter((c) => c.name !== "every_styled_state_is_reachable")) await c.run();
+  // The page cases run in `both_adapters_pass_the_resource_cases: react`.
+  const own = new Set<string>(["every_styled_state_is_reachable", ...resourceRules]);
+  for (const c of suite().filter((c) => !own.has(c.name))) await c.run();
 }, 120000);
 
 const stateRule = "every_styled_state_is_reachable";
@@ -461,4 +467,31 @@ test("text_case_accepts_intents_emitted_while_typing", async () => {
   const c = lifecycleSuite("live-change").find((c) => c.name === lifecycleRules[3]);
   if (!c) throw new Error("Missing text case");
   await c.run();
+}, 120000);
+
+const resourceRules = [
+  "valid_page_reaches_the_implementation",
+  "rejected_page_draws_the_node_fallback",
+  "failing_fetcher_raises_resource_failed",
+  "page_reads_raise_no_intent",
+] as const;
+test("both_adapters_pass_the_resource_cases: react", async () => {
+  const cases = suite().filter((c) => (resourceRules as readonly string[]).includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual([...resourceRules]);
+  for (const c of cases) await c.run();
+}, 120000);
+test("renderer_suite_catches_a_hidden_rejection_and_an_intent_per_page", async () => {
+  await catches("hide-rejected", resourceRules[1]);
+  await catches("page-intent", resourceRules[3]);
+}, 120000);
+test("resource_cases_name_a_missing_fixture", async () => {
+  const { resources: _r, ...rest } = fixtures;
+  for (const c of rendererBrowserSuite({
+    ...pageOptions,
+    examples,
+    fixtures: rest,
+    page: () => browser.newPage(),
+    url: server.url.href,
+  }).filter((c) => (resourceRules as readonly string[]).includes(c.name)))
+    await expect(c.run()).rejects.toMatchObject({ rule: c.name, details: [expect.stringContaining("fixture")] });
 }, 120000);

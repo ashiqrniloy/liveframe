@@ -4,7 +4,7 @@ import { surfaceAttributes } from "../css/index.ts";
 import type { Result } from "../errors.ts";
 import type { CompiledValidator, Intent, IntentOrigin, Json, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createSurfaceCore } from "../surface/core.ts";
-import type { NodeContext, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
+import type { NodeContext, ResourceFetcher, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
 import { type CatalogBinding, checkRegistries, refusal, refusedCore, resolveDensity } from "../surface/registry.ts";
 import { observeBreakpoints } from "./breakpoints.ts";
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
@@ -35,6 +35,13 @@ export type MountOptions = {
   readonly onEvent?: (event: SurfaceEvent) => unknown;
   /** Validation bounds forwarded to `validator.validateTree` on each arrival (defaults: 5,000 nodes, 64 depth, 1 MiB). */
   readonly limits?: ValidateTreeOptions["limits"];
+  /**
+   * The app's page fetcher for handle props (spec §11). It runs as the viewer and authorises each page; every
+   * answer is validated against the resource's `row` before `draw`'s reader sees it.
+   */
+  readonly resources?: ResourceFetcher;
+  /** The most JSON bytes one page may hold: 1 KiB to 16 MiB, default 1 MiB. */
+  readonly pageBytes?: number;
   /**
    * A new element each call: drawn for the whole surface after an invalid arrival, and at a node whose bindings
    * failed or whose `draw` threw.
@@ -135,6 +142,12 @@ export function createDomRenderer(
           },
           get onEvent() {
             return options.onEvent;
+          },
+          get resources() {
+            return options.resources;
+          },
+          get pageBytes() {
+            return options.pageBytes;
           },
         })
       : refusedCore(refusal(validator), () => options.onEvent);
@@ -244,6 +257,7 @@ export function createDomRenderer(
         style: cssStyle(context),
         emit: emitter(context.id),
         announce: context.announce,
+        resource: context.resource,
         children: items.map((child) => child.render()),
         items,
         portal,

@@ -12,8 +12,14 @@ import {
 } from "../../index.ts";
 import { binding } from "../../react/implement.ts";
 import { createRenderer, type Implementation, type ImplementationProps, implement } from "../../react/index.ts";
-import type { SurfaceEvent } from "../../surface/index.ts";
-import type { ConformancePageApi, PageSettings, Styles, SuiteOptions } from "../renderer/page.ts";
+import type { ResourceFetcher, ResourceRequest, SurfaceEvent } from "../../surface/index.ts";
+import {
+  type ConformancePageApi,
+  FETCHER_SECRET,
+  type PageSettings,
+  type Styles,
+  type SuiteOptions,
+} from "../renderer/page.ts";
 
 export type { Styles };
 export type PageOptions = SuiteOptions & {
@@ -95,7 +101,14 @@ export function conformancePage(options: PageOptions) {
   let events: SurfaceEvent[] = [];
   let settings: PageSettings = {};
   let held: (() => void)[] = [];
+  let requested: ResourceRequest[] = [];
   const approve = async () => true;
+  const fetcher: ResourceFetcher = async (request) => {
+    requested.push(request);
+    const { pages } = settings;
+    if (!pages || "fail" in pages) throw new Error(FETCHER_SECRET);
+    return structuredClone(pages.answer) as never;
+  };
   const onIntent = (intent: Intent, origin: IntentOrigin) => {
     recorded.push({ intent, origin });
     if (settings.hold) return new Promise<void>((resolve) => held.push(resolve));
@@ -145,6 +158,7 @@ export function conformancePage(options: PageOptions) {
       onIntent={onIntent}
       onNavigate={onNavigate}
       {...(settings.confirm ? { confirm: approve } : {})}
+      {...(settings.pages ? { resources: fetcher } : {})}
       onEvent={onEvent}
       invalid={invalid}
     />
@@ -186,7 +200,9 @@ export function conformancePage(options: PageOptions) {
     },
     configure(next: PageSettings) {
       settings = { ...next };
+      requested = [];
     },
+    requests: () => structuredClone(requested),
     release() {
       const pending = held;
       held = [];

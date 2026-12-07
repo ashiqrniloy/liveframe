@@ -1,5 +1,6 @@
 import type { Definition } from "../index.ts";
-import type { Announce, Emit, Events, Props } from "../surface/implementation.ts";
+import type { Announce, Emit, Events, HandleProps, Props } from "../surface/implementation.ts";
+import type { ResourceReader } from "../surface/page.ts";
 
 /** What `draw` receives for one node: the core's context, with drawn children and the scoped portal. */
 export type DomNode<D extends Definition = Definition, P = Props<D>> = {
@@ -22,6 +23,12 @@ export type DomNode<D extends Definition = Definition, P = Props<D>> = {
   readonly emit: Emit<D>;
   /** Speaks a message through the surface's live region (spec §11); see `Announce`. */
   readonly announce: Announce;
+  /**
+   * The reader for a handle prop (spec §11): `read({ cursor, limit })` asks the app's fetcher for a page and resolves
+   * only with rows that fit the resource's declared `row`; no read raises an intent. The same reader is returned while
+   * the node's handle is unchanged. Any other prop throws `RendererError`.
+   */
+  readonly resource: (prop: HandleProps<D["props"]["properties"]>) => ResourceReader;
   /** The children's drawn elements, in order; `place(element, node.children)` puts them in. */
   readonly children: readonly Element[];
   /** The children as nodes, for a collection that wraps or arranges each one itself. */

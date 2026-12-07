@@ -131,7 +131,11 @@ export type ValidatorFacts = {
   readonly offered: OfferedChecks;
   /** The resources this manifest's sources and actions name, in declaration order (spec §7.1). */
   readonly resources: ReadonlyMap<string, Resource>;
+  /** Each kept collection's compiled `row` check and `maxPage`, which a surface checks a page against (spec §11). */
+  readonly pages: ReadonlyMap<string, PageFacts>;
 };
+/** @internal What a page of one collection must fit. */
+export type PageFacts = { readonly row: SchemaCheck; readonly maxPage: number };
 
 /**
  * The facts behind each validator. A `WeakMap` keeps them off the public type, so no consumer can read or
@@ -412,6 +416,15 @@ function compileCatalog(
   return { catalog, capabilities, urlHosts, icons, structure, kinds, offered };
 }
 
+/** A row holds no handle (spec §7.1), so it compiles without the resource table. Empty when nothing is declared. */
+function pageFacts(resources: ReadonlyMap<string, Resource>, urlHosts: readonly string[] | undefined) {
+  const pages = new Map<string, PageFacts>();
+  for (const [name, entry] of resources)
+    if (entry.resource === "collection")
+      pages.set(name, Object.freeze({ row: compileSchema(entry.row, urlHosts), maxPage: entry.maxPage }));
+  return pages;
+}
+
 function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
   const { catalog } = work;
   const intent = compileIntents(work.capabilities, manifest, work.urlHosts);
@@ -492,6 +505,7 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
     },
     offered: { intent: intent("none"), events: work.offered },
     resources,
+    pages: pageFacts(resources, work.urlHosts),
   };
   // The facts entry is also the key the walk records accepted trees under (spec §10).
   const validator: CompiledValidator = {

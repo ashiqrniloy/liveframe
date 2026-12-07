@@ -9,7 +9,14 @@ import {
   validateDesignSystem,
   validateTheme,
 } from "../../index.ts";
-import { allButT2, catalog, conformanceCapabilities, conformanceCatalog, manifest } from "./conformance-intents.ts";
+import {
+  allButT2,
+  catalog,
+  conformanceCapabilities,
+  conformanceCatalog,
+  manifest,
+  withPagedList,
+} from "./conformance-intents.ts";
 import certifiedSystem from "./proof/certified.design-system.json" with { type: "json" };
 import certifiedTheme from "./proof/certified.theme.json" with { type: "json" };
 import rackSystem from "./proof/rack.design-system.json" with { type: "json" };
@@ -187,6 +194,33 @@ function box(node: Node, element: Element | undefined, mode: string): Element {
 }
 const stale = new WeakMap<Element, Map<string, Element>>();
 
+/** Reads a page of its `rows` handle when first drawn, and another on `Load more`; draws each row's `title`. */
+function pagedList(node: Node, element: Element | undefined): Element {
+  if (element) return element;
+  const root = document.createElement("div");
+  styled(root, node, "");
+  const list = document.createElement("ul");
+  list.setAttribute("aria-label", String(node.props.label));
+  const more = Object.assign(document.createElement("button"), { type: "button", textContent: "Load more" });
+  root.append(list, more);
+  const reader = node.resource("rows");
+  let cursor: string | undefined;
+  const load = () =>
+    reader.read({ ...(cursor ? { cursor } : {}), limit: 20 }).then(
+      (page) => {
+        cursor = page.next;
+        for (const row of page.rows)
+          list.append(
+            Object.assign(document.createElement("li"), { textContent: String((row as { title?: unknown }).title) }),
+          );
+      },
+      () => {},
+    );
+  more.addEventListener("click", load);
+  void load();
+  return root;
+}
+
 export function domImplementations(mode = ""): DomImplementation[] {
   return conformanceCatalog(mode !== "no-rate").definitions.map((definition) =>
     implement<Definition, Record<string, Json>>(
@@ -197,6 +231,7 @@ export function domImplementations(mode = ""): DomImplementation[] {
         if (definition.kind === "textField") return textField(node, element, mode);
         if (definition.kind === "button") return button(node, element, mode);
         if (definition.kind === "dialog") return dialog(node, element, mode);
+        if (definition.kind === "pagedList") return pagedList(node, element);
         return box(node, element, mode);
       },
       { dispose: (element) => overlays.get(element)?.close() },
@@ -210,7 +245,7 @@ export const domPageOptions = {
   manifest,
   themes: [certifiedTheme, rackTheme].map((theme) => value(validateTheme(theme, catalog.vocabulary))),
   designSystems: [certifiedSystem, rackSystem].map((system) =>
-    value(validateDesignSystem(system, { catalog, registry: {} })),
+    value(validateDesignSystem(withPagedList(system), { catalog, registry: {} })),
   ),
   fallback,
 };

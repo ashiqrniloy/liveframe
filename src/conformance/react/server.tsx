@@ -4,7 +4,7 @@ import { surfaceAttributes } from "../../css/index.ts";
 import { type CompileValidatorOptions, compileValidator, type Json, validateCatalog } from "../../index.ts";
 import { binding } from "../../react/implement.ts";
 import { createRenderer, type Implementation, type ImplementationProps, implement } from "../../react/index.ts";
-import type { SurfaceEvent } from "../../surface/index.ts";
+import type { ResourceFetcher, SurfaceEvent } from "../../surface/index.ts";
 import { type ConformanceCase, check } from "../case.ts";
 import type { DrawCall } from "../renderer/page.ts";
 import { type StructureRenderer, structureCases, structureSuiteCases } from "../renderer/structure.ts";
@@ -112,12 +112,52 @@ export function rendererSuite(
       ...structureCases(options, open),
       // React only: the same surface streamed inside a Suspense boundary, as a streaming server sends it.
       surface_streams_inside_suspense_with_the_same_markup: () => streamsLikeAString(options),
+      server_render_fetches_nothing: () => fetchesNothing(options),
     },
     "Server rendering failed",
   );
 }
 
 const streamRule = "surface_streams_inside_suspense_with_the_same_markup";
+const fetchRule = "server_render_fetches_nothing";
+
+/**
+ * Server rendering fetches no page (spec §11): a handle-backed primitive reads in an effect, which the server never
+ * runs, and draws its empty or loading state. Each example renders with a fetcher that must never be asked.
+ */
+async function fetchesNothing(options: Parameters<typeof rendererSuite>[0]): Promise<void> {
+  const { catalog, capabilities, manifest, implementations, fallback } = options;
+  check(options.examples.length && options.themes.length && options.designSystems.length, fetchRule, "§11", [
+    "Supply at least one example, theme and design system",
+  ]);
+  const installed = validateCatalog(catalog);
+  check(installed.ok, fetchRule, "§11", installed.ok ? [] : installed.errors);
+  const validator = compileValidator({ catalog: installed.value, capabilities, manifest });
+  const { Surface } = createRenderer({ catalog, implementations });
+  const asked: string[] = [];
+  const resources: ResourceFetcher = async (request) => {
+    asked.push(request.handle.of);
+    return { rows: [] };
+  };
+  for (const example of options.examples) {
+    const checked = validator.validateTree(example);
+    check(checked.ok, fetchRule, "§11", checked.ok ? [] : checked.errors);
+    for (const theme of options.themes)
+      for (const designSystem of options.designSystems)
+        renderToString(
+          <Surface
+            tree={checked.value}
+            validator={validator}
+            theme={theme}
+            designSystem={designSystem}
+            fallback={fallback}
+            onIntent={() => {}}
+            resources={resources}
+          />,
+        );
+  }
+  check(!asked.length, fetchRule, "§11", [`Server rendering asked the fetcher for ${asked.join(", ")}`]);
+}
 
 /** Each example, valid and made invalid, under every theme and design system, streamed and rendered to a string. */
 async function streamsLikeAString(options: Parameters<typeof rendererSuite>[0]): Promise<void> {

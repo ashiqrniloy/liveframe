@@ -83,7 +83,7 @@ export function intentCases(
   const binds = (tree: UiTree, events: readonly string[]) =>
     nodesOf(tree).some((node) => Object.keys(node.events ?? {}).some((e) => events.includes(`${node.kind} ${e}`)));
   const configure = (page: Page, settings: PageSettings) =>
-    page.evaluate((settings) => window.liveframeConformance.configure(settings), settings);
+    page.evaluate((settings) => window.liveframeConformance.configure(settings), settings as never);
   /** The confirmation fixture, checked to offer a confirm-required action; undefined when none is declared. */
   function confirmation(rule: string): Interaction | undefined {
     const confirmed = confirmedActions();

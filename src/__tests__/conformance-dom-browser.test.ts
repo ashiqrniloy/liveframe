@@ -78,6 +78,10 @@ test("dom_suite_runs_the_shared_cases", () => {
     "debounced_event_sends_once",
     "bulk_action_sends_the_selection",
     "navigate_is_delivered_to_the_app",
+    "valid_page_reaches_the_implementation",
+    "rejected_page_draws_the_node_fallback",
+    "failing_fetcher_raises_resource_failed",
+    "page_reads_raise_no_intent",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -231,4 +235,27 @@ test("dom_state_case_reaches_selected_and_catches_an_unreachable_state", async (
     rule: stateRule,
     details: [expect.stringContaining("button.primary.selected")],
   });
+}, 120000);
+
+const resourceRules = [
+  "valid_page_reaches_the_implementation",
+  "rejected_page_draws_the_node_fallback",
+  "failing_fetcher_raises_resource_failed",
+  "page_reads_raise_no_intent",
+];
+test("both_adapters_pass_the_resource_cases: dom", async () => {
+  const cases = suite().filter((c) => resourceRules.includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual(resourceRules);
+  for (const c of cases) await c.run();
+}, 120000);
+test("dom_suite_catches_a_hidden_rejection_and_an_intent_per_page", async () => {
+  for (const [mode, rule] of [
+    ["hide-rejected", "rejected_page_draws_the_node_fallback"],
+    ["page-intent", "page_reads_raise_no_intent"],
+  ] as const)
+    await expect(
+      suite(mode)
+        .find((c) => c.name === rule)
+        ?.run(),
+    ).rejects.toMatchObject({ rule });
 }, 120000);

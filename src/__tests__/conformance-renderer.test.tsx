@@ -3,6 +3,11 @@ import { ConformanceFailure } from "@arnilo/liveframe/conformance";
 import { rendererSuite } from "@arnilo/liveframe/conformance/react";
 import type { UiTree } from "../index.ts";
 import { type Implementation, implement } from "../react/index.ts";
+import {
+  fixtures as conformanceFixtures,
+  implementations as conformanceImplementations,
+  pageOptions,
+} from "./fixtures/conformance-browser.tsx";
 import * as numeric from "./fixtures/numeric-events.ts";
 import manifest from "./fixtures/proof/agent-home.manifest.json" with { type: "json" };
 import capabilities from "./fixtures/proof/capabilities.json" with { type: "json" };
@@ -108,6 +113,7 @@ test("renderer_server_cases_pass_and_are_runner_independent", async () => {
     "ref_props_resolve_to_elements_in_the_surface",
     "failed_binding_draws_the_node_fallback",
     "surface_streams_inside_suspense_with_the_same_markup",
+    "server_render_fetches_nothing",
   ]);
   await Promise.all(cases.map((c) => c.run()));
 });
@@ -173,4 +179,31 @@ test("conformance_semantics_fixtures_render", async () => {
   const examples = [{ ...base, root: { ...base.root, children } }];
   const cases = rendererSuite({ ...options, examples, implementations: implementations() });
   await Promise.all(cases.map((c) => c.run()));
+});
+
+test("server_render_fetches_nothing", async () => {
+  const rule = "server_render_fetches_nothing";
+  const { resources } = conformanceFixtures;
+  if (!resources) throw new Error("fixture");
+  const run = (bindings: Implementation[]) =>
+    rendererSuite({ ...pageOptions, examples: [resources.tree], implementations: bindings })
+      .find((c) => c.name === rule)
+      ?.run();
+  await run(conformanceImplementations());
+  // A primitive that reads while it renders asks the fetcher on the server.
+  const eager = pageOptions.catalog.definitions.map((d) =>
+    implement(d, (props) => {
+      if (d.kind === "pagedList")
+        void props
+          .resource("rows")
+          .read({ limit: 1 })
+          .catch(() => {});
+      return (
+        <div className={props.slot("root")} style={props.style}>
+          {props.children}
+        </div>
+      );
+    }),
+  );
+  await expect(run(eager)).rejects.toMatchObject({ rule });
 });

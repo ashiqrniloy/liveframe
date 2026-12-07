@@ -43,6 +43,11 @@ export type Emit<D extends Definition> = string extends keyof D["events"]
  */
 export type Announce = (message: string, options?: { readonly priority?: "polite" | "assertive" }) => void;
 
+/** The names of the handle props among a definition's prop schemas; any string for a wide definition. */
+export type HandleProps<P> = string extends keyof P
+  ? string
+  : { [K in keyof P & string]: P[K] extends { readonly type: "handle" } ? K : never }[keyof P & string];
+
 /** What each of the node's events does, as an implementation may read it. */
 export type Events<D extends Definition> = {
   readonly [E in keyof D["events"]]?: Readonly<{

@@ -1,16 +1,26 @@
 import type { Page } from "playwright";
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
+import { createPortal } from "react-dom";
+import { openOverlay } from "../../dom/index.ts";
 import {
   type Definition,
   type IntentOrigin,
+  type Json,
   type Result,
   type UiTree,
   validateDesignSystem,
   validateTheme,
 } from "../../index.ts";
-import { openOverlay } from "../../dom/index.ts";
 import { type ImplementationProps, implement } from "../../react/index.ts";
 import {
   allButT2,
@@ -18,8 +28,11 @@ import {
   catalog,
   conformanceCapabilities,
   conformanceCatalog,
+  firstPage,
   manifest,
   removeAction,
+  rowsHandle,
+  withPagedList,
 } from "./conformance-intents.ts";
 import { formTree } from "./object-events.ts";
 import { ObjectForm } from "./object-form.tsx";
@@ -79,6 +92,35 @@ function HelperDialog({
     </div>
   );
 }
+/** Reads a page of its `rows` handle when drawn, and another on `Load more`; draws each row's `title`. */
+function PagedList(input: ImplementationProps) {
+  const [rows, setRows] = useState<readonly Json[]>([]);
+  const reader = input.resource("rows");
+  const cursor = useRef<string | undefined>(undefined);
+  const load = useCallback(() => {
+    reader.read({ ...(cursor.current ? { cursor: cursor.current } : {}), limit: 20 }).then(
+      (page) => {
+        cursor.current = page.next;
+        setRows((drawn) => [...drawn, ...page.rows]);
+      },
+      () => {},
+    );
+  }, [reader]);
+  useEffect(load, [load]);
+  return (
+    <div className={input.slot("root")} style={input.style}>
+      <ul aria-label={String(input.props.label)}>
+        {rows.map((row, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: The fixture's pages repeat their rows.
+          <li key={i}>{String((row as { title?: unknown }).title)}</li>
+        ))}
+      </ul>
+      <button type="button" onClick={load}>
+        Load more
+      </button>
+    </div>
+  );
+}
 export function implementations(mode = "") {
   return conformanceCatalog(mode !== "no-rate").definitions.map((definition) => {
     // biome-ignore lint/correctness/noComponentHookFactories: Test bindings are created once before mounting.
@@ -101,6 +143,7 @@ export function implementations(mode = "") {
         return () => observer.disconnect();
       }, []);
       if (definition.kind === "stack" && input.props.semantics === "form") return <ObjectForm {...input} />;
+      if (definition.kind === "pagedList") return <PagedList {...input} />;
       if (definition.kind === "textField")
         return (
           <input
@@ -228,7 +271,7 @@ export const pageOptions = {
   implementations: implementations(),
   themes: [certifiedTheme, rackTheme].map((theme) => value(validateTheme(theme, catalog.vocabulary))),
   designSystems: [certifiedSystem, rackSystem].map((system) =>
-    value(validateDesignSystem(system, { catalog, registry: {} })),
+    value(validateDesignSystem(withPagedList(system), { catalog, registry: {} })),
   ),
   fallback: "Unavailable",
 };
@@ -519,6 +562,22 @@ export const fixtures = {
     intents: [{ type: "action", name: archiveAction, args: { rows: allButT2 } }],
   },
   navigation: { tree: navigationTree, act: press("Open"), targets: [taskTarget] },
+  resources: {
+    tree: {
+      ...current,
+      surfaceId: "resources",
+      root: {
+        ...current.root,
+        children: [
+          { id: "root/title", kind: "text", props: { text: "Tasks" } },
+          { id: "root/rows", kind: "pagedList", props: { label: "Tasks", rows: rowsHandle } },
+        ],
+      },
+    },
+    read: press("Load more"),
+    page: firstPage,
+    rows: (p: Page) => p.getByRole("listitem").filter({ hasText: "First row" }),
+  },
   focus: {
     tree: current,
     next: { ...current, revision: 2, focus: "root/other" },

@@ -32,7 +32,7 @@ import { platformTimers } from "../dom/timers.ts";
 import type { LiveframeError } from "../errors.ts";
 import type { CompiledValidator, Intent, IntentOrigin, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createStagedCore } from "../surface/core.ts";
-import type { NodeContext, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
+import type { NodeContext, ResourceFetcher, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
 import {
   type CatalogBinding,
   checkRegistries,
@@ -77,6 +77,13 @@ type SurfaceProps = {
   readonly onEvent?: (event: SurfaceEvent) => unknown;
   /** Validation bounds forwarded to `validator.validateTree` on each arrival (defaults: 5,000 nodes, 64 depth, 1 MiB). */
   readonly limits?: ValidateTreeOptions["limits"];
+  /**
+   * The app's page fetcher for handle props (spec §11). It runs as the viewer and authorises each page; every
+   * answer is validated against the resource's `row` before an implementation sees it. Never called on the server.
+   */
+  readonly resources?: ResourceFetcher;
+  /** The most JSON bytes one page may hold: 1 KiB to 16 MiB, default 1 MiB. */
+  readonly pageBytes?: number;
 };
 
 /**
@@ -258,6 +265,7 @@ function item(state: Elements, context: NodeContext): Item {
     style: context.style,
     emit: context.emit,
     announce: context.announce,
+    resource: context.resource,
     children: items.map((child) => child.render()),
     items,
     render: () => element,
@@ -315,6 +323,8 @@ export function createRenderer(
     onNavigate,
     onEvent,
     limits,
+    resources,
+    pageBytes,
     wrapperProps,
     portalProps,
     transparency,
@@ -324,10 +334,10 @@ export function createRenderer(
   }: SurfaceProps) {
     const domIdPrefix = `lf-${encodeURIComponent(useId())}`;
     // The core reads the host's callbacks when it uses them, so a new `onIntent` needs no new core.
-    const host = useRef({ onIntent, confirm, onNavigate, onEvent, limits });
+    const host = useRef({ onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes });
     useLayoutEffect(() => {
-      host.current = { onIntent, confirm, onNavigate, onEvent, limits };
-    }, [onIntent, confirm, onNavigate, onEvent, limits]);
+      host.current = { onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes };
+    }, [onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes]);
     const make = (compiled: CompiledValidator) => {
       const found = registries.forValidator(compiled);
       const current = () => host.current.onEvent;
@@ -352,6 +362,12 @@ export function createRenderer(
             },
             get onEvent() {
               return host.current.onEvent;
+            },
+            get resources() {
+              return host.current.resources;
+            },
+            get pageBytes() {
+              return host.current.pageBytes;
             },
           })
         : refusedCore(refusal(compiled), current);

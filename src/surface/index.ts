@@ -11,6 +11,7 @@ export {
   type SurfaceSnapshot,
 } from "./core.ts";
 export type { SurfaceFrame } from "./frame.ts";
+export type { ResourceFetcher, ResourcePage, ResourceReader, ResourceRequest } from "./page.ts";
 export {
   createTransport,
   type Transport,

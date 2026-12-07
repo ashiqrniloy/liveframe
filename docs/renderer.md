@@ -659,6 +659,8 @@ Each event is frozen and has a `type`:
 | `confirm-dropped` | A confirmation-requiring emit was dropped (another is pending, or approval came after unmount) | `nodeId` |
 | `emit-dropped` | An emit held while another was in flight, or delayed by its event's rate, was not sent: the tree no longer offers an equal intent there (`not-offered`), another surface replaced it (`surface-replaced`), the hold was full (`queue-full`), or the surface unmounted (`unmounted`) | `nodeId`, `event`, `reason` |
 | `intent-failed` | The host's `onIntent` or the app's `onNavigate` threw or its promise rejected, with or without a confirmation. `emit` still never throws for it and its promise still resolves | `nodeId`, `event` |
+| `resource-rejected` | A page for a handle prop failed its check; the node draws its fallback until its handle changes | `nodeId`, `prop`, `errors` |
+| `resource-failed` | The app's fetcher threw or rejected, or the surface has no `resources` | `nodeId`, `prop` |
 | `focus-missed` | A changed `focus` mark found no element with the node's `domId` in the surface (`no-element`), or the element did not take focus (`not-focusable`) | `nodeId`, `reason` |
 
 Events carry ids, kinds, event names, revisions and `LiveframeError`s, never prop, state or local values, which
@@ -843,6 +845,65 @@ library that hides everything outside a modal some other way must exempt
 `[data-lf-live]`; the conformance case `announcement_is_spoken_once_in_order`
 checks it. The server draws no regions, and messages queued before they exist
 wait for them.
+
+## Read pages of a handle
+
+A tree holds at most 5,000 nodes, so a primitive that shows a long collection reads it beside the tree. The
+widget's source answers a handle to a declared `collection` resource (see the host guide), the tree passes it to
+a handle prop, and the primitive reads pages through `resource(prop)`. The app supplies the fetcher, which runs
+with the viewer's own session and authorises every page:
+
+```tsx
+const fetchPage: ResourceFetcher = async ({ handle, cursor, limit }) => {
+  const response = await fetch("/api/pages", {
+    method: "POST",
+    body: JSON.stringify({ handle, cursor, limit }),
+  });
+  if (!response.ok) throw new Error("page failed");
+  return response.json(); // { rows, next?, total? }
+};
+
+<Surface {...surfaceProps} tree={tree} resources={fetchPage} />;
+```
+
+```tsx
+implement(PagedRows, ({ props, resource, slot }) => {
+  const [rows, setRows] = useState<readonly Json[]>([]);
+  const [next, setNext] = useState<string>();
+  const reader = resource("rows"); // the same reader while the node's handle is unchanged
+  const load = useCallback(
+    (cursor?: string) =>
+      reader.read({ ...(cursor ? { cursor } : {}), limit: 100 }).then(
+        (page) => {
+          setRows((drawn) => (cursor ? [...drawn, ...page.rows] : page.rows));
+          setNext(page.next);
+        },
+        () => {}, // a failed fetch is the primitive's to show
+      ),
+    [reader],
+  );
+  useEffect(() => void load(), [load]);
+  return (
+    <div className={slot("root")} aria-label={props.label}>
+      {rows.map((row) => <Row key={String((row as { id: string }).id)} row={row} />)}
+      {next && <button onClick={() => load(next)}>More</button>}
+    </div>
+  );
+});
+```
+
+- `limit` is clamped to the resource's `maxPage`, and `cursor` is at most 512 characters.
+- Before `read` resolves, the surface checks the page: only `rows`, `next` and `total`, every row fitting the
+  resource's declared `row`, and at most `pageBytes` of JSON (default 1 MiB, from 1 KiB to 16 MiB on `<Surface>`
+  and `mount`). The implementation gets a frozen copy of a page that passed, never one that failed.
+- A page that fails rejects the read, draws the node fallback until the node's handle changes, and raises
+  `resource-rejected`. A fetcher that throws, or a surface without `resources`, rejects the read and raises
+  `resource-failed` without the error's text; the node keeps drawing, so show the failure in the primitive.
+- No read raises an intent. The surface keeps no page cache, retry or timer: the implementation keeps its rows,
+  and a node whose id and handle are unchanged across revisions keeps the same reader. A read whose node has left
+  the tree, or whose surface was replaced or unmounted, rejects and its late answer is discarded.
+- The server fetches nothing: read in an effect, as above, and draw the empty or loading state on the server.
+  `/dom` implementations call `node.resource(prop)` the same way, after `draw` has returned the element.
 
 ## Text input bounds count code points
 

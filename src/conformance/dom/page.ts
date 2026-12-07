@@ -17,8 +17,15 @@ import {
   type UiTree,
   validateCatalog,
 } from "../../index.ts";
-import type { SurfaceEvent } from "../../surface/index.ts";
-import type { ConformancePageApi, DrawCall, PageSettings, Styles, SuiteOptions } from "../renderer/page.ts";
+import type { ResourceFetcher, ResourceRequest, SurfaceEvent } from "../../surface/index.ts";
+import {
+  type ConformancePageApi,
+  type DrawCall,
+  FETCHER_SECRET,
+  type PageSettings,
+  type Styles,
+  type SuiteOptions,
+} from "../renderer/page.ts";
 
 export type DomPageOptions = SuiteOptions & {
   implementations: readonly DomImplementation[];
@@ -107,7 +114,14 @@ export function domConformancePage(options: DomPageOptions) {
   let events: SurfaceEvent[] = [];
   let settings: PageSettings = {};
   let held: (() => void)[] = [];
+  let requested: ResourceRequest[] = [];
   const approve = async () => true;
+  const fetcher: ResourceFetcher = async (request) => {
+    requested.push(request);
+    const { pages } = settings;
+    if (!pages || "fail" in pages) throw new Error(FETCHER_SECRET);
+    return structuredClone(pages.answer) as never;
+  };
   function accept(input: unknown, nextStyles: Styles) {
     // Malformed arrivals go to the surface's validator; non-tree commands never mount.
     if (
@@ -150,6 +164,7 @@ export function domConformancePage(options: DomPageOptions) {
         navigated.push({ to, origin });
       },
       ...(settings.confirm ? { confirm: approve } : {}),
+      ...(settings.pages ? { resources: fetcher } : {}),
       onEvent: (event) => {
         events.push(event);
       },
@@ -181,9 +196,11 @@ export function domConformancePage(options: DomPageOptions) {
     configure(next: PageSettings) {
       // `confirm` is a mount option: the next mount starts a fresh surface that reads it.
       settings = { ...next };
+      requested = [];
       surface?.dispose();
       surface = undefined;
     },
+    requests: () => structuredClone(requested),
     release() {
       const pending = held;
       held = [];

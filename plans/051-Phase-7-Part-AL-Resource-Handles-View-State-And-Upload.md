@@ -227,7 +227,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - Task 6: `host_events_hold_no_handle_token` dispatches an intent whose arguments hold a collection handle, with no `verifyHandle`. Once Task 6 fails closed, that test passes `verifyHandle: () => true`.
       - Task 8: a template moves a handle into an action argument (`exporting` in the new test), which is the shape the select-all bulk action needs.
 
-- [ ] Task 4: Give the surface a page fetcher and validate every page before an implementation reads it (LF-37)
+- [x] Task 4: Give the surface a page fetcher and validate every page before an implementation reads it (LF-37)
   - Acceptance Criteria:
     - Functional:
       - `createSurfaceCore`, `<Surface>` and the DOM renderer take an optional `resources` function: the app's fetcher. It receives `{ handle, cursor?, limit }` and resolves `{ rows, next?, total? }`.
@@ -238,7 +238,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - With no `resources`, a read rejects with a typed failure and raises the same `resource-failed` event.
       - No page read raises an intent. A tree whose handle token is unchanged across revisions keeps the implementation's loaded pages, because the node keeps its id. A read whose node has left the tree, or whose surface was replaced or unmounted, rejects and its late answer is discarded unvalidated (design P.9).
       - Server rendering fetches nothing; `docs/renderer.md` says what a handle-backed primitive draws on the server.
-      - `rendererSuite()`, `rendererBrowserSuite()`, `domRendererSuite()` and `domRendererBrowserSuite()` gain cases for a valid page, a failing page, a failing fetcher and "no intent per page", shared from `src/conformance/renderer/`.
+      - `rendererSuite()`, `rendererBrowserSuite()` and `domRendererBrowserSuite()` (there is no `domRendererSuite()`: `/dom` is client-only) gain cases for a valid page, a failing page, a failing fetcher and "no intent per page", shared from `src/conformance/renderer/`.
       - Spec §11 states the contract.
     - Performance: validating and sizing a 200 × 8 page costs at most 0.5 ms CPU (Task 8 gates it; first measurement 66 µs validate + 67 µs size at load 35). A surface with no handle prop builds nothing for this path.
     - Code Quality: the page check lives in `/surface` and is shared by both adapters. The core holds no page cache, no retry and no timer: the implementation owns what it keeps.
@@ -277,6 +277,28 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `page_reads_raise_no_intent`: an `onIntent` spy stays empty across page reads.
     - `unchanged_handle_keeps_loaded_pages_across_a_revision` (browser).
     - `server_render_fetches_nothing`.
+  - Notes (executed 2026-12-07):
+    - **What changed.** `src/surface/page.ts` holds `ResourceFetcher`, `ResourceRequest` (its `handle` is `Handle<"collection">`), `ResourcePage`, `ResourceReader` and `checkPage`. One walk copies the fetcher's answer into frozen JSON and counts its bytes with `stringBytes`. Cycles, non-JSON values and nesting past 64 fail. The copy is then checked: page keys, `rows` length against the clamped limit, each row with the compiled `row` check, `next` and `total`. The implementation receives that copy, so a fetcher that keeps its objects cannot change a checked page. `ValidatorFacts.pages` holds each kept collection's compiled `row` and `maxPage`; it is empty when no resource is declared. In the core:
+      - `NodeContext.resource(prop)` throws `RendererError` for a prop that is not a top-level handle prop (`KindSpec.handles`). It returns a reader cached per node id and prop while the handle value is `sameJson`.
+      - `readPage` checks `limit`, `cursor` and `pageBytes` before calling the fetcher. All three are read when used; a bad `pageBytes` rejects the read at `/pageBytes`.
+      - A rejected page is recorded in `pageFaults` by node id. `faultPage` drops the recorded builds of the node and its ancestors and calls `redraw()`, the notify path now shared with `commitLocalWrites`. The node is then built with a `fault`, and every other node keeps its context.
+      - `forgetReads` prunes faults and readers of nodes that left the tree on each accepted tree, and clears them all when the surface is replaced. It runs only when either map is non-empty.
+      - The P.9 liveness check uses a per-tree id index, built on first need. A late answer is discarded unvalidated. A read whose handle changed under it is discarded too: P.4's fault belongs to the old handle.
+      - `build` gained `faultOf` and `faulted` helpers to stay under the complexity limit.
+    - **Adapters.** `<Surface resources pageBytes>` and `/dom`'s `MountOptions.resources`/`pageBytes` are read through the existing getters. `ImplementationProps.resource` and `DomNode.resource` are typed `(prop: HandleProps<D["props"]["properties"]>) => ResourceReader`, written inline: a `Resource<D>` alias made the parameter invariant in `D`, which broke the starter's `implement` calls.
+    - **Conformance.** `src/conformance/renderer/resources.ts` adds four browser cases, shared by both adapters: `valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed` and `page_reads_raise_no_intent`. They use a new optional `BrowserFixtures.resources: { tree, read, page, rows }` and pass with nothing to check when no kind declares a handle prop. Both pages gain `configure({ pages })` and `requests()`, and a failing fetcher rejects with `FETCHER_SECRET`, which no event may carry. `rendererSuite()` gains `server_render_fetches_nothing`. The plan named a `domRendererSuite()`, which does not exist: `/dom` is client-only and its structural cases run inside `domRendererBrowserSuite()`. The renderer fixtures gain a `pagedList` kind, the `tasks.rows` resource, a `tasks.export` action (so the manifest keeps the resource), and `withPagedList` recipes. Two mutant subjects, `hide-rejected` and `page-intent`, fail their cases in both adapters.
+    - **Tests.** `src/__tests__/surface-resources.test.ts` has 11 cases: the plan's core names, plus clamping, byte counting, late answers, reader identity (`unchanged_handle_keeps_its_reader_across_a_revision`, the core half of the browser case) and non-handle props. The resource cases and mutants are added to `conformance-renderer-browser.test.tsx` and `conformance-dom-browser.test.ts`, along with a missing-fixture test for React. `server_render_fetches_nothing` in `conformance-renderer.test.tsx` passes the fixture and catches a primitive that reads while it renders.
+    - **Performance.** `checkPage` on 200 rows × 8 scalar columns measured 0.128 ms median and 0.28 ms p95 at load average 24, against the 0.5 ms budget Task 8 gates. A surface with no handle prop allocates only the `resource` closure on each context. It creates no reader, fault or index, and `build` pays one `pageFaults?.size` check.
+    - **Spec and docs.** Spec §11: `resource(prop)` in `NodeContext`, the **Pages of a handle** bullet (P.1–P.9), the two events in the observability list, and `/dom`'s `resources`, `pageBytes` and `node.resource`. `docs/renderer.md`: "Read pages of a handle" and the two events in the `onEvent` table. `docs/conformance.md`: the `resources` fixture row and `server_render_fetches_nothing`. CHANGELOG: the LF-37 Added line is extended, and the register mirror is synced. Register entries: `ResourceFetcher`, `ResourceRequest`, `ResourcePage` and `ResourceReader` are added, and `SurfaceEvent`, `SurfaceCoreOptions`, `NodeContext`, `createRenderer`, `ImplementationProps`, `MountOptions`, `DomNode`, both `BrowserFixtures`, `conformancePage` and `domConformancePage` are extended. `rendererSuite` gets no entry, because its declaration did not change (`api-stability` reports such an entry as stale).
+    - **Check.** `build`, `gen:check`, `typecheck`, `lint` and `format:check` pass. Every test this task touches passes on its own: `surface-resources`, `conformance-renderer`, the resource cases and mutants in `conformance-renderer-browser` and `conformance-dom-browser` (also `dom_suite_runs_the_shared_cases`), `api-stability`, the migration guide, the spec structure, and the renderer and conformance guides. The full `bun run test` ran at load average 48–66 and failed 121 tests:
+      - `reference_fixture_passes_arrival_and_interaction_browser_cases` hit its 120 s limit, and the shared browser then refused new contexts, which caused 106 "Target page, context or browser has been closed" failures.
+      - Other tests hit 5 s runner limits in `cli-mcp`, `authoring` and the CSS browser files.
+      - A clean worktree of `d296f28` fails the same reference test at the same load (120,001 ms), and `conformance-catalog` and `authoring` pass on their own.
+      - That reference test now leaves out the four resource cases, which run in their own test, as it already left out `every_styled_state_is_reachable`.
+    - **Findings for later tasks.**
+      - Task 5: "a view write redraws only that node" can reuse `redraw()` and `faultPage`'s path invalidation (drop the recorded builds of the node and its ancestors).
+      - Task 7: `dataTable` reads in an effect, as the fixture `pagedList` does, so `server_render_fetches_nothing` holds. The starter must supply a `resources` fixture, or its browser suites fail the four new cases.
+      - Task 8: the gated bench row can call `checkPage` directly (`src/surface/page.ts`) with a compiled `row`, as the measurement above did.
 
 - [ ] Task 5: Let a definition declare view state the surface validates and the app persists (LF-44)
   - Acceptance Criteria:
@@ -387,7 +409,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `upload`: a file trigger that calls `upload` and emits a `file` handle carry; it shows the `accept` and `maxBytes` it is given as props to the user before the upload (design T.4).
       - The static `table`, `tableRow` and `tableCell` are unchanged. The column pin from plan [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md) (LF-45) applies to `dataTable` as well.
       - The starter catalog minor is bumped, its design systems gain recipes for the three kinds, and `docs/migration-0.5.md` tells a custom starter design system which recipes to add.
-      - The starter passes every conformance suite with the new kinds, including the Task 4–6 cases.
+      - The starter passes every conformance suite with the new kinds, including the Task 4–6 cases. Its browser fixtures supply `resources: { tree, read, page, rows }` for `dataTable` (Task 4), and `dataTable` reads in an effect so `server_render_fetches_nothing` holds.
       - The backlog entry is closed.
     - Performance: `bench/starter-content.bench.ts` gains rows for the three kinds; the existing rows do not regress.
     - Code Quality: three implementations in `packages/starter/src/`, no new runtime dependency (React Aria Components is already the starter's). Nothing here is imported by `src/`.

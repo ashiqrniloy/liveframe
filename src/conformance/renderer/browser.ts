@@ -14,10 +14,12 @@ import { type ConformanceCase, ConformanceFailure, check } from "../case.ts";
 import { type IntentFixtures, type Interaction, intentCases } from "./intents.ts";
 import { type LifecycleFixtures, lifecycleCases } from "./overlays.ts";
 import type { PageSettings, Styles, SuiteOptions } from "./page.ts";
+import { type ResourceFixtures, resourceCases } from "./resources.ts";
 import { type StateFixtures, styledStates } from "./states.ts";
 
 type Target = (page: Page) => Locator;
 export type BrowserFixtures = LifecycleFixtures &
+  ResourceFixtures &
   IntentFixtures & {
     states?: StateFixtures;
     interactions: readonly Interaction[];
@@ -88,7 +90,7 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
     settings?: PageSettings,
   ) {
     await open(page);
-    if (settings) await page.evaluate((settings) => window.liveframeConformance.configure(settings), settings);
+    if (settings) await page.evaluate((settings) => window.liveframeConformance.configure(settings), settings as never);
     await mount(page, fixture.tree, styles);
     await before?.();
     const errors: string[] = [];
@@ -360,6 +362,11 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       mount: (page, tree, styles) => mount(page, tree, styles),
       settle,
       interact: (page, styles, rule, fixture, settings) => interact(page, styles, rule, fixture, undefined, settings),
+    }),
+    ...resourceCases(options, {
+      mount: (page, tree, styles) => mount(page, tree, styles),
+      settle,
+      fallbackMarkup: (page) => adapter.fallbackMarkup(page),
     }),
     ...lifecycleCases(
       options,
