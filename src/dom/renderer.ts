@@ -10,6 +10,7 @@ import type {
   SurfaceCore,
   SurfaceEvent,
   SurfaceSnapshot,
+  Uploader,
   ViewState,
 } from "../surface/index.ts";
 import { type CatalogBinding, checkRegistries, refusal, refusedCore, resolveDensity } from "../surface/registry.ts";
@@ -49,6 +50,11 @@ export type MountOptions = {
   readonly resources?: ResourceFetcher;
   /** The most JSON bytes one page may hold: 1 KiB to 16 MiB, default 1 MiB. */
   readonly pageBytes?: number;
+  /**
+   * The app's uploader (spec §11): it sends the file as the viewer, checks the resource's `accept` and `maxBytes`, and
+   * answers a handle of the requested file resource. Without it, an upload rejects with `upload-rejected`.
+   */
+  readonly uploads?: Uploader<Blob>;
   /**
    * The viewer's stored view state by node id (spec §11): at most 256 entries and 64 KiB. Read on mount and whenever a
    * new map is passed; each value is checked when its node is drawn, and one that does not fit is dropped with
@@ -163,6 +169,9 @@ export function createDomRenderer(
           },
           get pageBytes() {
             return options.pageBytes;
+          },
+          get uploads() {
+            return options.uploads as Uploader | undefined;
           },
           get viewState() {
             return options.viewState;
@@ -280,6 +289,7 @@ export function createDomRenderer(
         announce: context.announce,
         resource: context.resource,
         view: context.view,
+        upload: context.upload,
         children: items.map((child) => child.render()),
         items,
         portal,

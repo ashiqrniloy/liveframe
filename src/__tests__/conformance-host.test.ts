@@ -2,9 +2,11 @@ import { expect, test } from "bun:test";
 import {
   type Intent,
   type IntentOrigin,
+  handle,
   obj,
   type Result,
   str,
+  type UiTree,
   validateCapabilities,
   validateCatalog,
 } from "@arnilo/liveframe";
@@ -20,7 +22,27 @@ function value<T>(result: Result<T>): T {
   return result.value;
 }
 
-const catalog = value(validateCatalog(catalogDoc));
+// The proof catalog with a primitive that raises an uploaded file's handle, for the forged-handle case.
+const catalog = value(
+  validateCatalog({
+    ...catalogDoc,
+    definitions: [
+      ...catalogDoc.definitions,
+      {
+        kind: "filePicker",
+        description: "Uploads a file and raises its handle.",
+        props: obj({ label: str({ maxLength: 80 }) }),
+        children: "none",
+        events: { onUpload: { carries: { handle: "file" }, description: "The uploaded file's handle." } },
+        variants: ["default"],
+        defaultVariant: "default",
+        slots: ["root"],
+        styleProps: [],
+        a11y: { role: "group" },
+      },
+    ],
+  }),
+);
 const capabilities = value(
   validateCapabilities({
     format: "liveframe-capabilities/1",
@@ -31,7 +53,12 @@ const capabilities = value(
         result: obj({ owner: str({ maxLength: 20 }) }),
       },
       "tasks.remove": { description: "Remove a task", args: obj({ id: str({ maxLength: 20 }) }), confirm: true },
+      "tasks.attach": {
+        description: "Attach an uploaded file",
+        args: obj({ file: handle({ resource: "file", of: "tasks.files" }) }),
+      },
     },
+    resources: { "tasks.files": { resource: "file", accept: [".txt"], maxBytes: 1024 } },
     sources: {},
   }),
 );
@@ -59,17 +86,31 @@ const doc = {
     context: schema({}),
     initialState: {},
     sources: {},
-    actions: ["tasks.claim", "tasks.remove"],
+    actions: ["tasks.claim", "tasks.remove", "tasks.attach"],
   },
   template: {
     format: "liveframe-template/1",
-    root: { kind: "stack", children: [press("tasks.claim"), press("tasks.remove")] },
+    root: {
+      kind: "stack",
+      children: [
+        press("tasks.claim"),
+        press("tasks.remove"),
+        {
+          key: "attach",
+          kind: "filePicker",
+          props: { label: "Attach" },
+          events: { onUpload: { type: "action", name: "tasks.attach", args: {}, bind: "file" } },
+        },
+      ],
+    },
   },
   scenarios: [{ name: "default", params: {}, state: {}, context: {}, data: {} }],
 };
 
 type Session = { readonly viewer: string };
-type Mutant = "skips-check-offered" | "no-claim" | "shared-served";
+type Mutant = "skips-check-offered" | "no-claim" | "shared-served" | "trusts-handles";
+/** The tokens the reference app issued; it issues none, so any handle posted to it is forged. */
+const issued = new Set<string>();
 
 /**
  * An app endpoint built on `handleIntent`: one surface per session, its action statuses beside it, and a count of the
@@ -129,6 +170,7 @@ async function referenceHost(mutant?: Mutant) {
         context: {},
         actions: results.get(key(session)) ?? {},
         authorize: () => true,
+        verifyHandle: (posted) => mutant === "trusts-handles" || issued.has(posted.$handle),
         dispatch,
         publish: async (next) => {
           served.set(key(session), next.served);
@@ -174,6 +216,7 @@ const names: HostCaseName[] = [
   "host_dispatches_a_duplicate_intent_id_once",
   "host_refuses_a_second_run_while_the_first_is_pending",
   "host_refuses_another_sessions_surface",
+  "host_refuses_a_forged_handle",
 ];
 
 test("host_suite_passes_on_the_reference_host", async () => {
@@ -200,6 +243,20 @@ test("host_suite_catches_a_host_that_dispatches_duplicates", async () => {
 
 test("host_suite_catches_a_host_that_serves_another_sessions_surface", async () => {
   expect(await failures(await referenceHost("shared-served"))).toEqual(["host_refuses_another_sessions_surface"]);
+});
+
+test("host_suite_forged_handle_case_fails_a_mutant_host", async () => {
+  expect(await failures(await referenceHost("trusts-handles"))).toEqual(["host_refuses_a_forged_handle"]);
+});
+
+test("host_suite_forged_handle_case_needs_a_bound_handle_offer", async () => {
+  const host = await referenceHost();
+  const open = async (session: Session): Promise<UiTree> => {
+    const tree = await host.open(session);
+    const children = (tree.root.children ?? []).filter((n) => n.kind !== "filePicker");
+    return { ...tree, root: { ...tree.root, children } };
+  };
+  expect(await failures({ ...host, open })).toEqual(["host_refuses_a_forged_handle"]);
 });
 
 test("host_suite_fails_closed_on_a_missing_precondition", async () => {

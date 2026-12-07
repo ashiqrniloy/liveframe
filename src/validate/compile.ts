@@ -117,7 +117,15 @@ export type LocalFacts = {
   readonly checks: ReadonlyMap<string, SchemaCheck>;
 };
 /** @internal Each declared action's renderer-side flags, from the capabilities. */
-export type ActionFacts = ReadonlyMap<string, Readonly<{ confirm: boolean; irreversible: boolean }>>;
+export type ActionFacts = ReadonlyMap<
+  string,
+  Readonly<{
+    confirm: boolean;
+    irreversible: boolean;
+    /** Whether the action's `args` declare a handle form, so `handleIntent` verifies its handles (spec §7.7 H4a). */
+    handles: boolean;
+  }>
+>;
 /** @internal What `checkOffered` matches an intent against. */
 export type OfferedChecks = {
   readonly intent: SchemaCheck;
@@ -425,6 +433,31 @@ function pageFacts(resources: ReadonlyMap<string, Resource>, urlHosts: readonly 
   return pages;
 }
 
+/**
+ * The catalog's offered events, with each handle carry compiled against this manifest's kept resources (spec §5):
+ * the same map when no event carries a handle.
+ */
+function offeredFor(offered: OfferedChecks["events"], resources: ResourceKinds): OfferedChecks["events"] {
+  const carriesHandle = (events: ReadonlyMap<string, OfferedEvent>) =>
+    [...events.values()].some(({ carries }) => typeof carries === "object" && "handle" in carries);
+  if (![...offered.values()].some(carriesHandle)) return offered;
+  return new Map(
+    [...offered].map(([kind, events]) => [
+      kind,
+      carriesHandle(events)
+        ? new Map(
+            [...events].map(([name, event]) => [
+              name,
+              typeof event.carries === "object" && "handle" in event.carries
+                ? { carries: event.carries, check: carriesCheck(event.carries, resources) }
+                : event,
+            ]),
+          )
+        : events,
+    ]),
+  );
+}
+
 function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
   const { catalog } = work;
   const intent = compileIntents(work.capabilities, manifest, work.urlHosts);
@@ -494,7 +527,11 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
         const action = work.capabilities.actions[name];
         return [
           name,
-          Object.freeze({ confirm: action?.confirm === true, irreversible: action?.irreversible === true }),
+          Object.freeze({
+            confirm: action?.confirm === true,
+            irreversible: action?.irreversible === true,
+            handles: action !== undefined && handleForms(action.args).length > 0,
+          }),
         ];
       }),
     ),
@@ -503,7 +540,7 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
       initial: frozenJsonCopy((manifest.initialLocal ?? {}) as Json) as Readonly<Record<string, Json>>,
       checks: new Map(Object.entries(local.properties).map(([key, schema]) => [key, compileSchema(schema)])),
     },
-    offered: { intent: intent("none"), events: work.offered },
+    offered: { intent: intent("none"), events: offeredFor(work.offered, resourceKinds) },
     resources,
     pages: pageFacts(resources, work.urlHosts),
   };

@@ -1,0 +1,126 @@
+{
+  "format": "liveframe-catalog/1",
+  "catalogId": "corpus.ui@1",
+  "description": "Corpus primitives.",
+  "vocabulary": {
+    "colourRoles": [
+      "ink",
+      "focus"
+    ],
+    "typographyRoles": [
+      "body"
+    ],
+    "surfaceTypography": "body",
+    "surfaceRoles": [],
+    "fillableRoles": [],
+    "tones": {},
+    "space": [
+      "space.1"
+    ],
+    "radius": [],
+    "size": [],
+    "breakpoints": []
+  },
+  "definitions": [
+    {
+      "kind": "button",
+      "description": "Runs an intent.",
+      "variants": [
+        "default",
+        "primary"
+      ],
+      "defaultVariant": "default",
+      "slots": [
+        "root",
+        "label"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onPress": {
+          "carries": "none",
+          "description": "Pressed."
+        }
+      },
+      "styleProps": [],
+      "a11y": {
+        "role": "button"
+      }
+    },
+    {
+      "kind": "pagedRows",
+      "description": "Reads a paged collection.",
+      "variants": [
+        "default"
+      ],
+      "defaultVariant": "default",
+      "slots": [
+        "root"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "rows": {
+            "type": "handle",
+            "resource": "collection",
+            "nullable": true
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onOpen": {
+          "carries": "string",
+          "description": "A row was opened, by its key."
+        }
+      },
+      "styleProps": [],
+      "a11y": {
+        "role": "grid"
+      }
+    },
+    {
+      "kind": "filePicker",
+      "description": "Uploads a file and raises its handle.",
+      "variants": [
+        "default"
+      ],
+      "defaultVariant": "default",
+      "slots": [
+        "root"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onUpload": {
+          "carries": {
+            "handle": "collection"
+          },
+          "description": "The uploaded file's handle."
+        }
+      },
+      "styleProps": [],
+      "a11y": {
+        "role": "button"
+      }
+    }
+  ]
+}

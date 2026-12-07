@@ -41,10 +41,26 @@ export type PageSettings = {
   readonly pages?: { readonly answer: Json } | { readonly fail: true };
   /** The stored view state the surface is given (spec §11); absent, the surface keeps its own map. */
   readonly viewState?: Readonly<Record<string, Json>>;
+  /**
+   * The page's uploader (spec §11): `token` answers a handle with that token of the resource asked for, `answer` is
+   * answered as given, and `fail` rejects with an error whose text no event may carry. Absent, the surface has no
+   * `uploads`.
+   */
+  readonly uploads?: { readonly token: string } | { readonly answer: Json } | { readonly fail: true };
 };
 
-/** The text of the error a failing conformance fetcher rejects with; no `SurfaceEvent` may carry it. */
+/** The text of the error a failing conformance fetcher or uploader rejects with; no `SurfaceEvent` may carry it. */
 export const FETCHER_SECRET = "conformance-fetcher-secret";
+
+/** The page's uploader under `settings`: it records the resource asked for and never reads the bytes (spec §11). */
+export function conformanceUploader(settings: () => PageSettings, asked: string[]) {
+  return async (_bytes: unknown, { resource }: { readonly resource: string }): Promise<never> => {
+    asked.push(resource);
+    const uploads = settings().uploads;
+    if (!uploads || "fail" in uploads) throw new Error(FETCHER_SECRET);
+    return structuredClone("token" in uploads ? { $handle: uploads.token, of: resource } : uploads.answer) as never;
+  };
+}
 
 /** The API a conformance page puts on `window.liveframeConformance`; the suites drive it through Playwright. */
 export type ConformancePageApi = {
@@ -63,6 +79,8 @@ export type ConformancePageApi = {
   requests(): ResourceRequest[];
   /** What the surface handed to `onViewState` since the last `configure`, in order. */
   views(): { next: Record<string, Json>; nodeId: string }[];
+  /** The resource each upload since the last `configure` asked the page's uploader for, in order. */
+  uploads(): string[];
   /** How many times an implementation drew since the page loaded. */
   renders(): number;
   /** Queues an announcement through a drawn node's `announce` (spec §11). */

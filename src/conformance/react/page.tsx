@@ -16,6 +16,7 @@ import { createRenderer, type Implementation, type ImplementationProps, implemen
 import type { ResourceFetcher, ResourceRequest, SurfaceEvent } from "../../surface/index.ts";
 import {
   type ConformancePageApi,
+  conformanceUploader,
   FETCHER_SECRET,
   type PageSettings,
   type Styles,
@@ -107,6 +108,8 @@ export function conformancePage(options: PageOptions) {
   const onViewState = (next: Readonly<Record<string, Json>>, { nodeId }: { readonly nodeId: string }) => {
     saved.push({ next: { ...next }, nodeId });
   };
+  const asked: string[] = [];
+  const uploader = conformanceUploader(() => settings, asked);
   const approve = async () => true;
   const fetcher: ResourceFetcher = async (request) => {
     requested.push(request);
@@ -165,6 +168,7 @@ export function conformancePage(options: PageOptions) {
       {...(settings.confirm ? { confirm: approve } : {})}
       {...(settings.pages ? { resources: fetcher } : {})}
       {...(settings.viewState ? { viewState: settings.viewState } : {})}
+      {...(settings.uploads ? { uploads: uploader } : {})}
       onViewState={onViewState}
       onEvent={onEvent}
       invalid={invalid}
@@ -209,9 +213,11 @@ export function conformancePage(options: PageOptions) {
       settings = { ...next };
       requested = [];
       saved = [];
+      asked.length = 0;
     },
     requests: () => structuredClone(requested),
     views: () => structuredClone(saved),
+    uploads: () => [...asked],
     release() {
       const pending = held;
       held = [];

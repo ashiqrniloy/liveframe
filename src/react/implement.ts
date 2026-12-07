@@ -1,6 +1,7 @@
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { Definition } from "../index.ts";
 import type { Announce, Emit, Events, HandleProps, Props, ViewOf } from "../surface/implementation.ts";
+import type { Handle } from "../schema.ts";
 import type { ResourceReader } from "../surface/page.ts";
 
 export type Item = ImplementationProps & {
@@ -34,6 +35,12 @@ export type ImplementationProps<D extends Definition = Definition, P = Props<D>>
    * once it fits; `set(next)` validates a whole value, redraws only this node and hands the map to `onViewState`.
    */
   readonly view: ViewOf<D>;
+  /**
+   * Hands a file to the app's uploader for the kept file resource `resource` (spec §11) and resolves the handle it
+   * answered, once that is a handle of the resource. Emit it through an event that carries `{ handle: "file" }`. A
+   * failure rejects with `RendererError` and raises `upload-rejected`.
+   */
+  readonly upload: (file: Blob, options: { readonly resource: string }) => Promise<Handle<"file">>;
   readonly events: Events<D>;
   readonly children: ReactNode;
   readonly items: readonly Item[];

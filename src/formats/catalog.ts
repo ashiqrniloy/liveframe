@@ -103,6 +103,10 @@ export type Definition = Omit<
           | {
               /** "These keys", or "every key except these": `{ mode, keys }` (spec §5). */
               readonly selection: { readonly items: SelectionItems; readonly maxItems: number };
+            }
+          | {
+              /** A handle the app's uploader returned for a kept file resource (spec §5, §11). */
+              readonly handle: "file";
             };
       }
     >
@@ -228,6 +232,12 @@ const definitionSchema = {
                       },
                     },
                   },
+                },
+                {
+                  type: "object",
+                  required: ["handle"],
+                  additionalProperties: false,
+                  properties: { handle: str({ maxLength: 4, enum: ["file"] }) },
                 },
               ],
             },
@@ -370,7 +380,7 @@ function checkParents(d: Definition, i: number, value: Catalog, kinds: Set<strin
 function checkEvents(definition: Definition, i: number, c: Checks): void {
   for (const [name, event] of Object.entries(definition.events)) {
     const pointer = at(`/definitions/${i}/events`, name);
-    if (typeof event.carries === "object") {
+    if (typeof event.carries === "object" && !("handle" in event.carries)) {
       const path = `${pointer}/carries`;
       const [schema, where] =
         "object" in event.carries

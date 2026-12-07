@@ -15,7 +15,8 @@ export type HostCaseName =
   | "host_refuses_an_unconfirmed_action"
   | "host_dispatches_a_duplicate_intent_id_once"
   | "host_refuses_a_second_run_while_the_first_is_pending"
-  | "host_refuses_another_sessions_surface";
+  | "host_refuses_another_sessions_surface"
+  | "host_refuses_a_forged_handle";
 
 export type HostSuiteOptions<Session> = {
   /**
@@ -56,6 +57,25 @@ function offers(tree: UiTree): Offer[] {
       const intent = offered as TreeIntent;
       if (intent.type !== "action" || intent.bind !== undefined || intent.bindAll || intent.fromLocal) return [];
       return [{ node, event, intent: complete(intent as Intent) }];
+    }),
+  );
+}
+/** The token the forged-handle case posts: no app issued it. */
+const FORGED_TOKEN = "liveframe-conformance-forged";
+/**
+ * The offered actions that bind the event's value into a handle argument, completed with a handle of that argument's
+ * resource that no app issued, as a page whose widget code lies would send it (spec §7.7 H4a).
+ */
+function forgedHandles(tree: UiTree, capabilities: Capabilities, confirmed: ReadonlySet<string>): Offer[] {
+  return nodesOf(tree).flatMap((node) =>
+    Object.entries(node.events ?? {}).flatMap(([event, offered]) => {
+      const intent = offered as TreeIntent;
+      if (intent.type !== "action" || intent.bind === undefined || intent.fromLocal || confirmed.has(intent.name))
+        return [];
+      const argument = capabilities.actions?.[intent.name]?.args.properties[intent.bind];
+      if (argument?.type !== "handle" || argument.of === undefined) return [];
+      const handle = { $handle: FORGED_TOKEN, of: argument.of };
+      return [{ node, event, intent: complete(intent as Intent, handle) }];
     }),
   );
 }
@@ -218,6 +238,22 @@ export function hostSuite<Session>(options: HostSuiteOptions<Session>): Conforma
       async run(rule) {
         const { tree, offer } = await fixture(rule);
         await refuses(rule, offer.intent, originOf(tree, offer), other, "an intent from another session's surface");
+      },
+    },
+    {
+      // A handle the browser fills is the viewer's word: only the app's own check trusts it (spec §7.7 H4a).
+      name: "host_refuses_a_forged_handle",
+      async run(rule) {
+        const declared = Object.values(options.capabilities.actions ?? {}).some((action) =>
+          Object.values(action.args.properties).some((argument) => argument.type === "handle"),
+        );
+        if (!declared) return;
+        const tree = await options.open(session);
+        const [offer] = forgedHandles(tree, options.capabilities, confirmed);
+        check(offer, rule, SPEC, [
+          "The fixture surface must offer an action that is not confirm-required and binds an event into a handle argument",
+        ]);
+        await refuses(rule, offer.intent, originOf(tree, offer), session, "a handle it did not issue");
       },
     },
   ];

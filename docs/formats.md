@@ -355,8 +355,8 @@ in a `stack` with `children: "any"`:
 An event map has at most 256 entries. Names match `^on[A-Z][A-Za-z]*$` and have
 at most 64 characters. Each event requires `carries` (`none`, `string`,
 `boolean`, `number`, `integer`, `{ object: ObjectSchema }`,
-`{ array: { items, maxItems } }` or `{ selection: { items, maxItems } }`) and a
-description. An event may declare one
+`{ array: { items, maxItems } }`, `{ selection: { items, maxItems } }` or
+`{ handle: "file" }`) and a description. An event may declare one
 rate for its host intent, `debounceMs` or `throttleMs`, an integer from 16 to
 5,000; both together, a value out of bounds, or a rate on a `carries: "none"`
 event is rejected at the field. The renderer applies it (spec §11); trees never

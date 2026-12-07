@@ -142,6 +142,8 @@ answers with a token your app issues for this viewer and this query, inside an o
 - **Issue the same token for the same query and viewer.** `renderKey` hashes the handle as data, so a
   fresh token on every read defeats the skip of an unchanged render and a shared render.
 - **No event carries it.** Host events carry no source data, so a token never reaches `onEvent`.
+- **A handle that comes back is checked again.** When the widget puts the handle in an action's arguments,
+  the host trusts it only after your `verifyHandle` ([handle an intent](#handle-an-intent)).
 
 ## Narrow URL hosts per deployment
 
@@ -444,6 +446,14 @@ if (handled.ok) {
   *your* collection except those. The library never expands it and gives it no authority, so `dispatch`
   resolves it against what the viewer may see and act on, and an `exclude` never reaches rows the viewer
   cannot.
+- **Verify every handle with `verifyHandle`.** When an action's capability `args` declare a handle form, the
+  call runs `verifyHandle(handle, viewer, context)` once for each handle in the arguments, after the busy check
+  and before `authorize`: `verifyHandle: (handle, viewer) => issuedTo(handle.$handle, viewer)`. Return `true`
+  only for a token your app issued to this viewer, from a source answer or an upload. A handle in an intent is
+  the viewer's word: widget code can write one, and an upload's handle is filled in by the browser. Anything
+  but `true`, a throw included, raises `intent-refused` (`handle`) and records `refused` (`"Not allowed"`);
+  nothing is authorised or dispatched. Without `verifyHandle`, every such action is refused. Actions without a
+  handle argument never call it.
 - **An offered action that fails the check** (changed arguments, a forged `resultKey`, or a `bind` / `fromLocal` value outside the capability's `args` schema) is recorded
   `refused` under the key *your tree* offered, and the surface re-renders. If that key already has a recorded
   status, the call returns the supplied frame and actions without rendering.
@@ -614,7 +624,7 @@ The library never holds these, on purpose. The [security checklist](security-che
 `onEvent` receives frozen objects: `render-skipped`, `render-shared`, `state-reset`, `state-migrated`, `source-failed`
 (with `reason` `unauthorized`, `unavailable`, `stale`, `failed` or `invalid-result`), `source-pending`,
 `tree-rejected`, `load-failed` and `render-failed`, and from `handleIntent` `intent-refused`
-(with `reason` `stale`, `not-offered`, `unconfirmed`, `duplicate`, `busy`, `unauthorized`, `invalid-state`, `limit` or `conflict`),
+(with `reason` `stale`, `not-offered`, `unconfirmed`, `duplicate`, `busy`, `handle`, `unauthorized`, `invalid-state`, `limit` or `conflict`),
 `action-failed` and `publish-failed`. They carry ids, kinds, reasons
 and `LiveframeError`s, never source data, so never a handle token. Default render failure diagnostics omit thrown widget text. A handler
 that throws or rejects is contained, and nothing is built when you pass none.

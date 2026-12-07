@@ -35,6 +35,8 @@ import {
   rowsHandle,
   savedWidth,
   widened,
+  attachAction,
+  attachmentsResource,
   withPagedList,
 } from "./conformance-intents.ts";
 import { formTree } from "./object-events.ts";
@@ -132,6 +134,21 @@ function PagedList(input: ImplementationProps) {
     </div>
   );
 }
+/** Uploads a small text file through the app's uploader on `Upload`, then raises `onUpload` with its handle. */
+function FilePicker(input: ImplementationProps) {
+  const upload = () =>
+    input.upload(new Blob(["conformance"], { type: "text/plain" }), { resource: attachmentsResource }).then(
+      (handle) => input.emit("onUpload", handle),
+      () => {},
+    );
+  return (
+    <div className={input.slot("root")} style={input.style}>
+      <button type="button" onClick={upload}>
+        Upload
+      </button>
+    </div>
+  );
+}
 export function implementations(mode = "") {
   return conformanceCatalog(mode !== "no-rate").definitions.map((definition) => {
     // biome-ignore lint/correctness/noComponentHookFactories: Test bindings are created once before mounting.
@@ -155,6 +172,7 @@ export function implementations(mode = "") {
       }, []);
       if (definition.kind === "stack" && input.props.semantics === "form") return <ObjectForm {...input} />;
       if (definition.kind === "pagedList") return <PagedList {...input} />;
+      if (definition.kind === "filePicker") return <FilePicker {...input} />;
       if (definition.kind === "textField")
         return (
           <input
@@ -597,6 +615,24 @@ export const fixtures = {
     read: press("Load more"),
     page: firstPage,
     rows: (p: Page) => p.getByRole("listitem").filter({ hasText: "First row" }),
+  },
+  upload: {
+    tree: {
+      ...current,
+      surfaceId: "upload",
+      root: {
+        ...current.root,
+        children: [
+          {
+            id: "root/attach",
+            kind: "filePicker",
+            props: { label: "Attachment" },
+            events: { onUpload: { type: "action" as const, name: attachAction, args: {}, bind: "file" } },
+          },
+        ],
+      },
+    },
+    act: press("Upload"),
   },
   view: {
     tree: viewTree(),

@@ -86,6 +86,8 @@ test("dom_suite_runs_the_shared_cases", () => {
     "stored_view_state_is_restored",
     "invalid_stored_view_state_is_dropped",
     "view_state_of_a_changed_kind_is_dropped",
+    "upload_emits_the_uploaders_handle",
+    "rejected_upload_raises_upload_rejected",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -268,6 +270,23 @@ test("dom_suite_catches_a_forgotten_view_and_a_hidden_drop", async () => {
     ["forget-view", "stored_view_state_is_restored"],
     ["hide-dropped", "invalid_stored_view_state_is_dropped"],
     ["hide-dropped", "view_state_of_a_changed_kind_is_dropped"],
+  ] as const)
+    await expect(
+      suite(mode)
+        .find((c) => c.name === rule)
+        ?.run(),
+    ).rejects.toMatchObject({ rule });
+}, 120000);
+const uploadRules = ["upload_emits_the_uploaders_handle", "rejected_upload_raises_upload_rejected"];
+test("both_adapters_pass_the_upload_cases: dom", async () => {
+  const cases = suite().filter((c) => uploadRules.includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual(uploadRules);
+  for (const c of cases) await c.run();
+}, 120000);
+test("dom_suite_catches_a_lost_upload_and_a_hidden_rejection", async () => {
+  for (const [mode, rule] of [
+    ["lose-upload", "upload_emits_the_uploaders_handle"],
+    ["hide-upload-rejected", "rejected_upload_raises_upload_rejected"],
   ] as const)
     await expect(
       suite(mode)

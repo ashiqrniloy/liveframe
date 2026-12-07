@@ -3,7 +3,7 @@ import type { WidgetPackage } from "../formats/package.ts";
 import type { ActionStatus, Intent, IntentOrigin, Json, UiTree } from "../formats/tree.ts";
 import type { TreePatch } from "../formats/tree-patch.ts";
 import { canonicalJson, digest } from "../pack/hash.ts";
-import { checkValue } from "../schema.ts";
+import { checkValue, type Handle, isHandleValue } from "../schema.ts";
 import { verifyPlacementInputs } from "../store/load.ts";
 import { actionFacts } from "../validate/compile.ts";
 import { checkOffered } from "../validate/offered.ts";
@@ -61,6 +61,13 @@ export type IntentArgs<V> = HostWiring<V> & {
   readonly actions?: Actions;
   /** The host's policy for an action or a `setState` write: anything but `true` (including a throw) refuses it. */
   readonly authorize: (intent: Intent, viewer: V, context: IntentContext) => boolean | Promise<boolean>;
+  /**
+   * H4a. The app's check that it issued `handle` to `viewer` (spec §7.7): called once for each handle value in an
+   * action's arguments, in order, before `authorize`, and only for actions whose capability `args` declare a handle
+   * form. Anything but `true` (including a throw) refuses the intent with reason `handle`. Without it, such an
+   * intent is refused: the boundary fails closed.
+   */
+  readonly verifyHandle?: (handle: Handle, viewer: V, context: IntentContext) => boolean | Promise<boolean>;
   /** The host's operation, run as the viewer after `checkOffered` and `authorize`. */
   readonly dispatch: (intent: Intent, viewer: V, context: IntentContext) => Promise<DispatchResult>;
   /**
@@ -365,6 +372,32 @@ async function authorized<V>(run: Run<V>, intent: Intent, resultKey?: string): P
   }
 }
 
+/** The handle values in `value`, depth first in argument order (spec §7.7 H4a). */
+function handlesIn(value: unknown, found: Handle[] = []): Handle[] {
+  if (isHandleValue(value)) found.push(value);
+  else if (Array.isArray(value)) for (const member of value) handlesIn(member, found);
+  else if (typeof value === "object" && value !== null)
+    for (const member of Object.values(value)) handlesIn(member, found);
+  return found;
+}
+
+/** H4a. Each handle passes `verifyHandle`, one at a time; without the hook, none does (fail closed). */
+async function handlesVerified<V>(
+  run: Run<V>,
+  intent: Extract<Intent, { type: "action" }>,
+  resultKey: string,
+): Promise<boolean> {
+  const { verifyHandle, viewer } = run.args;
+  if (!verifyHandle) return false;
+  try {
+    for (const handle of handlesIn(intent.args))
+      if ((await verifyHandle(Object.freeze({ ...handle }), viewer, run.context(resultKey))) !== true) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The largest delay `setTimeout` honours. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
 const TIMED_OUT = Symbol("timed out");
@@ -437,6 +470,11 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
     const { placementId, scope } = run.args.served;
     const loaded = await loadAdmitted(run.args, run.install, placementId, { scope });
     if (!loaded.ok) return loaded;
+  }
+  // H4a. Every handle in the arguments was issued to this viewer, by the app's own check.
+  if (actionFacts(served.validator).get(intent.name)?.handles && !(await handlesVerified(run, intent, key))) {
+    run.refused("handle");
+    return run.finishRefusal(put(pending, key, refusal(intent.name, "Not allowed")));
   }
   if (!(await authorized(run, intent, key))) {
     run.refused("unauthorized");

@@ -160,6 +160,7 @@ export type HostEvent = Readonly<
         | "duplicate"
         | "busy"
         | "unauthorized"
+        | "handle"
         | "invalid-state"
         | "limit"
         | "conflict";

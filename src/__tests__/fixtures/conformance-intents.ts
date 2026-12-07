@@ -43,16 +43,34 @@ const pagedList: Definition = {
   styleProps: [],
   a11y: { role: "list" },
 };
+/** The file resource the `filePicker` fixture uploads to, and the action its handle is bound into. */
+export const attachmentsResource = "tasks.attachments";
+export const attachAction = "tasks.attach";
+/** A primitive that uploads a file through the app's uploader on `Upload`, then raises `onUpload` with the handle. */
+const filePicker: Definition = {
+  kind: "filePicker",
+  description: "Uploads a file and raises its handle.",
+  props: obj({ label: str({ maxLength: 80 }) }),
+  children: "none",
+  events: { onUpload: { carries: { handle: "file" }, description: "The uploaded file's handle." } },
+  variants: ["default"],
+  defaultVariant: "default",
+  slots: ["root"],
+  styleProps: [],
+  a11y: { role: "group" },
+};
 /** The handle a `pagedList` example holds, and a page of `tasks.rows` its implementations draw as list items. */
 export const rowsHandle = { $handle: "v1.conformance", of: rowsResource } as const;
 export const firstPage: Json = { rows: [{ id: "t1", title: "First row" }], next: "c2", total: 2 };
 /** The width `Widen` stores, and one the app could have saved. */
 export const widened = { width: 240 } as const;
 export const savedWidth = { width: 180 } as const;
-/** Adds the `pagedList` recipes to a fixture design system: a copy of `text`'s. */
+/** Adds the `pagedList` and `filePicker` recipes to a fixture design system: copies of `text`'s. */
 export function withPagedList<S extends { recipes: Record<string, unknown> }>(system: S): S {
   const copied = Object.entries(system.recipes).flatMap(([key, recipe]) =>
-    key.startsWith("text.default.root.") ? [[`pagedList${key.slice(4)}`, recipe] as const] : [],
+    key.startsWith("text.default.root.")
+      ? [[`pagedList${key.slice(4)}`, recipe] as const, [`filePicker${key.slice(4)}`, recipe] as const]
+      : [],
   );
   return { ...system, recipes: { ...system.recipes, ...Object.fromEntries(copied) } };
 }
@@ -78,6 +96,7 @@ export function conformanceCatalog(rated = true): Catalog {
           : definition;
       }),
       pagedList,
+      filePicker,
     ],
   };
 }
@@ -91,6 +110,7 @@ export const conformanceCapabilities: Capabilities = {
       row: obj({ id: str({ maxLength: 80 }), title: str({ maxLength: 80 }) }),
       maxPage: 50,
     },
+    [attachmentsResource]: { resource: "file", accept: ["text/plain", ".txt"], maxBytes: 1024 },
   },
   actions: {
     ...capabilities.actions,
@@ -100,6 +120,10 @@ export const conformanceCapabilities: Capabilities = {
       description: "Export a collection of tasks.",
       args: obj({ rows: handle({ resource: "collection", of: rowsResource }) }),
     },
+    [attachAction]: {
+      description: "Attach an uploaded file to a task.",
+      args: obj({ file: handle({ resource: "file", of: attachmentsResource }) }),
+    },
   },
   navigation: { schemes: [], relative: true },
 };
@@ -108,7 +132,7 @@ export const conformanceCapabilities: Capabilities = {
 export const manifest = {
   ...formManifest,
   navigate: true as const,
-  actions: [...formManifest.actions, removeAction, archiveAction, exportAction],
+  actions: [...formManifest.actions, removeAction, archiveAction, exportAction, attachAction],
   local: obj({ open: bool(), title: str({ maxLength: 80 }), picked }),
   initialLocal: { open: false, title: "", picked: { mode: "include", keys: [] } },
 };

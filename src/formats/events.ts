@@ -10,13 +10,17 @@ export function carriesValue(carries: Definition["events"][string]["carries"] | 
   return carries !== undefined && typeof value === carries;
 }
 
-/** The schema an object, array or selection carry checks its value against; scalar carries use `carriesValue`. */
+/**
+ * The schema an object, array, selection or handle carry checks its value against; scalar carries use
+ * `carriesValue`. A handle carry's form names no resource: it takes any kept resource of its kind (spec §5).
+ */
 export function carriesSchema(
   carries: Definition["events"][string]["carries"] | undefined,
 ): LanguageSchema | undefined {
   if (typeof carries !== "object") return undefined;
   if ("object" in carries) return carries.object;
   if ("selection" in carries) return selectionSchema(carries.selection.items, carries.selection.maxItems);
+  if ("handle" in carries) return { type: "handle", resource: carries.handle };
   return { type: "array", items: carries.array.items, maxItems: carries.array.maxItems };
 }
 

@@ -18,6 +18,7 @@ import {
   type LocalFacts,
   type PageFacts,
   UNKNOWN_VALIDATOR as UNKNOWN_VALIDATOR_MESSAGE,
+  type ValidatorFacts,
 } from "../validate/compile.ts";
 import { complete } from "../validate/complete.ts";
 import { carriesCheck } from "../validate/intent.ts";
@@ -38,6 +39,7 @@ import {
 } from "./page.ts";
 import { RendererError } from "./registry.ts";
 import { shareNodes } from "./share.ts";
+import type { Uploader } from "./upload.ts";
 import {
   emptyViews,
   entryBytes,
@@ -91,6 +93,13 @@ export type NodeContext = {
    * `RendererError`.
    */
   resource(prop: string): ResourceReader;
+  /**
+   * Hands `bytes` to the app's uploader for the kept file resource `resource` (spec §11) and resolves its answer once
+   * it is a handle of that resource. The core passes the bytes through untouched and never reads them. A resource that
+   * is not a kept file resource, a missing `uploads`, a throwing uploader or a malformed answer rejects with
+   * `RendererError` and raises `upload-rejected`.
+   */
+  upload(bytes: unknown, options: { readonly resource: string }): Promise<Handle<"file">>;
   /**
    * The node's view state (spec §11), when its kind declares `viewState`; undefined otherwise. `value` is the stored
    * value once it fits the kind's schema. `set` validates a whole value, stores it, redraws only this node and calls
@@ -170,6 +179,15 @@ export type SurfaceEvent = Readonly<
       type: "resource-failed";
       nodeId: string;
       prop: string;
+    }
+  | {
+      /**
+       * An upload failed (spec §11): the resource is not a kept file resource, the surface has no `uploads`, the
+       * uploader threw or rejected, or its answer was not a handle of the requested resource. Neither the bytes nor
+       * the uploader's error is carried.
+       */
+      type: "upload-rejected";
+      nodeId: string;
     }
   | {
       /** An implementation's view-state write did not fit the kind's `viewState` or the map's bounds; nothing changed. */
@@ -268,6 +286,12 @@ export type SurfaceCoreOptions = {
   readonly resources?: ResourceFetcher | undefined;
   /** The most JSON bytes one page may hold: an integer from 1 KiB to 16 MiB, default 1 MiB. Read when used. */
   readonly pageBytes?: number | undefined;
+  /**
+   * The app's uploader (spec §11): it sends `bytes` as the viewer, enforces the resource's `accept` and `maxBytes`
+   * where they arrive, and answers a handle of the requested file resource. Read when used. Without it, an upload
+   * rejects and raises `upload-rejected`.
+   */
+  readonly uploads?: Uploader | undefined;
   /**
    * The viewer's stored view state by node id (spec §11), at most 256 entries and 64 KiB. Read when the core is made
    * and on `readViewState()`. Each value is checked when its node is drawn; entries for nodes not in the tree are
@@ -488,6 +512,8 @@ type CoreFacts = {
   readonly local: LocalFacts;
   readonly keys: readonly string[];
   readonly pages: ReadonlyMap<string, PageFacts>;
+  readonly resources: ValidatorFacts["resources"];
+  readonly offered: ValidatorFacts["offered"]["events"];
 };
 
 /**
@@ -574,6 +600,8 @@ function knownFacts(core: CoreState): CoreFacts | undefined {
         local: found.local,
         keys: Object.keys(found.local.schema.properties),
         pages: found.pages,
+        resources: found.resources,
+        offered: found.offered.events,
       };
   }
   return core.known;
@@ -974,6 +1002,36 @@ function readerOf(core: CoreState, node: UiNode, handles: ReadonlySet<string>, p
   return reader;
 }
 
+/**
+ * The upload (spec §11): the bytes go to the app's uploader untouched, and its answer reaches the implementation only
+ * as a handle of the requested kept file resource. Every failure raises `upload-rejected` and carries no text.
+ */
+async function upload(
+  core: CoreState,
+  nodeId: string,
+  bytes: unknown,
+  options: { readonly resource: string },
+): Promise<Handle<"file">> {
+  const refuse = (kind: LiveframeError["kind"], pointer: string, message: string) => {
+    if (core.options.onEvent) notify(core.options, { type: "upload-rejected", nodeId });
+    return readFailure(kind, pointer, message);
+  };
+  const resource = options?.resource;
+  if (typeof resource !== "string" || knownFacts(core)?.resources.get(resource)?.resource !== "file")
+    throw refuse("unknown-name", "/resource", "Not a kept file resource");
+  const uploader = core.options.uploads;
+  if (!uploader) throw refuse("render-failed", "/resource", "The surface has no uploader");
+  let answer: unknown;
+  try {
+    answer = await uploader(bytes, Object.freeze({ resource }));
+  } catch {
+    throw refuse("render-failed", "/resource", "The upload failed");
+  }
+  if (!isHandleValue(answer) || answer.of !== resource)
+    throw refuse("invalid-prop", "/resource", "The uploader did not answer a handle of the requested resource");
+  return Object.freeze({ $handle: answer.$handle, of: resource });
+}
+
 /** Drops a stored view-state value and reports why; the app learns of it through `view-dropped` only. */
 function dropView(core: CoreState, nodeId: string, errors: readonly LiveframeError[]): void {
   const { views } = core;
@@ -1002,6 +1060,26 @@ function viewOf(core: CoreState, node: UiNode, check: SchemaCheck | undefined): 
   }
   if (!check) return undefined;
   return Object.freeze({ value, set: (next: Json) => core.writeView(node, check, next) });
+}
+
+/**
+ * Whether `value` fits what the event carries (spec §5). A handle carry takes a kept resource of its kind, which only
+ * the validator's manifest knows, so it uses the validator's compiled check.
+ */
+function carried(
+  core: CoreState,
+  kind: string,
+  definition: Definition,
+  eventChecks: KindSpec["eventChecks"],
+  event: string,
+  value: unknown,
+): boolean {
+  const carries = definition.events[event]?.carries;
+  const check =
+    typeof carries === "object" && "handle" in carries
+      ? facts(core).offered.get(kind)?.get(event)?.check
+      : eventChecks.get(event);
+  return check ? check(value, "", { errors: [], maxErrors: 1 }) : carriesValue(carries, value);
 }
 
 /** The context of one node; `emit` reads the surface as it is when the event is raised, not when it was built. */
@@ -1052,9 +1130,7 @@ function context(
       if (!core.valid || !tree || !node.events || !Object.hasOwn(node.events, event)) return;
       const intent = node.events[event];
       if (!intent) return;
-      const carries = definition.events[event]?.carries;
-      const check = eventChecks.get(event);
-      if (!(check ? check(value, "", { errors: [], maxErrors: 1 }) : carriesValue(carries, value)))
+      if (!carried(core, node.kind, definition, eventChecks, event, value))
         rejected(core, node, event, "invalid-value");
       if (intent.type === "setLocal") {
         core.writeLocal(node, event, [intent], value);
@@ -1092,6 +1168,7 @@ function context(
       core.announcements.announce(node.id, message, options);
     },
     resource: (prop) => readerOf(core, node, handles, prop),
+    upload: (bytes, options) => upload(core, node.id, bytes, options),
     view: viewOf(core, node, viewCheck),
     items,
     fault,

@@ -1317,6 +1317,7 @@ function digestCarries(carries: Catalog["definitions"][number]["events"][string]
   if ("object" in carries) return digestMembers(carries.object);
   if ("selection" in carries)
     return `selection of ${digestType(carries.selection.items)}[≤${carries.selection.maxItems} unique]`;
+  if ("handle" in carries) return `handle<${carries.handle}>`;
   return `${digestType(carries.array.items)}[≤${carries.array.maxItems}]`;
 }
 

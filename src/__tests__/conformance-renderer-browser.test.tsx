@@ -66,6 +66,8 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "stored_view_state_is_restored",
     "invalid_stored_view_state_is_dropped",
     "view_state_of_a_changed_kind_is_dropped",
+    "upload_emits_the_uploaders_handle",
+    "rejected_upload_raises_upload_rejected",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -122,8 +124,8 @@ test("conformance_form_fixture", async () => {
 }, 120000);
 
 test("reference_fixture_passes_arrival_and_interaction_browser_cases", async () => {
-  // The page cases run in `both_adapters_pass_the_resource_cases: react`.
-  const own = new Set<string>(["every_styled_state_is_reachable", ...resourceRules, ...viewRules]);
+  // The page, view and upload cases run in their own tests below.
+  const own = new Set<string>(["every_styled_state_is_reachable", ...resourceRules, ...viewRules, ...uploadRules]);
   for (const c of suite().filter((c) => !own.has(c.name))) await c.run();
 }, 120000);
 
@@ -503,6 +505,27 @@ test("renderer_suite_catches_a_forgotten_view_and_a_hidden_drop", async () => {
   await catches("forget-view", viewRules[1]);
   await catches("hide-dropped", viewRules[2]);
   await catches("hide-dropped", viewRules[3]);
+}, 120000);
+const uploadRules = ["upload_emits_the_uploaders_handle", "rejected_upload_raises_upload_rejected"] as const;
+test("both_adapters_pass_the_upload_cases: react", async () => {
+  const cases = suite().filter((c) => (uploadRules as readonly string[]).includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual([...uploadRules]);
+  for (const c of cases) await c.run();
+}, 120000);
+test("renderer_suite_catches_a_lost_upload_and_a_hidden_rejection", async () => {
+  await catches("lose-upload", uploadRules[0]);
+  await catches("hide-upload-rejected", uploadRules[1]);
+}, 120000);
+test("upload_cases_name_a_missing_fixture", async () => {
+  const { upload: _u, ...rest } = fixtures;
+  for (const c of rendererBrowserSuite({
+    ...pageOptions,
+    examples,
+    fixtures: rest,
+    page: () => browser.newPage(),
+    url: server.url.href,
+  }).filter((c) => (uploadRules as readonly string[]).includes(c.name)))
+    await expect(c.run()).rejects.toMatchObject({ rule: c.name, details: [expect.stringContaining("fixture")] });
 }, 120000);
 test("view_cases_name_a_missing_fixture", async () => {
   const { view: _v, ...rest } = fixtures;

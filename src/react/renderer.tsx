@@ -38,6 +38,7 @@ import type {
   SurfaceCore,
   SurfaceEvent,
   SurfaceSnapshot,
+  Uploader,
   ViewState,
 } from "../surface/index.ts";
 import {
@@ -91,6 +92,11 @@ type SurfaceProps = {
   readonly resources?: ResourceFetcher;
   /** The most JSON bytes one page may hold: 1 KiB to 16 MiB, default 1 MiB. */
   readonly pageBytes?: number;
+  /**
+   * The app's uploader (spec §11): it sends the file as the viewer, checks the resource's `accept` and `maxBytes`, and
+   * answers a handle of the requested file resource. Without it, an upload rejects with `upload-rejected`.
+   */
+  readonly uploads?: Uploader<Blob>;
   /**
    * The viewer's stored view state by node id (spec §11): at most 256 entries and 64 KiB. Read on mount and whenever a
    * new map is passed; each value is checked when its node is drawn, and one that does not fit is dropped with
@@ -282,6 +288,7 @@ function item(state: Elements, context: NodeContext): Item {
     announce: context.announce,
     resource: context.resource,
     view: context.view,
+    upload: context.upload,
     children: items.map((child) => child.render()),
     items,
     render: () => element,
@@ -341,6 +348,7 @@ export function createRenderer(
     limits,
     resources,
     pageBytes,
+    uploads,
     viewState,
     onViewState,
     wrapperProps,
@@ -360,12 +368,24 @@ export function createRenderer(
       limits,
       resources,
       pageBytes,
+      uploads,
       viewState,
       onViewState,
     });
     useLayoutEffect(() => {
-      host.current = { onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes, viewState, onViewState };
-    }, [onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes, viewState, onViewState]);
+      host.current = {
+        onIntent,
+        confirm,
+        onNavigate,
+        onEvent,
+        limits,
+        resources,
+        pageBytes,
+        uploads,
+        viewState,
+        onViewState,
+      };
+    }, [onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes, uploads, viewState, onViewState]);
     const make = (compiled: CompiledValidator) => {
       const found = registries.forValidator(compiled);
       const current = () => host.current.onEvent;
@@ -396,6 +416,9 @@ export function createRenderer(
             },
             get pageBytes() {
               return host.current.pageBytes;
+            },
+            get uploads() {
+              return host.current.uploads as Uploader | undefined;
             },
             get viewState() {
               return host.current.viewState;

@@ -184,6 +184,7 @@ test("host_events_hold_no_handle_token", async () => {
     origin,
     intent,
     authorize: () => true,
+    verifyHandle: (posted) => posted.$handle === TOKEN,
     dispatch: async () => ({ ok: true, value: null }),
   });
   value(handled);
@@ -195,6 +196,7 @@ test("host_events_hold_no_handle_token", async () => {
     origin: { ...origin, intentId: "intent-0000000002" },
     intent,
     authorize: () => false,
+    verifyHandle: () => true,
     dispatch: async () => ({ ok: true, value: null }),
   });
   await handleIntent<string>({
@@ -203,6 +205,7 @@ test("host_events_hold_no_handle_token", async () => {
     origin: { ...origin, intentId: "intent-0000000003" },
     intent,
     authorize: () => true,
+    verifyHandle: () => true,
     dispatch: async () => {
       throw new Error(`no export for ${TOKEN}`);
     },

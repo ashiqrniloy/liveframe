@@ -1,6 +1,7 @@
 // What an adapter hands an implementation, typed from its definition. Shared by `/react` and `/dom` (types only),
 // so the two adapters type `props`, `emit` and `events` the same way.
 import type { Definition, Infer, Json, LanguageSchema } from "../index.ts";
+import type { Handle, ResourceKind } from "../schema.ts";
 import type { View } from "./view.ts";
 
 /** A definition's props, inferred; a wide definition reads any JSON props. */
@@ -33,7 +34,9 @@ export type Emit<D extends Definition> = string extends keyof D["events"]
                         readonly selection: { readonly items: infer I extends LanguageSchema };
                       }
                     ? [event: E, value: { readonly mode: "include" | "exclude"; readonly keys: readonly Infer<I>[] }]
-                    : [event: E];
+                    : D["events"][E]["carries"] extends { readonly handle: infer K extends ResourceKind }
+                      ? [event: E, value: Handle<K>]
+                      : [event: E];
       }[keyof D["events"] & string]
     ) => Promise<void> | undefined;
 

@@ -19,4 +19,5 @@ export {
   type TransportPost,
   type TransportReport,
 } from "./transport.ts";
+export type { Uploader, UploadRequest } from "./upload.ts";
 export type { View, ViewState } from "./view.ts";

@@ -6,7 +6,7 @@ import { LOCAL_OPS, MAX_NAVIGATE_TO, treeSchema } from "../formats/tree.ts";
 import { codePointsWithin, type LanguageSchema } from "../schema.ts";
 import { checkUrl, deploymentExpected, narrowUrl, urlExpected } from "../url.ts";
 import { closed, field, reject } from "./checks.ts";
-import { compileSchema, type SchemaCheck, type SchemaSink } from "./schema.ts";
+import { compileSchema, type ResourceKinds, type SchemaCheck, type SchemaSink } from "./schema.ts";
 
 const stateFields = new Set([
   ...treeSchema.$defs.intent.oneOf[0].required,
@@ -39,10 +39,13 @@ export function carriesFits(carries: Carries, type: string): boolean {
   );
 }
 
-/** The compiled check of an object or array carry; scalar carries are checked by `carriesValue`. */
-export function carriesCheck(carries: Carries): SchemaCheck | undefined {
+/**
+ * The compiled check of an object, array, selection or handle carry; scalar carries are checked by `carriesValue`.
+ * A handle carry takes a handle of a kept resource of its kind, so it accepts nothing without `resources`.
+ */
+export function carriesCheck(carries: Carries, resources?: ResourceKinds): SchemaCheck | undefined {
   const schema = carriesSchema(carries);
-  return schema && compileSchema(schema);
+  return schema && compileSchema(schema, undefined, undefined, resources);
 }
 
 /** An array carry fits an array target whose items take the carried scalar (spec §8); bounds are checked on the value. */
@@ -66,6 +69,8 @@ export function selectionFits(items: SelectionItems, target: LanguageSchema): bo
 export function eventFits(carries: Carries, target: LanguageSchema): boolean {
   if (typeof carries === "string") return carriesFits(carries, target.type ?? "object");
   if ("selection" in carries) return selectionFits(carries.selection.items, target);
+  // A handle carry fits only a handle form of its kind; the form's `of` is checked on the value (spec §8).
+  if ("handle" in carries) return target.type === "handle" && target.resource === carries.handle;
   return "array" in carries && arrayFits(carries.array, target);
 }
 
@@ -73,6 +78,7 @@ export function eventFits(carries: Carries, target: LanguageSchema): boolean {
 export function describeCarries(carries: Carries): string {
   if (typeof carries === "string") return carries;
   if ("selection" in carries) return `a selection of ${carries.selection.items.type}`;
+  if ("handle" in carries) return `a ${carries.handle} handle`;
   return "object" in carries ? "an object" : `an array of ${carries.array.items.type}`;
 }
 

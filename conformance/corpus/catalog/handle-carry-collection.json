@@ -1,0 +1,19 @@
+{
+  "inputs": {
+    "doc": "docs/handle-carry-collection.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/2/events/onUpload/carries/object"
+      },
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/2/events/onUpload/carries/handle"
+      }
+    ]
+  }
+}

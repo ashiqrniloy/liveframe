@@ -487,6 +487,11 @@ These are not registered breaks, but code that relied on the old behaviour notic
   and `Events<D>` gain `"navigate"` in the same way, and every event prop of a generated `ui.gen.ts`, the starter's
   `./ui` included, accepts `navigate(to)`. `Intent`, the type `onIntent` and the host receive, is unchanged.
 - **`LanguageSchema` gains the `handle` form.** A schema may now be `{ type: "handle", resource, of? }` ([handles](formats.md#resources-and-handles)). Code that walks a language schema with a `switch` over `schema.type` ending in an exhaustive `never` check no longer compiles: add a case for `"handle"`, whose value is a closed `{ $handle, of }` object. No stored document changes: a 0.4.x validator rejects a document that uses the form.
+- **An event's `carries` gains `{ handle: "file" }`.** Code that walks `Definition["events"][string]["carries"]`
+  by ruling out each object form, such as `"object" in carries ? … : "selection" in carries ? … : carries.array`,
+  no longer compiles: test `"handle" in carries` too ([upload a file](renderer.md#upload-a-file-through-the-app)).
+  The `intent-refused` reason gains `handle`, raised only for an action whose capability `args` declare a handle
+  form, so a 0.4 app sees it only once it declares one; such an app passes `verifyHandle` to `handleIntent`.
 - **`SurfaceEvent` gains `intent-failed`.** When the host's `onIntent` throws or its promise rejects, `onEvent`
   receives `{ type: "intent-failed", nodeId, event }`, which carries neither the intent nor the error. A `switch`
   over `event.type` that ends in an exhaustive `never` check no longer compiles: add a case for it. The

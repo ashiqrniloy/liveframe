@@ -430,6 +430,22 @@
                             }
                           }
                         }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "handle"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "handle": {
+                            "maxLength": 4,
+                            "enum": [
+                              "file"
+                            ],
+                            "type": "string"
+                          }
+                        }
                       }
                     ]
                   },

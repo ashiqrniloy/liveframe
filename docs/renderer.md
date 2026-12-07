@@ -663,6 +663,7 @@ Each event is frozen and has a `type`:
 | `resource-failed` | The app's fetcher threw or rejected, or the surface has no `resources` | `nodeId`, `prop` |
 | `view-rejected` | An implementation's `view.set` value did not fit the kind's `viewState`, or the map's bounds | `nodeId` |
 | `view-dropped` | A stored view-state value did not fit its node's kind, the kind declares none, or the map was over its bound | `nodeId`, `errors` |
+| `upload-rejected` | An upload failed: the resource is not a kept file resource, the surface has no `uploads`, the uploader threw or rejected, or it did not answer a handle of the requested resource | `nodeId` |
 | `focus-missed` | A changed `focus` mark found no element with the node's `domId` in the surface (`no-element`), or the element did not take focus (`not-focusable`) | `nodeId`, `reason` |
 
 Events carry ids, kinds, event names, revisions and `LiveframeError`s, never prop, state or local values, which
@@ -947,6 +948,47 @@ implement(DataTable, ({ view, slot }) => {
   the nodes whose value changed are drawn again. Without `viewState`, the surface keeps the map while it is mounted.
 - `/dom` takes `viewState` and `onViewState` as mount options, `set({ viewState })` passes a new map, and `draw`
   reads `node.view`.
+
+## Upload a file through the app
+
+A primitive that takes a file hands its bytes to the app's uploader and raises the handle it gets back. The bytes
+never pass through widget code, the tree or an intent. Declare a `file` resource in the capabilities (with `accept`
+and `maxBytes`, which the primitive shows and your uploader enforces), an action whose argument is a handle of it,
+and an event that carries `{ handle: "file" }`:
+
+```tsx
+<Surface
+  {...surfaceProps}
+  tree={tree}
+  uploads={async (file, { resource }) => {
+    const answer = await fetch(`/uploads/${resource}`, { method: "POST", body: file }); // as the viewer
+    if (!answer.ok) throw new Error("Upload failed");
+    return answer.json(); // { $handle, of: resource }
+  }}
+/>;
+
+implement(FilePicker, ({ upload, emit, props }) => (
+  <FileTrigger
+    acceptedFileTypes={props.accept}
+    onSelect={(files) => {
+      const [file] = files ?? [];
+      if (file) upload(file, { resource: "documents.upload" }).then((handle) => emit("onUpload", handle), showError);
+    }}
+  />
+));
+```
+
+- `upload(file, { resource })` resolves only a handle whose `of` is `resource`. A resource that is not a kept file
+  resource of the manifest, a surface without `uploads`, an uploader that throws, or any other answer rejects with
+  `RendererError` and raises `upload-rejected`, which carries neither the file nor your error text.
+- The tree binds the event into the action: `{ onUpload: { type: "action", name: "documents.attach", args: {},
+  bind: "file" } }`. `emit` refuses a value that is not a handle of a kept file resource (`emit-rejected`,
+  `invalid-value`).
+- The host trusts the handle only after your `verifyHandle` ([host guide](host.md#handle-an-intent)): check that
+  your uploader issued that token to this viewer.
+- Your upload endpoint checks the type and size as the bytes arrive; `accept` and `maxBytes` are not enforced by
+  the library.
+- `/dom` takes `uploads` as a mount option, and `draw` calls `node.upload(file, { resource })`.
 
 ## Text input bounds count code points
 

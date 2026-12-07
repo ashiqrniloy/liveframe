@@ -16,6 +16,7 @@ import {
   conformanceCatalog,
   manifest,
   widened,
+  attachmentsResource,
   withPagedList,
 } from "./conformance-intents.ts";
 import certifiedSystem from "./proof/certified.design-system.json" with { type: "json" };
@@ -234,6 +235,26 @@ function pagedList(node: Node, element: Element | undefined): Element {
   return root;
 }
 
+/** The node each `filePicker` element was last drawn for, so `Upload` raises through the current node. */
+const drawnPickers = new WeakMap<Element, Node>();
+/** Uploads a small text file through the app's uploader on `Upload`, then raises `onUpload` with its handle. */
+function filePicker(node: Node, element: Element | undefined): Element {
+  const root = (element as HTMLElement | undefined) ?? document.createElement("div");
+  drawnPickers.set(root, node);
+  if (element) return element;
+  styled(root, node, "");
+  const trigger = Object.assign(document.createElement("button"), { type: "button", textContent: "Upload" });
+  trigger.addEventListener("click", () => {
+    const current = drawnPickers.get(root);
+    current?.upload(new Blob(["conformance"], { type: "text/plain" }), { resource: attachmentsResource }).then(
+      (handle) => current.emit("onUpload", handle),
+      () => {},
+    );
+  });
+  root.append(trigger);
+  return root;
+}
+
 export function domImplementations(mode = ""): DomImplementation[] {
   return conformanceCatalog(mode !== "no-rate").definitions.map((definition) =>
     implement<Definition, Record<string, Json>>(
@@ -245,6 +266,7 @@ export function domImplementations(mode = ""): DomImplementation[] {
         if (definition.kind === "button") return button(node, element, mode);
         if (definition.kind === "dialog") return dialog(node, element, mode);
         if (definition.kind === "pagedList") return pagedList(node, element);
+        if (definition.kind === "filePicker") return filePicker(node, element);
         return box(node, element, mode);
       },
       { dispose: (element) => overlays.get(element)?.close() },

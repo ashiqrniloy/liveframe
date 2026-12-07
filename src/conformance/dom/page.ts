@@ -21,6 +21,7 @@ import type { ResourceFetcher, ResourceRequest, SurfaceEvent } from "../../surfa
 import {
   type ConformancePageApi,
   type DrawCall,
+  conformanceUploader,
   FETCHER_SECRET,
   type PageSettings,
   type Styles,
@@ -119,6 +120,8 @@ export function domConformancePage(options: DomPageOptions) {
   const onViewState = (next: Readonly<Record<string, Json>>, { nodeId }: { readonly nodeId: string }) => {
     saved.push({ next: { ...next }, nodeId });
   };
+  const asked: string[] = [];
+  const uploader = conformanceUploader(() => settings, asked);
   const approve = async () => true;
   const fetcher: ResourceFetcher = async (request) => {
     requested.push(request);
@@ -170,6 +173,7 @@ export function domConformancePage(options: DomPageOptions) {
       ...(settings.confirm ? { confirm: approve } : {}),
       ...(settings.pages ? { resources: fetcher } : {}),
       ...(settings.viewState ? { viewState: settings.viewState } : {}),
+      ...(settings.uploads ? { uploads: uploader } : {}),
       onViewState,
       onEvent: (event) => {
         events.push(event);
@@ -204,11 +208,13 @@ export function domConformancePage(options: DomPageOptions) {
       settings = { ...next };
       requested = [];
       saved = [];
+      asked.length = 0;
       surface?.dispose();
       surface = undefined;
     },
     requests: () => structuredClone(requested),
     views: () => structuredClone(saved),
+    uploads: () => [...asked],
     release() {
       const pending = held;
       held = [];

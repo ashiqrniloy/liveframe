@@ -1,7 +1,7 @@
 // Browser half of `conformance-dom-browser.test.ts`: the app-owned page for `/conformance/dom`.
 import { domConformancePage } from "../../conformance/dom/index.ts";
 import { domImplementations, domPageOptions, forwarded } from "./conformance-dom.ts";
-import { archiveAction, conformanceCatalog, removeAction } from "./conformance-intents.ts";
+import { archiveAction, attachAction, conformanceCatalog, removeAction } from "./conformance-intents.ts";
 
 const compoundAction = "tasks.claim";
 const fromLocalAction = "tasks.escalate";
@@ -35,6 +35,13 @@ if (mode === "page-intent")
       origin: { surfaceId: "resources", revision: 1, nodeId: "root/rows", event: "onPage" },
     })),
   ];
+// Upload subjects: one that hides a rejected upload from `onEvent`, and one that loses the uploaded handle's intent.
+if (mode === "hide-upload-rejected") {
+  const events = page.events;
+  page.events = () => events().filter((e) => e.type !== "upload-rejected");
+}
+if (mode === "lose-upload")
+  page.emissions = () => emissions().filter((e) => !(e.intent.type === "action" && e.intent.name === attachAction));
 // Broken pages: each changes what the host channel receives, or what the page draws, as a renderer with that
 // defect would.
 if (mode === "forward-local") page.emissions = () => [...emissions(), ...structuredClone(forwarded)] as never;
