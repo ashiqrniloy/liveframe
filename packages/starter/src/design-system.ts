@@ -326,6 +326,65 @@ set("table.*.caption", { rest: { textColor: "text.muted", typography: "caption",
 set("tableRow.*.root", { rest: { borderColor: "border.subtle", borderBottomWidth: "border.hairline" } });
 set("tableCell.*.root", { rest: { typography: "body", paddingX: "space.3", paddingY: "space.2" } });
 
+// Rows are opaque, so a pinned cell, which inherits its row's paint, hides what scrolls under it.
+set("dataTable.*.root", { rest: { textColor: "text.primary", typography: "body", gap: "space.1" } });
+set("dataTable.*.viewport", {
+  rest: { borderColor: "border.strong", borderWidth: "border.hairline", borderRadius: "radius.control" },
+});
+set("dataTable.*.column", {
+  rest: {
+    backgroundColor: "surface.raised",
+    textColor: "text.primary",
+    borderColor: "border.strong",
+    borderBottomWidth: "border.hairline",
+    paddingX: "space.3",
+    paddingY: "space.2",
+    typography: "label",
+  },
+  hover: { backgroundColor: "surface.hover" },
+  focus: { ...focus, outlineOffset: px(-2) },
+});
+set("dataTable.*.resizer", {
+  rest: { backgroundColor: "border.subtle" },
+  hover: { backgroundColor: "accent.fill" },
+  // The ring is drawn around the resizer, against the header it sits on.
+  focus: { ...focus, backgroundColor: "surface.raised" },
+});
+set("dataTable.*.row", {
+  rest: { backgroundColor: "surface.base" },
+  alternate: { backgroundColor: "surface.well" },
+  hover: { backgroundColor: "surface.hover" },
+  focus: { ...focus, outlineOffset: px(-2) },
+  selected: { backgroundColor: "surface.selected" },
+});
+// Stripes, not rules, part the rows: a rule in a grid would be a control boundary, held to 3:1.
+set("dataTable.*.cell", { rest: { typography: "body", paddingX: "space.3", paddingY: "space.2" } });
+set("dataTable.*.check", {
+  rest: { ...mark, textColor: "text.primary" },
+  selected: selectedMark,
+});
+set("dataTable.*.status", { rest: { textColor: "text.muted", typography: "caption" } });
+
+set("meter.*.root", { rest: { textColor: "text.primary", typography: "label", gap: "space.1" } });
+set("meter.*.label", { rest: empty });
+set("meter.*.output", { rest: { textColor: "text.muted", typography: "mono" } });
+set("meter.*.track", { rest: { backgroundColor: "surface.well", borderRadius: "radius.pill" } });
+set("meter.*.fill", {
+  rest: { backgroundColor: "diagnostic.success", borderRadius: "radius.pill", ...motion },
+  invalid: { backgroundColor: "diagnostic.warning" },
+});
+
+set("upload.*.root", { rest: { gap: "space.1" } });
+set("upload.*.trigger", {
+  rest: control,
+  hover: { backgroundColor: "surface.hover" },
+  active: { backgroundColor: "surface.active" },
+  focus,
+  disabled: disabledControl,
+});
+set("upload.*.hint", { rest: { textColor: "text.muted", typography: "caption" } });
+set("upload.*.status", { rest: { textColor: "text.primary", typography: "caption" } });
+
 set("menu.*.root", { rest: empty });
 set("menu.*.trigger", {
   rest: { ...control, textColor: "text.primary", borderColor: "border.strong" },

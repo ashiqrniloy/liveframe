@@ -2205,6 +2205,401 @@
       "defaultVariant": "default"
     },
     {
+      "kind": "dataTable",
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "rows": {
+            "type": "handle",
+            "resource": "collection",
+            "description": "The collection the table pages through; the app issues it per viewer."
+          },
+          "rowKey": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The row member that keys a row for selection: a string of at most 128 characters, or an integer."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "The row member the column draws, as text."
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "sortable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "key",
+                "label"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "sort": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "direction": {
+                "type": "string",
+                "maxLength": 10,
+                "enum": [
+                  "ascending",
+                  "descending"
+                ]
+              }
+            },
+            "required": [
+              "column",
+              "direction"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "selection": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "maxLength": 7,
+                "enum": [
+                  "include",
+                  "exclude"
+                ]
+              },
+              "keys": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "maxItems": 256,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "mode",
+              "keys"
+            ],
+            "additionalProperties": false,
+            "nullable": true,
+            "description": "These row keys, or every row key except these."
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Keeps the first column in view when the table scrolls sideways."
+          }
+        },
+        "required": [
+          "label",
+          "rows",
+          "rowKey",
+          "columns"
+        ],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onSort": {
+          "carries": {
+            "object": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "direction": {
+                  "type": "string",
+                  "maxLength": 10,
+                  "enum": [
+                    "ascending",
+                    "descending"
+                  ]
+                }
+              },
+              "required": [
+                "column",
+                "direction"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "description": "The user sorted by a sortable column; the next revision carries a handle in that order."
+        },
+        "onSelection": {
+          "carries": {
+            "selection": {
+              "items": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "maxItems": 256
+            }
+          },
+          "description": "The selected rows changed; with it bound, rows are selectable."
+        }
+      },
+      "variants": [
+        "default"
+      ],
+      "slots": [
+        "root",
+        "viewport",
+        "column",
+        "resizer",
+        "row",
+        "cell",
+        "check",
+        "status"
+      ],
+      "styleProps": [
+        "padding",
+        "paddingX",
+        "paddingY",
+        "paddingTop",
+        "paddingRight",
+        "paddingBottom",
+        "paddingLeft",
+        "margin",
+        "marginX",
+        "marginY",
+        "marginTop",
+        "marginRight",
+        "marginBottom",
+        "marginLeft",
+        "width",
+        "height",
+        "minWidth",
+        "maxWidth",
+        "grow",
+        "shrink",
+        "basis",
+        "position",
+        "insetTop",
+        "insetBottom",
+        "minHeight",
+        "maxHeight"
+      ],
+      "a11y": {
+        "role": "grid",
+        "name": "label"
+      },
+      "viewState": {
+        "type": "object",
+        "properties": {
+          "widths": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 40,
+              "maximum": 2000
+            },
+            "maxItems": 64
+          }
+        },
+        "required": [
+          "widths"
+        ],
+        "additionalProperties": false
+      },
+      "description": "A grid over a collection handle: it reads pages as the user scrolls, sorts, selects and resizes.",
+      "defaultVariant": "default"
+    },
+    {
+      "kind": "meter",
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "value": {
+            "type": "number"
+          },
+          "minimum": {
+            "type": "number",
+            "description": "Default 0."
+          },
+          "maximum": {
+            "type": "number",
+            "description": "Default 100; at or below `minimum`, the range collapses onto it."
+          },
+          "low": {
+            "type": "number"
+          },
+          "high": {
+            "type": "number"
+          },
+          "optimum": {
+            "type": "number",
+            "description": "With `low` or `high`, a value outside the optimum's region is marked invalid."
+          },
+          "valueText": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {},
+      "variants": [
+        "default"
+      ],
+      "slots": [
+        "root",
+        "label",
+        "output",
+        "track",
+        "fill"
+      ],
+      "styleProps": [
+        "padding",
+        "paddingX",
+        "paddingY",
+        "paddingTop",
+        "paddingRight",
+        "paddingBottom",
+        "paddingLeft",
+        "margin",
+        "marginX",
+        "marginY",
+        "marginTop",
+        "marginRight",
+        "marginBottom",
+        "marginLeft",
+        "width",
+        "height",
+        "minWidth",
+        "maxWidth",
+        "grow",
+        "shrink",
+        "basis",
+        "position",
+        "insetTop",
+        "insetBottom"
+      ],
+      "a11y": {
+        "role": "meter",
+        "name": "label"
+      },
+      "description": "A measurement in a known range, such as storage used; for task progress use `progress`.",
+      "defaultVariant": "default"
+    },
+    {
+      "kind": "upload",
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "resource": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "The file resource the app uploads into."
+          },
+          "accept": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 32,
+            "description": "Media types or extensions, shown to the user."
+          },
+          "maxBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1099511627776,
+            "description": "The largest file, shown to the user."
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "resource"
+        ],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onUpload": {
+          "carries": {
+            "handle": "file"
+          },
+          "description": "The app's uploader stored a file; carries its handle."
+        }
+      },
+      "variants": [
+        "default"
+      ],
+      "slots": [
+        "root",
+        "trigger",
+        "hint",
+        "status"
+      ],
+      "styleProps": [
+        "padding",
+        "paddingX",
+        "paddingY",
+        "paddingTop",
+        "paddingRight",
+        "paddingBottom",
+        "paddingLeft",
+        "margin",
+        "marginX",
+        "marginY",
+        "marginTop",
+        "marginRight",
+        "marginBottom",
+        "marginLeft",
+        "width",
+        "height",
+        "minWidth",
+        "maxWidth",
+        "grow",
+        "shrink",
+        "basis",
+        "position",
+        "insetTop",
+        "insetBottom"
+      ],
+      "a11y": {
+        "role": "group",
+        "name": "label"
+      },
+      "description": "A file picker that hands the file to the app's uploader and raises the handle it answers.",
+      "defaultVariant": "default"
+    },
+    {
       "kind": "menu",
       "props": {
         "type": "object",

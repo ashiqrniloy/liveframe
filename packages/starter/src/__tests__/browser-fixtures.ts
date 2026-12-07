@@ -1,7 +1,7 @@
-import type { TreeIntent, UiNode, UiTree } from "@arnilo/liveframe";
+import type { Json, TreeIntent, UiNode, UiTree } from "@arnilo/liveframe";
 import type { BrowserFixtures } from "@arnilo/liveframe/conformance/react";
 import type { Locator, Page } from "playwright";
-import { notify, tree } from "./host.ts";
+import { dataTableNode, notify, rowsHandle, tree, uploadNode } from "./host.ts";
 
 const text = (id: string, label: string): UiNode => ({ id, kind: "text", props: { text: label } });
 const press = (id: string, label: string): UiNode => ({
@@ -216,6 +216,84 @@ function controlStateFixtures(): NonNullable<BrowserFixtures["states"]> {
   );
 }
 
+/** A page of `app.rows` that always has another after it, so a `dataTable` reads on as it scrolls. */
+export const rowsPage = {
+  rows: [
+    { id: "t1", title: "First row", owner: "Ada" },
+    { id: "t2", title: "Second row", owner: "Grace" },
+    { id: "t3", title: "Third row" },
+  ],
+  next: "more",
+} satisfies Json;
+
+/**
+ * Mounts `input` again under the scope the page draws now, with the page's fetcher answering `rowsPage`: a state or
+ * intent fixture is mounted with no fetcher, and a row exists only once a page arrives. A placeholder surface between
+ * the two mounts replaces the surface, so the table reads afresh and `input` keeps its revision.
+ */
+async function withRows(page: Page, input: UiTree) {
+  await page.evaluate(
+    ({ serialized, placeholder, answer }) => {
+      const scope = document.querySelector("[data-lf-conformance] > .lf_surface");
+      const [theme, themeVersion] = (scope?.getAttribute("data-lf-theme") ?? "").split("@");
+      const [system, systemVersion] = (scope?.getAttribute("data-lf-ds") ?? "").split("@");
+      if (!theme || !themeVersion || !system || !systemVersion) throw new Error("Missing fixture scope");
+      const styles = {
+        theme: { id: theme, version: themeVersion },
+        designSystem: { id: system, version: systemVersion },
+      };
+      window.liveframeConformance.configure({ pages: { answer: JSON.parse(answer) } });
+      window.liveframeConformance.mount(JSON.parse(placeholder), styles);
+      window.liveframeConformance.mount(JSON.parse(serialized), styles);
+    },
+    {
+      serialized: JSON.stringify(input),
+      placeholder: JSON.stringify(tree("starter-placeholder", text("root", "Loading"))),
+      answer: JSON.stringify(rowsPage),
+    },
+  );
+  await page.locator(".lf_dataTable_default_row").first().waitFor();
+}
+
+/** The `dataTable`, `meter` and `upload` states: a row exists only once the page's fetcher answers. */
+function dataStateFixtures(): NonNullable<BrowserFixtures["states"]> {
+  const table = (props: UiNode["props"] = {}) => dataTableNode("root", props);
+  const row = first(".lf_dataTable_default_row");
+  const rows =
+    (input: UiTree, then?: (page: Page) => Promise<unknown>) =>
+    async (page: Page): Promise<unknown> => {
+      await withRows(page, input);
+      return then?.(page);
+    };
+  const trigger = first(".lf_upload_default_trigger");
+  const upload = (disabled = false): UiNode => {
+    const node = uploadNode("root");
+    return { ...node, props: { ...node.props, disabled } };
+  };
+  const entries: [string, UiNode, (page: Page) => Locator, ((input: UiTree) => (page: Page) => Promise<unknown>)?][] = [
+    // A kind's state is reached on one of the slots its recipe styles: here the row, which needs a page.
+    ["dataTable.default.hover", table(), row, (input) => rows(input, (page) => row(page).hover())],
+    ["dataTable.default.focus", table(), row, (input) => rows(input, keyboardFocus(row))],
+    ["dataTable.default.selected", table({ selection: { mode: "include", keys: ["t1"] } }), row, rows],
+    // 90 lies above `high`, and the optimum 10 below `low`: the far region.
+    [
+      "meter.default.invalid",
+      { id: "root", kind: "meter", props: { label: "Load", value: 90, low: 20, high: 80, optimum: 10 } },
+      first(".lf_meter_default_fill"),
+    ],
+    ["upload.default.hover", upload(), trigger],
+    ["upload.default.active", upload(), trigger],
+    ["upload.default.focus", upload(), trigger, () => keyboardFocus(trigger)],
+    ["upload.default.disabled", upload(true), trigger],
+  ];
+  return Object.fromEntries(
+    entries.map(([key, root, target, drive]) => {
+      const input = tree(`state-${key}`, root);
+      return [key, { tree: input, target, ...(drive ? { drive: drive(input) } : {}) }];
+    }),
+  );
+}
+
 const screen = (surfaceId: string, children: UiNode[]) =>
   tree(surfaceId, { id: "root", kind: "stack", props: {}, children });
 const button = (id: string, label: string, onPress: TreeIntent): UiNode => ({
@@ -227,6 +305,34 @@ const button = (id: string, label: string, onPress: TreeIntent): UiNode => ({
 const gated: UiNode = { id: "root/shown", kind: "text", props: { text: "Shown" }, when: { $path: "local.open" } };
 const shown = (page: Page) => page.getByText("Shown", { exact: true });
 const click = (name: string) => (page: Page) => page.getByRole("button", { name, exact: true }).click();
+
+/** A `dataTable` that selects into local state, and a button that archives that selection of its rows. */
+const selectionTree = tree("selection", {
+  id: "root",
+  kind: "stack",
+  props: {},
+  children: [
+    dataTableNode("root/rows"),
+    {
+      id: "root/archive",
+      kind: "button",
+      props: { label: "Archive" },
+      events: {
+        onPress: {
+          type: "action",
+          name: "app.archive",
+          args: { rows: rowsHandle },
+          fromLocal: { selection: "picked" },
+        },
+      },
+    },
+  ],
+});
+
+/** The view fixture's tree: a `dataTable` whose column widths are its view state, or `rows` in its place. */
+function viewTree(rows: UiNode = dataTableNode("root/rows"), revision = 1): UiTree {
+  return tree("view", { id: "root", kind: "stack", props: {}, children: [rows] }, revision);
+}
 
 export const fixtures = {
   local: {
@@ -298,7 +404,75 @@ export const fixtures = {
     input: draftBox,
     scroll: (page: Page) => page.getByRole("region", { name: "Results" }),
   },
-  states: { ...stateFixtures(), ...controlStateFixtures() },
+  states: { ...stateFixtures(), ...controlStateFixtures(), ...dataStateFixtures() },
+  // Select every row, clear one, then archive: one action whose selection is "all except t2" (spec §8).
+  selection: {
+    tree: selectionTree,
+    async act(page: Page) {
+      await withRows(page, selectionTree);
+      // The boxes are visually hidden inputs: the pointer presses their labels.
+      await page.locator("thead .lf_dataTable_default_check").click();
+      await page
+        .getByRole("row")
+        .filter({ hasText: "Second row" })
+        .first()
+        .locator(".lf_dataTable_default_check")
+        .click();
+      await click("Archive")(page);
+    },
+    intents: [
+      {
+        type: "action",
+        name: "app.archive",
+        args: { rows: rowsHandle, selection: { mode: "exclude", keys: ["t2"] } },
+      },
+    ],
+  },
+  resources: {
+    tree: tree("resources", { id: "root", kind: "stack", props: {}, children: [dataTableNode("root/rows")] }),
+    // Scrolled to its end, the table reads the next page.
+    read: (page: Page) =>
+      page.locator(".lf_dataTable_default_viewport").evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      }),
+    page: rowsPage,
+    rows: (page: Page) => page.getByRole("row").filter({ hasText: "First row" }),
+  },
+  view: {
+    tree: viewTree(),
+    // A pointer drag on the first column's resizer: React Aria reports every column's width when it ends.
+    async write(page: Page) {
+      const box = await page.locator(".lf_dataTable_default_resizer").first().boundingBox();
+      if (!box) throw new Error("Missing the column resizer");
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 30, y, { steps: 4 });
+      await page.mouse.move(x + 60, y, { steps: 4 });
+      await page.mouse.up();
+    },
+    stored: { widths: [240, 160] },
+    shows: async (page: Page, value: Json) => {
+      // The data columns: the selection column has no resizer.
+      const drawn = await page
+        .locator(".lf_dataTable_default_column:has(.lf_dataTable_default_resizer)")
+        .evaluateAll((columns) => columns.map((column) => column.getBoundingClientRect().width));
+      const widths = (value as { widths: number[] }).widths;
+      return widths.length === drawn.length && widths.every((width, i) => Math.abs(width - (drawn[i] ?? 0)) <= 1);
+    },
+    // The same node id, now a `text`, which declares no view state.
+    changed: viewTree({ id: "root/rows", kind: "text", props: { text: "Tasks" } }, 2),
+  },
+  upload: {
+    tree: tree("upload", { id: "root", kind: "stack", props: {}, children: [uploadNode("root/attach")] }),
+    act: (page: Page) =>
+      page.locator(".lf_upload_default_root input[type=file]").setInputFiles({
+        name: "report.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.4\n"),
+      }),
+  },
   overlayKinds: ["dialog"],
   overlays: [
     {

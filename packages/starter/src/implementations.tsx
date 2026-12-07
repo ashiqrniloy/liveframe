@@ -4,6 +4,7 @@ import { type CSSProperties, createElement, type FormEvent, type ReactNode, useE
 import * as Aria from "react-aria-components";
 import { content, TableCellView, TableRowView, tableCell, tableRow } from "./content.tsx";
 import { controls, RadioView, radio } from "./controls.tsx";
+import { dataTable } from "./data-table.tsx";
 import {
   Box,
   Button,
@@ -562,6 +563,7 @@ export const implementations: Implementation[] = [
   )),
   ...controls,
   ...content,
+  dataTable,
 ];
 
 /** `starter.ui@1`'s implementations whose definitions `starter.ui@2` narrows, each with its `@2` binding. */

@@ -7,6 +7,7 @@ import { designSystem } from "../design-system.ts";
 import { implementationsV2 } from "../implementations.tsx";
 import { primitiveCss } from "../styles.ts";
 import { themes } from "../themes.ts";
+import { fixtures } from "./browser-fixtures.ts";
 import { capabilities, examples, manifest, pageOptions, serverExamples } from "./host.ts";
 
 function register(name: string, cases: { name: string; run(): Promise<void>; timeout?: number | undefined }[]) {
@@ -24,6 +25,20 @@ register(
   designSystemSuite({ catalog, themes, designSystems: [designSystem], sheets: [primitiveCss], contrast: true }),
 );
 register("starter_passes_renderer_server_suite", rendererSuite({ ...pageOptions, examples: serverExamples }));
+
+// Plan 051 T7: the suites above draw the 0.5 kinds, and the browser suite has the fixtures their cases need.
+test("starter_passes_every_suite_with_the_new_kinds", () => {
+  const kinds = new Set<string>();
+  const walk = (node: { kind: string; children?: readonly { kind: string }[] | undefined }): void => {
+    kinds.add(node.kind);
+    for (const child of node.children ?? []) walk(child);
+  };
+  for (const example of [...examples, ...serverExamples]) walk(example.root);
+  for (const kind of ["dataTable", "meter", "upload"]) expect(kinds.has(kind)).toBe(true);
+  expect(Object.keys(fixtures)).toEqual(expect.arrayContaining(["resources", "view", "upload", "selection"]));
+  for (const key of ["dataTable.default.selected", "meter.default.invalid", "upload.default.focus"])
+    expect(Object.hasOwn(fixtures.states, key)).toBe(true);
+});
 
 // docs/migration-0.4.md "Action needed": a 0.3.x design system for `starter.ui@1` lacks exactly these two.
 test("design_system_without_the_0_4_additions_fails_with_the_two_documented_errors", () => {
@@ -81,6 +96,30 @@ test("design_system_without_the_0_4_content_kinds_fails_at_their_rest_recipes", 
       "tableCell.root",
     ].map((key) => ["incomplete-design-system", key]),
   );
+});
+
+// docs/migration-0.5.md "Other changes to check": the 0.5 kinds need a rest recipe per slot, and the two that raise
+// events a focus overlay.
+test("design_system_without_the_0_5_kinds_fails_at_their_recipes", () => {
+  const added = ["dataTable", "meter", "upload"];
+  const recipes = Object.fromEntries(
+    Object.entries(designSystem.recipes).filter(([key]) => !added.includes(key.slice(0, key.indexOf(".")))),
+  );
+  const result = validateDesignSystem({ ...designSystem, recipes }, { catalog, registry: {} });
+  expect(result.ok).toBe(false);
+  if (result.ok) return;
+  const slots = {
+    dataTable: ["root", "viewport", "column", "resizer", "row", "cell", "check", "status"],
+    meter: ["root", "label", "output", "track", "fill"],
+    upload: ["root", "trigger", "hint", "status"],
+  };
+  const expected = [
+    ...Object.entries(slots).flatMap(([kind, names]) => names.map((slot) => `/recipes/${kind}.default.${slot}.rest`)),
+    "/recipes/dataTable.default.root.focus",
+    "/recipes/upload.default.root.focus",
+  ];
+  expect(result.errors.every((error) => error.kind === "incomplete-design-system")).toBe(true);
+  expect(result.errors.map((error) => error.pointer).sort()).toEqual(expected.sort());
 });
 
 // starter.ui@2 (decision-logs/2026-11-24-2209-release-0-5-0-scope.md): the same kinds, narrower props.

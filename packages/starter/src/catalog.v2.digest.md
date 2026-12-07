@@ -312,6 +312,33 @@ One cell of a `tableRow`; `header` makes it a column or row header.
 - parents: only directly inside tableRow; never the root
 - style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom, insetLeft, insetRight, layer, surface, textAlign
 
+### dataTable
+
+A grid over a collection handle: it reads pages as the user scrolls, sorts, selects and resizes.
+
+- props: columns: {key: string≤64 (The row member the column draws, as text.); label: string≤80; sortable?: boolean}[1..64]; label: string≤80; pinned?: boolean (Keeps the first column in view when the table scrolls sideways.); rowKey: string≤64 (The row member that keys a row for selection: a string of at most 128 characters, or an integer.); rows: handle<collection> (The collection the table pages through; the app issues it per viewer.); selection?: {keys: string≤128[≤256 unique]; mode: include|exclude}|null (These row keys, or every row key except these.); sort?: {column: string≤64; direction: ascending|descending}|null
+- events: onSelection(selection of string≤128[≤256 unique]), onSort({column: string≤64; direction: ascending|descending})
+- children: none
+- view state (per viewer; not a prop): {widths: (integer 40..2000)[≤64]}
+- style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom, minHeight, maxHeight
+
+### meter
+
+A measurement in a known range, such as storage used; for task progress use `progress`.
+
+- props: high?: number; label: string≤80; low?: number; maximum?: number (Default 100; at or below `minimum`, the range collapses onto it.); minimum?: number (Default 0.); optimum?: number (With `low` or `high`, a value outside the optimum's region is marked invalid.); value: number; valueText?: string≤80
+- children: none
+- style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom
+
+### upload
+
+A file picker that hands the file to the app's uploader and raises the handle it answers.
+
+- props: accept?: string≤128[≤32] (Media types or extensions, shown to the user.); disabled?: boolean; label: string≤80; maxBytes?: integer 1..1099511627776 (The largest file, shown to the user.); resource: string≤128 (The file resource the app uploads into.)
+- events: onUpload(handle<file>)
+- children: none
+- style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom
+
 ### menu
 
 A button that opens a list of menu items.

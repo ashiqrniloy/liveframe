@@ -18,6 +18,8 @@ const primitives = [
   ...controls,
   // 0.4.0: the content the browser must lay out itself (plan 039 design T.1–T.6).
   ...content,
+  // 0.5.0: a grid over a collection handle, a measurement and a file picker (plan 051 design T.1–T.4).
+  ...["dataTable", "meter", "upload"],
 ];
 
 test("starter_has_only_generic_primitives", () => {
@@ -50,6 +52,15 @@ test("adding_the_content_kinds_is_a_minor_catalog_change", () => {
   const before: Catalog = {
     ...catalog,
     definitions: catalog.definitions.filter((definition) => !content.includes(definition.kind)),
+  };
+  expect(classifyCatalogChange(before, catalog).level).toBe("minor");
+});
+
+test("adding_the_0_5_kinds_is_a_minor_catalog_change", () => {
+  const added = ["dataTable", "meter", "upload"];
+  const before: Catalog = {
+    ...catalog,
+    definitions: catalog.definitions.filter((definition) => !added.includes(definition.kind)),
   };
   expect(classifyCatalogChange(before, catalog).level).toBe("minor");
 });

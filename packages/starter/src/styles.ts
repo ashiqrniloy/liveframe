@@ -65,6 +65,25 @@ export const primitiveCss = `
 .lf_table_default_root{border-collapse:collapse;width:100%}
 .lf_table_default_caption{text-align:start}
 .lf_tableCell_default_root{text-align:start;vertical-align:top}
+.lf_dataTable_default_root{display:flex;flex-direction:column;max-height:24rem;min-height:0}
+.lf_dataTable_default_viewport{flex:1 1 auto;min-height:0;overflow:auto;overflow-anchor:none}
+.lf_dataTable_default_viewport table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}
+.lf_dataTable_default_column{position:sticky;top:0;z-index:2;text-align:start;white-space:nowrap}
+.lf_dataTable_default_cell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none}
+.lf_dataTable_default_row{outline:none;cursor:default}
+[data-pinned] .lf_dataTable_default_column:first-child{inset-inline-start:0;z-index:3}
+[data-pinned] .lf_dataTable_default_cell:first-child{position:sticky;inset-inline-start:0;z-index:1;background-color:inherit}
+.starter-data-column{display:flex;align-items:center;gap:0.35em;min-width:0}
+.starter-data-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lf_dataTable_default_resizer{flex:none;width:2px;align-self:stretch;cursor:col-resize;touch-action:none}
+.lf_dataTable_default_check{display:inline-flex;align-items:center;justify-content:center;width:1.1em;height:1.1em;line-height:1}
+.lf_dataTable_default_status:empty{display:none}
+.lf_meter_default_root,.lf_upload_default_root{display:flex;flex-direction:column}
+.lf_meter_default_root{display:grid;grid-template-columns:1fr auto}
+.lf_meter_default_track{grid-column:1/-1;display:block;position:relative;height:0.375rem;overflow:hidden}
+.lf_meter_default_fill{position:absolute;inset-block:0;inset-inline-start:0}
+.lf_upload_default_root{align-items:flex-start;margin:0;padding:0;border:0;min-inline-size:0}
+.lf_upload_default_status:empty{display:none}
 `;
 
 /**

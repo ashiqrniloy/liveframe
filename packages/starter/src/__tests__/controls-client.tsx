@@ -33,6 +33,8 @@ function mount(json: string, themeIndex = 0) {
         onIntent={(intent) => {
           intents.push(intent);
         }}
+        // The app's uploader: it stores nothing here, and answers a handle of the resource asked for.
+        uploads={async (_file, { resource }) => ({ $handle: "uploaded-1", of: resource })}
       />,
     ),
   );

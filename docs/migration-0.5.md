@@ -496,6 +496,13 @@ These are not registered breaks, but code that relied on the old behaviour notic
   receives `{ type: "intent-failed", nodeId, event }`, which carries neither the intent nor the error. A `switch`
   over `event.type` that ends in an exhaustive `never` check no longer compiles: add a case for it. The
   `emit-rejected` reason gains `no-confirm` ([a confirm-required action needs `confirm`](#a-confirm-required-action-needs-confirm)).
+- **The starter gains `dataTable`, `meter` and `upload`.** Both `starter.ui@1` and `starter.ui@2` add the three
+  kinds as a minor catalog change, so stored trees stay valid. A custom design system for a starter catalog needs a
+  `rest` recipe for each of their slots, `dataTable.*.{root,viewport,column,resizer,row,cell,check,status}`,
+  `meter.*.{root,label,output,track,fill}` and `upload.*.{root,trigger,hint,status}`, and a `focus` overlay on a
+  slot of `dataTable` and of `upload`, which raise events; until then `validateDesignSystem` reports each missing key
+  as `incomplete-design-system`. A host that serves `styles()` or `primitiveCss` needs nothing more; one that copied
+  the 0.4 sheet adds the new rules (see the starter's README).
 - **`alternate` is a library state.** It styles even rows (`:nth-child(even)` on the kind's root) and sits directly
   after `rest`. A catalog whose `vocabulary.states` lists its own `alternate` is now `invalid-document`: rename
   that state, and the recipe keys that name it, before upgrading, then run `liveframe check` on the stored catalogs

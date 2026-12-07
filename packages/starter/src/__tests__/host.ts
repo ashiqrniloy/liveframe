@@ -1,5 +1,6 @@
 import {
   type Capabilities,
+  selectionSchema,
   type UiNode,
   type UiTree,
   validateCapabilities,
@@ -13,14 +14,63 @@ import { themes } from "../themes.ts";
 
 const empty = { type: "object", properties: {}, required: [], additionalProperties: false } as const;
 
-// The starter ships no capabilities: they are the app's. The suites need one action to carry.
+/** The selection form `dataTable`'s `onSelection` carries, built by the one helper every side shares (spec §5). */
+export const rowSelection = selectionSchema({ type: "string", maxLength: 128 }, 256);
+const sortSchema = {
+  type: "object",
+  properties: {
+    column: { type: "string", maxLength: 64 },
+    direction: { type: "string", maxLength: 10, enum: ["ascending", "descending"] },
+  },
+  required: ["column", "direction"],
+  additionalProperties: false,
+} as const;
+
+// The starter ships no capabilities: they are the app's. The suites need one action to carry, a collection for
+// `dataTable` and a file resource for `upload`; the two actions keep the resources in the manifest.
 const checked = validateCapabilities({
   format: "liveframe-capabilities/1",
+  resources: {
+    "app.rows": {
+      resource: "collection",
+      description: "Tasks the viewer can see.",
+      row: {
+        ...empty,
+        properties: {
+          id: { type: "string", maxLength: 64 },
+          title: { type: "string", maxLength: 200 },
+          owner: { type: "string", maxLength: 80 },
+        },
+        required: ["id", "title"],
+      },
+      maxPage: 200,
+    },
+    "app.files": { resource: "file", accept: ["application/pdf", ".pdf"], maxBytes: 1048576 },
+  },
   sources: {},
   actions: {
     "app.notify": {
       description: "Tell the user something.",
       args: { ...empty, properties: { message: { type: "string", maxLength: 200 } } },
+    },
+    "app.archive": {
+      description: "Archive the selected rows of a collection.",
+      args: {
+        ...empty,
+        properties: {
+          rows: { type: "handle", resource: "collection", of: "app.rows" },
+          selection: rowSelection,
+        },
+        required: ["rows", "selection"],
+      },
+    },
+    "app.attach": {
+      description: "Attach an uploaded file.",
+      args: {
+        ...empty,
+        properties: { file: { type: "handle", resource: "file", of: "app.files" } },
+        required: ["file"],
+      },
     },
   },
 });
@@ -37,7 +87,7 @@ export const manifest = {
   context: empty,
   initialState: {},
   sources: {},
-  actions: ["app.notify"],
+  actions: ["app.notify", "app.archive", "app.attach"],
   state: {
     ...empty,
     properties: {
@@ -47,15 +97,17 @@ export const manifest = {
       priority: { type: "string", maxLength: 128 },
       level: { type: "number", minimum: 0, maximum: 100 },
       due: { type: "string", maxLength: 10 },
+      // `dataTable` carries into these.
+      sort: sortSchema,
     },
   },
   // The renderer conformance cases for local state, compound writes and fromLocal read these.
   local: {
     ...empty,
-    properties: { open: { type: "boolean" }, title: { type: "string", maxLength: 100 } },
-    required: ["open", "title"],
+    properties: { open: { type: "boolean" }, title: { type: "string", maxLength: 100 }, picked: rowSelection },
+    required: ["open", "title", "picked"],
   },
-  initialLocal: { open: false, title: "" },
+  initialLocal: { open: false, title: "", picked: { mode: "include", keys: [] } },
 };
 
 // Switching needs a second design system identity; one derived from the starter shows nothing else about it.
@@ -91,6 +143,32 @@ export const tree = (surfaceId: string, root: UiNode, revision = 1): UiTree => (
 });
 export const notify = (message: string, bind?: string) =>
   ({ type: "action", name: "app.notify", args: bind ? {} : { message }, ...(bind ? { bind } : {}) }) as const;
+
+/** A handle the app issued for the viewer; the library never reads inside it. */
+export const rowsHandle = { $handle: "starter-rows-1", of: "app.rows" } as const;
+/** A `dataTable` over `rowsHandle` that sorts into state and selects into local state. */
+export const dataTableNode = (id: string, props: UiNode["props"] = {}): UiNode => ({
+  id,
+  kind: "dataTable",
+  props: {
+    label: "Tasks",
+    rows: rowsHandle,
+    rowKey: "id",
+    columns: [
+      { key: "title", label: "Title", sortable: true },
+      { key: "owner", label: "Owner" },
+    ],
+    ...props,
+  },
+  events: { onSort: { type: "setState", key: "sort" }, onSelection: { type: "setLocal", key: "picked" } },
+});
+/** An `upload` into `app.files`, bound to attach what it uploads. */
+export const uploadNode = (id: string): UiNode => ({
+  id,
+  kind: "upload",
+  props: { label: "Attach", resource: "app.files", accept: ["application/pdf", ".pdf"], maxBytes: 1048576 },
+  events: { onUpload: { type: "action", name: "app.attach", args: {}, bind: "file" } },
+});
 
 const text = (id: string, label: string): UiNode => ({ id, kind: "text", props: { text: label } });
 const part = (kind: string, id: string, props: UiNode["props"], extra: Partial<UiNode> = {}): UiNode => ({
@@ -228,6 +306,9 @@ function nodes(): UiNode[] {
       { children: [withText("tab", "root/tabs/one", { label: "One", value: "one" })] },
     ),
     withText("disclosure", "root/disclosure", { label: "More" }),
+    dataTableNode("root/data", { pinned: true, sort: { column: "title", direction: "ascending" } }),
+    part("meter", "root/meter", { label: "Storage", value: 70, low: 20, high: 80, optimum: 10 }),
+    uploadNode("root/upload"),
   );
   return list;
 }

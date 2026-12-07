@@ -1,8 +1,8 @@
 import { type Implementation, type ImplementationProps, implement } from "@arnilo/liveframe/react";
 import { parseDate } from "@internationalized/date";
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import * as Aria from "react-aria-components";
-import { DateField, Progress, Radio, RadioGroup, Slider } from "./ui.definitions.gen.ts";
+import { DateField, Meter, Progress, Radio, RadioGroup, Slider, Upload } from "./ui.definitions.gen.ts";
 import { useValue } from "./use-value.ts";
 
 /**
@@ -27,6 +27,43 @@ export function calendarDate(value: string | null | undefined) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether a meter's value lies outside the region its `optimum` is in, as `<meter>` defines the regions: below `low`,
+ * between `low` and `high`, above `high`. Without an `optimum`, or with neither bound, no value is out of it.
+ */
+export function outsideOptimum(
+  value: number,
+  bounds: {
+    readonly low?: number | undefined;
+    readonly high?: number | undefined;
+    readonly optimum?: number | undefined;
+  },
+) {
+  const { low, high, optimum } = bounds;
+  if (optimum === undefined || (low === undefined && high === undefined)) return false;
+  const region = (n: number) => (low !== undefined && n < low ? 0 : high !== undefined && n > high ? 2 : 1);
+  return region(value) !== region(optimum);
+}
+
+/** A byte count as a person reads it: `512 B`, `2 KB`, `1.5 MB`, in powers of 1,024. */
+export function byteSize(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${Number(value.toFixed(value < 10 && unit > 0 ? 1 : 0))} ${units[unit]}`;
+}
+
+/** What an upload shows before a file is picked: the types it takes and the largest size, as its props give them. */
+export function uploadHint(accept: readonly string[] | undefined, maxBytes: number | undefined): string {
+  return [accept?.length ? `Accepts ${accept.join(", ")}` : "", maxBytes ? `Up to ${byteSize(maxBytes)}` : ""]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** One radio; `starter.ui@2` binds the same view to its narrowed definition. */
@@ -136,6 +173,70 @@ export const controls: Implementation[] = [
           />
         </span>
       </Aria.ProgressBar>
+    );
+  }),
+  implement(Meter, ({ props, slot, style }) => {
+    const bounds = range(props.minimum, props.maximum, props.value);
+    const value = bounds.value ?? bounds.minimum;
+    return (
+      <Aria.Meter
+        className={slot("root")}
+        style={style}
+        minValue={bounds.minimum}
+        // A collapsed range still needs a span for the meter's percentage; its fill stays empty.
+        maxValue={bounds.empty ? bounds.minimum + 1 : bounds.maximum}
+        value={value}
+        {...(props.valueText === undefined ? {} : { valueLabel: props.valueText })}
+      >
+        {({ valueText }) => (
+          <>
+            <Aria.Label className={slot("label")}>{props.label}</Aria.Label>
+            <span className={slot("output")}>{valueText}</span>
+            <span aria-hidden="true" className={slot("track")}>
+              <span
+                className={slot("fill")}
+                // The region `low`, `high` and `optimum` mark is look, not meaning: the fill's `invalid` recipe draws it.
+                {...(outsideOptimum(value, props) ? { "data-invalid": "" } : {})}
+                style={{ insetInlineEnd: fillEnd(bounds.minimum, bounds.maximum, value) }}
+              />
+            </span>
+          </>
+        )}
+      </Aria.Meter>
+    );
+  }),
+  implement(Upload, function UploadImplementation({ props, slot, style, emit, upload }) {
+    const [status, setStatus] = useState("");
+    const hint = uploadHint(props.accept, props.maxBytes);
+    const send = (files: FileList | null) => {
+      const file = files?.[0];
+      if (!file) return;
+      // The app enforces type and size where the bytes arrive; this only spares the user a doomed upload.
+      if (props.maxBytes !== undefined && file.size > props.maxBytes) {
+        setStatus(`${file.name} is larger than ${byteSize(props.maxBytes)}.`);
+        return;
+      }
+      setStatus(`Uploading ${file.name}…`);
+      upload(file, { resource: props.resource }).then(
+        (handle) => {
+          setStatus(`Uploaded ${file.name}.`);
+          emit("onUpload", handle);
+        },
+        () => setStatus(`${file.name} could not be uploaded.`),
+      );
+    };
+    return (
+      <fieldset aria-label={props.label} className={slot("root")} style={style}>
+        <Aria.FileTrigger {...(props.accept ? { acceptedFileTypes: props.accept } : {})} onSelect={send}>
+          <Aria.Button className={`${slot("trigger")} starter-button`} isDisabled={props.disabled ?? false}>
+            {props.label}
+          </Aria.Button>
+        </Aria.FileTrigger>
+        {hint ? <span className={slot("hint")}>{hint}</span> : null}
+        <span role="status" className={slot("status")}>
+          {status}
+        </span>
+      </fieldset>
     );
   }),
   implement(DateField, function DateFieldImplementation({ props, slot, style, emit }) {

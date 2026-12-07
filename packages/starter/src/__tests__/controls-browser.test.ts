@@ -4,7 +4,7 @@ import type { Intent, UiNode } from "@arnilo/liveframe";
 import type { Browser, Page } from "playwright";
 import { browserName, launchBrowser } from "../../../../src/__tests__/fixtures/browser.ts";
 import { styles } from "../styles.ts";
-import { tree } from "./host.ts";
+import { tree, uploadNode } from "./host.ts";
 
 // The 0.4 controls in a real engine: each raises one complete intent of its carried type, and bad input draws safely.
 let server: Bun.Server<undefined>;
@@ -126,4 +126,46 @@ test(`stray_radio_is_contained (${browserName})`, async () => {
   await page.getByText("Unavailable").waitFor();
   expect(await page.getByText("Beside").isVisible()).toBe(true);
   expect(await page.getByRole("radio").count()).toBe(0);
+});
+
+test(`meter_exposes_its_range_to_assistive_technology (${browserName})`, async () => {
+  await show({
+    id: "root/meter",
+    kind: "meter",
+    props: { label: "Storage", value: 70, minimum: 0, maximum: 200, valueText: "70 of 200 GB" },
+  });
+  const meter = page.getByRole("meter", { name: "Storage" });
+  expect(await meter.getAttribute("aria-valuenow")).toBe("70");
+  expect(await meter.getAttribute("aria-valuemin")).toBe("0");
+  expect(await meter.getAttribute("aria-valuemax")).toBe("200");
+  expect(await meter.getAttribute("aria-valuetext")).toBe("70 of 200 GB");
+  // A meter is not progress: no progressbar role, and it raises nothing.
+  expect(await page.getByRole("progressbar").count()).toBe(0);
+  expect(await intents()).toEqual([]);
+  // A value in a region other than the optimum's marks the fill; one in the same region does not.
+  const fill = page.locator(".lf_meter_default_fill");
+  await show({ id: "root/meter", kind: "meter", props: { label: "Load", value: 90, high: 80, optimum: 10 } });
+  expect(await fill.getAttribute("data-invalid")).toBe("");
+  await show({ id: "root/meter", kind: "meter", props: { label: "Load", value: 30, high: 80, optimum: 10 } });
+  expect(await fill.getAttribute("data-invalid")).toBeNull();
+});
+
+test(`upload_emits_a_file_handle (${browserName})`, async () => {
+  await show(uploadNode("root/upload"));
+  // The types and size it takes are shown before a file is picked.
+  expect(await page.locator(".lf_upload_default_hint").textContent()).toBe(
+    "Accepts application/pdf, .pdf · Up to 1 MB",
+  );
+  const input = page.locator(".lf_upload_default_root input[type=file]");
+  expect(await input.getAttribute("accept")).toBe("application/pdf,.pdf");
+  await input.setInputFiles({ name: "report.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n") });
+  await page.getByText("Uploaded report.pdf.").waitFor();
+  expect(await intents()).toEqual([
+    { type: "action", name: "app.attach", args: { file: { $handle: "uploaded-1", of: "app.files" } } },
+  ]);
+  // A file over `maxBytes` never reaches the uploader.
+  await show(uploadNode("root/upload"));
+  await input.setInputFiles({ name: "big.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(1048577) });
+  await page.getByText("big.pdf is larger than 1 MB.").waitFor();
+  expect(await intents()).toEqual([]);
 });

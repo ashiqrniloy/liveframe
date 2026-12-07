@@ -862,5 +862,109 @@
     "reason": "`position` also accepts `relative` and `basis` also accepts dimensions (`space.*`, `size.*`, `fill`, `ch`/`%`) (the library widened both style props, LF-45).",
     "hostAction": "None.",
     "task": "048 T2, 048 T3"
+  },
+  {
+    "subpath": "./definitions",
+    "name": "DataTable",
+    "change": "added",
+    "reason": "A new kind of `starter.ui@1`, added as a minor catalog change. `dataTable`: a grid over a collection handle that reads pages through the app's fetcher as the user scrolls, sorts and selects (plan 047's selection form) and keeps column widths as view state (LF-37, LF-44).",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./definitions",
+    "name": "Meter",
+    "change": "added",
+    "reason": "A new kind of `starter.ui@1`, added as a minor catalog change. `meter`: a measurement within a known range with a label, distinct from `progress`; `low`, `high` and `optimum` mark a value outside the optimum's region (backlog \"Add a `meter` kind and an interactive table to the starter\").",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./definitions",
+    "name": "Upload",
+    "change": "added",
+    "reason": "A new kind of `starter.ui@1`, added as a minor catalog change. `upload`: a file picker that hands the file to the app's uploader and raises `onUpload` carrying the file handle it answered; it shows `accept` and `maxBytes` before a file is picked (LF-49).",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./ui",
+    "name": "DataTable",
+    "change": "added",
+    "reason": "A new kind of `starter.ui@1`, added as a minor catalog change. `dataTable`: a grid over a collection handle that reads pages through the app's fetcher as the user scrolls, sorts and selects (plan 047's selection form) and keeps column widths as view state (LF-37, LF-44).",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Meter",
+    "change": "added",
+    "reason": "A new kind of `starter.ui@1`, added as a minor catalog change. `meter`: a measurement within a known range with a label, distinct from `progress`; `low`, `high` and `optimum` mark a value outside the optimum's region (backlog \"Add a `meter` kind and an interactive table to the starter\").",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./ui",
+    "name": "Upload",
+    "change": "added",
+    "reason": "A new kind of `starter.ui@1`, added as a minor catalog change. `upload`: a file picker that hands the file to the app's uploader and raises `onUpload` carrying the file handle it answered; it shows `accept` and `maxBytes` before a file is picked (LF-49).",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "DataTable",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, which gains the same kind as `starter.ui@1`. `dataTable`: a grid over a collection handle that reads pages through the app's fetcher as the user scrolls, sorts and selects (plan 047's selection form) and keeps column widths as view state (LF-37, LF-44).",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Meter",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, which gains the same kind as `starter.ui@1`. `meter`: a measurement within a known range with a label, distinct from `progress`; `low`, `high` and `optimum` mark a value outside the optimum's region (backlog \"Add a `meter` kind and an interactive table to the starter\").",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./v2/definitions",
+    "name": "Upload",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, which gains the same kind as `starter.ui@1`. `upload`: a file picker that hands the file to the app's uploader and raises `onUpload` carrying the file handle it answered; it shows `accept` and `maxBytes` before a file is picked (LF-49).",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "DataTable",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, which gains the same kind as `starter.ui@1`. `dataTable`: a grid over a collection handle that reads pages through the app's fetcher as the user scrolls, sorts and selects (plan 047's selection form) and keeps column widths as view state (LF-37, LF-44).",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Meter",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, which gains the same kind as `starter.ui@1`. `meter`: a measurement within a known range with a label, distinct from `progress`; `low`, `high` and `optimum` mark a value outside the optimum's region (backlog \"Add a `meter` kind and an interactive table to the starter\").",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": "./v2/ui",
+    "name": "Upload",
+    "change": "added",
+    "reason": "Part of `starter.ui@2`, which gains the same kind as `starter.ui@1`. `upload`: a file picker that hands the file to the app's uploader and raises `onUpload` carrying the file handle it answered; it shows `accept` and `maxBytes` before a file is picked (LF-49).",
+    "hostAction": "None.",
+    "task": "051 T7"
+  },
+  {
+    "subpath": ".",
+    "name": "primitiveCss",
+    "change": "widened",
+    "reason": "The trusted structural CSS gains rules for `dataTable` (the scroll viewport, sticky header, the pinned first column, row height and resizer), `meter` (track and fill) and `upload` (layout). Existing rules are unchanged.",
+    "hostAction": "None for a host that serves `styles()` or `primitiveCss`. A host that copied the 0.4 sheet adds the new rules to draw the three kinds.",
+    "task": "051 T7"
   }
 ]

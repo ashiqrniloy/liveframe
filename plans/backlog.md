@@ -1142,7 +1142,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Starter (spec §13)
 - Priority: P2
-- Status: scheduled in [plan 051](051-Phase-7-Part-AL-Resource-Handles-View-State-And-Upload.md).
+- Status: closed 2026-12-08 by [plan 051](051-Phase-7-Part-AL-Resource-Handles-View-State-And-Upload.md) Task 7: the starter's `meter` (`role="meter"`, with `low`, `high` and `optimum`) and `dataTable`, a React Aria `Table` over a collection handle with sorting, row selection, grid focus, windowed rows and column widths as view state, in both `starter.ui@1` and `starter.ui@2`; the static `table` triple is unchanged.
 - Source: plans/039-Phase-7-Part-Z-Agent-Generated-UI.md Task 7, plans/evidence/039-impact-analysis.md
 - What: a `meter` kind (a value in a known range, distinct from `progress`) and an interactive `table` with sorting, row selection and grid focus (React Aria `Table`). `progress` and the static `table` triple cover the first 0.4.0 set.
 - Why: both were considered in plan 039's design (T.6) and left out by rule 2 (primitives only, no kind without a clear need); revisit when an adopter asks. (F8)

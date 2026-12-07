@@ -70,7 +70,7 @@ type _ExplicitIntent =
       readonly bind?: never;
       readonly bindAll?: never;
     };
-import type { NodeRef as _NodeRef } from "@arnilo/liveframe";
+import type { Handle as _Handle, NodeRef as _NodeRef } from "@arnilo/liveframe";
 
 /**
  * A generic container. Variants add a plate, rule or callout; `semantics` picks the element.
@@ -1291,6 +1291,166 @@ export const TableCell = primitive<{
   readonly focus?: boolean;
   readonly children?: _Child;
 }>("tableCell");
+
+/**
+ * A grid over a collection handle: it reads pages as the user scrolls, sorts, selects and resizes.
+ */
+export const DataTable = primitive<{
+  readonly label: string;
+  readonly rows: _Handle<"collection">;
+  readonly rowKey: string;
+  readonly columns: ReadonlyArray<{
+    readonly key: string;
+    readonly label: string;
+    readonly sortable?: boolean;
+  }>;
+  readonly sort?: {
+    readonly column: string;
+    readonly direction: "ascending" | "descending";
+  } | null;
+  readonly selection?: {
+    readonly mode: "include" | "exclude";
+    readonly keys: ReadonlyArray<string>;
+  } | null;
+  readonly pinned?: boolean;
+  readonly variant?: "default";
+  readonly padding?: _Responsive<_Space>;
+  readonly paddingX?: _Responsive<_Space>;
+  readonly paddingY?: _Responsive<_Space>;
+  readonly paddingTop?: _Responsive<_Space>;
+  readonly paddingRight?: _Responsive<_Space>;
+  readonly paddingBottom?: _Responsive<_Space>;
+  readonly paddingLeft?: _Responsive<_Space>;
+  readonly margin?: _Responsive<_Space>;
+  readonly marginX?: _Responsive<_Space>;
+  readonly marginY?: _Responsive<_Space>;
+  readonly marginTop?: _Responsive<_Space>;
+  readonly marginRight?: _Responsive<_Space>;
+  readonly marginBottom?: _Responsive<_Space>;
+  readonly marginLeft?: _Responsive<_Space>;
+  readonly width?: _Responsive<_Dimension>;
+  readonly height?: _Responsive<_Dimension>;
+  readonly minWidth?: _Responsive<_Dimension>;
+  readonly maxWidth?: _Responsive<_Dimension>;
+  readonly grow?: _Responsive<number>;
+  readonly shrink?: _Responsive<number>;
+  readonly basis?: _Responsive<_Basis>;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
+  readonly insetTop?: _Responsive<_Space>;
+  readonly insetBottom?: _Responsive<_Space>;
+  readonly minHeight?: _Responsive<_Dimension>;
+  readonly maxHeight?: _Responsive<_Dimension>;
+  readonly onSort?: _Intent | _LocalIntent | _Navigate;
+  readonly onSelection?: _Intent | _LocalIntent | _Navigate;
+  readonly when?: _Expr;
+  readonly bind?: {
+    readonly label?: _Expr;
+    readonly rows?: _Expr;
+    readonly rowKey?: _Expr;
+    readonly columns?: _Expr;
+    readonly sort?: _Expr;
+    readonly selection?: _Expr;
+    readonly pinned?: _Expr;
+  };
+  readonly focus?: boolean;
+}>("dataTable");
+
+/**
+ * A measurement in a known range, such as storage used; for task progress use `progress`.
+ */
+export const Meter = primitive<{
+  readonly label: string;
+  readonly value: number;
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly low?: number;
+  readonly high?: number;
+  readonly optimum?: number;
+  readonly valueText?: string;
+  readonly variant?: "default";
+  readonly padding?: _Responsive<_Space>;
+  readonly paddingX?: _Responsive<_Space>;
+  readonly paddingY?: _Responsive<_Space>;
+  readonly paddingTop?: _Responsive<_Space>;
+  readonly paddingRight?: _Responsive<_Space>;
+  readonly paddingBottom?: _Responsive<_Space>;
+  readonly paddingLeft?: _Responsive<_Space>;
+  readonly margin?: _Responsive<_Space>;
+  readonly marginX?: _Responsive<_Space>;
+  readonly marginY?: _Responsive<_Space>;
+  readonly marginTop?: _Responsive<_Space>;
+  readonly marginRight?: _Responsive<_Space>;
+  readonly marginBottom?: _Responsive<_Space>;
+  readonly marginLeft?: _Responsive<_Space>;
+  readonly width?: _Responsive<_Dimension>;
+  readonly height?: _Responsive<_Dimension>;
+  readonly minWidth?: _Responsive<_Dimension>;
+  readonly maxWidth?: _Responsive<_Dimension>;
+  readonly grow?: _Responsive<number>;
+  readonly shrink?: _Responsive<number>;
+  readonly basis?: _Responsive<_Basis>;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
+  readonly insetTop?: _Responsive<_Space>;
+  readonly insetBottom?: _Responsive<_Space>;
+  readonly when?: _Expr;
+  readonly bind?: {
+    readonly label?: _Expr;
+    readonly value?: _Expr;
+    readonly minimum?: _Expr;
+    readonly maximum?: _Expr;
+    readonly low?: _Expr;
+    readonly high?: _Expr;
+    readonly optimum?: _Expr;
+    readonly valueText?: _Expr;
+  };
+  readonly focus?: boolean;
+}>("meter");
+
+/**
+ * A file picker that hands the file to the app's uploader and raises the handle it answers.
+ */
+export const Upload = primitive<{
+  readonly label: string;
+  readonly resource: string;
+  readonly accept?: ReadonlyArray<string>;
+  readonly maxBytes?: number;
+  readonly disabled?: boolean;
+  readonly variant?: "default";
+  readonly padding?: _Responsive<_Space>;
+  readonly paddingX?: _Responsive<_Space>;
+  readonly paddingY?: _Responsive<_Space>;
+  readonly paddingTop?: _Responsive<_Space>;
+  readonly paddingRight?: _Responsive<_Space>;
+  readonly paddingBottom?: _Responsive<_Space>;
+  readonly paddingLeft?: _Responsive<_Space>;
+  readonly margin?: _Responsive<_Space>;
+  readonly marginX?: _Responsive<_Space>;
+  readonly marginY?: _Responsive<_Space>;
+  readonly marginTop?: _Responsive<_Space>;
+  readonly marginRight?: _Responsive<_Space>;
+  readonly marginBottom?: _Responsive<_Space>;
+  readonly marginLeft?: _Responsive<_Space>;
+  readonly width?: _Responsive<_Dimension>;
+  readonly height?: _Responsive<_Dimension>;
+  readonly minWidth?: _Responsive<_Dimension>;
+  readonly maxWidth?: _Responsive<_Dimension>;
+  readonly grow?: _Responsive<number>;
+  readonly shrink?: _Responsive<number>;
+  readonly basis?: _Responsive<_Basis>;
+  readonly position?: _Responsive<"static" | "relative" | "sticky">;
+  readonly insetTop?: _Responsive<_Space>;
+  readonly insetBottom?: _Responsive<_Space>;
+  readonly onUpload?: _Intent | _LocalIntent | _Navigate;
+  readonly when?: _Expr;
+  readonly bind?: {
+    readonly label?: _Expr;
+    readonly resource?: _Expr;
+    readonly accept?: _Expr;
+    readonly maxBytes?: _Expr;
+    readonly disabled?: _Expr;
+  };
+  readonly focus?: boolean;
+}>("upload");
 
 /**
  * A button that opens a list of menu items.
