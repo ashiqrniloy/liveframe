@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/view-state-nested-object.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/1/viewState/properties/panel"
+      }
+    ]
+  }
+}

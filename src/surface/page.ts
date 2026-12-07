@@ -93,6 +93,24 @@ function copy(value: unknown, pointer: string, depth: number, walk: Walk): Json 
 }
 
 /**
+ * A frozen JSON copy of `value` and its JSON byte count, or the first error when it is not JSON, nests past 64 or
+ * holds more than `maxBytes` (`limit-exceeded` at `""`).
+ */
+export function boundedJson(
+  value: unknown,
+  maxBytes: number,
+):
+  | { readonly ok: true; readonly value: Json; readonly bytes: number }
+  | { readonly ok: false; readonly error: LiveframeError } {
+  const walk: Walk = { left: maxBytes, error: undefined };
+  const copied = copy(value, "", 0, walk);
+  if (walk.left < 0)
+    return { ok: false, error: { kind: "limit-exceeded", pointer: "", message: `Expected at most ${maxBytes} bytes` } };
+  if (copied === undefined) return { ok: false, error: walk.error as LiveframeError };
+  return { ok: true, value: copied, bytes: maxBytes - walk.left };
+}
+
+/**
  * Checks a fetcher's answer (spec §11, P.3): an object of `rows` and optional `next` and `total` only, at most
  * `limit` rows each fitting `row`, `next` 1 to 512 code points, `total` a non-negative safe integer, and at most
  * `pageBytes` of JSON. Returns a frozen copy, so the implementation reads exactly what was checked.

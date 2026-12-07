@@ -166,5 +166,6 @@ export function refusedCore(
     attach: () => () => {},
     fail() {},
     speak: () => () => {},
+    readViewState: () => {},
   };
 }

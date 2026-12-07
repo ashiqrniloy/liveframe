@@ -21,11 +21,12 @@ import {
 } from "../validate/compile.ts";
 import { complete } from "../validate/complete.ts";
 import { carriesCheck } from "../validate/intent.ts";
-import type { SchemaCheck } from "../validate/schema.ts";
+import { compileSchema, type SchemaCheck } from "../validate/schema.ts";
 import { acceptedWithin, type ValidateTreeOptions } from "../validate/tree.ts";
 import { type Announcements, type AnnouncePriority, createAnnouncements, type Speaker } from "./announce.ts";
 import { type Bindings, compileBindings, evaluateBindings, type LocalState } from "./bindings.ts";
 import {
+  boundedJson,
   checkPage,
   DEFAULT_PAGE_BYTES,
   MAX_CURSOR,
@@ -37,6 +38,16 @@ import {
 } from "./page.ts";
 import { RendererError } from "./registry.ts";
 import { shareNodes } from "./share.ts";
+import {
+  emptyViews,
+  entryBytes,
+  MAX_VIEW_BYTES,
+  MAX_VIEW_ENTRIES,
+  readViews,
+  type View,
+  type ViewMap,
+  type ViewState,
+} from "./view.ts";
 
 /** What an event's intent does, as an implementation may read it (`confirm` and `irreversible` come from the action). */
 export type EventMeta = Readonly<{
@@ -80,6 +91,12 @@ export type NodeContext = {
    * `RendererError`.
    */
   resource(prop: string): ResourceReader;
+  /**
+   * The node's view state (spec §11), when its kind declares `viewState`; undefined otherwise. `value` is the stored
+   * value once it fits the kind's schema. `set` validates a whole value, stores it, redraws only this node and calls
+   * `onViewState`; a value that does not fit changes nothing, returns false and raises `view-rejected`.
+   */
+  readonly view: View | undefined;
   /**
    * Present when the node's bindings failed, or a page read for one of its handles was rejected: draw the node
    * fallback instead of the implementation.
@@ -153,6 +170,20 @@ export type SurfaceEvent = Readonly<
       type: "resource-failed";
       nodeId: string;
       prop: string;
+    }
+  | {
+      /** An implementation's view-state write did not fit the kind's `viewState` or the map's bounds; nothing changed. */
+      type: "view-rejected";
+      nodeId: string;
+    }
+  | {
+      /**
+       * A stored view-state value was dropped (spec §11): it did not fit the `viewState` of the kind its node now has,
+       * that kind declares none, or the map crossed 256 entries or 64 KiB. The value itself is not carried.
+       */
+      type: "view-dropped";
+      nodeId: string;
+      errors: readonly LiveframeError[];
     }
   | {
       /** The tree's focus mark could not move focus: `no-element` when the node drew no element with its `domId` in this surface, `not-focusable` when the element did not take focus. */
@@ -237,6 +268,17 @@ export type SurfaceCoreOptions = {
   readonly resources?: ResourceFetcher | undefined;
   /** The most JSON bytes one page may hold: an integer from 1 KiB to 16 MiB, default 1 MiB. Read when used. */
   readonly pageBytes?: number | undefined;
+  /**
+   * The viewer's stored view state by node id (spec §11), at most 256 entries and 64 KiB. Read when the core is made
+   * and on `readViewState()`. Each value is checked when its node is drawn; entries for nodes not in the tree are
+   * kept. Without it, the core keeps the map for its own life.
+   */
+  readonly viewState?: ViewState | undefined;
+  /**
+   * Called with the whole next map, and the node that changed, after each accepted view-state write. The app saves
+   * it; the library has no storage, debounce or timer. Read when used; a throw or a rejected promise is contained.
+   */
+  readonly onViewState?: ((next: ViewState, change: { readonly nodeId: string }) => unknown) | undefined;
 };
 
 export type SurfaceCore = {
@@ -259,6 +301,11 @@ export type SurfaceCore = {
    * is spoken again. Call it once the regions can be heard; the returned function stops and keeps the rest queued.
    */
   speak(speaker: Speaker): () => void;
+  /**
+   * Reads `viewState` again when it is not the map last read or last given to `onViewState` (spec §11): an adapter
+   * calls it when the app supplies a new map. Nodes whose value changed are drawn again; an omitted map is ignored.
+   */
+  readViewState(): void;
 };
 
 /**
@@ -305,6 +352,8 @@ type KindSpec = {
   readonly rates: ReadonlyMap<string, EventRate>;
   /** The props whose schema is a handle form; empty for most kinds. */
   readonly handles: ReadonlySet<string>;
+  /** The compiled `viewState` check; undefined when the kind declares none. */
+  readonly view: SchemaCheck | undefined;
 };
 
 const kindSpecs = new WeakMap<Catalog, ReadonlyMap<string, KindSpec>>();
@@ -331,6 +380,7 @@ function specsFor(catalog: Catalog): ReadonlyMap<string, KindSpec> {
               "type" in schema && schema.type === "handle" ? [prop] : [],
             ),
           ),
+          view: definition.viewState ? compileSchema(definition.viewState) : undefined,
         },
       ]),
     );
@@ -393,6 +443,8 @@ type Entry = {
   readonly readers: ReadonlySet<UiNode>;
   /** The local state this entry was last built or found current under. */
   local: LocalState;
+  /** The view epoch it was built under: a view value changed outside the tree since then (spec §11). */
+  epoch: number;
 };
 
 /** What a node and its subtree read, found once per tree node. */
@@ -494,6 +546,19 @@ type CoreState = {
   readers: Map<string, Map<string, { readonly handle: Json | undefined; readonly reader: ResourceReader }>> | undefined;
   /** Records a rejected page and redraws the node as its fallback. */
   readonly faultPage: (nodeId: string, fault: PageFault) => void;
+  /** View state by node id (spec §11): the app's map as last read, with this surface's writes. */
+  views: ViewMap;
+  /** The `viewState` map last read, or the one last given to `onViewState`: the same object is not read again. */
+  viewSource: unknown;
+  /**
+   * Bumped when view state changes for nodes the tree does not hold, or is dropped or read anew: no recorded build
+   * from before is reused unchecked, so a node object that returns draws its current value.
+   */
+  viewEpoch: number;
+  /** Values found to fit the kind named, so a stored value is checked once per kind. */
+  readonly viewFits: WeakMap<object, string>;
+  /** Validates and stores a node's view state; redraws only that node. */
+  readonly writeView: (node: UiNode, check: SchemaCheck, next: unknown) => boolean;
 };
 
 type PageFault = { readonly prop: string; readonly handle: Json; readonly errors: readonly LiveframeError[] };
@@ -909,6 +974,36 @@ function readerOf(core: CoreState, node: UiNode, handles: ReadonlySet<string>, p
   return reader;
 }
 
+/** Drops a stored view-state value and reports why; the app learns of it through `view-dropped` only. */
+function dropView(core: CoreState, nodeId: string, errors: readonly LiveframeError[]): void {
+  const { views } = core;
+  views.total -= views.bytes.get(nodeId) ?? 0;
+  views.values.delete(nodeId);
+  views.bytes.delete(nodeId);
+  core.viewEpoch++;
+  if (core.options.onEvent) notify(core.options, { type: "view-dropped", nodeId, errors: Object.freeze([...errors]) });
+}
+
+/**
+ * The node's view (spec §11): its stored value once it fits the kind's `viewState`, checked once per value and kind.
+ * A stored value for a kind that declares none, or one that does not fit, is dropped.
+ */
+function viewOf(core: CoreState, node: UiNode, check: SchemaCheck | undefined): View | undefined {
+  const { values } = core.views;
+  let value = values.size ? values.get(node.id) : undefined;
+  if (value !== undefined && !(typeof value === "object" && value !== null && core.viewFits.get(value) === node.kind)) {
+    const errors: LiveframeError[] = [];
+    if (check) check(value, "", { errors, maxErrors: 20 });
+    else errors.push({ kind: "unknown-name", pointer: "", message: `Kind ${node.kind} declares no viewState` });
+    if (errors.length) {
+      dropView(core, node.id, errors);
+      value = undefined;
+    } else core.viewFits.set(value as object, node.kind);
+  }
+  if (!check) return undefined;
+  return Object.freeze({ value, set: (next: Json) => core.writeView(node, check, next) });
+}
+
 /** The context of one node; `emit` reads the surface as it is when the event is raised, not when it was built. */
 function context(
   core: CoreState,
@@ -919,7 +1014,7 @@ function context(
 ): NodeContext {
   const { prefix } = core;
   const { catalog } = core.options;
-  const { definition, eventChecks, rates, handles } = spec(core, node.kind);
+  const { definition, eventChecks, rates, handles, view: viewCheck } = spec(core, node.kind);
   const projected = styleDeclarations(node.style ?? {}, catalog);
   // Validated props are enum members, so the axis values are catalog names, never free strings.
   const axes = definition.axes ? nodeAxisValues(definition, props) : undefined;
@@ -997,6 +1092,7 @@ function context(
       core.announcements.announce(node.id, message, options);
     },
     resource: (prop) => readerOf(core, node, handles, prop),
+    view: viewOf(core, node, viewCheck),
     items,
     fault,
   };
@@ -1053,7 +1149,13 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     pageFaults: undefined,
     readers: undefined,
     faultPage,
+    views: emptyViews(),
+    viewSource: undefined,
+    viewEpoch: 0,
+    viewFits: new WeakMap(),
+    writeView,
   };
+  readViewState();
 
   function bindingsOf(node: UiNode): Bindings | undefined {
     let found = compiled.get(node);
@@ -1170,21 +1272,77 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
    * node is built again as its fallback and every other node keeps its context.
    */
   function faultPage(nodeId: string, fault: PageFault): void {
-    const { tree } = core;
-    if (!tree) return;
+    if (!core.tree) return;
     core.pageFaults ??= new Map();
     core.pageFaults.set(nodeId, fault);
-    const path: UiNode[] = [];
-    const find = (node: UiNode): boolean => {
-      if (node.id === nodeId || node.children?.some(find)) {
-        path.push(node);
-        return true;
-      }
-      return false;
-    };
-    find(tree.root);
-    for (const node of path) entries.delete(node);
+    invalidate(new Set([nodeId]));
     redraw();
+  }
+
+  /**
+   * Drops the recorded builds of the named nodes and their ancestors, so the next build draws them again and every
+   * other node keeps its context. Returns whether any of them is in the tree.
+   */
+  function invalidate(ids: ReadonlySet<string>): boolean {
+    const { tree } = core;
+    if (!tree) return false;
+    // Every child is visited, so each named node and every ancestor of one loses its entry.
+    const visit = (node: UiNode): boolean => {
+      let found = ids.has(node.id);
+      for (const child of node.children ?? []) if (visit(child)) found = true;
+      if (found) entries.delete(node);
+      return found;
+    };
+    return visit(tree.root);
+  }
+
+  /** A view-state write (spec §11): validated and bounded, then stored, drawn and handed to `onViewState`. */
+  function writeView(node: UiNode, check: SchemaCheck, next: unknown): boolean {
+    const { views } = core;
+    const copied = boundedJson(next, MAX_VIEW_BYTES);
+    const before = views.values.get(node.id);
+    const bytes = copied.ok ? entryBytes(node.id, copied.bytes) : 0;
+    const total = views.total - (views.bytes.get(node.id) ?? 0) + bytes;
+    if (
+      !copied.ok ||
+      !check(copied.value, "", { errors: [], maxErrors: 1 }) ||
+      total > MAX_VIEW_BYTES ||
+      (before === undefined && views.values.size >= MAX_VIEW_ENTRIES)
+    ) {
+      if (options.onEvent) notify(options, { type: "view-rejected", nodeId: node.id });
+      return false;
+    }
+    if (before !== undefined && sameJson(before, copied.value)) return true;
+    views.values.set(node.id, copied.value);
+    views.bytes.set(node.id, bytes);
+    views.total = total;
+    if (typeof copied.value === "object" && copied.value !== null) core.viewFits.set(copied.value, node.kind);
+    const record: ViewState = Object.freeze(Object.fromEntries(views.values));
+    core.viewSource = record;
+    if (invalidate(new Set([node.id]))) redraw();
+    else core.viewEpoch++;
+    try {
+      settled(options.onViewState?.(record, Object.freeze({ nodeId: node.id })));
+    } catch {
+      // The app's store must never break rendering.
+    }
+    return true;
+  }
+
+  /** Reads a newly supplied `viewState` map and draws again the nodes whose value changed (spec §11). */
+  function readViewState(): void {
+    const supplied = options.viewState;
+    if (supplied === undefined || supplied === core.viewSource) return;
+    core.viewSource = supplied;
+    const before = core.views.values;
+    core.views = readViews(supplied, (nodeId, errors) => {
+      if (options.onEvent) notify(options, { type: "view-dropped", nodeId, errors });
+    });
+    const after = core.views.values;
+    if (after.size === before.size && [...after].every(([id, value]) => sameJson(before.get(id), value))) return;
+    // Every recorded build is checked again; only nodes whose value changed get a new context.
+    core.viewEpoch++;
+    if (core.tree) redraw();
   }
 
   /** The errors of a rejected page while the node's handle at that prop is unchanged; a changed handle clears it. */
@@ -1269,8 +1427,14 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       !prior.fault &&
       prior.items.length === items.length &&
       prior.items.every((item, i) => item === items[i]) &&
-      sameJson(before?.props, bound);
+      sameJson(before?.props, bound) &&
+      prior.view?.value === storedView(node);
     return same ? prior : context(core, node, bound ?? node.props, items);
+  }
+
+  /** The view-state value stored for a node, fit or not yet checked. */
+  function storedView(node: UiNode): Json | undefined {
+    return core.views.values.size ? core.views.values.get(node.id) : undefined;
   }
 
   /** Each child's context, in order; a child still in place under `previous` keeps the one drawn for it. */
@@ -1300,7 +1464,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
   ): readonly NodeContext[] | undefined {
     if (!previous || previous === node || !node.children?.length) return undefined;
     const last = entries.get(previous);
-    const context = last?.local === local ? last.context : undefined;
+    const context = last?.local === local && last.epoch === core.viewEpoch ? last.context : undefined;
     if (!context || context.fault) return undefined;
     return context.items.length === (previous.children?.length ?? 0) ? context.items : undefined;
   }
@@ -1373,6 +1537,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     const before = entries.get(node);
     if (
       before &&
+      before.epoch === core.viewEpoch &&
       (before.shown === undefined || before.shown === shown) &&
       (before.local === local || before.seen.every((value, i) => value === local[before.reads[i] as string]))
     ) {
@@ -1394,7 +1559,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     }
     const read = bindings?.readsShown ? shown : undefined;
     const seen = reads.map((key) => local[key]);
-    entries.set(node, { reads, seen, context: result, props, shown: read, readers, local });
+    entries.set(node, { reads, seen, context: result, props, shown: read, readers, local, epoch: core.viewEpoch });
     return result;
   }
 
@@ -1553,5 +1718,6 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       if (options.onEvent) notify(options, { type: "implementation-failed", nodeId: node.id, kind: node.kind });
     },
     speak: (speaker) => core.announcements.speak(speaker),
+    readViewState,
   };
 }

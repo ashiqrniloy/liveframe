@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Browser } from "playwright";
-import { ConformanceFailure } from "../conformance/index.ts";
 import { type DomSuiteOptions, domRendererBrowserSuite } from "../conformance/dom/index.ts";
+import { ConformanceFailure } from "../conformance/index.ts";
 import { launchBrowser } from "./fixtures/browser.ts";
 import { examples, fixtures, overlayFixtures, textFixtures } from "./fixtures/conformance-browser.tsx";
 import { browserHost } from "./fixtures/conformance-browser-host.ts";
@@ -82,6 +82,10 @@ test("dom_suite_runs_the_shared_cases", () => {
     "rejected_page_draws_the_node_fallback",
     "failing_fetcher_raises_resource_failed",
     "page_reads_raise_no_intent",
+    "view_write_is_validated_and_saved",
+    "stored_view_state_is_restored",
+    "invalid_stored_view_state_is_dropped",
+    "view_state_of_a_changed_kind_is_dropped",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -247,6 +251,29 @@ test("both_adapters_pass_the_resource_cases: dom", async () => {
   const cases = suite().filter((c) => resourceRules.includes(c.name));
   expect(cases.map((c) => c.name)).toEqual(resourceRules);
   for (const c of cases) await c.run();
+}, 120000);
+const viewRules = [
+  "view_write_is_validated_and_saved",
+  "stored_view_state_is_restored",
+  "invalid_stored_view_state_is_dropped",
+  "view_state_of_a_changed_kind_is_dropped",
+];
+test("both_adapters_pass_the_view_cases: dom", async () => {
+  const cases = suite().filter((c) => viewRules.includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual(viewRules);
+  for (const c of cases) await c.run();
+}, 120000);
+test("dom_suite_catches_a_forgotten_view_and_a_hidden_drop", async () => {
+  for (const [mode, rule] of [
+    ["forget-view", "stored_view_state_is_restored"],
+    ["hide-dropped", "invalid_stored_view_state_is_dropped"],
+    ["hide-dropped", "view_state_of_a_changed_kind_is_dropped"],
+  ] as const)
+    await expect(
+      suite(mode)
+        .find((c) => c.name === rule)
+        ?.run(),
+    ).rejects.toMatchObject({ rule });
 }, 120000);
 test("dom_suite_catches_a_hidden_rejection_and_an_intent_per_page", async () => {
   for (const [mode, rule] of [

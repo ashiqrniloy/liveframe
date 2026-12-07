@@ -314,6 +314,23 @@ the completed id set afterward: a missing id is `not-found` at the referencing
 prop with the referring `nodeId`. Optional absent values are not references.
 See [SDK node references](sdk.md#node-references) for authoring markers and anchors.
 
+Optional `viewState` declares what one node of the kind remembers for the viewer,
+such as column widths. It takes the manifest's `local` form: a closed object of
+at most 32 required properties, each a non-nullable scalar, an array of one such
+scalar with `maxItems` 1 to 256, or a selection. Arrays may repeat members, so
+`uniqueItems` is optional. A nested object, a `url` rule, an `icon` or a handle
+form is `invalid-document` under `/definitions/<i>/viewState`. The value is never
+in a tree: the renderer validates it and the app stores it (see
+[Save view state per user](renderer.md#save-view-state-per-user)).
+
+```ts
+defineComponent({
+  kind: "dataTable",
+  viewState: obj({ widths: arr(int({ minimum: 40, maximum: 2000 }), { maxItems: 64 }) }),
+  // …
+});
+```
+
 `a11y.role` is a lowercase token of at most 32 characters; the optional
 `a11y.name` names a string prop. Children are `"none"`, `"any"`, or at most 256
 `{ kind, min, max }` rules with unique declared kinds and nonnegative integer

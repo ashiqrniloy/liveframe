@@ -1562,6 +1562,8 @@ function digestKind(d: Catalog["definitions"][number]): string[] {
     ...(events.length ? [`- events: ${events.join(", ")}`] : []),
     `- children: ${children}`,
     ...(d.parents ? [`- parents: only directly inside ${d.parents.join(", ")}; never the root`] : []),
+    // What the primitive remembers per viewer: kept by the app, never a widget input or a tree prop (spec §11).
+    ...(d.viewState ? [`- view state (per viewer; not a prop): ${digestMembers(d.viewState)}`] : []),
     ...(d.styleProps.length ? [`- style: ${d.styleProps.join(", ")}`] : []),
     "",
   ];

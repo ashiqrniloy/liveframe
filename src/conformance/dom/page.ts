@@ -115,6 +115,10 @@ export function domConformancePage(options: DomPageOptions) {
   let settings: PageSettings = {};
   let held: (() => void)[] = [];
   let requested: ResourceRequest[] = [];
+  let saved: { next: Record<string, Json>; nodeId: string }[] = [];
+  const onViewState = (next: Readonly<Record<string, Json>>, { nodeId }: { readonly nodeId: string }) => {
+    saved.push({ next: { ...next }, nodeId });
+  };
   const approve = async () => true;
   const fetcher: ResourceFetcher = async (request) => {
     requested.push(request);
@@ -165,6 +169,8 @@ export function domConformancePage(options: DomPageOptions) {
       },
       ...(settings.confirm ? { confirm: approve } : {}),
       ...(settings.pages ? { resources: fetcher } : {}),
+      ...(settings.viewState ? { viewState: settings.viewState } : {}),
+      onViewState,
       onEvent: (event) => {
         events.push(event);
       },
@@ -197,10 +203,12 @@ export function domConformancePage(options: DomPageOptions) {
       // `confirm` is a mount option: the next mount starts a fresh surface that reads it.
       settings = { ...next };
       requested = [];
+      saved = [];
       surface?.dispose();
       surface = undefined;
     },
     requests: () => structuredClone(requested),
+    views: () => structuredClone(saved),
     release() {
       const pending = held;
       held = [];

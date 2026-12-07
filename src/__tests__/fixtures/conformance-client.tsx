@@ -15,6 +15,15 @@ if (mode === "hide-rejected") {
   const events = page.events;
   page.events = () => events().filter((e) => e.type !== "resource-rejected");
 }
+// View subjects: one that never passes the stored map to the surface, and one that hides a dropped value.
+if (mode === "forget-view") {
+  const configure = page.configure;
+  page.configure = ({ viewState: _ignored, ...settings }) => configure(settings);
+}
+if (mode === "hide-dropped") {
+  const events = page.events;
+  page.events = () => events().filter((e) => e.type !== "view-dropped");
+}
 if (mode === "page-intent")
   page.emissions = () => [
     ...emissions(),

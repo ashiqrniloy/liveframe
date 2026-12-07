@@ -62,6 +62,10 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "rejected_page_draws_the_node_fallback",
     "failing_fetcher_raises_resource_failed",
     "page_reads_raise_no_intent",
+    "view_write_is_validated_and_saved",
+    "stored_view_state_is_restored",
+    "invalid_stored_view_state_is_dropped",
+    "view_state_of_a_changed_kind_is_dropped",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -119,7 +123,7 @@ test("conformance_form_fixture", async () => {
 
 test("reference_fixture_passes_arrival_and_interaction_browser_cases", async () => {
   // The page cases run in `both_adapters_pass_the_resource_cases: react`.
-  const own = new Set<string>(["every_styled_state_is_reachable", ...resourceRules]);
+  const own = new Set<string>(["every_styled_state_is_reachable", ...resourceRules, ...viewRules]);
   for (const c of suite().filter((c) => !own.has(c.name))) await c.run();
 }, 120000);
 
@@ -483,6 +487,33 @@ test("both_adapters_pass_the_resource_cases: react", async () => {
 test("renderer_suite_catches_a_hidden_rejection_and_an_intent_per_page", async () => {
   await catches("hide-rejected", resourceRules[1]);
   await catches("page-intent", resourceRules[3]);
+}, 120000);
+const viewRules = [
+  "view_write_is_validated_and_saved",
+  "stored_view_state_is_restored",
+  "invalid_stored_view_state_is_dropped",
+  "view_state_of_a_changed_kind_is_dropped",
+] as const;
+test("both_adapters_pass_the_view_cases: react", async () => {
+  const cases = suite().filter((c) => (viewRules as readonly string[]).includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual([...viewRules]);
+  for (const c of cases) await c.run();
+}, 120000);
+test("renderer_suite_catches_a_forgotten_view_and_a_hidden_drop", async () => {
+  await catches("forget-view", viewRules[1]);
+  await catches("hide-dropped", viewRules[2]);
+  await catches("hide-dropped", viewRules[3]);
+}, 120000);
+test("view_cases_name_a_missing_fixture", async () => {
+  const { view: _v, ...rest } = fixtures;
+  for (const c of rendererBrowserSuite({
+    ...pageOptions,
+    examples,
+    fixtures: rest,
+    page: () => browser.newPage(),
+    url: server.url.href,
+  }).filter((c) => (viewRules as readonly string[]).includes(c.name)))
+    await expect(c.run()).rejects.toMatchObject({ rule: c.name, details: [expect.stringContaining("fixture")] });
 }, 120000);
 test("resource_cases_name_a_missing_fixture", async () => {
   const { resources: _r, ...rest } = fixtures;

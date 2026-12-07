@@ -6,6 +6,7 @@ import {
   type Catalog,
   type Definition,
   handle,
+  int,
   type Json,
   obj,
   selectionSchema,
@@ -25,11 +26,15 @@ export const allButT2 = { mode: "exclude", keys: ["t2"] } as const;
 /** The collection the `pagedList` fixture reads, and the action that names it so the manifest keeps it. */
 export const rowsResource = "tasks.rows";
 const exportAction = "tasks.export";
-/** A primitive that reads pages of a handle prop: the first on mount, the next on its `Load more` button. */
+/**
+ * A primitive that reads pages of a handle prop: the first on mount, the next on its `Load more` button. It remembers
+ * a `width` as view state, drawn as `data-width`, which its `Widen` button sets.
+ */
 const pagedList: Definition = {
   kind: "pagedList",
   description: "A list read page by page from a handle.",
   props: obj({ label: str({ maxLength: 80 }), rows: handle({ resource: "collection" }) }),
+  viewState: obj({ width: int({ minimum: 40, maximum: 2000 }) }),
   children: "none",
   events: {},
   variants: ["default"],
@@ -41,6 +46,9 @@ const pagedList: Definition = {
 /** The handle a `pagedList` example holds, and a page of `tasks.rows` its implementations draw as list items. */
 export const rowsHandle = { $handle: "v1.conformance", of: rowsResource } as const;
 export const firstPage: Json = { rows: [{ id: "t1", title: "First row" }], next: "c2", total: 2 };
+/** The width `Widen` stores, and one the app could have saved. */
+export const widened = { width: 240 } as const;
+export const savedWidth = { width: 180 } as const;
 /** Adds the `pagedList` recipes to a fixture design system: a copy of `text`'s. */
 export function withPagedList<S extends { recipes: Record<string, unknown> }>(system: S): S {
   const copied = Object.entries(system.recipes).flatMap(([key, recipe]) =>

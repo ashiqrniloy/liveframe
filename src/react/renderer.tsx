@@ -32,7 +32,14 @@ import { platformTimers } from "../dom/timers.ts";
 import type { LiveframeError } from "../errors.ts";
 import type { CompiledValidator, Intent, IntentOrigin, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createStagedCore } from "../surface/core.ts";
-import type { NodeContext, ResourceFetcher, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
+import type {
+  NodeContext,
+  ResourceFetcher,
+  SurfaceCore,
+  SurfaceEvent,
+  SurfaceSnapshot,
+  ViewState,
+} from "../surface/index.ts";
 import {
   type CatalogBinding,
   checkRegistries,
@@ -84,6 +91,14 @@ type SurfaceProps = {
   readonly resources?: ResourceFetcher;
   /** The most JSON bytes one page may hold: 1 KiB to 16 MiB, default 1 MiB. */
   readonly pageBytes?: number;
+  /**
+   * The viewer's stored view state by node id (spec §11): at most 256 entries and 64 KiB. Read on mount and whenever a
+   * new map is passed; each value is checked when its node is drawn, and one that does not fit is dropped with
+   * `view-dropped`. Omitted, the surface keeps the map for its own life.
+   */
+  readonly viewState?: ViewState;
+  /** Called with the whole next map after each accepted view-state write; the app decides when to save it. */
+  readonly onViewState?: (next: ViewState, change: { readonly nodeId: string }) => unknown;
 };
 
 /**
@@ -266,6 +281,7 @@ function item(state: Elements, context: NodeContext): Item {
     emit: context.emit,
     announce: context.announce,
     resource: context.resource,
+    view: context.view,
     children: items.map((child) => child.render()),
     items,
     render: () => element,
@@ -325,6 +341,8 @@ export function createRenderer(
     limits,
     resources,
     pageBytes,
+    viewState,
+    onViewState,
     wrapperProps,
     portalProps,
     transparency,
@@ -334,10 +352,20 @@ export function createRenderer(
   }: SurfaceProps) {
     const domIdPrefix = `lf-${encodeURIComponent(useId())}`;
     // The core reads the host's callbacks when it uses them, so a new `onIntent` needs no new core.
-    const host = useRef({ onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes });
+    const host = useRef({
+      onIntent,
+      confirm,
+      onNavigate,
+      onEvent,
+      limits,
+      resources,
+      pageBytes,
+      viewState,
+      onViewState,
+    });
     useLayoutEffect(() => {
-      host.current = { onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes };
-    }, [onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes]);
+      host.current = { onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes, viewState, onViewState };
+    }, [onIntent, confirm, onNavigate, onEvent, limits, resources, pageBytes, viewState, onViewState]);
     const make = (compiled: CompiledValidator) => {
       const found = registries.forValidator(compiled);
       const current = () => host.current.onEvent;
@@ -369,6 +397,12 @@ export function createRenderer(
             get pageBytes() {
               return host.current.pageBytes;
             },
+            get viewState() {
+              return host.current.viewState;
+            },
+            get onViewState() {
+              return host.current.onViewState;
+            },
           })
         : refusedCore(refusal(compiled), current);
       return { validator: compiled, catalog: found?.catalog, core, registry: found?.registry ?? NO_REGISTRY };
@@ -383,6 +417,10 @@ export function createRenderer(
     const { catalog, core, registry } = current;
     const resolvedDensity = resolveDensity(catalog, density);
     useLayoutEffect(() => core.attach(), [core]);
+    // A new map from the app is read once committed; the core reads the first one when it is made.
+    useLayoutEffect(() => {
+      if (viewState !== undefined) core.readViewState();
+    }, [core, viewState]);
     // `prepare` reads `limits` synchronously while rendering, before `useLayoutEffect` runs.
     host.current.limits = limits;
     // Rendering prepares the arrival and the commit applies it, so a render React discards (an interrupted

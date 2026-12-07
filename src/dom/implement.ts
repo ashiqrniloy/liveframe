@@ -1,5 +1,5 @@
 import type { Definition } from "../index.ts";
-import type { Announce, Emit, Events, HandleProps, Props } from "../surface/implementation.ts";
+import type { Announce, Emit, Events, HandleProps, Props, ViewOf } from "../surface/implementation.ts";
 import type { ResourceReader } from "../surface/page.ts";
 
 /** What `draw` receives for one node: the core's context, with drawn children and the scoped portal. */
@@ -29,6 +29,11 @@ export type DomNode<D extends Definition = Definition, P = Props<D>> = {
    * the node's handle is unchanged. Any other prop throws `RendererError`.
    */
   readonly resource: (prop: HandleProps<D["props"]["properties"]>) => ResourceReader;
+  /**
+   * The node's view state (spec §11), when its kind declares `viewState`: `value` is what the app stored for this node
+   * once it fits; `set(next)` validates a whole value, redraws only this node and hands the map to `onViewState`.
+   */
+  readonly view: ViewOf<D>;
   /** The children's drawn elements, in order; `place(element, node.children)` puts them in. */
   readonly children: readonly Element[];
   /** The children as nodes, for a collection that wraps or arranges each one itself. */

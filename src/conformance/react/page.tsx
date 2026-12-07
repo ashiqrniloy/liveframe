@@ -6,6 +6,7 @@ import {
   compileValidator,
   type Intent,
   type IntentOrigin,
+  type Json,
   LiveframeFailure,
   type Result,
   validateCatalog,
@@ -102,6 +103,10 @@ export function conformancePage(options: PageOptions) {
   let settings: PageSettings = {};
   let held: (() => void)[] = [];
   let requested: ResourceRequest[] = [];
+  let saved: { next: Record<string, Json>; nodeId: string }[] = [];
+  const onViewState = (next: Readonly<Record<string, Json>>, { nodeId }: { readonly nodeId: string }) => {
+    saved.push({ next: { ...next }, nodeId });
+  };
   const approve = async () => true;
   const fetcher: ResourceFetcher = async (request) => {
     requested.push(request);
@@ -159,6 +164,8 @@ export function conformancePage(options: PageOptions) {
       onNavigate={onNavigate}
       {...(settings.confirm ? { confirm: approve } : {})}
       {...(settings.pages ? { resources: fetcher } : {})}
+      {...(settings.viewState ? { viewState: settings.viewState } : {})}
+      onViewState={onViewState}
       onEvent={onEvent}
       invalid={invalid}
     />
@@ -201,8 +208,10 @@ export function conformancePage(options: PageOptions) {
     configure(next: PageSettings) {
       settings = { ...next };
       requested = [];
+      saved = [];
     },
     requests: () => structuredClone(requested),
+    views: () => structuredClone(saved),
     release() {
       const pending = held;
       held = [];

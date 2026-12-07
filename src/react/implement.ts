@@ -1,6 +1,6 @@
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { Definition } from "../index.ts";
-import type { Announce, Emit, Events, HandleProps, Props } from "../surface/implementation.ts";
+import type { Announce, Emit, Events, HandleProps, Props, ViewOf } from "../surface/implementation.ts";
 import type { ResourceReader } from "../surface/page.ts";
 
 export type Item = ImplementationProps & {
@@ -29,6 +29,11 @@ export type ImplementationProps<D extends Definition = Definition, P = Props<D>>
    * the node's handle is unchanged. Any other prop throws `RendererError`.
    */
   readonly resource: (prop: HandleProps<D["props"]["properties"]>) => ResourceReader;
+  /**
+   * The node's view state (spec §11), when its kind declares `viewState`: `value` is what the app stored for this node
+   * once it fits; `set(next)` validates a whole value, redraws only this node and hands the map to `onViewState`.
+   */
+  readonly view: ViewOf<D>;
   readonly events: Events<D>;
   readonly children: ReactNode;
   readonly items: readonly Item[];

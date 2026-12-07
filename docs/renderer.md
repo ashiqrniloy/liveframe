@@ -661,6 +661,8 @@ Each event is frozen and has a `type`:
 | `intent-failed` | The host's `onIntent` or the app's `onNavigate` threw or its promise rejected, with or without a confirmation. `emit` still never throws for it and its promise still resolves | `nodeId`, `event` |
 | `resource-rejected` | A page for a handle prop failed its check; the node draws its fallback until its handle changes | `nodeId`, `prop`, `errors` |
 | `resource-failed` | The app's fetcher threw or rejected, or the surface has no `resources` | `nodeId`, `prop` |
+| `view-rejected` | An implementation's `view.set` value did not fit the kind's `viewState`, or the map's bounds | `nodeId` |
+| `view-dropped` | A stored view-state value did not fit its node's kind, the kind declares none, or the map was over its bound | `nodeId`, `errors` |
 | `focus-missed` | A changed `focus` mark found no element with the node's `domId` in the surface (`no-element`), or the element did not take focus (`not-focusable`) | `nodeId`, `reason` |
 
 Events carry ids, kinds, event names, revisions and `LiveframeError`s, never prop, state or local values, which
@@ -904,6 +906,47 @@ implement(PagedRows, ({ props, resource, slot }) => {
   the tree, or whose surface was replaced or unmounted, rejects and its late answer is discarded.
 - The server fetches nothing: read in an effect, as above, and draw the empty or loading state on the server.
   `/dom` implementations call `node.resource(prop)` the same way, after `draw` has returned the element.
+
+## Save view state per user
+
+A primitive that remembers something for the viewer, such as resized column widths, declares `viewState` in its
+definition. The surface validates the value both ways and the app stores it, keyed by node id, wherever it keeps
+per-user settings. The widget never sees it and no intent carries it.
+
+```tsx
+const [saved, setSaved] = useState(() => loadViewState(user, placement));
+
+<Surface
+  {...surfaceProps}
+  tree={tree}
+  viewState={saved}
+  onViewState={(next) => {
+    setSaved(next);
+    saveViewState(user, placement, next); // debounce here if you like: the library has no timer
+  }}
+/>;
+```
+
+```tsx
+implement(DataTable, ({ view, slot }) => {
+  const widths = view?.value?.widths ?? defaultWidths;
+  const resize = (column: number, width: number) =>
+    view?.set({ widths: widths.map((w, i) => (i === column ? width : w)) });
+  // …
+});
+```
+
+- `view` is present when the kind declares `viewState`. `view.value` is the stored value once it fits, or
+  `undefined`. `view.set(next)` takes a whole value and returns `false`, with `view-rejected`, when it does not fit;
+  an accepted write redraws only that node and calls `onViewState` with the whole next map.
+- A stored value is checked when its node is drawn. One that does not fit, or whose node now has another kind, is
+  dropped with `view-dropped`, so a schema change never reaches an implementation as a bad value. Entries for nodes
+  not in the tree are kept.
+- The map holds at most 256 entries and 64 KiB of JSON; entries past that are dropped in map order.
+- Passing back the map `onViewState` gave you changes nothing. Pass a different map, such as one loaded later, and
+  the nodes whose value changed are drawn again. Without `viewState`, the surface keeps the map while it is mounted.
+- `/dom` takes `viewState` and `onViewState` as mount options, `set({ viewState })` passes a new map, and `draw`
+  reads `node.view`.
 
 ## Text input bounds count code points
 

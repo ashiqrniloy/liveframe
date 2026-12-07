@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/view-state-valid.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

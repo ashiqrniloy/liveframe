@@ -67,17 +67,17 @@
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers` (1–8 unique names lowest first) and `densities` (2–4 unique names default first), and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `container`, `placeArea`, `columnSpan` and `rowSpan` (LF-45). The vocabulary accepts optional `icons` (1–1,024 unique names matching `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, at most 128 characters), and a definition prop's string form accepts `icon: true`, a value from that list; it may not sit beside `enum`, `pattern` or `url`, and a catalog that uses it without `icons` is `invalid-document` (LF-51, backlog G26). The schema language gains the `handle` form, `{ type: \"handle\", resource: \"collection\" | \"file\", of? }`, with `of` a capability name (LF-37). A definition's handle form that names `of` is `invalid-document`.",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers` (1–8 unique names lowest first) and `densities` (2–4 unique names default first), and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `container`, `placeArea`, `columnSpan` and `rowSpan` (LF-45). The vocabulary accepts optional `icons` (1–1,024 unique names matching `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, at most 128 characters), and a definition prop's string form accepts `icon: true`, a value from that list; it may not sit beside `enum`, `pattern` or `url`, and a catalog that uses it without `icons` is `invalid-document` (LF-51, backlog G26). The schema language gains the `handle` form, `{ type: \"handle\", resource: \"collection\" | \"file\", of? }`, with `of` a capability name (LF-37). A definition's handle form that names `of` is `invalid-document`. A definition accepts optional `viewState`, a closed object schema in the `local` form whose arrays may repeat members (LF-44).",
     "hostAction": "None.",
-    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3, 048 T4, 048 T9, 051 T2"
+    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3, 048 T4, 048 T9, 051 T2, 051 T5"
   },
   {
     "subpath": ".",
     "name": "Definition",
     "change": "widened",
-    "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42). An event's `carries` gains the `{ selection: { items, maxItems } }` form, whose value is `{ mode: \"include\" | \"exclude\", keys }` (LF-43). Optional `parents`: the kinds a node of the kind may be a direct child of; a node under any other kind, or at the root, is `invalid-children` (backlog \"Let definitions declare their parent kinds\").",
+    "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42). An event's `carries` gains the `{ selection: { items, maxItems } }` form, whose value is `{ mode: \"include\" | \"exclude\", keys }` (LF-43). Optional `parents`: the kinds a node of the kind may be a direct child of; a node under any other kind, or at the root, is `invalid-children` (backlog \"Let definitions declare their parent kinds\"). Optional `viewState`, the object schema of what one node of the kind remembers for the viewer: the `local` form, whose arrays may repeat members (LF-44).",
     "hostAction": "None.",
-    "task": "044 T9, 047 T5, 047 T8"
+    "task": "044 T9, 047 T5, 047 T8, 051 T5"
   },
   {
     "subpath": "./schemas/*",
@@ -213,9 +213,9 @@
     "subpath": "./surface",
     "name": "SurfaceEvent",
     "change": "widened",
-    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22). Adds `{ type: \"emit-dropped\"; nodeId; event; reason }` for an emit held while another was in flight and not sent: `not-offered`, `surface-replaced`, `queue-full` or `unmounted` (LF-42). `emit-rejected` gains reason `no-navigate` (a navigation with no `onNavigate`); `intent-failed` also reports a failing `onNavigate` (LF-48). Adds `{ type: \"announcement-dropped\"; nodeId; reason: \"queue-full\" }`: a full announcement queue dropped its oldest message, raised by `nodeId`; the text is not carried (LF-50). Adds `{ type: \"resource-rejected\"; nodeId; prop; errors }`, raised when a page for a handle prop fails its check, and `{ type: \"resource-failed\"; nodeId; prop }`, raised when the app's fetcher throws or rejects or the surface has no `resources`; the fetcher's error is not carried (LF-37).",
+    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22). Adds `{ type: \"emit-dropped\"; nodeId; event; reason }` for an emit held while another was in flight and not sent: `not-offered`, `surface-replaced`, `queue-full` or `unmounted` (LF-42). `emit-rejected` gains reason `no-navigate` (a navigation with no `onNavigate`); `intent-failed` also reports a failing `onNavigate` (LF-48). Adds `{ type: \"announcement-dropped\"; nodeId; reason: \"queue-full\" }`: a full announcement queue dropped its oldest message, raised by `nodeId`; the text is not carried (LF-50). Adds `{ type: \"resource-rejected\"; nodeId; prop; errors }`, raised when a page for a handle prop fails its check, and `{ type: \"resource-failed\"; nodeId; prop }`, raised when the app's fetcher throws or rejects or the surface has no `resources`; the fetcher's error is not carried (LF-37). Adds `{ type: \"view-rejected\"; nodeId }`, raised when an implementation's view-state write does not fit, and `{ type: \"view-dropped\"; nodeId; errors }`, raised when a stored value does not fit its node's kind or the map's bounds; the value is not carried (LF-44).",
     "hostAction": "None.",
-    "task": "044 T2, 044 T3, 044 T8, 047 T6, 048 T11, 051 T4"
+    "task": "044 T2, 044 T3, 044 T8, 047 T6, 048 T11, 051 T4, 051 T5"
   },
   {
     "subpath": ".",
@@ -237,9 +237,9 @@
     "subpath": "./surface",
     "name": "SurfaceCoreOptions",
     "change": "changed",
-    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23). Adds optional `emitQueue`, an integer from 0 to 16 (default 16; else a `RangeError`): how many host emits are held while one is in flight; 0 sends every emit at once (LF-42). Behavior: a host emit made while another is in flight is held and sent from the newer tree, or dropped with `emit-dropped` (LF-42). Adds optional `timers` (`setTimeout`, `clearTimeout`), the timers behind an event's `debounceMs` or `throttleMs`; `/react` and `/dom` pass the platform's, and a core without them sends a rated event at once (LF-42). Optional `onNavigate(to, origin)`: a `navigate` event goes there, never to `onIntent`, outside the emit queue and event rates (LF-48). `timers` also spaces announcements: each is cleared after 150 ms with a 150 ms gap before the next; without timers announcements are written at once (LF-50). Optional `resources`, the app's page fetcher for handle props, and `pageBytes`, the most JSON bytes one page may hold (an integer from 1 KiB to 16 MiB, default 1 MiB); both read when used (LF-37).",
+    "reason": "Adds optional `intentId: () => string`, the source of each origin's `intentId`. The bare core's default uses `Math.random`; `/react` and `/dom` pass one built on `crypto.getRandomValues` (LF-23). Adds optional `emitQueue`, an integer from 0 to 16 (default 16; else a `RangeError`): how many host emits are held while one is in flight; 0 sends every emit at once (LF-42). Behavior: a host emit made while another is in flight is held and sent from the newer tree, or dropped with `emit-dropped` (LF-42). Adds optional `timers` (`setTimeout`, `clearTimeout`), the timers behind an event's `debounceMs` or `throttleMs`; `/react` and `/dom` pass the platform's, and a core without them sends a rated event at once (LF-42). Optional `onNavigate(to, origin)`: a `navigate` event goes there, never to `onIntent`, outside the emit queue and event rates (LF-48). `timers` also spaces announcements: each is cleared after 150 ms with a 150 ms gap before the next; without timers announcements are written at once (LF-50). Optional `resources`, the app's page fetcher for handle props, and `pageBytes`, the most JSON bytes one page may hold (an integer from 1 KiB to 16 MiB, default 1 MiB); both read when used (LF-37). Optional `viewState`, the viewer's stored view state by node id (at most 256 entries and 64 KiB), and `onViewState(next, { nodeId })`, called with the whole next map after each accepted write; both read when used (LF-44).",
     "hostAction": "Resolve `onIntent`'s promise after the answering frame has been passed to the surface.",
-    "task": "044 T3, 044 T8, 044 T9, 047 T6, 048 T11, 051 T4",
+    "task": "044 T3, 044 T8, 044 T9, 047 T6, 048 T11, 051 T4, 051 T5",
     "migration": "Emits are sent one at a time"
   },
   {
@@ -259,9 +259,9 @@
     "subpath": "./react",
     "name": "createRenderer",
     "change": "changed",
-    "reason": "Behavior: a `<Surface>` without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23). In a `<Surface>`, a host emit made while another is in flight (from the call to `onIntent` until the promise it returned settles) is held, in order, and sent once that one settles, with the tree accepted by then: its `revision`, and the held `intentId` and `confirmed`, only when the same node still offers an equal intent for the same event. Otherwise it is dropped with `emit-dropped`. An `onIntent` that returns no promise is unaffected (LF-42). `<Surface>` also accepts optional `density` naming a declared entry in `vocabulary.densities`, setting `data-lf-density` on wrapper and portal (omitted for the default) and throwing `RendererError` for an undeclared name (LF-45). `<Surface>` accepts optional `resources`, the app's page fetcher for handle props, and `pageBytes`; every page is validated against the resource's `row` before an implementation sees it, and server rendering fetches nothing (LF-37).",
+    "reason": "Behavior: a `<Surface>` without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23). In a `<Surface>`, a host emit made while another is in flight (from the call to `onIntent` until the promise it returned settles) is held, in order, and sent once that one settles, with the tree accepted by then: its `revision`, and the held `intentId` and `confirmed`, only when the same node still offers an equal intent for the same event. Otherwise it is dropped with `emit-dropped`. An `onIntent` that returns no promise is unaffected (LF-42). `<Surface>` also accepts optional `density` naming a declared entry in `vocabulary.densities`, setting `data-lf-density` on wrapper and portal (omitted for the default) and throwing `RendererError` for an undeclared name (LF-45). `<Surface>` accepts optional `resources`, the app's page fetcher for handle props, and `pageBytes`; every page is validated against the resource's `row` before an implementation sees it, and server rendering fetches nothing (LF-37). `<Surface>` accepts optional `viewState` and `onViewState`; a new `viewState` map is read once committed (LF-44).",
     "hostAction": "Pass `confirm` to every surface whose capabilities hold an action with `confirm: true`.",
-    "task": "044 T3, 044 T8, 048 T4, 051 T4",
+    "task": "044 T3, 044 T8, 048 T4, 051 T4, 051 T5",
     "migration": "A confirm-required action needs `confirm`",
     "behavior": {
       "file": "src/__tests__/react-browser.test.tsx",
@@ -403,35 +403,35 @@
     "subpath": "./conformance/react",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10, 047 T5, 047 T6, 051 T4",
+    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5",
     "migration": "The renderer suites need a queue fixture"
   },
   {
     "subpath": "./conformance/dom",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10, 047 T5, 047 T6, 051 T4",
+    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5",
     "migration": "The renderer suites need a queue fixture"
   },
   {
     "subpath": "./conformance/react",
     "name": "conformancePage",
     "change": "widened",
-    "reason": "The page API gains `configure({ confirm?, hold? })`, which sets from the next mount whether the surface has an approving `confirm` and whether `onIntent` returns a promise held until `release()`, and `release()` (LF-22, LF-42). `configure` also takes `pages: { answer } | { fail: true }`, the page fetcher's answer from the next mount, and the API gains `requests()`, what the fetcher was asked (LF-37).",
+    "reason": "The page API gains `configure({ confirm?, hold? })`, which sets from the next mount whether the surface has an approving `confirm` and whether `onIntent` returns a promise held until `release()`, and `release()` (LF-22, LF-42). `configure` also takes `pages: { answer } | { fail: true }`, the page fetcher's answer from the next mount, and the API gains `requests()`, what the fetcher was asked (LF-37). `configure` also takes `viewState`, the stored map from the next mount, and the API gains `views()`, what `onViewState` received (LF-44).",
     "hostAction": "None.",
-    "task": "044 T10, 051 T4"
+    "task": "044 T10, 051 T4, 051 T5"
   },
   {
     "subpath": "./conformance/dom",
     "name": "domConformancePage",
     "change": "widened",
-    "reason": "The page API gains `configure({ confirm?, hold? })`, which sets from the next mount whether the surface has an approving `confirm` and whether `onIntent` returns a promise held until `release()`, and `release()` (LF-22, LF-42). `configure` also takes `pages: { answer } | { fail: true }`, the page fetcher's answer from the next mount, and the API gains `requests()`, what the fetcher was asked (LF-37).",
+    "reason": "The page API gains `configure({ confirm?, hold? })`, which sets from the next mount whether the surface has an approving `confirm` and whether `onIntent` returns a promise held until `release()`, and `release()` (LF-22, LF-42). `configure` also takes `pages: { answer } | { fail: true }`, the page fetcher's answer from the next mount, and the API gains `requests()`, what the fetcher was asked (LF-37). `configure` also takes `viewState`, the stored map from the next mount, and the API gains `views()`, what `onViewState` received (LF-44).",
     "hostAction": "None.",
-    "task": "044 T10, 051 T4"
+    "task": "044 T10, 051 T4, 051 T5"
   },
   {
     "subpath": "./conformance",
@@ -722,9 +722,9 @@
     "subpath": "./react",
     "name": "ImplementationProps",
     "change": "changed",
-    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39). Adds `announce(message, options?)`, which queues 1 to 256 code points for the surface's polite or assertive live region; never an intent (LF-50). Adds `resource(prop)`, the validated reader for a handle prop, typed to the definition's handle props; no read raises an intent (LF-37).",
+    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39). Adds `announce(message, options?)`, which queues 1 to 256 code points for the surface's polite or assertive live region; never an intent (LF-50). Adds `resource(prop)`, the validated reader for a handle prop, typed to the definition's handle props; no read raises an intent (LF-37). Adds `view`, typed from the definition's `viewState` (LF-44).",
     "hostAction": "Pass `{ portal: true }` as `implement`'s third argument for every implementation that reads `portal`, and type a separately declared component's props as `PortalProps`; drop `portal` from every other implementation.",
-    "task": "046 T8, 048 T11, 051 T4",
+    "task": "046 T8, 048 T11, 051 T4, 051 T5",
     "migration": "implement: declare portal use",
     "behavior": {
       "file": "src/__tests__/react-browser.test.tsx",
@@ -945,9 +945,9 @@
     "subpath": "./dom",
     "name": "MountOptions",
     "change": "widened",
-    "reason": "Optional `onNavigate(to, origin)` performs a widget's `navigate` with the app's router (LF-48). Optional `density` selects a declared name from `vocabulary.densities`, setting `data-lf-density` on wrapper and portal and throwing `RendererError` for an undeclared name (LF-45). Optional `resources` (the app's page fetcher for handle props) and `pageBytes` (LF-37).",
+    "reason": "Optional `onNavigate(to, origin)` performs a widget's `navigate` with the app's router (LF-48). Optional `density` selects a declared name from `vocabulary.densities`, setting `data-lf-density` on wrapper and portal and throwing `RendererError` for an undeclared name (LF-45). Optional `resources` (the app's page fetcher for handle props) and `pageBytes` (LF-37). Optional `viewState` and `onViewState`; `set({ viewState })` reads a new map (LF-44).",
     "hostAction": "None.",
-    "task": "047 T6, 048 T4, 051 T4"
+    "task": "047 T6, 048 T4, 051 T4, 051 T5"
   },
   {
     "subpath": "./sdk",
@@ -1121,17 +1121,17 @@
     "subpath": "./surface",
     "name": "NodeContext",
     "change": "widened",
-    "reason": "Adds `announce(message, options?)`: queues 1 to 256 code points for the surface's live region of `priority` (`polite` by default, or `assertive`), at most 8 waiting, the oldest dropped with `announcement-dropped`; a bad message throws `RendererError`. Never an intent and reaches no host (LF-50). Adds `resource(prop)`: the validated reader for a handle prop, whose `read({ cursor?, limit })` resolves only with a page that fits the resource's declared `row`; another prop throws `RendererError` (LF-37).",
+    "reason": "Adds `announce(message, options?)`: queues 1 to 256 code points for the surface's live region of `priority` (`polite` by default, or `assertive`), at most 8 waiting, the oldest dropped with `announcement-dropped`; a bad message throws `RendererError`. Never an intent and reaches no host (LF-50). Adds `resource(prop)`: the validated reader for a handle prop, whose `read({ cursor?, limit })` resolves only with a page that fits the resource's declared `row`; another prop throws `RendererError` (LF-37). Adds `view`, present when the node's kind declares `viewState`: `value`, the stored value once it fits, and `set(next)`, which validates a whole value, redraws only that node and calls `onViewState`, or returns `false` with `view-rejected` (LF-44).",
     "hostAction": "None.",
-    "task": "048 T11, 051 T4"
+    "task": "048 T11, 051 T4, 051 T5"
   },
   {
     "subpath": "./surface",
     "name": "SurfaceCore",
     "change": "widened",
-    "reason": "Adds `speak(speaker)`: an adapter hands the core the writer of its live regions once they can be heard, and the core speaks queued announcements through it in order; the returned function stops and keeps the rest queued (LF-50).",
+    "reason": "Adds `speak(speaker)`: an adapter hands the core the writer of its live regions once they can be heard, and the core speaks queued announcements through it in order; the returned function stops and keeps the rest queued (LF-50). Adds `readViewState()`: reads `viewState` again when the app passes a new map, and draws again the nodes whose value changed (LF-44).",
     "hostAction": "None.",
-    "task": "048 T11"
+    "task": "048 T11, 051 T5"
   },
   {
     "subpath": "./surface",
@@ -1153,9 +1153,9 @@
     "subpath": "./dom",
     "name": "DomNode",
     "change": "widened",
-    "reason": "Adds `announce(message, options?)`, as `/react`'s `ImplementationProps` (LF-50). Adds `resource(prop)`, as `/react`'s `ImplementationProps` (LF-37).",
+    "reason": "Adds `announce(message, options?)`, as `/react`'s `ImplementationProps` (LF-50). Adds `resource(prop)`, as `/react`'s `ImplementationProps` (LF-37). Adds `view`, as `/react`'s `ImplementationProps` (LF-44).",
     "hostAction": "None.",
-    "task": "048 T11, 051 T4"
+    "task": "048 T11, 051 T4, 051 T5"
   },
   {
     "subpath": "./css",
@@ -1313,5 +1313,21 @@
     "reason": "`{ read({ cursor?, limit }) }`, what `resource(prop)` returns; the same object while the node's handle is unchanged (LF-37).",
     "hostAction": "None.",
     "task": "051 T4"
+  },
+  {
+    "subpath": "./surface",
+    "name": "View",
+    "change": "added",
+    "reason": "`{ value, set(next) }`: a node's view state as an implementation reads and writes it (LF-44).",
+    "hostAction": "None.",
+    "task": "051 T5"
+  },
+  {
+    "subpath": "./surface",
+    "name": "ViewState",
+    "change": "added",
+    "reason": "`Readonly<Record<string, Json>>`: the app's view-state map, one value per node id (LF-44).",
+    "hostAction": "None.",
+    "task": "051 T5"
   }
 ]

@@ -4,7 +4,14 @@ import { surfaceAttributes } from "../css/index.ts";
 import type { Result } from "../errors.ts";
 import type { CompiledValidator, Intent, IntentOrigin, Json, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createSurfaceCore } from "../surface/core.ts";
-import type { NodeContext, ResourceFetcher, SurfaceCore, SurfaceEvent, SurfaceSnapshot } from "../surface/index.ts";
+import type {
+  NodeContext,
+  ResourceFetcher,
+  SurfaceCore,
+  SurfaceEvent,
+  SurfaceSnapshot,
+  ViewState,
+} from "../surface/index.ts";
 import { type CatalogBinding, checkRegistries, refusal, refusedCore, resolveDensity } from "../surface/registry.ts";
 import { observeBreakpoints } from "./breakpoints.ts";
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
@@ -42,6 +49,14 @@ export type MountOptions = {
   readonly resources?: ResourceFetcher;
   /** The most JSON bytes one page may hold: 1 KiB to 16 MiB, default 1 MiB. */
   readonly pageBytes?: number;
+  /**
+   * The viewer's stored view state by node id (spec §11): at most 256 entries and 64 KiB. Read on mount and whenever a
+   * new map is passed; each value is checked when its node is drawn, and one that does not fit is dropped with
+   * `view-dropped`. Omitted, the surface keeps the map for its own life.
+   */
+  readonly viewState?: ViewState;
+  /** Called with the whole next map after each accepted view-state write; the app decides when to save it. */
+  readonly onViewState?: (next: ViewState, change: { readonly nodeId: string }) => unknown;
   /**
    * A new element each call: drawn for the whole surface after an invalid arrival, and at a node whose bindings
    * failed or whose `draw` threw.
@@ -148,6 +163,12 @@ export function createDomRenderer(
           },
           get pageBytes() {
             return options.pageBytes;
+          },
+          get viewState() {
+            return options.viewState;
+          },
+          get onViewState() {
+            return options.onViewState;
           },
         })
       : refusedCore(refusal(validator), () => options.onEvent);
@@ -258,6 +279,7 @@ export function createDomRenderer(
         emit: emitter(context.id),
         announce: context.announce,
         resource: context.resource,
+        view: context.view,
         children: items.map((child) => child.render()),
         items,
         portal,
@@ -402,6 +424,8 @@ export function createDomRenderer(
         )
           switchScope();
         else scope();
+        // A new view-state map redraws the nodes whose value changed.
+        if (options.viewState !== before.viewState) core.readViewState();
         // A changed `invalid` mode changes what a rejected arrival draws: draw the current snapshot again.
         if ((before.invalid ?? "fallback") !== (options.invalid ?? "fallback")) {
           shown = undefined;

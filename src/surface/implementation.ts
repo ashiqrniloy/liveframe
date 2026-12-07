@@ -1,6 +1,7 @@
 // What an adapter hands an implementation, typed from its definition. Shared by `/react` and `/dom` (types only),
 // so the two adapters type `props`, `emit` and `events` the same way.
 import type { Definition, Infer, Json, LanguageSchema } from "../index.ts";
+import type { View } from "./view.ts";
 
 /** A definition's props, inferred; a wide definition reads any JSON props. */
 export type Props<D extends Definition> = string extends keyof D["props"]["properties"]
@@ -47,6 +48,16 @@ export type Announce = (message: string, options?: { readonly priority?: "polite
 export type HandleProps<P> = string extends keyof P
   ? string
   : { [K in keyof P & string]: P[K] extends { readonly type: "handle" } ? K : never }[keyof P & string];
+
+/**
+ * The node's view state, typed from the definition's `viewState` (spec §11): undefined for a kind that declares none,
+ * and either for a wide definition.
+ */
+export type ViewOf<D extends Definition> = string extends keyof D["props"]["properties"]
+  ? View | undefined
+  : D extends { readonly viewState: infer S extends LanguageSchema }
+    ? View<Infer<S>>
+    : undefined;
 
 /** What each of the node's events does, as an implementation may read it. */
 export type Events<D extends Definition> = {

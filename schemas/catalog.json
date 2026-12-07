@@ -76,6 +76,9 @@
               "type": "string"
             }
           },
+          "viewState": {
+            "$ref": "#/$defs/objectSchema"
+          },
           "kind": {
             "maxLength": 64,
             "pattern": "^[a-z][A-Za-z0-9-]*$",

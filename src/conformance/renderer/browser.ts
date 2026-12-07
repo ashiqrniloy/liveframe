@@ -16,10 +16,12 @@ import { type LifecycleFixtures, lifecycleCases } from "./overlays.ts";
 import type { PageSettings, Styles, SuiteOptions } from "./page.ts";
 import { type ResourceFixtures, resourceCases } from "./resources.ts";
 import { type StateFixtures, styledStates } from "./states.ts";
+import { type ViewFixtures, viewCases } from "./view-state.ts";
 
 type Target = (page: Page) => Locator;
 export type BrowserFixtures = LifecycleFixtures &
   ResourceFixtures &
+  ViewFixtures &
   IntentFixtures & {
     states?: StateFixtures;
     interactions: readonly Interaction[];
@@ -364,6 +366,11 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       interact: (page, styles, rule, fixture, settings) => interact(page, styles, rule, fixture, undefined, settings),
     }),
     ...resourceCases(options, {
+      mount: (page, tree, styles) => mount(page, tree, styles),
+      settle,
+      fallbackMarkup: (page) => adapter.fallbackMarkup(page),
+    }),
+    ...viewCases(options, {
       mount: (page, tree, styles) => mount(page, tree, styles),
       settle,
       fallbackMarkup: (page) => adapter.fallbackMarkup(page),

@@ -20,6 +20,7 @@ import { carriesSchema, type SelectionItems } from "./events.ts";
 import { semantics, styleProps } from "./fixed.ts";
 import { validateJson } from "./json.ts";
 import { languageForms, objectSchema } from "./language.ts";
+import { checkScalarForm } from "./local.ts";
 import { type Vocabulary, validateVocabulary, vocabularySchema } from "./vocabulary.ts";
 
 const token = str({ maxLength: 64, pattern: "^[a-z][A-Za-z0-9-]*$" });
@@ -55,6 +56,8 @@ const definitionFields = obj(
     axes: bool(),
     /** The kinds a node of this kind may be a direct child of; absent means any parent (spec §5). */
     parents: arr(token, { minItems: 1, maxItems: 256, uniqueItems: true }),
+    /** What one node of this kind remembers for the viewer, validated by the surface and saved by the app (spec §5). */
+    viewState: bool(),
   },
 );
 const axis = obj({ default: str({ maxLength: 64 }) });
@@ -66,10 +69,18 @@ const catalogFields = obj({
   definitions: arr(bool(), { maxItems: 256 }),
 });
 
-export type Definition = Omit<Infer<typeof definitionFields>, "props" | "children" | "events" | "axes"> & {
+export type Definition = Omit<
+  Infer<typeof definitionFields>,
+  "props" | "children" | "events" | "axes" | "viewState"
+> & {
   /** Enum props the recipes address as `kind.axis:value…` overlays; each names the value an absent prop takes. */
   readonly axes?: Readonly<Record<string, Infer<typeof axis>>>;
   readonly props: Extract<LanguageSchema, { readonly type: "object" }>;
+  /**
+   * Per-node view state (spec §5, §11): scalars, arrays of scalars and selections only, as `local` holds, except that
+   * arrays may repeat members. The surface validates it both ways; the app stores it; the widget never sees it.
+   */
+  readonly viewState?: Extract<LanguageSchema, { readonly type: "object" }>;
   readonly children: "none" | "any" | Infer<typeof childRules>;
   readonly events: Readonly<
     Record<
@@ -115,6 +126,7 @@ const definitionSchema = {
   properties: {
     ...definitionFields.properties,
     props: { $ref: "#/$defs/objectSchema" },
+    viewState: { $ref: "#/$defs/objectSchema" },
     children: { oneOf: [str({ maxLength: 4, enum: ["none", "any"] }), childRules] },
     events: {
       ...record(
@@ -378,6 +390,16 @@ function checkEvents(definition: Definition, i: number, c: Checks): void {
   }
 }
 
+/** `viewState` is a language schema first, then the `local` form with arrays that may repeat (spec §5). */
+function checkViewState(definition: Definition, i: number, c: Checks): void {
+  if (!definition.viewState) return;
+  const pointer = `/definitions/${i}/viewState`;
+  const start = c.errors.length;
+  c.schemaRelationships(definition.viewState, pointer);
+  if (c.errors.length === start)
+    checkScalarForm(definition.viewState, c, { pointer, noun: "view state", unique: false });
+}
+
 /** Validates structure first, then references; returns at most 20 pointed errors. */
 export function validateCatalog(doc: unknown): Result<Catalog> {
   const json = validateJson(doc, true);
@@ -389,7 +411,7 @@ export function validateCatalog(doc: unknown): Result<Catalog> {
   if (!shape.ok) {
     const seen = new Set<string>();
     for (const error of shape.errors) {
-      const pointer = error.pointer.replace(/^(\/definitions\/\d+\/props)\/.*/, "$1");
+      const pointer = error.pointer.replace(/^(\/definitions\/\d+\/(?:props|viewState))\/.*/, "$1");
       if (!seen.has(pointer)) c.collect({ ok: false, errors: [{ ...error, pointer }] }, "");
       seen.add(pointer);
     }
@@ -409,6 +431,7 @@ export function validateCatalog(doc: unknown): Result<Catalog> {
           "A definition's handle names a resource kind only; the capabilities document names the resource",
         );
     checkEvents(definition, i, c);
+    checkViewState(definition, i, c);
   }
   if (c.errors.length) return { ok: false, errors: c.errors };
   const value = doc as Catalog;
@@ -567,6 +590,11 @@ function compareAxes(before: Definition, after: Definition, path: string, change
 function compareDefinition(before: Definition, after: Definition, change: Change): void {
   const path = `kind ${before.kind}`;
   compareSchemas(before.props, after.props, path, change);
+  // A stored value that fit before must fit after (spec §5): adding view state is minor, removing it major.
+  if (before.viewState && after.viewState)
+    compareSchemas(before.viewState, after.viewState, `${path} viewState`, change);
+  else if (before.viewState || after.viewState)
+    change(!after.viewState, `${path} viewState ${after.viewState ? "added" : "removed"}`);
   if (
     (before.refProps ?? []).some((name) => !after.refProps?.includes(name)) ||
     (after.refProps ?? []).some((name) => !before.refProps?.includes(name))

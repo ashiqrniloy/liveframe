@@ -39,6 +39,8 @@ export type PageSettings = {
    * it reject with an error whose text no event may carry. Absent, the surface has no `resources`.
    */
   readonly pages?: { readonly answer: Json } | { readonly fail: true };
+  /** The stored view state the surface is given (spec §11); absent, the surface keeps its own map. */
+  readonly viewState?: Readonly<Record<string, Json>>;
 };
 
 /** The text of the error a failing conformance fetcher rejects with; no `SurfaceEvent` may carry it. */
@@ -59,6 +61,8 @@ export type ConformancePageApi = {
   events(): SurfaceEvent[];
   /** What the page's fetcher was asked for since the last `configure`, in order. */
   requests(): ResourceRequest[];
+  /** What the surface handed to `onViewState` since the last `configure`, in order. */
+  views(): { next: Record<string, Json>; nodeId: string }[];
   /** How many times an implementation drew since the page loaded. */
   renders(): number;
   /** Queues an announcement through a drawn node's `announce` (spec §11). */

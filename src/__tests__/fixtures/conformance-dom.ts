@@ -15,6 +15,7 @@ import {
   conformanceCapabilities,
   conformanceCatalog,
   manifest,
+  widened,
   withPagedList,
 } from "./conformance-intents.ts";
 import certifiedSystem from "./proof/certified.design-system.json" with { type: "json" };
@@ -194,10 +195,19 @@ function box(node: Node, element: Element | undefined, mode: string): Element {
 }
 const stale = new WeakMap<Element, Map<string, Element>>();
 
-/** Reads a page of its `rows` handle when first drawn, and another on `Load more`; draws each row's `title`. */
+/** The node each `pagedList` element was last drawn for, so its `Widen` button writes through the current view. */
+const drawnLists = new WeakMap<Element, Node>();
+/**
+ * Reads a page of its `rows` handle when first drawn, and another on `Load more`; draws each row's `title`, and its
+ * stored `width` as `data-width`.
+ */
 function pagedList(node: Node, element: Element | undefined): Element {
+  const root = (element as HTMLElement | undefined) ?? document.createElement("div");
+  const width = (node.view?.value as { width?: unknown } | undefined)?.width;
+  if (width === undefined) root.removeAttribute("data-width");
+  else root.setAttribute("data-width", String(width));
+  drawnLists.set(root, node);
   if (element) return element;
-  const root = document.createElement("div");
   styled(root, node, "");
   const list = document.createElement("ul");
   list.setAttribute("aria-label", String(node.props.label));
@@ -216,6 +226,9 @@ function pagedList(node: Node, element: Element | undefined): Element {
       },
       () => {},
     );
+  const widen = Object.assign(document.createElement("button"), { type: "button", textContent: "Widen" });
+  widen.addEventListener("click", () => drawnLists.get(root)?.view?.set(widened));
+  root.append(widen);
   more.addEventListener("click", load);
   void load();
   return root;

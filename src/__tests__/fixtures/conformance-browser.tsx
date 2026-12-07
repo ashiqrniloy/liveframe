@@ -17,6 +17,7 @@ import {
   type IntentOrigin,
   type Json,
   type Result,
+  type UiNode,
   type UiTree,
   validateDesignSystem,
   validateTheme,
@@ -32,6 +33,8 @@ import {
   manifest,
   removeAction,
   rowsHandle,
+  savedWidth,
+  widened,
   withPagedList,
 } from "./conformance-intents.ts";
 import { formTree } from "./object-events.ts";
@@ -92,6 +95,11 @@ function HelperDialog({
     </div>
   );
 }
+/** The stored `width`, drawn as an attribute the view fixture reads. */
+function viewWidth(view: ImplementationProps["view"]): string | undefined {
+  const width = (view?.value as { width?: unknown } | undefined)?.width;
+  return width === undefined ? undefined : String(width);
+}
 /** Reads a page of its `rows` handle when drawn, and another on `Load more`; draws each row's `title`. */
 function PagedList(input: ImplementationProps) {
   const [rows, setRows] = useState<readonly Json[]>([]);
@@ -108,7 +116,7 @@ function PagedList(input: ImplementationProps) {
   }, [reader]);
   useEffect(load, [load]);
   return (
-    <div className={input.slot("root")} style={input.style}>
+    <div className={input.slot("root")} style={input.style} data-width={viewWidth(input.view)}>
       <ul aria-label={String(input.props.label)}>
         {rows.map((row, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: The fixture's pages repeat their rows.
@@ -117,6 +125,9 @@ function PagedList(input: ImplementationProps) {
       </ul>
       <button type="button" onClick={load}>
         Load more
+      </button>
+      <button type="button" onClick={() => input.view?.set(widened)}>
+        Widen
       </button>
     </div>
   );
@@ -515,6 +526,15 @@ const debouncedTree: UiTree = {
     ],
   },
 };
+
+/** The view fixture's tree: a `pagedList` that remembers a width, or `rows` in its place at `revision`. */
+function viewTree(
+  rows: UiNode = { id: "root/rows", kind: "pagedList", props: { label: "Tasks", rows: rowsHandle } },
+  revision = 1,
+): UiTree {
+  return { ...current, surfaceId: "view", revision, root: { ...current.root, children: [rows] } };
+}
+
 export const fixtures = {
   confirmation: {
     tree: confirmTree,
@@ -577,6 +597,15 @@ export const fixtures = {
     read: press("Load more"),
     page: firstPage,
     rows: (p: Page) => p.getByRole("listitem").filter({ hasText: "First row" }),
+  },
+  view: {
+    tree: viewTree(),
+    write: press("Widen"),
+    stored: savedWidth,
+    shows: async (p: Page, value: Json) =>
+      (await p.locator("[data-width]").getAttribute("data-width")) === String((value as { width?: unknown }).width),
+    // The same node id, now a `text`, which declares no view state.
+    changed: viewTree({ id: "root/rows", kind: "text", props: { text: "Tasks" } }, 2),
   },
   focus: {
     tree: current,

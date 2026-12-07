@@ -182,6 +182,7 @@ test("schema_publisher_detects_drift", async () => {
       "src/formats/events.ts",
       "src/formats/capabilities.ts",
       "src/formats/manifest.ts",
+      "src/formats/local.ts",
       "src/formats/theme.ts",
       "src/formats/contrast.ts",
       "src/formats/dtcg.ts",
