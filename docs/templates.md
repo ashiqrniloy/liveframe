@@ -167,6 +167,14 @@ existing name.
 | Collections | `$filter: { in, as, index?, where }`, `$map: { in, as, index?, value }`, `$findIndex: { in, as, index?, where }`, `$flat`, `$at: [array, index]`, `$get: [object, key]`, `$merge`, `$fromEntries` |
 | Binding | `$let: { bind: [{ as, value }, …], in }` (the expression form of the node directive) |
 
+A **handle** a source answers (`{ "$handle", "of" }`, a handle to a paged collection
+or an uploaded file) is opaque. A `$path` moves it into a prop, an action argument or
+a component param that takes its kind, and `$cond`, `$coalesce` and `$let` pass it
+through. Every operator that reads a value refuses it at install (`invalid-prop` at
+the operand), `$eq` included, and so does a path into it (`rows.of`). A template
+cannot build one: an object with a `$handle` key is an operator, and a `$lit` holding
+a `$handle` member is `invalid-prop` where it would fill a handle prop or argument.
+
 There is no regular expression, no locale formatting, no time and no randomness:
 the same template and inputs give the same tree in every runtime. Text that needs
 cleaning belongs in the source (or in a TSX widget).

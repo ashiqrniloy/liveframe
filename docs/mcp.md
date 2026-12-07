@@ -229,7 +229,7 @@ and omit `structuredContent`.
 |---|---|---|
 | `list_primitives` | `{ kinds? }` | Every definition in full, or the named kinds |
 | `list_vocabulary` | — | `{ catalogId, vocabulary }`: the id a manifest must name, then colours, surfaces, typography, tones and the `space`/`radius`/`size`/`bp` names |
-| `list_capabilities` | — | Each source's params and result schema and each action's args schema (capability `meta` only with `exposeMeta`) |
+| `list_capabilities` | — | Each source's params and result schema, each action's args schema, and the declared `resources` (capability `meta` only with `exposeMeta`) |
 | `list_libraries` | — | Each library the host supplied: `{ id, version, hash, exports, specifier, description? }`; empty when the host supplied none |
 | `generated_types` | `{ module?, manifest?, local? }` | `{ note, types }`: byte-identical `liveframe gen` output for `"types"` (default), `"implementations"` (`--implementations`), `"elementsSchema"` (`--elements-schema`; `local`, the object schema the host passes to `ephemeralManifest`, gives `--local` and adds `when`, `bind` and the local intents) `"templateSchema"` (`--template-schema`; `manifest` adds the draft's own paths, state keys and actions) or `"digest"` (`--digest`, from the server's catalog and capabilities; `local` adds the expression grammar over those keys), a Markdown description to hand an agent that writes element JSON |
 | `pack_draft` | `{ files, entry, manifest, scenarios }`, `{ template, manifest, scenarios }` or `{ dir, entry? }` | `{ hash, id, version, description?, scenarios }` (plus `meta` with `exposeMeta`) |

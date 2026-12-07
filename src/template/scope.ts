@@ -3,7 +3,7 @@
 // "dynamic" (checked when evaluated), "null" (the null literal) and "absent" (`$omit`).
 import { sameJson } from "../formats/json.ts";
 import type { Json } from "../formats/tree.ts";
-import { checkValue, isRecord, type LanguageSchema } from "../schema.ts";
+import { checkValue, handleForms, isRecord, type LanguageSchema } from "../schema.ts";
 
 export type ObjectSchema = Extract<LanguageSchema, { readonly type: "object" }>;
 type UnionSchema = Extract<LanguageSchema, { readonly discriminator: string }>;
@@ -423,12 +423,22 @@ function shape(from: LanguageSchema, to: LanguageSchema, where: string): string 
   }
 }
 
+const HANDLE_FROM_SOURCE = "a handle a source answered, never a literal";
+
+/** Whether a literal holds a `$handle` member at any depth. */
+function holdsHandle(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsHandle);
+  return isRecord(value) && (Object.hasOwn(value, "$handle") || Object.values(value).some(holdsHandle));
+}
+
 /**
  * Why a value of `type` cannot bind to `target`, or undefined when it can. A constant is
  * checked with the real schema check; a dynamic value always binds and is checked when evaluated.
  */
 export function binds(type: ExprType, target: LanguageSchema, required = true): string | undefined {
   if (type.literal !== undefined) {
+    // Only a resolver issues a handle: a `$lit` that would fit a handle form is refused (spec §7.6).
+    if (holdsHandle(type.literal) && handleForms(target).length) return HANDLE_FROM_SOURCE;
     const result = checkValue(target, type.literal);
     return result.ok ? undefined : (result.errors[0]?.expected ?? describe(target));
   }

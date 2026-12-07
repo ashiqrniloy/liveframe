@@ -127,6 +127,22 @@ const resolve = async (calls, viewer) =>
   client. `examples/demo-host/server.ts` streams it on the same response as the
   first frame (`tasks.digest`, `settle`).
 
+## Answer a handle to a paged collection
+
+A source whose `result` holds a handle form (`handle({ resource: "collection", of: "audit.rows" })`)
+answers with a token your app issues for this viewer and this query, inside an ordinary `ok` value:
+`{ ok: true, value: { rows: { $handle: issueFor(viewer, params), of: "audit.rows" } } }`.
+
+- **The rows stay with you.** The widget receives `{ $handle, of }` in `data` and passes it to a prop.
+  It never sees a row; the browser fetches pages from your endpoint through the surface's fetcher, and
+  the endpoint authorises every page as the viewer. The token is opaque to the library: it never parses,
+  signs, expires or compares it beyond equality.
+- **The value is checked like any other.** A token outside 1 to 512 characters, an `of` other than the
+  declared resource, or an extra member is the source's `invalid-result`.
+- **Issue the same token for the same query and viewer.** `renderKey` hashes the handle as data, so a
+  fresh token on every read defeats the skip of an unchanged render and a shared render.
+- **No event carries it.** Host events carry no source data, so a token never reaches `onEvent`.
+
 ## Narrow URL hosts per deployment
 
 An install entry may carry `urlHosts`, the hosts this deployment lets URL props reach. The catalog
@@ -600,7 +616,7 @@ The library never holds these, on purpose. The [security checklist](security-che
 `tree-rejected`, `load-failed` and `render-failed`, and from `handleIntent` `intent-refused`
 (with `reason` `stale`, `not-offered`, `unconfirmed`, `duplicate`, `busy`, `unauthorized`, `invalid-state`, `limit` or `conflict`),
 `action-failed` and `publish-failed`. They carry ids, kinds, reasons
-and `LiveframeError`s. Default render failure diagnostics omit thrown widget text. A handler
+and `LiveframeError`s, never source data, so never a handle token. Default render failure diagnostics omit thrown widget text. A handler
 that throws or rejects is contained, and nothing is built when you pass none.
 Ignore a `type` you do not know, or an `intent-refused` `reason` you do not know: either set may grow in a
 minor release.

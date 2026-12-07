@@ -245,8 +245,9 @@ An agent that is not on MCP needs the catalog's facts in its prompt. The digest 
 one Markdown file with them, at about a quarter of the element schema's size: how
 to write element JSON (with an example built from your catalog's own kinds), each
 kind's props with their bounds, variants, events and what they carry, child rules,
-style values, and, when you pass them, your actions and sources and the expression
-grammar over your `local` keys:
+style values, and, when you pass them, your actions and sources, the resources their
+handles name (a collection's row schema and page bound, a file's accepted types and
+size), and the expression grammar over your `local` keys:
 
 ```sh
 bunx liveframe gen catalog.json --digest --capabilities capabilities.json --local local.json --budget 20000 --out catalog.digest.md
@@ -381,6 +382,21 @@ includes `pending` only for sources that declare it:
 export default function Digest({ data }: WidgetProps<{}, {}, { digest: Infer<typeof digestResult> }>) {
   if (data.digest.status === "pending") return <Hint text="Counting…" />;
   return <Text text={data.digest.status === "ok" ? data.digest.value.summary : "Unavailable"} />;
+}
+```
+
+## Sources that answer a handle
+
+A source whose `result` holds `handle({ resource: "collection", of: "audit.rows" })`
+answers with a token the app issued for the viewer, not with rows. `Infer` types it
+`Handle<"collection", "audit.rows">`: pass it to a prop that takes a collection
+handle, or put it in an action's arguments. The widget cannot read rows through it,
+because none exist on the host; the primitive reads validated pages in the browser.
+
+```tsx
+const auditResult = obj({ rows: handle({ resource: "collection", of: "audit.rows" }) });
+export default function Audit({ data }: WidgetProps<{}, {}, { audit: Infer<typeof auditResult> }>) {
+  return <PagedRows label="Audit" rows={data.audit.rows} />;
 }
 ```
 

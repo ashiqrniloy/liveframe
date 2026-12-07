@@ -1,5 +1,5 @@
 import { LiveframeFailure } from "../errors.ts";
-import type { Capabilities, ObjectSchema } from "../formats/capabilities.ts";
+import { type Capabilities, keptResources, type ObjectSchema } from "../formats/capabilities.ts";
 import type { Catalog } from "../formats/catalog.ts";
 import type { styleProps } from "../formats/fixed.ts";
 import type { Manifest } from "../formats/manifest.ts";
@@ -1575,9 +1575,27 @@ function digestCapabilities(capabilities: Capabilities): string[] {
   const sources = sortedEntries(capabilities.sources).map(
     ([name, s]) => `- ${name}(${digestProps(s.params).join("; ")}) → ${digestType(s.result)}: ${s.description}`,
   );
+  // A resource is listed only when a kept source or action names it, so a filtered copy lists what one manifest reaches.
+  const resources = sortedEntries(Object.fromEntries(keptResources(capabilities))).map(([name, r]) => {
+    const shape =
+      r.resource === "collection"
+        ? `collection of ${digestType(r.row)}, at most ${r.maxPage} rows a page`
+        : `file, accept ${r.accept.join(", ")}, at most ${r.maxBytes} bytes`;
+    return `- ${name}: ${shape}${r.description ? `: ${r.description}` : ""}`;
+  });
   return [
     ...(actions.length ? ["## Actions", "", ...actions, ""] : []),
     ...(sources.length ? ["## Sources", "", ...sources, ""] : []),
+    ...(resources.length
+      ? [
+          "## Resources",
+          "",
+          "A handle names one of these. Pass it to a prop that takes one; its rows or bytes never enter the tree.",
+          "",
+          ...resources,
+          "",
+        ]
+      : []),
   ];
 }
 

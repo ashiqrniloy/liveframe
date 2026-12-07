@@ -138,7 +138,7 @@ function registerCatalogTools(sdk: Sdk, server: Server, authoring: Authoring): v
       outputSchema: sdk.fromJsonSchema(outputSchemas.list_capabilities),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Every declared source's params and result schemas and every action's args schema, so a draft reads and dispatches only declared capabilities. Declarations only: nothing is resolved or called.",
+        "Every declared source's params and result schemas, every action's args schema and the declared resources a handle may name, so a draft reads and dispatches only declared capabilities. Declarations only: nothing is resolved or called.",
     },
     async () => mapped(await authoring.listCapabilities()),
   );
