@@ -95,7 +95,29 @@ const button = (id: string, label: string, onPress: TreeIntent): UiNode => ({
   props: { label },
   events: { onPress },
 });
+const shortcutButton = (label: string, keys: UiNode["keys"], when?: UiNode["when"]): UiNode => ({
+  ...button(`root/${label.toLowerCase()}`, label, { type: "action", name: "save", args: {} }),
+  ...(keys ? { keys } : {}),
+  ...(when === undefined ? {} : { when }),
+});
 export const fixtures = {
+  shortcuts: {
+    tree: screen("shortcuts", [
+      { id: "root/draft", kind: "textField", props: { label: "Draft", value: "" } },
+      shortcutButton("Save", { "mod+s": { event: "onPress" } }),
+      shortcutButton("Next", { n: { event: "onPress" } }),
+      shortcutButton("Own", { "mod+s": { event: "onPress", scope: "node" } }),
+    ]),
+    focus: (p: Page) => p.getByRole("button", { name: "Own", exact: true }),
+    input: focus,
+    // True from the start, so only the surface can see the conflict.
+    conflict: screen(
+      "shortcut-conflict",
+      ["First", "Second"].map((label) =>
+        shortcutButton(label, { "mod+k": { event: "onPress" } }, { $not: { $path: "local.open" } }),
+      ),
+    ),
+  },
   local: {
     tree: screen("local", [
       button("root/show", "Show", { type: "setLocal", key: "open", value: true }),

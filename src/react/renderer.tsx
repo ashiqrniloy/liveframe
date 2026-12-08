@@ -24,6 +24,7 @@ import {
   restoreFocus,
 } from "../dom/focus.ts";
 import { randomIntentId } from "../dom/intent-id.ts";
+import { listenShortcuts } from "../dom/keys.ts";
 import { liveRegions } from "../dom/live.ts";
 import { createMotion, type MotionPlan } from "../dom/motion.ts";
 import { disposeOverlays } from "../dom/overlay.ts";
@@ -286,6 +287,7 @@ function item(state: Elements, context: NodeContext): Item {
     style: context.style,
     emit: context.emit,
     announce: context.announce,
+    keys: context.keys,
     resource: context.resource,
     view: context.view,
     upload: context.upload,
@@ -476,6 +478,11 @@ export function createRenderer(
     const [hydrated] = useState(hydrating);
     const drawTree = hydrated || hydrating || portal !== null;
     const wrapper = useRef<HTMLDivElement>(null);
+    // Shortcut chords are heard on the wrapper and the portal only (spec §11).
+    useLayoutEffect(
+      () => (portal && wrapper.current ? listenShortcuts(core, [wrapper.current, portal], domIdPrefix) : undefined),
+      [core, portal, domIdPrefix],
+    );
     const requestedScope = useMemo(
       () => ({
         theme: { id: theme.id, version: theme.version },

@@ -99,7 +99,7 @@ test("host_export_surface", () => {
 });
 
 test("surface_export_surface", () => {
-  expect(Object.keys(surface).sort()).toEqual(["createSurfaceCore", "createTransport"]);
+  expect(Object.keys(surface).sort()).toEqual(["ariaKeyShortcuts", "createSurfaceCore", "createTransport"]);
 });
 
 test("react_export_surface", () => {
@@ -109,6 +109,8 @@ test("react_export_surface", () => {
 test("dom_export_surface", () => {
   expect(Object.keys(dom).sort()).toEqual([
     "RendererError",
+    "applePlatform",
+    "chordOf",
     "createDomRenderer",
     "disposeOverlays",
     "implement",

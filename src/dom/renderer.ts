@@ -16,6 +16,7 @@ import type {
 import { type CatalogBinding, checkRegistries, refusal, refusedCore, resolveDensity } from "../surface/registry.ts";
 import { observeBreakpoints } from "./breakpoints.ts";
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
+import { listenShortcuts } from "./keys.ts";
 import { type DomImplementation, type DomItem, domBinding } from "./implement.ts";
 import { randomIntentId } from "./intent-id.ts";
 import { liveRegions } from "./live.ts";
@@ -287,6 +288,7 @@ export function createDomRenderer(
         style: cssStyle(context),
         emit: emitter(context.id),
         announce: context.announce,
+        keys: context.keys,
         resource: context.resource,
         view: context.view,
         upload: context.upload,
@@ -408,6 +410,8 @@ export function createDomRenderer(
     const detach = core.attach();
     scope();
     const silence = liveRegions(core, portal);
+    // Shortcut chords are heard on the wrapper and the portal only (spec §11).
+    const unlisten = listenShortcuts(core, scopes, domIdPrefix);
     let disposed = false;
 
     return {
@@ -452,6 +456,7 @@ export function createDomRenderer(
         clear();
         disposeOverlays(portal);
         silence();
+        unlisten();
         unobserve?.();
         wrapper.remove();
         portal.remove();

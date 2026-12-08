@@ -8,6 +8,7 @@ import { isThenable } from "../internal.ts";
 import { factsOf, UNKNOWN_VALIDATOR } from "../validate/compile.ts";
 import type { Prepared, StagedSurfaceCore } from "./core.ts";
 import type { SurfaceEvent, SurfaceSnapshot } from "./index.ts";
+import { NO_SHORTCUTS } from "./shortcuts.ts";
 
 /** The registry check's failures, with the diagnostics the other install-time APIs throw. */
 export class RendererError extends LiveframeFailure {
@@ -139,6 +140,7 @@ export function refusedCore(
     tree: undefined,
     root: undefined,
     local: Object.freeze({}),
+    shortcuts: NO_SHORTCUTS,
   });
   const result = { ok: false, errors } as const;
   let last: { readonly input: unknown } | undefined;
@@ -167,5 +169,6 @@ export function refusedCore(
     fail() {},
     speak: () => () => {},
     readViewState: () => {},
+    shortcut: () => false,
   };
 }

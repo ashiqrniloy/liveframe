@@ -849,6 +849,67 @@ library that hides everything outside a modal some other way must exempt
 checks it. The server draws no regions, and messages queued before they exist
 wait for them.
 
+## Keyboard shortcuts
+
+A node declares its shortcuts as data (`keys`, spec §9), and the surface
+dispatches them: a chord raises the node's own event through the same `emit` a
+click calls, so confirmation, the emit queue and the host's `checkOffered` apply
+unchanged. Both adapters listen for `keydown` on the surface's wrapper and portal
+only. A chord does nothing while the user is composing text or holding a key
+down, a bare chord (no `mod`, `ctrl` or `alt`) typed into a text input belongs
+to the input, and a chord whose node's element is disabled, `aria-disabled`,
+inert or missing raises nothing. So put `domId` on the focusable element of every
+primitive that may carry `keys`, and say what it does with `aria-keyshortcuts`:
+
+```tsx
+import { applePlatform } from "@arnilo/liveframe/dom";
+import { ariaKeyShortcuts } from "@arnilo/liveframe/surface";
+
+implement(Button, ({ props, domId, keys, emit, slot }) => (
+  <button
+    id={domId}
+    aria-keyshortcuts={ariaKeyShortcuts(keys, { apple: applePlatform() })}
+    className={slot("root")}
+    onClick={() => emit("onPress")}
+  >
+    {props.label}
+  </button>
+));
+```
+
+A server render knows no platform: read `applePlatform()` through
+`useSyncExternalStore` with a server value of `false`, as the starter does, so
+hydration matches and the client corrects `Control` to `Meta` after.
+
+A `"node"` shortcut fires only while focus is in its node or beneath it; a
+`"surface"` shortcut fires with focus anywhere in the surface, and the first in
+tree order wins. The validator refuses two always-rendered nodes holding one
+surface chord; when two gated nodes that both render hold one, the first raises
+and `onEvent` receives `{ type: "shortcut-conflict", key, nodeIds }` once per
+accepted tree.
+
+The surface core's `snapshot().shortcuts` lists every shortcut on screen, in
+tree order, so an app can draw a shortcut sheet itself (with `/dom`, `update()`
+also returns the snapshot):
+
+```tsx
+const sheet = core.snapshot().shortcuts.map(({ nodeId, key, label }) => (
+  <li key={`${nodeId} ${key}`}>
+    <kbd>{key}</kbd> {label ?? nodeId}
+  </li>
+));
+```
+
+The library adds no document-level listener. For a chord that should work with
+focus outside the surface, listen yourself and hand it over:
+
+```ts
+document.addEventListener("keydown", (event) => {
+  const key = chordOf(event, { apple: applePlatform() });
+  if (key && core.shortcut(key)) event.preventDefault();
+});
+```
+
 ## Read pages of a handle
 
 A tree holds at most 5,000 nodes, so a primitive that shows a long collection reads it beside the tree. The

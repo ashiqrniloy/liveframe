@@ -103,7 +103,32 @@ const gated: UiNode = { id: "root/shown", kind: "text", props: { text: "Shown" }
 const shown = (page: Page) => page.getByText("Shown", { exact: true });
 const click = (name: string) => (page: Page) => page.getByRole("button", { name, exact: true }).click();
 
+/** Shortcuts: a surface chord with `mod`, a bare one, and a node chord on `Own` that `Save` also holds. */
+const shortcut = (label: string, keys: UiNode["keys"], when?: UiNode["when"]): UiNode => ({
+  ...button(`root/${label.toLowerCase()}`, label, notify(label)),
+  ...(keys ? { keys } : {}),
+  ...(when === undefined ? {} : { when }),
+});
+const shortcuts = {
+  tree: screen("shortcuts", [
+    { id: "root/draft", kind: "textField", props: { label: "Draft", value: "" } },
+    shortcut("Save", { "mod+s": { event: "onPress" } }),
+    shortcut("Next", { n: { event: "onPress" } }),
+    shortcut("Own", { "mod+s": { event: "onPress", scope: "node" } }),
+  ]),
+  focus: (page: Page) => page.getByRole("button", { name: "Own", exact: true }),
+  input: (page: Page) => page.getByRole("textbox", { name: "Draft", exact: true }),
+  // True from the start, so only the surface can see the conflict.
+  conflict: screen(
+    "shortcut-conflict",
+    ["First", "Second"].map((label) =>
+      shortcut(label, { "mod+k": { event: "onPress" } }, { $not: { $path: "local.open" } }),
+    ),
+  ),
+};
+
 export const fixtures = {
+  shortcuts,
   local: {
     tree: screen("local", [
       button("root/show", "Show", { type: "setLocal", key: "open", value: true }),

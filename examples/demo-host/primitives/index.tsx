@@ -140,8 +140,9 @@ export const implementations = [
   ),
   bind<{ label: string; disabled?: boolean; current?: boolean; pressed?: boolean }>(
     "button",
-    ({ props, slot, style, emit }) => (
+    ({ props, slot, style, emit, domId }) => (
       <Aria.Button
+        id={domId}
         isDisabled={props.disabled ?? false}
         {...(props.current ? { "aria-current": "true" as const } : {})}
         {...(props.pressed === undefined ? {} : { "aria-pressed": props.pressed })}

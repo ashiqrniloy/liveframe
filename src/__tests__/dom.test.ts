@@ -93,6 +93,7 @@ test("dom_adapter_sets_no_inner_html_and_evaluates_nothing", async () => {
     "implement.ts",
     "index.ts",
     "intent-id.ts",
+    "keys.ts",
     "live.ts",
     "motion.ts",
     "overlay.ts",

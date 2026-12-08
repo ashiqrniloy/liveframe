@@ -15,6 +15,7 @@ import { type IntentFixtures, type Interaction, intentCases } from "./intents.ts
 import { type LifecycleFixtures, lifecycleCases } from "./overlays.ts";
 import type { PageSettings, Styles, SuiteOptions } from "./page.ts";
 import { type ResourceFixtures, resourceCases } from "./resources.ts";
+import { type ShortcutFixtures, shortcutCases } from "./shortcuts.ts";
 import { type StateFixtures, styledStates } from "./states.ts";
 import { type UploadFixtures, uploadCases } from "./upload.ts";
 import { type ViewFixtures, viewCases } from "./view-state.ts";
@@ -24,6 +25,7 @@ export type BrowserFixtures = LifecycleFixtures &
   ResourceFixtures &
   ViewFixtures &
   UploadFixtures &
+  ShortcutFixtures &
   IntentFixtures & {
     states?: StateFixtures;
     interactions: readonly Interaction[];
@@ -379,6 +381,7 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       fallbackMarkup: (page) => adapter.fallbackMarkup(page),
     }),
     ...uploadCases(options, { mount: (page, tree, styles) => mount(page, tree, styles), settle }),
+    ...shortcutCases(options, { mount: (page, tree, styles) => mount(page, tree, styles), settle }),
     ...lifecycleCases(
       options,
       async (page, tree, styles) => {

@@ -2,6 +2,7 @@ import type { Definition } from "../index.ts";
 import type { Announce, Emit, Events, HandleProps, Props, ViewOf } from "../surface/implementation.ts";
 import type { Handle } from "../schema.ts";
 import type { ResourceReader } from "../surface/page.ts";
+import type { ShortcutEntry } from "../surface/shortcuts.ts";
 
 /** What `draw` receives for one node: the core's context, with drawn children and the scoped portal. */
 export type DomNode<D extends Definition = Definition, P = Props<D>> = {
@@ -24,6 +25,11 @@ export type DomNode<D extends Definition = Definition, P = Props<D>> = {
   readonly emit: Emit<D>;
   /** Speaks a message through the surface's live region (spec §11); see `Announce`. */
   readonly announce: Announce;
+  /**
+   * The node's shortcuts (spec §11): for `aria-keyshortcuts` (`ariaKeyShortcuts(keys, { apple: applePlatform() })`)
+   * or a hint. The surface dispatches them; put `domId` on the focusable element so a shortcut can find it.
+   */
+  readonly keys: readonly ShortcutEntry[];
   /**
    * The reader for a handle prop (spec §11): `read({ cursor, limit })` asks the app's fetcher for a page and resolves
    * only with rows that fit the resource's declared `row`; no read raises an intent. The same reader is returned while

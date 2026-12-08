@@ -627,7 +627,7 @@ const rows: readonly Row[] = [
   {
     rule: "keys",
     name: "keys chord outside the grammar",
-    source: "docs/spec.md:1581",
+    source: "docs/spec.md:1582",
     input: tree(
       node(
         "button",
@@ -646,7 +646,7 @@ const rows: readonly Row[] = [
   {
     rule: "keys",
     name: "keys event not offered",
-    source: "docs/spec.md:1581",
+    source: "docs/spec.md:1582",
     input: tree(node("button", { label: "Test" }, { keys: { "mod+s": { event: "onPress" } } })),
     kind: "undeclared-event",
     nodeId: "root",
@@ -656,7 +656,7 @@ const rows: readonly Row[] = [
   {
     rule: "keys",
     name: "keys surface chord on two always-rendered nodes",
-    source: "docs/spec.md:1581",
+    source: "docs/spec.md:1582",
     input: tree(
       node(
         "stack",

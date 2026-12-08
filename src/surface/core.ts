@@ -23,6 +23,7 @@ import {
 import { complete } from "../validate/complete.ts";
 import { carriesCheck } from "../validate/intent.ts";
 import { compileSchema, type SchemaCheck } from "../validate/schema.ts";
+import { acceptedBy } from "../validate/accepted.ts";
 import { acceptedWithin, type ValidateTreeOptions } from "../validate/tree.ts";
 import { type Announcements, type AnnouncePriority, createAnnouncements, type Speaker } from "./announce.ts";
 import { type Bindings, compileBindings, evaluateBindings, type LocalState } from "./bindings.ts";
@@ -39,6 +40,14 @@ import {
 } from "./page.ts";
 import { RendererError } from "./registry.ts";
 import { shareNodes } from "./share.ts";
+import {
+  type Bound,
+  drawnShortcuts,
+  NO_SHORTCUTS,
+  nodeShortcuts,
+  pickShortcut,
+  type ShortcutEntry,
+} from "./shortcuts.ts";
 import type { Uploader } from "./upload.ts";
 import {
   emptyViews,
@@ -70,6 +79,8 @@ export type NodeContext = {
   /** A DOM id for this node's element: stable across re-renders, unique per core. */
   readonly domId: string;
   readonly events: Readonly<Record<string, EventMeta>>;
+  /** The node's shortcuts (spec §11), for `aria-keyshortcuts` or a hint; empty when it declares none. */
+  readonly keys: readonly ShortcutEntry[];
   /** The one recipe class string for a declared slot; the root slot adds style-prop classes. */
   slot(name: string): string;
   /** The root's inline style-prop declarations. */
@@ -204,6 +215,15 @@ export type SurfaceEvent = Readonly<
       errors: readonly LiveframeError[];
     }
   | {
+      /**
+       * More than one rendered node matched `key` at the step that won (spec §11): the first in tree order raised its
+       * event. Raised once per key per accepted tree; the validator rejects such a pair unless `when` gates them.
+       */
+      type: "shortcut-conflict";
+      key: string;
+      nodeIds: readonly string[];
+    }
+  | {
       /** The tree's focus mark could not move focus: `no-element` when the node drew no element with its `domId` in this surface, `not-focusable` when the element did not take focus. */
       type: "focus-missed";
       nodeId: string;
@@ -223,6 +243,8 @@ export type SurfaceSnapshot = {
   readonly local: LocalState;
   /** The accepted tree's focus mark while the surface is valid (spec §11). */
   readonly focus?: string;
+  /** Every shortcut of a rendered node, in tree order, while the surface is valid (spec §11); frozen. */
+  readonly shortcuts: readonly ShortcutEntry[];
 };
 
 export type SurfaceCoreOptions = {
@@ -330,6 +352,12 @@ export type SurfaceCore = {
    * calls it when the app supplies a new map. Nodes whose value changed are drawn again; an omitted map is ignored.
    */
   readViewState(): void;
+  /**
+   * Raises the event a chord picks (spec §11): a `"node"` shortcut of the focused node or an ancestor, innermost first,
+   * else the first `"surface"` shortcut in tree order. It raises through the node's own `emit`, as a click does.
+   * `allow`, when given, is asked about the picked node: a refusal raises nothing. Returns whether a node raised.
+   */
+  shortcut(key: string, focusedNodeId?: string, allow?: (nodeId: string) => boolean): boolean;
 };
 
 /**
@@ -1119,6 +1147,7 @@ function context(
     props: referencedProps(props, definition.refProps, prefix),
     domId: `${prefix}:${node.id}`,
     events,
+    keys: nodeShortcuts(node),
     slot(name) {
       if (!definition.slots.includes(name as never)) throw new Error(`Undeclared slot: ${node.kind}.${name}`);
       const recipe = slotClass(node.kind, node.variant ?? definition.defaultVariant, name, axes);
@@ -1190,6 +1219,12 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
   const compiled = new WeakMap<UiNode, Bindings | null>();
   const subtrees = new WeakMap<UiNode, Subtree>();
   const listeners = new Set<() => void>();
+  /** Accepted trees, by whether any node declares `keys`: a tree with none never walks its contexts for the list. */
+  const keyed = new WeakMap<UiTree, boolean>();
+  /** Each listed shortcut's context, by the snapshot's `shortcuts`; built with the list. */
+  const raisers = new WeakMap<readonly ShortcutEntry[], readonly Bound<NodeContext>[]>();
+  /** The keys whose conflict was reported, for the accepted tree they were reported under (spec §11). */
+  let conflicts: { readonly tree: UiTree; readonly keys: Set<string> } | undefined;
   const limit = options.emitQueue ?? 16;
   if (!Number.isInteger(limit) || limit < 0 || limit > 16)
     throw new RangeError("emitQueue must be an integer from 0 to 16");
@@ -1219,7 +1254,14 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     valid: false,
     errors: NO_ERRORS,
     root: undefined,
-    snap: Object.freeze({ valid: false, errors: NO_ERRORS, tree: undefined, root: undefined, local: NO_LOCAL }),
+    snap: Object.freeze({
+      valid: false,
+      errors: NO_ERRORS,
+      tree: undefined,
+      root: undefined,
+      local: NO_LOCAL,
+      shortcuts: NO_SHORTCUTS,
+    }),
     committed: undefined,
     checked: undefined,
     staged: undefined,
@@ -1659,7 +1701,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
   }
 
   /** The snapshot of these fields: the committed one when nothing a renderer reads would change. */
-  function snapshotOf(next: SurfaceSnapshot): SurfaceSnapshot {
+  function snapshotOf(next: Omit<SurfaceSnapshot, "shortcuts" | "focus">): SurfaceSnapshot {
     const { snap } = core;
     const same =
       snap.valid === next.valid &&
@@ -1669,7 +1711,56 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       snap.errors === next.errors;
     if (same) return snap;
     const focus = next.valid ? next.tree?.focus : undefined;
-    return Object.freeze(focus === undefined ? next : { ...next, focus });
+    const shortcuts = shortcutsOf(next);
+    return Object.freeze(focus === undefined ? { ...next, shortcuts } : { ...next, shortcuts, focus });
+  }
+
+  /** The list is walked again only when the rendered contexts changed, and never for a tree with no `keys`. */
+  function shortcutsOf({ valid, tree, root }: Omit<SurfaceSnapshot, "shortcuts" | "focus">): readonly ShortcutEntry[] {
+    if (!valid || !tree || !root || !keyed.get(tree)) return NO_SHORTCUTS;
+    const { snap } = core;
+    if (snap.valid && snap.root === root) return snap.shortcuts;
+    const bound = drawnShortcuts(root);
+    if (!bound.length) return NO_SHORTCUTS;
+    const shortcuts = Object.freeze(bound.map(({ entry }) => entry));
+    raisers.set(shortcuts, bound);
+    return shortcuts;
+  }
+
+  /** Notes whether `shared`, accepted as `validated`, declares `keys`. */
+  function noteKeys(shared: UiTree, validated: UiTree): void {
+    keyed.set(shared, declaresKeys(validated));
+  }
+
+  /** Whether any node of an accepted tree declares `keys`: the walk's record says, else the tree is read once. */
+  function declaresKeys(tree: UiTree): boolean {
+    const record = acceptedBy(tree, knownFacts(core)?.key);
+    if (record) return record.shortcuts.length > 0;
+    const pending: UiNode[] = [tree.root];
+    for (const node of pending) {
+      if (node.keys) return true;
+      if (node.children) pending.push(...node.children);
+    }
+    return false;
+  }
+
+  function shortcut(key: string, focusedNodeId?: string, allow?: (nodeId: string) => boolean): boolean {
+    const { snap } = core;
+    const bound = snap.shortcuts.length && snap.tree ? raisers.get(snap.shortcuts) : undefined;
+    const found = bound && pickShortcut(bound, key, focusedNodeId);
+    if (!found || !snap.tree) return false;
+    const { picked, matched } = found;
+    if (matched.length > 1) reportConflict(snap.tree, picked.entry.key, matched);
+    if (allow && !allow(picked.entry.nodeId)) return false;
+    void picked.context.emit(picked.entry.event);
+    return true;
+  }
+
+  function reportConflict(tree: UiTree, key: string, nodeIds: readonly string[]): void {
+    if (conflicts?.tree !== tree) conflicts = { tree, keys: new Set() };
+    if (conflicts.keys.has(key)) return;
+    conflicts.keys.add(key);
+    if (options.onEvent) notify(options, { type: "shortcut-conflict", key, nodeIds: Object.freeze([...nodeIds]) });
   }
 
   /** Validates an input once, reporting a rejection when it is first seen, as `accept` always has. */
@@ -1735,6 +1826,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       values = revertedLocal(core.local, core.pendingRevert);
     }
     const shared = shareNodes(tree, next, failures ? failed : undefined);
+    noteKeys(shared, next);
     const snapshot = snapshotOf({
       valid: true,
       errors: NO_ERRORS,
@@ -1796,5 +1888,6 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     },
     speak: (speaker) => core.announcements.speak(speaker),
     readViewState,
+    shortcut,
   };
 }

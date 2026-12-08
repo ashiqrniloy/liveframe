@@ -134,6 +134,8 @@ describe("surface core work", () => {
     // `local`, `self` and `shown` are fixed once per module, so compiling a node's bindings builds one scope fewer.
     // Plan 046 Task 2: the walk freezes and writes its acceptance record, and the core looks it up once.
     // Plan 046 Task 4: until a node fails, the reuse pass does not consult the failed set.
+    // Plan 052 Task 3: an arrival reads from the record whether the tree declares `keys` and notes it (two reads of
+    // the record, one write), and each new snapshot reads that note (one read); a tree with none walks nothing.
     const none = { freezes: 0, mapGet: 0, setHas: 0, sets: 0, weakMapGet: 0, weakMapSet: 0, weakSetHas: 0 };
     expect(counts).toEqual({
       firstArrival: {
@@ -141,8 +143,8 @@ describe("surface core work", () => {
         mapGet: 827,
         setHas: 1245,
         sets: 206,
-        weakMapGet: 620,
-        weakMapSet: 311,
+        weakMapGet: 623,
+        weakMapSet: 312,
         weakSetHas: 0,
       },
       nextRevision: {
@@ -150,12 +152,12 @@ describe("surface core work", () => {
         mapGet: 822,
         setHas: 1245,
         sets: 204,
-        weakMapGet: 611,
-        weakMapSet: 305,
+        weakMapGet: 614,
+        weakMapSet: 306,
         weakSetHas: 0,
       },
       sameInput: none,
-      setLocal: { ...none, freezes: 3, mapGet: 3, weakMapGet: 155, weakMapSet: 51 },
+      setLocal: { ...none, freezes: 3, mapGet: 3, weakMapGet: 156, weakMapSet: 51 },
       confirmedAction: { ...none, freezes: 4, mapGet: 1 },
     });
   });
@@ -212,7 +214,8 @@ describe("surface core work", () => {
     // The reuse pass and the context build compare the root's other 4,898 rows by identity: no field of theirs
     // is read, and no table is consulted for them. The row's old version is compared with its new one.
     expect([...read].sort()).toEqual(["root/r2000"]);
-    expect(counts).toEqual({ freezes: 3, mapGet: 4, setHas: 0, sets: 2, weakMapGet: 15, weakMapSet: 6, weakSetHas: 0 });
+    // Plan 052 Task 3: three reads and one write note whether the patched tree declares `keys`.
+    expect(counts).toEqual({ freezes: 3, mapGet: 4, setHas: 0, sets: 2, weakMapGet: 18, weakMapSet: 7, weakSetHas: 0 });
     if (!accepted?.ok) throw new Error("accepted");
     const items = accepted.value.root?.items ?? [];
     expect(items).toHaveLength(4899);

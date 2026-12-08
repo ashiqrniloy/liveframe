@@ -213,9 +213,9 @@
     "subpath": "./surface",
     "name": "SurfaceEvent",
     "change": "widened",
-    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22). Adds `{ type: \"emit-dropped\"; nodeId; event; reason }` for an emit held while another was in flight and not sent: `not-offered`, `surface-replaced`, `queue-full` or `unmounted` (LF-42). `emit-rejected` gains reason `no-navigate` (a navigation with no `onNavigate`); `intent-failed` also reports a failing `onNavigate` (LF-48). Adds `{ type: \"announcement-dropped\"; nodeId; reason: \"queue-full\" }`: a full announcement queue dropped its oldest message, raised by `nodeId`; the text is not carried (LF-50). Adds `{ type: \"resource-rejected\"; nodeId; prop; errors }`, raised when a page for a handle prop fails its check, and `{ type: \"resource-failed\"; nodeId; prop }`, raised when the app's fetcher throws or rejects or the surface has no `resources`; the fetcher's error is not carried (LF-37). Adds `{ type: \"view-rejected\"; nodeId }`, raised when an implementation's view-state write does not fit, and `{ type: \"view-dropped\"; nodeId; errors }`, raised when a stored value does not fit its node's kind or the map's bounds; the value is not carried (LF-44). Adds `{ type: \"upload-rejected\"; nodeId }`, raised when an upload fails; neither the bytes nor the uploader's error is carried (LF-49).",
+    "reason": "Adds `{ type: \"intent-failed\"; nodeId; event }`, raised when the host's `onIntent` throws or its promise rejects, on the direct and the confirmed path. It carries neither the intent nor the error. Adds the `emit-rejected` reason `no-confirm`: a confirm-required action emitted on a surface without `confirm` sends nothing (LF-22). Adds `{ type: \"emit-dropped\"; nodeId; event; reason }` for an emit held while another was in flight and not sent: `not-offered`, `surface-replaced`, `queue-full` or `unmounted` (LF-42). `emit-rejected` gains reason `no-navigate` (a navigation with no `onNavigate`); `intent-failed` also reports a failing `onNavigate` (LF-48). Adds `{ type: \"announcement-dropped\"; nodeId; reason: \"queue-full\" }`: a full announcement queue dropped its oldest message, raised by `nodeId`; the text is not carried (LF-50). Adds `{ type: \"resource-rejected\"; nodeId; prop; errors }`, raised when a page for a handle prop fails its check, and `{ type: \"resource-failed\"; nodeId; prop }`, raised when the app's fetcher throws or rejects or the surface has no `resources`; the fetcher's error is not carried (LF-37). Adds `{ type: \"view-rejected\"; nodeId }`, raised when an implementation's view-state write does not fit, and `{ type: \"view-dropped\"; nodeId; errors }`, raised when a stored value does not fit its node's kind or the map's bounds; the value is not carried (LF-44). Adds `{ type: \"upload-rejected\"; nodeId }`, raised when an upload fails; neither the bytes nor the uploader's error is carried (LF-49). Adds `{ type: \"shortcut-conflict\"; key; nodeIds }`: more than one rendered node matched a chord at the winning step; raised once per key per accepted tree (LF-46).",
     "hostAction": "None.",
-    "task": "044 T2, 044 T3, 044 T8, 047 T6, 048 T11, 051 T4, 051 T5, 051 T6"
+    "task": "044 T2, 044 T3, 044 T8, 047 T6, 048 T11, 051 T4, 051 T5, 051 T6, 052 T3"
   },
   {
     "subpath": ".",
@@ -403,18 +403,18 @@
     "subpath": "./conformance/react",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44). Optional `upload: { tree, act }` for two upload cases (`upload_emits_the_uploaders_handle`, `rejected_upload_raises_upload_rejected`), needed when a catalog event carries a handle (LF-49).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44). Optional `upload: { tree, act }` for two upload cases (`upload_emits_the_uploaders_handle`, `rejected_upload_raises_upload_rejected`), needed when a catalog event carries a handle (LF-49). Optional `shortcuts: { tree, focus, input, conflict }` for four shortcut cases (`shortcut_dispatches`, `shortcut_scope`, `shortcut_conflict_is_reported`, `shortcut_does_not_fire_in_a_text_input_without_a_modifier`), which always run and fail without it (LF-46).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5, 051 T6",
+    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5, 051 T6, 052 T3",
     "migration": "The renderer suites need a queue fixture"
   },
   {
     "subpath": "./conformance/dom",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44). Optional `upload: { tree, act }` for two upload cases (`upload_emits_the_uploaders_handle`, `rejected_upload_raises_upload_rejected`), needed when a catalog event carries a handle (LF-49).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44). Optional `upload: { tree, act }` for two upload cases (`upload_emits_the_uploaders_handle`, `rejected_upload_raises_upload_rejected`), needed when a catalog event carries a handle (LF-49). Optional `shortcuts: { tree, focus, input, conflict }` for four shortcut cases (`shortcut_dispatches`, `shortcut_scope`, `shortcut_conflict_is_reported`, `shortcut_does_not_fire_in_a_text_input_without_a_modifier`), which always run and fail without it (LF-46).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5, 051 T6",
+    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5, 051 T6, 052 T3",
     "migration": "The renderer suites need a queue fixture"
   },
   {
@@ -722,9 +722,9 @@
     "subpath": "./react",
     "name": "ImplementationProps",
     "change": "changed",
-    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39). Adds `announce(message, options?)`, which queues 1 to 256 code points for the surface's polite or assertive live region; never an intent (LF-50). Adds `resource(prop)`, the validated reader for a handle prop, typed to the definition's handle props; no read raises an intent (LF-37). Adds `view`, typed from the definition's `viewState` (LF-44). Adds `upload(file, { resource })`, which hands a `Blob` to the app's uploader and resolves a handle of that file resource; `emit` takes a `Handle<\"file\">` for a `{ handle: \"file\" }` event (LF-49).",
+    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39). Adds `announce(message, options?)`, which queues 1 to 256 code points for the surface's polite or assertive live region; never an intent (LF-50). Adds `resource(prop)`, the validated reader for a handle prop, typed to the definition's handle props; no read raises an intent (LF-37). Adds `view`, typed from the definition's `viewState` (LF-44). Adds `upload(file, { resource })`, which hands a `Blob` to the app's uploader and resolves a handle of that file resource; `emit` takes a `Handle<\"file\">` for a `{ handle: \"file\" }` event (LF-49). Adds `keys`, the node's shortcuts (LF-46).",
     "hostAction": "Pass `{ portal: true }` as `implement`'s third argument for every implementation that reads `portal`, and type a separately declared component's props as `PortalProps`; drop `portal` from every other implementation.",
-    "task": "046 T8, 048 T11, 051 T4, 051 T5, 051 T6",
+    "task": "046 T8, 048 T11, 051 T4, 051 T5, 051 T6, 052 T3",
     "migration": "implement: declare portal use",
     "behavior": {
       "file": "src/__tests__/react-browser.test.tsx",
@@ -1121,17 +1121,17 @@
     "subpath": "./surface",
     "name": "NodeContext",
     "change": "widened",
-    "reason": "Adds `announce(message, options?)`: queues 1 to 256 code points for the surface's live region of `priority` (`polite` by default, or `assertive`), at most 8 waiting, the oldest dropped with `announcement-dropped`; a bad message throws `RendererError`. Never an intent and reaches no host (LF-50). Adds `resource(prop)`: the validated reader for a handle prop, whose `read({ cursor?, limit })` resolves only with a page that fits the resource's declared `row`; another prop throws `RendererError` (LF-37). Adds `view`, present when the node's kind declares `viewState`: `value`, the stored value once it fits, and `set(next)`, which validates a whole value, redraws only that node and calls `onViewState`, or returns `false` with `view-rejected` (LF-44). Adds `upload(bytes, { resource })`: passes the bytes untouched to the app's uploader and resolves its answer once it is a handle of that kept file resource, or rejects with `RendererError` and `upload-rejected` (LF-49).",
+    "reason": "Adds `announce(message, options?)`: queues 1 to 256 code points for the surface's live region of `priority` (`polite` by default, or `assertive`), at most 8 waiting, the oldest dropped with `announcement-dropped`; a bad message throws `RendererError`. Never an intent and reaches no host (LF-50). Adds `resource(prop)`: the validated reader for a handle prop, whose `read({ cursor?, limit })` resolves only with a page that fits the resource's declared `row`; another prop throws `RendererError` (LF-37). Adds `view`, present when the node's kind declares `viewState`: `value`, the stored value once it fits, and `set(next)`, which validates a whole value, redraws only that node and calls `onViewState`, or returns `false` with `view-rejected` (LF-44). Adds `upload(bytes, { resource })`: passes the bytes untouched to the app's uploader and resolves its answer once it is a handle of that kept file resource, or rejects with `RendererError` and `upload-rejected` (LF-49). Adds `keys`: the node's shortcuts as frozen `ShortcutEntry` values, empty when it declares none, for `aria-keyshortcuts` or a hint (LF-46).",
     "hostAction": "None.",
-    "task": "048 T11, 051 T4, 051 T5, 051 T6"
+    "task": "048 T11, 051 T4, 051 T5, 051 T6, 052 T3"
   },
   {
     "subpath": "./surface",
     "name": "SurfaceCore",
     "change": "widened",
-    "reason": "Adds `speak(speaker)`: an adapter hands the core the writer of its live regions once they can be heard, and the core speaks queued announcements through it in order; the returned function stops and keeps the rest queued (LF-50). Adds `readViewState()`: reads `viewState` again when the app passes a new map, and draws again the nodes whose value changed (LF-44).",
+    "reason": "Adds `speak(speaker)`: an adapter hands the core the writer of its live regions once they can be heard, and the core speaks queued announcements through it in order; the returned function stops and keeps the rest queued (LF-50). Adds `readViewState()`: reads `viewState` again when the app passes a new map, and draws again the nodes whose value changed (LF-44). Adds `shortcut(key, focusedNodeId?, allow?)`: raises the event a chord picks through the node's own `emit` (a `\"node\"` shortcut of the focused node or an ancestor, else the first `\"surface\"` shortcut in tree order) and returns whether a node raised; `allow` may refuse the picked node (LF-46).",
     "hostAction": "None.",
-    "task": "048 T11, 051 T5"
+    "task": "048 T11, 051 T5, 052 T3"
   },
   {
     "subpath": "./surface",
@@ -1153,9 +1153,9 @@
     "subpath": "./dom",
     "name": "DomNode",
     "change": "widened",
-    "reason": "Adds `announce(message, options?)`, as `/react`'s `ImplementationProps` (LF-50). Adds `resource(prop)`, as `/react`'s `ImplementationProps` (LF-37). Adds `view`, as `/react`'s `ImplementationProps` (LF-44). Adds `upload`, as `/react`'s `ImplementationProps` (LF-49).",
+    "reason": "Adds `announce(message, options?)`, as `/react`'s `ImplementationProps` (LF-50). Adds `resource(prop)`, as `/react`'s `ImplementationProps` (LF-37). Adds `view`, as `/react`'s `ImplementationProps` (LF-44). Adds `upload`, as `/react`'s `ImplementationProps` (LF-49). Adds `keys`, as `/react`'s `ImplementationProps` (LF-46).",
     "hostAction": "None.",
-    "task": "048 T11, 051 T4, 051 T5, 051 T6"
+    "task": "048 T11, 051 T4, 051 T5, 051 T6, 052 T3"
   },
   {
     "subpath": "./css",
@@ -1385,5 +1385,45 @@
     "reason": "`Shortcuts<E>`: a node's `keys` as JSX types it, each chord naming one of `E`, the kind's value-less events. `liveframe gen` types each component's `keys` with it (LF-46).",
     "hostAction": "None.",
     "task": "052 T2"
+  },
+  {
+    "subpath": "./surface",
+    "name": "SurfaceSnapshot",
+    "change": "widened",
+    "reason": "Adds `shortcuts`: every shortcut of a rendered node, frozen and in tree order (`{ nodeId, event, key, scope, label? }`), empty while the surface is invalid, for an app's shortcut sheet (LF-46).",
+    "hostAction": "None.",
+    "task": "052 T3"
+  },
+  {
+    "subpath": "./surface",
+    "name": "ShortcutEntry",
+    "change": "added",
+    "reason": "The type of one listed shortcut: `nodeId`, `event`, `key` (the chord in its one spelling), `scope` and an optional `label` (LF-46).",
+    "hostAction": "None.",
+    "task": "052 T3"
+  },
+  {
+    "subpath": "./surface",
+    "name": "ariaKeyShortcuts",
+    "change": "added",
+    "reason": "`ariaKeyShortcuts(keys, { apple })` writes a node's shortcuts as an `aria-keyshortcuts` value (`mod+s` is `Meta+S` on Apple platforms, `Control+S` elsewhere), or undefined for none (LF-46).",
+    "hostAction": "None.",
+    "task": "052 T3"
+  },
+  {
+    "subpath": "./dom",
+    "name": "chordOf",
+    "change": "added",
+    "reason": "`chordOf(event, { apple })` maps a `KeyboardEvent` to a chord of the `keys` grammar, or undefined: `key` first, then the physical letter or digit of `code` (LF-46). For an app that forwards a chord from outside the surface to `shortcut()`.",
+    "hostAction": "None.",
+    "task": "052 T3"
+  },
+  {
+    "subpath": "./dom",
+    "name": "applePlatform",
+    "change": "added",
+    "reason": "Whether the browser runs on an Apple platform, where `mod` is Command; false without a `navigator` (LF-46).",
+    "hostAction": "None.",
+    "task": "052 T3"
   }
 ]

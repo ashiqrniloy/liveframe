@@ -1,6 +1,16 @@
 import { valueVar } from "@arnilo/liveframe/css";
+import { applePlatform } from "@arnilo/liveframe/dom";
 import { type Implementation, type ImplementationProps, implement } from "@arnilo/liveframe/react";
-import { type CSSProperties, createElement, type FormEvent, type ReactNode, useEffect, useRef } from "react";
+import { ariaKeyShortcuts, type ShortcutEntry } from "@arnilo/liveframe/surface";
+import {
+  type CSSProperties,
+  createElement,
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import * as Aria from "react-aria-components";
 import { content, TableCellView, TableRowView, tableCell, tableRow } from "./content.tsx";
 import { controls, RadioView, radio } from "./controls.tsx";
@@ -207,8 +217,19 @@ const IconView = ({ props, slot, style }: ImplementationProps<typeof Icon>) => (
 );
 const icon = implement(Icon, IconView);
 
-const ButtonView = ({ props, slot, style, emit }: ImplementationProps<typeof Button>) => (
+const subscribeNever = () => () => {};
+/**
+ * Whether `mod` reads as Command (an Apple platform) in `aria-keyshortcuts`: the server and hydration write Control,
+ * and the client corrects it after hydrating.
+ */
+const useApple = () => useSyncExternalStore(subscribeNever, applePlatform, () => false);
+/** A node's shortcuts as `aria-keyshortcuts`. */
+const useKeyShortcuts = (keys: readonly ShortcutEntry[]) => ariaKeyShortcuts(keys, { apple: useApple() });
+
+const ButtonView = ({ props, slot, style, emit, domId, keys }: ImplementationProps<typeof Button>) => (
   <Aria.Button
+    id={domId}
+    aria-keyshortcuts={useKeyShortcuts(keys)}
     isDisabled={props.disabled ?? false}
     {...(props.current ? { "aria-current": "true" as const } : {})}
     {...(props.pressed === undefined ? {} : { "aria-pressed": props.pressed })}
@@ -224,9 +245,10 @@ const ButtonView = ({ props, slot, style, emit }: ImplementationProps<typeof But
 const button = implement(Button, ButtonView);
 
 // Drawn by its `menu`, which reads the item's props, slots and events; this binding satisfies the registry.
-const MenuItemView = ({ props, slot, style, emit }: ImplementationProps<typeof MenuItem>) => (
+const MenuItemView = ({ props, slot, style, emit, keys }: ImplementationProps<typeof MenuItem>) => (
   <Aria.MenuItem
     textValue={props.label}
+    aria-keyshortcuts={useKeyShortcuts(keys)}
     className={slot("root")}
     style={style}
     isDisabled={props.disabled ?? false}
@@ -402,36 +424,40 @@ export const implementations: Implementation[] = [
   }),
   implement(
     Menu,
-    ({ props, slot, style, items, portal }) => (
-      <div className={slot("root")} style={style}>
-        <Aria.MenuTrigger>
-          <Aria.Button className={slot("trigger")} isDisabled={props.disabled ?? false}>
-            {props.label}
-          </Aria.Button>
-          <Aria.Popover
-            {...(portal ? { UNSTABLE_portalContainer: portal } : {})}
-            className={slot("content")}
-            data-open=""
-          >
-            <Aria.Menu aria-label={props.label} items={items}>
-              {(node) => (
-                <Aria.MenuItem
-                  id={node.id}
-                  textValue={String(node.props.label)}
-                  isDisabled={node.props.disabled === true}
-                  className={node.slot("root")}
-                  style={node.style}
-                  onAction={() => node.emit("onPress")}
-                >
-                  {iconGlyph(typeof node.props.icon === "string" ? node.props.icon : undefined, node.slot("icon"))}
-                  <span className={node.slot("label")}>{String(node.props.label)}</span>
-                </Aria.MenuItem>
-              )}
-            </Aria.Menu>
-          </Aria.Popover>
-        </Aria.MenuTrigger>
-      </div>
-    ),
+    function MenuImplementation({ props, slot, style, items, portal }) {
+      const apple = useApple();
+      return (
+        <div className={slot("root")} style={style}>
+          <Aria.MenuTrigger>
+            <Aria.Button className={slot("trigger")} isDisabled={props.disabled ?? false}>
+              {props.label}
+            </Aria.Button>
+            <Aria.Popover
+              {...(portal ? { UNSTABLE_portalContainer: portal } : {})}
+              className={slot("content")}
+              data-open=""
+            >
+              <Aria.Menu aria-label={props.label} items={items}>
+                {(node) => (
+                  <Aria.MenuItem
+                    id={node.id}
+                    textValue={String(node.props.label)}
+                    isDisabled={node.props.disabled === true}
+                    className={node.slot("root")}
+                    style={node.style}
+                    aria-keyshortcuts={ariaKeyShortcuts(node.keys, { apple })}
+                    onAction={() => node.emit("onPress")}
+                  >
+                    {iconGlyph(typeof node.props.icon === "string" ? node.props.icon : undefined, node.slot("icon"))}
+                    <span className={node.slot("label")}>{String(node.props.label)}</span>
+                  </Aria.MenuItem>
+                )}
+              </Aria.Menu>
+            </Aria.Popover>
+          </Aria.MenuTrigger>
+        </div>
+      );
+    },
     { portal: true },
   ),
   menuItem,

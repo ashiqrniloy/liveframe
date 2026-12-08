@@ -69,6 +69,10 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "view_state_of_a_changed_kind_is_dropped",
     "upload_emits_the_uploaders_handle",
     "rejected_upload_raises_upload_rejected",
+    "shortcut_dispatches",
+    "shortcut_scope",
+    "shortcut_conflict_is_reported",
+    "shortcut_does_not_fire_in_a_text_input_without_a_modifier",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -192,6 +196,7 @@ for (const [mode, name] of [
   ["partial-selection", "bulk_action_sends_the_selection"],
   ["forward-navigate", "navigate_is_delivered_to_the_app"],
   ["no-dom-id", "focus_mark_moves_focus_once"],
+  ["no-key-id", "shortcut_dispatches"],
 ] as const)
   test(`renderer_browser_cases_catch_${mode}`, async () => {
     const c = suite(mode).find((c) => c.name === name);

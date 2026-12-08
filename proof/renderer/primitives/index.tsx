@@ -212,8 +212,9 @@ export const implementations = [
       <span className={slot("label")}>{props.label}</span>
     </Aria.Link>
   )),
-  bind("button", ({ props, slot, style, emit, events }) => (
+  bind("button", ({ props, slot, style, emit, events, domId }) => (
     <Aria.Button
+      id={domId}
       isDisabled={props.disabled ?? false}
       {...(props.current ? { "aria-current": "true" as const } : {})}
       {...(props.pressed === undefined ? {} : { "aria-pressed": props.pressed })}

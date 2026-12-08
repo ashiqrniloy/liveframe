@@ -89,6 +89,10 @@ test("dom_suite_runs_the_shared_cases", () => {
     "view_state_of_a_changed_kind_is_dropped",
     "upload_emits_the_uploaders_handle",
     "rejected_upload_raises_upload_rejected",
+    "shortcut_dispatches",
+    "shortcut_scope",
+    "shortcut_conflict_is_reported",
+    "shortcut_does_not_fire_in_a_text_input_without_a_modifier",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -168,6 +172,7 @@ for (const [mode, name] of [
   ["unconfirmed", "approved_emit_carries_confirmed_and_an_intent_id"],
   ["no-queue", "held_emit_is_sent_at_the_newer_revision"],
   ["no-rate", "debounced_event_sends_once"],
+  ["no-key-id", "shortcut_dispatches"],
 ] as const)
   test(`dom_suite_fails_a_broken_subject_on_its_named_rule: ${mode}`, async () => {
     const c = suite(mode, domImplementations(mode)).find((c) => c.name === name);

@@ -227,6 +227,12 @@ only when your capabilities mark an action `confirm: true`.
 event declares `debounceMs`. `conformancePage()` and `domConformancePage()`
 gain `configure(settings)` and `release()`, which the cases drive.
 
+Keyboard shortcuts (LF-46) add four cases that always run and need a
+`shortcuts` fixture, `{ tree, focus(page), input(page), conflict }` (see the
+[conformance guide](conformance.md)). A shortcut fails closed when its node's
+element has no `domId`, so the primitives that may carry `keys` put it on their
+focusable element.
+
 ```ts
 import type { BrowserFixtures } from "@arnilo/liveframe/conformance/react";
 
@@ -243,6 +249,7 @@ Adopter checklist:
 - [ ] If an action sets `confirm: true`, add a `confirmation` fixture that raises it.
 - [ ] If an event declares `debounceMs`, add a `debounced` fixture that raises it several times inside the window.
 - [ ] If you replace the page API, implement `configure` and `release`.
+- [ ] Add a `shortcuts` fixture, and put `domId` on the focusable element of each primitive that may carry `keys`.
 
 ### A skipped render returns no patch
 

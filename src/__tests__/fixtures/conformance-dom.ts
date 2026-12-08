@@ -107,6 +107,8 @@ function button(node: Node, element: Element | undefined, mode: string): Element
     });
   }
   root.textContent = String(node.props.label);
+  if (mode === "no-key-id") root.removeAttribute("id");
+  else root.id = node.domId;
   root.toggleAttribute("data-selected", mode !== "selected" && Boolean(node.props.pressed));
   styled(root, node, mode);
   return root;

@@ -246,6 +246,7 @@ export function implementations(mode = "") {
         return (
           <button
             type="button"
+            id={mode === "no-key-id" ? undefined : input.domId}
             className={input.slot("root")}
             style={input.style}
             data-context={context}
@@ -323,6 +324,30 @@ const current: UiTree = {
   },
 };
 const focus = (p: Page) => p.getByRole("textbox", { name: "Draft", exact: true });
+/** A surface chord with `mod`, a bare one, and a node chord on `Own` that `Save` also holds at surface scope. */
+const shortcutTree: UiTree = {
+  ...current,
+  surfaceId: "shortcuts",
+  root: {
+    ...current.root,
+    children: [
+      { id: "root/draft", kind: "textField", props: { label: "Draft", value: "initial" } },
+      ...(
+        [
+          ["Save", { "mod+s": { event: "onPress" } }],
+          ["Next", { n: { event: "onPress", label: "Next" } }],
+          ["Own", { "mod+s": { event: "onPress", scope: "node" } }],
+        ] as const
+      ).map(([label, keys]) => ({
+        id: `root/${label.toLowerCase()}`,
+        kind: "button",
+        props: { label },
+        events: { onPress: { type: "setState" as const, key: "reason", value: label } },
+        keys,
+      })),
+    ],
+  },
+};
 const overlayTree: UiTree = {
   ...current,
   surfaceId: "overlay",
@@ -650,6 +675,27 @@ export const fixtures = {
       (await p.locator("[data-width]").getAttribute("data-width")) === String((value as { width?: unknown }).width),
     // The same node id, now a `text`, which declares no view state.
     changed: viewTree({ id: "root/rows", kind: "text", props: { text: "Tasks" } }, 2),
+  },
+  shortcuts: {
+    tree: shortcutTree,
+    focus: (p: Page) => p.getByRole("button", { name: "Own", exact: true }),
+    input: focus,
+    conflict: {
+      ...current,
+      surfaceId: "shortcut-conflict",
+      root: {
+        ...current.root,
+        children: ["First", "Second"].map((label) => ({
+          id: `root/${label.toLowerCase()}`,
+          kind: "button",
+          props: { label },
+          // True from the start, so the validator cannot see the conflict and the surface reports it.
+          when: { $not: { $path: "local.open" } },
+          events: { onPress: { type: "setState" as const, key: "reason", value: label } },
+          keys: { "mod+k": { event: "onPress" } },
+        })),
+      },
+    },
   },
   focus: {
     tree: current,
