@@ -280,17 +280,35 @@ export function handleForms(
   schema: LanguageSchema,
   pointer = "",
 ): { readonly pointer: string; readonly form: HandleSchema }[] {
-  if ("discriminator" in schema)
-    return Object.entries(schema.mapping).flatMap(([tag, entry]) =>
-      handleForms(entry, at(at(pointer, "mapping"), tag)),
-    );
-  if (schema.type === "handle") return [{ pointer, form: schema }];
-  if (schema.type === "array") return handleForms(schema.items, at(pointer, "items"));
-  if (schema.type === "object")
-    return Object.entries(schema.properties).flatMap(([key, child]) =>
-      handleForms(child, at(at(pointer, "properties"), key)),
-    );
-  return [];
+  // Most schemas hold no handle, and every capability document is checked on each render: build a pointer only for
+  // a form that is found.
+  const found: { pointer: string; form: HandleSchema }[] = [];
+  findHandles(schema, [], pointer, found);
+  return found;
+}
+function findHandles(
+  node: LanguageSchema,
+  path: string[],
+  pointer: string,
+  found: { pointer: string; form: HandleSchema }[],
+): void {
+  if ("discriminator" in node)
+    for (const tag in node.mapping) {
+      path.push("mapping", tag);
+      findHandles(node.mapping[tag] as LanguageSchema, path, pointer, found);
+      path.length -= 2;
+    }
+  else if (node.type === "handle") found.push({ pointer: path.reduce(at, pointer), form: node });
+  else if (node.type === "array") {
+    path.push("items");
+    findHandles(node.items, path, pointer, found);
+    path.pop();
+  } else if (node.type === "object")
+    for (const key in node.properties) {
+      path.push("properties", key);
+      findHandles(node.properties[key] as LanguageSchema, path, pointer, found);
+      path.length -= 2;
+    }
 }
 
 /** The pointer of every `icon` string form inside `schema`, in document order. */
