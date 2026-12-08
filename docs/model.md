@@ -98,6 +98,8 @@ Nothing after this point needs a deployment.
 
 **D3. Browser: the host's primitives produce the DOM.** The `button` implementation renders `<button class="lf_button_ghost_root …">`. The final DOM comes from the host's components; the look comes from the recipe classes and variables. Overlays retain the surface's scope through DOM ancestry or a portal container with matching scope attributes and classes; backdrop and content slots are siblings.
 
+**D4. Rows beside the tree** (spec §11). A tree holds at most 5,000 nodes, so a long collection is not drawn into it. A source answers a **handle** instead: `{ $handle, of }`, a token the app's resolver issued for this viewer, naming a collection `capabilities.resources` declares with its `row` schema and `maxPage`. A primitive reads pages through `resource(prop).read({ cursor, limit })`, and the surface calls the app's fetcher (`<Surface resources>`). The fetcher runs with the viewer's own session, and the app's endpoint authorises every page. Before the read resolves, the surface checks every row against `row` and the page against `maxPage` and `pageBytes`. A page that fails never reaches the implementation: the node draws its fallback and the app gets `resource-rejected`. No page read raises an intent, and the widget never sees a row ([renderer guide](renderer.md#read-pages-of-a-handle)).
+
 ## Phase E — interaction (spec §8)
 
 **Tier 1, local.** The user opens a menu. The host's `menu` primitive handles it in the browser. Nothing leaves the browser, and the widget does not re-run.
@@ -117,7 +119,11 @@ A widget may also offer **navigation**: `{ type: "navigate", to: "/tasks/42" }` 
 
 3. **Host:** reports the outcome back as the `actions` input of the next render (`pending` while it runs, then `ok`, `failed` or `refused`, with an optional reason), so the widget can draw "Claiming…" and "Could not claim: name taken". The library stores none of it (spec §8).
 
+A handle in an action's arguments, such as a collection for a bulk action or a file the user uploaded through the app's `uploads`, is checked by the app's `verifyHandle` before `authorize` (step H4a). Without `verifyHandle`, the action is refused (spec §7.7).
+
 An intent carries no authority. It is a request the host may refuse.
+
+**View state.** A primitive can remember things for the viewer, such as column widths, in the `viewState` its definition declares. The surface validates each write, redraws only that node and hands the whole map to the app's `onViewState`. The app stores it per user and passes it back as `viewState`, where a stored value that no longer fits is dropped. View state never reaches the widget, an intent or the host ([renderer guide](renderer.md#save-view-state-per-user)).
 
 **Theme or design-system switch.** The host preloads the sheets, sets `data-lf-switching` on the surface's scope containers, changes `data-lf-theme` and/or `data-lf-ds` together, commits the styles, then removes the marker on the next animation frame. Transitions are suppressed; no widget re-runs, tree changes or slot-class changes occur.
 

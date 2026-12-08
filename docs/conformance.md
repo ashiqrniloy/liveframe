@@ -439,10 +439,12 @@ for (const c of hostSuite({
   `host_refuses_another_sessions_surface` and `host_refuses_a_forged_handle`.
 - `host_refuses_a_forged_handle` applies when `capabilities` declare an action with a
   handle argument. The surface must then offer such an action, not confirm-required,
-  that binds an event into the handle argument; the suite fills it with a handle your
-  app never issued and expects a refusal and no operation. A host built on
+  that binds an event into the handle argument or holds a handle in it. The suite
+  fills the argument with a handle your app never issued, or replaces the held
+  handle's token with one, and expects a refusal and no operation. A host built on
   `handleIntent` passes when its `verifyHandle` accepts only tokens it issued to the
-  viewer. With no such action, the case passes with nothing to check.
+  viewer; a held handle is also refused by the offered check. With no such action
+  in `capabilities`, the case passes with nothing to check.
 - A case whose precondition your app cannot meet fails: the unconfirmed case needs an
   action with `confirm: true` in `capabilities` and on the surface, the pending case
   needs `hold`, the duplicate case needs a store with `claimIntent` (or your own

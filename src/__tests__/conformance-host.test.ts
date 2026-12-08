@@ -249,14 +249,36 @@ test("host_suite_forged_handle_case_fails_a_mutant_host", async () => {
   expect(await failures(await referenceHost("trusts-handles"))).toEqual(["host_refuses_a_forged_handle"]);
 });
 
-test("host_suite_forged_handle_case_needs_a_bound_handle_offer", async () => {
-  const host = await referenceHost();
-  const open = async (session: Session): Promise<UiTree> => {
+/** The host's surface with its `filePicker` replaced by the given nodes. */
+function withoutPicker(host: Awaited<ReturnType<typeof referenceHost>>, ...extra: UiTree["root"][]) {
+  return async (session: Session): Promise<UiTree> => {
     const tree = await host.open(session);
-    const children = (tree.root.children ?? []).filter((n) => n.kind !== "filePicker");
+    const children = [...(tree.root.children ?? []).filter((n) => n.kind !== "filePicker"), ...extra];
     return { ...tree, root: { ...tree.root, children } };
   };
-  expect(await failures({ ...host, open })).toEqual(["host_refuses_a_forged_handle"]);
+}
+
+test("host_suite_forged_handle_case_needs_a_handle_offer", async () => {
+  const host = await referenceHost();
+  expect(await failures({ ...host, open: withoutPicker(host) })).toEqual(["host_refuses_a_forged_handle"]);
+});
+
+// An app whose handle arguments are literals the tree offers has no event to bind: the case forges the literal's token.
+test("host_suite_forged_handle_case_forges_a_literal_handle", async () => {
+  const attach = {
+    id: "root/attachIssued",
+    kind: "button",
+    props: { label: "Attach" },
+    events: {
+      onPress: { type: "action", name: "tasks.attach", args: { file: { $handle: "issued-1", of: "tasks.files" } } },
+    },
+  } as UiTree["root"];
+  const host = await referenceHost();
+  expect(await failures({ ...host, open: withoutPicker(host, attach) })).toEqual([]);
+  const trusting = await referenceHost("skips-check-offered");
+  expect(await failures({ ...trusting, open: withoutPicker(trusting, attach) })).toContain(
+    "host_refuses_a_forged_handle",
+  );
 });
 
 test("host_suite_fails_closed_on_a_missing_precondition", async () => {

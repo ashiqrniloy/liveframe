@@ -193,6 +193,8 @@ test(`data_table_select_all_holds_across_a_scroll (${browserName})`, async () =>
   }
   expect(await row("Row 151").getAttribute("aria-selected")).toBe("true");
   for (const title of ["Row 150", "Row 151"]) await row(title).locator(".lf_dataTable_default_check").click();
+  // A click resolves before React commits the selection; wait for it, so a loaded host reads the committed row.
+  await row("Row 151").and(page.locator('[aria-selected="false"]')).waitFor({ timeout: 10000 });
   expect(await row("Row 150").getAttribute("aria-selected")).toBe("false");
   expect(await row("Row 152").getAttribute("aria-selected")).toBe("true");
   expect(errors).toEqual([]);

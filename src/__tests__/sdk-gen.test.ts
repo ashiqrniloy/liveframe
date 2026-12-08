@@ -42,6 +42,23 @@ test("gen_prints_nullable", () => {
   expect(output).toContain("} | null;");
 });
 
+// A catalog whose events carry nothing names no intent type; importing one fails an adopter's `noUnusedImports`.
+test("gen_imports_only_the_intent_types_it_uses", () => {
+  const silent = {
+    ...catalog.value,
+    definitions: catalog.value.definitions.map((d) => ({
+      ...d,
+      events: Object.fromEntries(Object.entries(d.events).map(([k, e]) => [k, { ...e, carries: "none" as const }])),
+    })),
+  };
+  const output = generate(silent);
+  expect(output).not.toContain("_Intent,");
+  expect(output).not.toContain("_LocalIntent,");
+  expect(output).toContain("type Element as _Element,");
+  expect(generate(catalog.value)).toContain("type Intent as _Intent,");
+  expect(generate(catalog.value)).toContain("type LocalIntent as _LocalIntent,");
+});
+
 test("gen_accepts_minimums_without_changing_value_types", () => {
   const definition = catalog.value.definitions[0];
   if (!definition) throw new Error("Missing definition");

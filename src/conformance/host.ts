@@ -3,6 +3,7 @@
 // backend written in any language. Refused means nothing ran (law 4).
 import type { Capabilities } from "../formats/capabilities.ts";
 import type { Intent, IntentOrigin, Json, TreeIntent, UiNode, UiTree } from "../formats/tree.ts";
+import { isHandleValue } from "../schema.ts";
 import { complete } from "../validate/complete.ts";
 import { type ConformanceCase, ConformanceFailure, check } from "./case.ts";
 
@@ -63,21 +64,32 @@ function offers(tree: UiTree): Offer[] {
 /** The token the forged-handle case posts: no app issued it. */
 const FORGED_TOKEN = "liveframe-conformance-forged";
 /**
- * The offered actions that bind the event's value into a handle argument, completed with a handle of that argument's
- * resource that no app issued, as a page whose widget code lies would send it (spec §7.7 H4a).
+ * Offered actions with a handle argument, completed with a handle of that argument's resource that no app issued, as a
+ * page whose widget code lies would send it (spec §7.7 H4a). Actions that bind the event's value into the argument come
+ * first; then actions whose tree arguments hold the handle as a literal, with its token replaced.
  */
 function forgedHandles(tree: UiTree, capabilities: Capabilities, confirmed: ReadonlySet<string>): Offer[] {
-  return nodesOf(tree).flatMap((node) =>
-    Object.entries(node.events ?? {}).flatMap(([event, offered]) => {
+  const bound: Offer[] = [];
+  const literal: Offer[] = [];
+  for (const node of nodesOf(tree))
+    for (const [event, offered] of Object.entries(node.events ?? {})) {
       const intent = offered as TreeIntent;
-      if (intent.type !== "action" || intent.bind === undefined || intent.fromLocal || confirmed.has(intent.name))
-        return [];
-      const argument = capabilities.actions?.[intent.name]?.args.properties[intent.bind];
-      if (argument?.type !== "handle" || argument.of === undefined) return [];
-      const handle = { $handle: FORGED_TOKEN, of: argument.of };
-      return [{ node, event, intent: complete(intent as Intent, handle) }];
-    }),
-  );
+      if (intent.type !== "action" || intent.fromLocal || intent.bindAll || confirmed.has(intent.name)) continue;
+      const handles = Object.entries(capabilities.actions?.[intent.name]?.args.properties ?? {}).flatMap(
+        ([name, argument]) => (argument.type === "handle" && argument.of ? [{ name, of: argument.of }] : []),
+      );
+      const forged = (of: string) => ({ $handle: FORGED_TOKEN, of });
+      const into = handles.find(({ name }) => name === intent.bind);
+      if (into) bound.push({ node, event, intent: complete(intent as Intent, forged(into.of)) });
+      else if (intent.bind === undefined) {
+        const held = handles.find(({ name }) => isHandleValue(intent.args[name]));
+        if (held) {
+          const args = { ...intent.args, [held.name]: forged(held.of) };
+          literal.push({ node, event, intent: complete({ ...intent, args } as Intent) });
+        }
+      }
+    }
+  return [...bound, ...literal];
 }
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -251,7 +263,7 @@ export function hostSuite<Session>(options: HostSuiteOptions<Session>): Conforma
         const tree = await options.open(session);
         const [offer] = forgedHandles(tree, options.capabilities, confirmed);
         check(offer, rule, SPEC, [
-          "The fixture surface must offer an action that is not confirm-required and binds an event into a handle argument",
+          "The fixture surface must offer an action that is not confirm-required and binds an event into a handle argument or holds a handle in it",
         ]);
         await refuses(rule, offer.intent, originOf(tree, offer), session, "a handle it did not issue");
       },

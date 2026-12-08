@@ -30,7 +30,7 @@ One npm package with subpath exports:
 | `/preview/worker` | `workerRunner()` | `Worker` global |
 | `/preview/react` | `<Preview>` | Yes (React, DOM) |
 | `/css` | Theme and design system → CSS custom properties and classes | No |
-| `/surface` | `createSurfaceCore()`: arrival validation, revision rules, node contexts, intent completion, confirmation, local state, `when`/`bind`; `SurfaceFrame` and `createTransport()`, the client half of a host session | No |
+| `/surface` | `createSurfaceCore()`: arrival validation, revision rules, node contexts, intent completion, confirmation, local state, `when`/`bind`; validated page reads of handle props, view state, uploads through the app; `SurfaceFrame` and `createTransport()`, the client half of a host session | No |
 | `/react` | `createRenderer()`, `<Surface>`, `implement()`, error boundaries, portals, focus continuity: an adapter over `/surface` | Yes (React, DOM) |
 | `/dom` | `createDomRenderer()`, `implement()`, `place()`: the plain DOM adapter over `/surface`; client-only | Yes (DOM; no framework) |
 | `/conformance` | `catalogSuite()`, `designSystemSuite()`, `storeSuite()`, `servedSuite()`, `ConformanceCase`, `ConformanceFailure` | No |

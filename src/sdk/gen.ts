@@ -309,7 +309,22 @@ export function generate(catalog: Catalog, options?: { readonly manifest?: Manif
     if (idx >= 0) head.splice(idx, 1, "  action as _action,", "  primitive,", "  state as _state,");
     head.push(...manifestIntentPrelude(options.manifest));
   }
-  return `${[...head, ...imports].join("\n")}\n\n${components.join("\n\n")}\n`;
+  // A catalog with no value-carrying event, and no manifest, names no intent type: import only the types used.
+  const alias = (line: string) => /^ {2}type \w+ as (_\w+),$/.exec(line)?.[1];
+  const rest = [...head.filter((line) => !alias(line)), ...components].join("\n");
+  const kept = head.filter((line) => {
+    const name = alias(line);
+    return !name || new RegExp(`\\b${name}\\b`).test(rest);
+  });
+  // The formatter puts the import on one line when it fits.
+  const open = kept.indexOf("import {");
+  const close = kept.indexOf('} from "@arnilo/liveframe/sdk";');
+  const inline = `import { ${kept
+    .slice(open + 1, close)
+    .map((line) => line.trim().replace(/,$/, ""))
+    .join(", ")} } from "@arnilo/liveframe/sdk";`;
+  if (inline.length <= LINE) kept.splice(open, close - open + 1, inline);
+  return `${[...kept, ...imports].join("\n")}\n\n${components.join("\n\n")}\n`;
 }
 
 const LINE = 120;
