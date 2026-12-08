@@ -17,12 +17,12 @@ import {
   type UiTree,
   validateCatalog,
 } from "../../index.ts";
-import type { ResourceFetcher, ResourceRequest, SurfaceEvent } from "../../surface/index.ts";
+import type { ResourceRequest, SurfaceEvent } from "../../surface/index.ts";
 import {
   type ConformancePageApi,
   type DrawCall,
+  conformanceFetcher,
   conformanceUploader,
-  FETCHER_SECRET,
   type PageSettings,
   type Styles,
   type SuiteOptions,
@@ -123,12 +123,10 @@ export function domConformancePage(options: DomPageOptions) {
   const asked: string[] = [];
   const uploader = conformanceUploader(() => settings, asked);
   const approve = async () => true;
-  const fetcher: ResourceFetcher = async (request) => {
-    requested.push(request);
-    const { pages } = settings;
-    if (!pages || "fail" in pages) throw new Error(FETCHER_SECRET);
-    return structuredClone(pages.answer) as never;
-  };
+  const fetcher = conformanceFetcher(
+    () => settings,
+    () => requested,
+  );
   function accept(input: unknown, nextStyles: Styles) {
     // Malformed arrivals go to the surface's validator; non-tree commands never mount.
     if (

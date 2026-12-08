@@ -371,6 +371,7 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       mount: (page, tree, styles) => mount(page, tree, styles),
       settle,
       fallbackMarkup: (page) => adapter.fallbackMarkup(page),
+      interact: (page, styles, rule, fixture, settings) => interact(page, styles, rule, fixture, undefined, settings),
     }),
     ...viewCases(options, {
       mount: (page, tree, styles) => mount(page, tree, styles),

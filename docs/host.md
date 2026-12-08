@@ -144,6 +144,15 @@ answers with a token your app issues for this viewer and this query, inside an o
 - **No event carries it.** Host events carry no source data, so a token never reaches `onEvent`.
 - **A handle that comes back is checked again.** When the widget puts the handle in an action's arguments,
   the host trusts it only after your `verifyHandle` ([handle an intent](#handle-an-intent)).
+- **A bulk action names the collection, not its rows.** Select-all over a handle-backed table sends the
+  handle and a selection such as `{ mode: "exclude", keys: ["a4012", "a4019"] }`. `checkOffered` checks
+  the selection against the capability's `args`, `verifyHandle` checks the token, and `dispatch` resolves
+  "every row of this collection except these" as the viewer. The library never expands it.
+- **Check on every page, not only the first.** The endpoint behind the surface's fetcher receives the
+  handle, a cursor and a limit with every read. Refuse a token you did not issue to this viewer, a limit
+  over the resource's `maxPage` and a cursor you did not hand out. The demo host's `log` widget is a
+  worked example: `tasks.log` answers a token per viewer, `POST /resources` reads a million-entry log as
+  the viewer, and `tasks.export` passes `verifyHandle` (`examples/demo-host/server.ts`).
 
 ## Narrow URL hosts per deployment
 

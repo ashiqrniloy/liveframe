@@ -13,11 +13,11 @@ import {
 } from "../../index.ts";
 import { binding } from "../../react/implement.ts";
 import { createRenderer, type Implementation, type ImplementationProps, implement } from "../../react/index.ts";
-import type { ResourceFetcher, ResourceRequest, SurfaceEvent } from "../../surface/index.ts";
+import type { ResourceRequest, SurfaceEvent } from "../../surface/index.ts";
 import {
   type ConformancePageApi,
+  conformanceFetcher,
   conformanceUploader,
-  FETCHER_SECRET,
   type PageSettings,
   type Styles,
   type SuiteOptions,
@@ -111,12 +111,10 @@ export function conformancePage(options: PageOptions) {
   const asked: string[] = [];
   const uploader = conformanceUploader(() => settings, asked);
   const approve = async () => true;
-  const fetcher: ResourceFetcher = async (request) => {
-    requested.push(request);
-    const { pages } = settings;
-    if (!pages || "fail" in pages) throw new Error(FETCHER_SECRET);
-    return structuredClone(pages.answer) as never;
-  };
+  const fetcher = conformanceFetcher(
+    () => settings,
+    () => requested,
+  );
   const onIntent = (intent: Intent, origin: IntentOrigin) => {
     recorded.push({ intent, origin });
     if (settings.hold) return new Promise<void>((resolve) => held.push(resolve));

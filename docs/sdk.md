@@ -403,12 +403,27 @@ export default function Audit({ data }: WidgetProps<{}, {}, { audit: Infer<typeo
 ## Lists longer than the node limit
 
 A tree holds at most 5,000 nodes, and every node costs time on the host, the
-wire and the browser. A list of 50,000 rows therefore draws only the rows
-around the ones the user sees. The widget never measures anything: a
-`scroll` primitive that windows reports the visible range, the range is
-widget state, and the source reads only the rows around it. The starter's
-`scroll` does this (the repository's `packages/starter/src/__tests__/windowed.tsx`
-is the tested example):
+wire and the browser. A list of 50,000 rows therefore never puts every row in
+the tree. There are two routes, and the question that picks one is whether the
+widget must compute over the rows:
+
+| Route | The rows reach | Use it when |
+| --- | --- | --- |
+| **Window through state** | the widget, a window at a time; every row is a node | the widget computes over each row: it composes a row from several primitives, adds actions per row, or derives what it shows |
+| **Read through a handle** | only a primitive in the browser, a page at a time, validated against the resource's `row` | the rows are shown as they are, in a primitive built to show a collection (a grid, a log, a feed) |
+
+A window costs one intent, one host render and one validated tree per range
+change. A handle costs nothing on the host while the user scrolls: the
+primitive asks the app's fetcher for the next page, and no intent is raised.
+The widget then never sees a row, so it cannot format, filter or decide per
+row; the primitive draws what the row schema declares.
+
+### Window through state
+
+The widget never measures anything: a `scroll` primitive that windows reports
+the visible range, the range is widget state, and the source reads only the
+rows around it. The starter's `scroll` does this (the repository's
+`packages/starter/src/__tests__/windowed.tsx` is the tested example):
 
 ```tsx
 const range = obj({ start: int({ minimum: 0, maximum: 1_000_000_000 }), end: int({ minimum: 0, maximum: 1_000_000_000 }) });
@@ -459,6 +474,38 @@ export function WindowedList({ data }: WidgetProps<object, { range: Range }, { r
   checks against the manifest's schema like any `setState` value (law 2,
   law 4). The round-trip latency of a range change is the transport's; the
   overscan hides it for short scrolls.
+
+### Read through a handle
+
+The source answers a handle to a declared collection ([Sources that answer a
+handle](#sources-that-answer-a-handle)), and the widget passes it to a
+primitive that reads pages. The starter's `dataTable` is one: it draws the rows
+near the viewport, selects with the selection carry, and keeps column widths as
+view state. Select-all and a bulk action over the collection are still one
+small intent, because the selection names keys, never rows:
+
+```tsx
+const audit = obj({ rows: handle({ resource: "collection", of: "audit.rows" }) });
+const columns = [{ key: "actor", label: "Actor" }, { key: "action", label: "Action", sortable: true }];
+// The capability: args obj({ rows: handle({ resource: "collection", of: "audit.rows" }), selection: selectionSchema(str({ maxLength: 128 }), 256) })
+export default function Audit({ data }: WidgetProps<{}, {}, { audit: Infer<typeof audit> }>) {
+  return (
+    <Stack>
+      <DataTable label="Audit" rows={data.audit.rows} rowKey="id" columns={columns} onSelection={local.set("picked")} />
+      <Button label="Archive" onPress={action("audit.archive", { rows: data.audit.rows }, { fromLocal: { selection: "picked" } })} />
+    </Stack>
+  );
+}
+```
+
+Select all, clear two rows on page 40, and press Archive: the app receives
+`{ rows: <the handle>, selection: { mode: "exclude", keys: ["a4012", "a4019"] } }`.
+`dispatch` resolves "every row of this handle except these" as the viewer, and
+`verifyHandle` checks the handle first ([host guide](host.md#handle-an-intent)).
+A scroll from the first page to the hundredth of a million-row source raises no
+intent (`packages/starter/src/__tests__/data-table-browser.test.ts`). Checking a
+page of 200 rows by 8 columns before the primitive reads it is gated at 0.5 ms
+of CPU (`bench/resource-scroll.bench.ts`).
 
 ## Intents and author constraints
 

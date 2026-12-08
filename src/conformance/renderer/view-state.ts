@@ -48,7 +48,10 @@ const wrapperHtml = (page: Page) => page.locator("[data-lf-conformance]").innerH
 const dropped = (all: readonly SurfaceEvent[], nodeId: string) =>
   all.filter((event) => event.type === "view-dropped" && event.nodeId === nodeId);
 
-export function viewCases(options: SuiteOptions & { fixtures: ViewFixtures }, harness: ResourceHarness) {
+export function viewCases(
+  options: SuiteOptions & { fixtures: ViewFixtures },
+  harness: Omit<ResourceHarness, "interact">,
+) {
   const { mount, settle, fallbackMarkup } = harness;
   /** The fixture and its node, or undefined when no kind declares `viewState` and every case passes. */
   function fixtureFor(rule: string): { fixture: Fixture; nodeId: string } | undefined {

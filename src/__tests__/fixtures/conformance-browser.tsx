@@ -24,7 +24,7 @@ import {
 } from "../../index.ts";
 import { type ImplementationProps, implement } from "../../react/index.ts";
 import {
-  allButT2,
+  allButTwo,
   archiveAction,
   catalog,
   conformanceCapabilities,
@@ -256,7 +256,7 @@ export function implementations(mode = "") {
                   intent: { type: "setLocal", label: input.props.label },
                   origin: { surfaceId: "local", revision: 1, nodeId: input.domId, event: "onPress" },
                 });
-              if (input.events.onSelectionChange) input.emit("onSelectionChange", allButT2);
+              if (input.events.onSelectionChange) input.emit("onSelectionChange", allButTwo);
               else
                 input.emit(mode === "undeclared" ? "missing" : "onPress", mode === "wrong-value" ? "bad" : undefined);
             }}
@@ -476,6 +476,7 @@ const selectionTree: UiTree = {
     kind: "stack",
     props: {},
     children: [
+      { id: "root/rows", kind: "pagedList", props: { label: "Tasks", rows: rowsHandle } },
       {
         id: "root/pick",
         kind: "button",
@@ -486,7 +487,14 @@ const selectionTree: UiTree = {
         id: "root/archive",
         kind: "button",
         props: { label: "Archive" },
-        events: { onPress: { type: "action", name: archiveAction, args: {}, fromLocal: { rows: "picked" } } },
+        events: {
+          onPress: {
+            type: "action",
+            name: archiveAction,
+            args: { rows: rowsHandle },
+            fromLocal: { selection: "picked" },
+          },
+        },
       },
     ],
   },
@@ -597,7 +605,7 @@ export const fixtures = {
       await press("Pick")(p);
       await press("Archive")(p);
     },
-    intents: [{ type: "action", name: archiveAction, args: { rows: allButT2 } }],
+    intents: [{ type: "action", name: archiveAction, args: { rows: rowsHandle, selection: allButTwo } }],
   },
   navigation: { tree: navigationTree, act: press("Open"), targets: [taskTarget] },
   resources: {

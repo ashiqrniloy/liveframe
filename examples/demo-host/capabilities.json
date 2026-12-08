@@ -1,5 +1,34 @@
 {
   "format": "liveframe-capabilities/1",
+  "resources": {
+    "tasks.log": {
+      "resource": "collection",
+      "description": "The task log the viewer may read, a million entries, newest last.",
+      "row": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "owner": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "maxPage": 200
+    }
+  },
   "sources": {
     "demo.tasks": {
       "description": "The host's task list.",
@@ -268,6 +297,29 @@
           }
         }
       }
+    },
+    "tasks.log": {
+      "description": "A handle to the viewer's task log, issued for this viewer: pages are read in the browser.",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "handle",
+            "resource": "collection",
+            "of": "tasks.log"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "actions": {
@@ -331,6 +383,23 @@
         },
         "required": [
           "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tasks.export": {
+      "description": "Export the task log the handle names, as the viewer.",
+      "args": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "handle",
+            "resource": "collection",
+            "of": "tasks.log"
+          }
+        },
+        "required": [
+          "rows"
         ],
         "additionalProperties": false
       }

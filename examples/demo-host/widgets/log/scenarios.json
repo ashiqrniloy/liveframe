@@ -1,0 +1,16 @@
+[
+  {
+    "name": "issued",
+    "params": {},
+    "state": {},
+    "context": {},
+    "data": {
+      "log": {
+        "rows": {
+          "$handle": "scenario",
+          "of": "tasks.log"
+        }
+      }
+    }
+  }
+]

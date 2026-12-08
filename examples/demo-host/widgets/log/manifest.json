@@ -1,0 +1,35 @@
+{
+  "format": "liveframe-manifest/1",
+  "id": "log",
+  "version": "1.0.0",
+  "catalogId": "demo.ui@1",
+  "description": "The viewer's task log: a million entries, read a page at a time in the browser, and an export of all of it.",
+  "params": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "state": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "context": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "initialState": {},
+  "sources": {
+    "log": {
+      "source": "tasks.log",
+      "params": {}
+    }
+  },
+  "actions": [
+    "tasks.export"
+  ]
+}

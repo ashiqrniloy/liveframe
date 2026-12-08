@@ -110,6 +110,7 @@ export function DataTableView({
   const viewport = useRef<HTMLDivElement>(null);
   const loaded = useRef<Loaded>({ rows: [], next: undefined, done: false, failed: false });
   const reading = useRef(false);
+  const rowHeight = useRef(0);
   const [, setVersion] = useState(0);
   const [range, setRange] = useState<Range>({ start: 0, end: OVERSCAN * 2, row: 0 });
   const [sort, setSort] = useValue<Sort | null>(props.sort ?? null);
@@ -154,12 +155,18 @@ export function DataTableView({
     readMore();
   }, [readMore]);
 
-  /** Moves the slice to the scroll position, and reads on when the visible rows near the end of what is loaded. */
+  /**
+   * Moves the slice to the scroll position, and reads on when the visible rows near the end of what is loaded. The row
+   * height is the mean of the drawn rows, kept until it moves by more than a pixel: rows differ by a fraction of one,
+   * and a height taken from whichever row is first would move the slice, which moves the height back.
+   */
   const check = useCallback(() => {
     const element = viewport.current;
     if (!element) return;
-    const first = element.querySelector("tbody > tr");
-    const row = first ? first.getBoundingClientRect().height : 0;
+    const body = element.querySelector("tbody");
+    const measured = body?.rows.length ? body.getBoundingClientRect().height / body.rows.length : 0;
+    if (Math.abs(measured - rowHeight.current) > 1) rowHeight.current = measured;
+    const row = rowHeight.current;
     const count = loaded.current.rows.length;
     if (!(row > 0)) {
       if (count < OVERSCAN * 2) readMore();

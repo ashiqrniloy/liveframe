@@ -45,6 +45,8 @@ export const stages: readonly Stage[] = [
   { file: "bench/dom.bench.ts", args: ["--production"], name: "dom-production" },
   // Added by plan 050 Task 7: the kit's own cost, with no sandbox.
   { file: "bench/runner-kit.bench.ts" },
+  // Added by plan 051 Task 8: the page path of a handle; the check of one page is gated, scroll latency recorded.
+  { file: "bench/resource-scroll.bench.ts" },
 ];
 
 /** Bench files that are not stages, with the reason. */

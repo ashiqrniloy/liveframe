@@ -1,4 +1,7 @@
-/** Plan 051 Task 6: upload through the app, the handle carry, and `verifyHandle` (spec §5, §7.7 H4a, §11, design U). */
+/**
+ * Plan 051 Task 6: upload through the app, the handle carry, and `verifyHandle` (spec §5, §7.7 H4a, §11, design U).
+ * Task 8: a select-all bulk action over a collection handle at the host (design B).
+ */
 import { expect, test } from "bun:test";
 import {
   type Capabilities,
@@ -7,12 +10,14 @@ import {
   classifyCatalogChange,
   compileValidator,
   type Definition,
+  handle,
   type Intent,
   type IntentOrigin,
   type Json,
   type Manifest,
   obj,
   type Result,
+  selectionSchema,
   str,
   type UiNode,
   type UiTree,
@@ -173,10 +178,19 @@ const catalog = value(
   }),
 );
 const base = capabilitiesDoc as unknown as Capabilities;
+/** A selection of audit rows by `id`: what a grid's select-all holds in local state and a bulk action sends. */
+const picked = selectionSchema(str({ maxLength: 64 }), 256);
 const capabilities = value(
   validateCapabilities({
     ...base,
-    actions: { ...base.actions, "audit.note": { description: "Note.", args: obj({ text: str({ maxLength: 20 }) }) } },
+    actions: {
+      ...base.actions,
+      "audit.note": { description: "Note.", args: obj({ text: str({ maxLength: 20 }) }) },
+      "audit.archive": {
+        description: "Archive the selected rows of an audit collection.",
+        args: obj({ rows: handle({ resource: "collection", of: "audit.rows" }), selection: picked }),
+      },
+    },
   }),
 );
 const install = { catalog, capabilities };
@@ -194,7 +208,7 @@ const noting = {
 };
 const ISSUED = "v1.issued";
 
-async function served(doc: Record<string, unknown> = template) {
+async function served(doc: Record<string, unknown> = template, placed: Manifest = manifest) {
   const scenario = {
     name: "default",
     params: {},
@@ -203,7 +217,7 @@ async function served(doc: Record<string, unknown> = template) {
     data: { audit: { rows: { $handle: "scenario", of: "audit.rows" } } },
   };
   const store = memoryStore();
-  await store.putPackage(value(pack({ template: doc, manifest, scenarios: [scenario] } as never, install)));
+  await store.putPackage(value(pack({ template: doc, manifest: placed, scenarios: [scenario] } as never, install)));
   await store.putPlacement({ id: "p1", slot: "main", widget: { id: "audit", version: "1.0.0" }, params: {} });
   const args = {
     store,
@@ -300,4 +314,81 @@ test("intent_without_handles_never_calls_verifyHandle", async () => {
   const { calls, events } = await post(undefined, { verifyHandle: () => false }, noting);
   expect(calls).toEqual(["authorize", "dispatch"]);
   expect(refusedFor(events)).toEqual([]);
+});
+
+test("select_all_bulk_action_over_a_handle_is_verified_and_checked", async () => {
+  // A button that archives the collection the source answered, with the selection a grid holds in local state.
+  const archiving = {
+    format: "liveframe-template/1",
+    root: {
+      kind: "button",
+      events: {
+        onPress: {
+          type: "action",
+          name: "audit.archive",
+          args: { rows: { $path: "data.audit.rows" } },
+          fromLocal: { selection: "picked" },
+        },
+      },
+    },
+  };
+  const placed: Manifest = {
+    ...manifest,
+    actions: ["audit.archive"],
+    local: obj({ picked }),
+    initialLocal: { picked: { mode: "include", keys: [] } },
+  } as Manifest;
+  const { args, served: current } = await served(archiving, placed);
+  const rows = { $handle: "v1.rows", of: "audit.rows" };
+  const send = async (selection: Json) => {
+    const calls: string[] = [];
+    const events: HostEvent[] = [];
+    const handled = await handleIntent<string>({
+      ...args,
+      served: current,
+      origin: {
+        surfaceId: current.tree.surfaceId,
+        revision: current.tree.revision,
+        nodeId: current.tree.root.id,
+        event: "onPress",
+        intentId: "intent-0000000002",
+      },
+      intent: { type: "action", name: "audit.archive", args: { rows, selection } },
+      onEvent: (e) => void events.push(e),
+      verifyHandle: (posted, viewer) => {
+        calls.push(`verify ${viewer} ${JSON.stringify(posted)}`);
+        return viewer === "alice" && JSON.stringify(posted) === JSON.stringify(rows);
+      },
+      authorize: () => {
+        calls.push("authorize");
+        return true;
+      },
+      dispatch: async (intent) => {
+        calls.push(`dispatch ${JSON.stringify(intent.type === "action" ? intent.args : null)}`);
+        return { ok: true };
+      },
+    });
+    return { handled, calls, events };
+  };
+  // Select all, clear two rows on a later page: one small value, and the app's check sees the issued handle first.
+  const selection = { mode: "exclude", keys: ["a4012", "a4019"] };
+  const sent = await send(selection);
+  expect(sent.calls).toEqual([
+    `verify alice ${JSON.stringify(rows)}`,
+    "authorize",
+    `dispatch ${JSON.stringify({ rows, selection })}`,
+  ]);
+  // A selection is checked against the capability's `args` like any other value, before any host callback runs.
+  for (const bad of [
+    { mode: "all", keys: [] },
+    { mode: "exclude", keys: [{ id: "a1", actor: "ada" }] },
+    { mode: "exclude", keys: ["a1", "a1"] },
+  ]) {
+    const refused = await send(bad);
+    expect(refused.calls).toEqual([]);
+    expect(value(refused.handled).actions["audit.archive"]).toMatchObject({
+      status: "refused",
+      reason: "Not accepted",
+    });
+  }
 });

@@ -1,7 +1,7 @@
 // What the renderer conformance cases share across adapters: the options every suite takes and the page API the
 // app-owned browser page exposes. `/conformance/react` and `/conformance/dom` differ only in how they mount.
 import type { CompileValidatorOptions, DesignSystem, Intent, IntentOrigin, Json, Theme } from "../../index.ts";
-import type { ResourceRequest, SurfaceEvent } from "../../surface/index.ts";
+import type { ResourceFetcher, ResourceRequest, SurfaceEvent } from "../../surface/index.ts";
 
 export type Styles = { theme: { id: string; version: string }; designSystem: { id: string; version: string } };
 
@@ -35,10 +35,12 @@ export type PageSettings = {
   readonly confirm?: boolean;
   readonly hold?: boolean;
   /**
-   * The page's fetcher for handle props (spec §11): `answer` is what every read is answered with, and `fail` makes
-   * it reject with an error whose text no event may carry. Absent, the surface has no `resources`.
+   * The page's fetcher for handle props (spec §11): `answer` is what every read is answered with; `answers` answers a
+   * read with no cursor with its first entry and one with cursor `"n"` with entry n (the last for any other cursor), so
+   * a page's `next` names the entry after it; `fail` makes it reject with an error whose text no event may carry.
+   * Absent, the surface has no `resources`.
    */
-  readonly pages?: { readonly answer: Json } | { readonly fail: true };
+  readonly pages?: { readonly answer: Json } | { readonly answers: readonly Json[] } | { readonly fail: true };
   /** The stored view state the surface is given (spec §11); absent, the surface keeps its own map. */
   readonly viewState?: Readonly<Record<string, Json>>;
   /**
@@ -51,6 +53,18 @@ export type PageSettings = {
 
 /** The text of the error a failing conformance fetcher or uploader rejects with; no `SurfaceEvent` may carry it. */
 export const FETCHER_SECRET = "conformance-fetcher-secret";
+
+/** The page's fetcher under `settings`: it records each request, and answers as `pages` says (spec §11). */
+export function conformanceFetcher(settings: () => PageSettings, requested: () => ResourceRequest[]): ResourceFetcher {
+  return async (request) => {
+    requested().push(request);
+    const { pages } = settings();
+    if (!pages || "fail" in pages) throw new Error(FETCHER_SECRET);
+    const answer =
+      "answer" in pages ? pages.answer : (pages.answers[Number(request.cursor ?? 0)] ?? pages.answers.at(-1));
+    return structuredClone(answer) as never;
+  };
+}
 
 /** The page's uploader under `settings`: it records the resource asked for and never reads the bytes (spec §11). */
 export function conformanceUploader(settings: () => PageSettings, asked: string[]) {

@@ -1890,6 +1890,38 @@
     "hint.default.root.open": {
       "textColor": "text.primary",
       "typography": "body"
+    },
+    "pagedTable.default.root.rest": {
+      "textColor": "text.primary",
+      "typography": "body"
+    },
+    "pagedTable.default.root.hover": {
+      "textColor": "text.primary",
+      "typography": "body"
+    },
+    "pagedTable.default.root.active": {
+      "textColor": "text.primary",
+      "typography": "body"
+    },
+    "pagedTable.default.root.focus": {
+      "textColor": "text.primary",
+      "typography": "body"
+    },
+    "pagedTable.default.root.disabled": {
+      "textColor": "text.primary",
+      "typography": "body"
+    },
+    "pagedTable.default.root.selected": {
+      "textColor": "text.primary",
+      "typography": "body"
+    },
+    "pagedTable.default.root.invalid": {
+      "textColor": "text.primary",
+      "typography": "body"
+    },
+    "pagedTable.default.root.open": {
+      "textColor": "text.primary",
+      "typography": "body"
     }
   }
 }

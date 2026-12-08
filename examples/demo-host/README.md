@@ -62,6 +62,20 @@ curl -X PUT http://127.0.0.1:3300/placements/panel -H 'content-type: application
 Open <http://127.0.0.1:3300/?placement=list&placement=panel>. `Select` changes the panel; `Claim` shows
 `Claiming…` and then `Claimed by ada`; typing in the filter and pressing Enter hides rows without a request.
 
+**A table over a million rows.** `widgets/log/` is a template widget whose `tasks.log` source answers a handle, a
+token the server issues for the viewer, not rows. Its `pagedTable` primitive reads pages from `POST /resources` through
+the page's fetcher (`view.tsx`), as the viewer, with no intent per page; the surface validates each page against the
+resource's `row` first. `Export` sends the handle back, and `handleIntent`'s `verifyHandle` accepts only a token this
+server issued to this viewer:
+
+```sh
+bun install-widget.ts widgets/log
+curl -X PUT http://127.0.0.1:3300/placements/log -H 'content-type: application/json' \
+  -d '{"slot":"home.main","widget":{"id":"log","version":"1.0.0"},"params":{}}'
+```
+
+Open <http://127.0.0.1:3300/?placement=log> and press `More`.
+
 ## What it does
 
 `server.ts` keeps only transport and what is the app's: the viewer, the data behind each source (`reads`), the

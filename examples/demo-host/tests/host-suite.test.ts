@@ -36,8 +36,14 @@ describe("demo_host_passes_host_suite", () => {
     dispatched: () => host.dispatched(),
     hold: () => host.hold(),
     capabilities,
-    // No demo action is marked `confirm: true`.
-    skip: ["host_refuses_another_sessions_surface", "host_refuses_an_unconfirmed_action"],
+    // No demo action is marked `confirm: true`. The one handle argument, `tasks.export`'s, is a literal the tree
+    // offers, so `checkOffered` refuses any other value before `verifyHandle`; no event binds a handle into it.
+    // `resources.test.ts` posts a forged handle and checks `verifyHandle` refuses it.
+    skip: [
+      "host_refuses_another_sessions_surface",
+      "host_refuses_an_unconfirmed_action",
+      "host_refuses_a_forged_handle",
+    ],
   });
   for (const c of cases) test(c.name, c.run, c.timeout);
 });

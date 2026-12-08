@@ -62,6 +62,7 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "rejected_page_draws_the_node_fallback",
     "failing_fetcher_raises_resource_failed",
     "page_reads_raise_no_intent",
+    "select_all_over_a_handle_sends_one_small_selection",
     "view_write_is_validated_and_saved",
     "stored_view_state_is_restored",
     "invalid_stored_view_state_is_dropped",
@@ -480,6 +481,7 @@ const resourceRules = [
   "rejected_page_draws_the_node_fallback",
   "failing_fetcher_raises_resource_failed",
   "page_reads_raise_no_intent",
+  "select_all_over_a_handle_sends_one_small_selection",
 ] as const;
 test("both_adapters_pass_the_resource_cases: react", async () => {
   const cases = suite().filter((c) => (resourceRules as readonly string[]).includes(c.name));
@@ -489,6 +491,9 @@ test("both_adapters_pass_the_resource_cases: react", async () => {
 test("renderer_suite_catches_a_hidden_rejection_and_an_intent_per_page", async () => {
   await catches("hide-rejected", resourceRules[1]);
   await catches("page-intent", resourceRules[3]);
+}, 120000);
+test("renderer_suite_catches_a_select_all_without_its_exclusions", async () => {
+  await catches("partial-selection", resourceRules[4]);
 }, 120000);
 const viewRules = [
   "view_write_is_validated_and_saved",

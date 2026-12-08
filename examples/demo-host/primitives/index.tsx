@@ -1,6 +1,6 @@
-import type { Definition } from "@arnilo/liveframe";
+import type { Definition, Json } from "@arnilo/liveframe";
 import { type ImplementationProps, implement, type PortalProps } from "@arnilo/liveframe/react";
-import { createElement, type ReactNode, useState } from "react";
+import { createElement, type ReactNode, useCallback, useEffect, useState } from "react";
 import * as Aria from "react-aria-components";
 import { catalog } from "../app.ts";
 
@@ -51,7 +51,77 @@ const layout = ({ props, slot, style, children }: ImplementationProps<Definition
     children,
   );
 
+type Column = { key: string; label: string };
+/** A cell's text: the row's scalar member at `key`; anything else draws nothing. */
+const cell = (row: Json, key: string) => {
+  const value =
+    row !== null && typeof row === "object" && !Array.isArray(row)
+      ? (row as { readonly [key: string]: Json })[key]
+      : undefined;
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "";
+};
+
+/**
+ * A table over a collection handle. It reads pages through `resource("rows")` in an effect, so the server draws no
+ * row, and reads the next one on `More`. Every page it gets has passed the resource's `row` schema (law 2); a failed
+ * read is the primitive's to show.
+ */
+function PagedTable({
+  props,
+  slot,
+  style,
+  resource,
+}: ImplementationProps<Definition, { label: string; columns: Column[] }>) {
+  const reader = resource("rows");
+  const [rows, setRows] = useState<readonly Json[]>([]);
+  const [next, setNext] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(
+    (cursor?: string) =>
+      reader.read({ ...(cursor === undefined ? {} : { cursor }), limit: 50 }).then(
+        (page) => {
+          setRows((drawn) => (cursor === undefined ? page.rows : [...drawn, ...page.rows]));
+          setNext(page.next);
+        },
+        () => setFailed(true),
+      ),
+    [reader],
+  );
+  useEffect(() => void load(), [load]);
+  return (
+    <div className={slot("root")} style={style}>
+      <table aria-label={props.label}>
+        <thead>
+          <tr>
+            {props.columns.map((column) => (
+              <th key={column.key} scope="col">
+                {column.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={cell(row, "id") || i}>
+              {props.columns.map((column) => (
+                <td key={column.key}>{cell(row, column.key)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {failed ? <p role="status">The log could not be loaded.</p> : null}
+      {next !== undefined ? (
+        <Aria.Button className={slot("root")} onPress={() => void load(next)}>
+          More
+        </Aria.Button>
+      ) : null}
+    </div>
+  );
+}
+
 export const implementations = [
+  bind<{ label: string; columns: Column[] }>("pagedTable", PagedTable),
   bind<Layout>("box", layout),
   bind<Layout>("stack", layout),
   bind<Layout>("inline", layout),

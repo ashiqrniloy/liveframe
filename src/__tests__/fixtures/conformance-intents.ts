@@ -21,8 +21,8 @@ export const archiveAction = "tasks.archive";
 const rowKey = str({ maxLength: 80 });
 /** The local key the selection fixture holds a selection in, and the archive action's argument. */
 export const picked = selectionSchema(rowKey, 16);
-/** What a button bound to `onSelectionChange` raises: every row except `t2`. */
-export const allButT2 = { mode: "exclude", keys: ["t2"] } as const;
+/** What a button bound to `onSelectionChange` raises: every row except two on a later page. */
+export const allButTwo = { mode: "exclude", keys: ["t52", "t53"] } as const;
 /** The collection the `pagedList` fixture reads, and the action that names it so the manifest keeps it. */
 export const rowsResource = "tasks.rows";
 const exportAction = "tasks.export";
@@ -115,7 +115,10 @@ export const conformanceCapabilities: Capabilities = {
   actions: {
     ...capabilities.actions,
     [removeAction]: { description: "Remove a task.", args: obj({ id: str({ maxLength: 80 }) }), confirm: true },
-    [archiveAction]: { description: "Archive the selected tasks.", args: obj({ rows: picked }) },
+    [archiveAction]: {
+      description: "Archive the selected tasks of a collection.",
+      args: obj({ rows: handle({ resource: "collection", of: rowsResource }), selection: picked }),
+    },
     [exportAction]: {
       description: "Export a collection of tasks.",
       args: obj({ rows: handle({ resource: "collection", of: rowsResource }) }),

@@ -82,6 +82,7 @@ test("dom_suite_runs_the_shared_cases", () => {
     "rejected_page_draws_the_node_fallback",
     "failing_fetcher_raises_resource_failed",
     "page_reads_raise_no_intent",
+    "select_all_over_a_handle_sends_one_small_selection",
     "view_write_is_validated_and_saved",
     "stored_view_state_is_restored",
     "invalid_stored_view_state_is_dropped",
@@ -248,6 +249,7 @@ const resourceRules = [
   "rejected_page_draws_the_node_fallback",
   "failing_fetcher_raises_resource_failed",
   "page_reads_raise_no_intent",
+  "select_all_over_a_handle_sends_one_small_selection",
 ];
 test("both_adapters_pass_the_resource_cases: dom", async () => {
   const cases = suite().filter((c) => resourceRules.includes(c.name));
@@ -293,6 +295,14 @@ test("dom_suite_catches_a_lost_upload_and_a_hidden_rejection", async () => {
         .find((c) => c.name === rule)
         ?.run(),
     ).rejects.toMatchObject({ rule });
+}, 120000);
+test("dom_suite_catches_a_select_all_without_its_exclusions", async () => {
+  const rule = "select_all_over_a_handle_sends_one_small_selection";
+  await expect(
+    suite("partial-selection")
+      .find((c) => c.name === rule)
+      ?.run(),
+  ).rejects.toMatchObject({ rule });
 }, 120000);
 test("dom_suite_catches_a_hidden_rejection_and_an_intent_per_page", async () => {
   for (const [mode, rule] of [

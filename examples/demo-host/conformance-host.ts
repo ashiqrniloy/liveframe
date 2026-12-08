@@ -15,7 +15,8 @@ export const manifest = {
   context: empty,
   initialState: {},
   sources: {},
-  actions: ["demo.notify"],
+  // `tasks.export` takes a handle to `tasks.log`, so the manifest keeps that resource and a tree may name it.
+  actions: ["demo.notify", "tasks.export"],
   state: { ...empty, properties: { query: { type: "string", maxLength: 100 }, help: { type: "boolean" } } },
   // The renderer conformance cases for local state, compound writes and fromLocal read these.
   local: {
@@ -44,6 +45,14 @@ export const tree = (surfaceId: string, root: UiNode, revision = 1): UiTree => (
   revision,
   root,
 });
+/** A handle to the task log, as the host's source would issue it. */
+export const logHandle = { $handle: "log.conformance", of: "tasks.log" } as const;
+export const pagedTable = (id: string): UiNode => ({
+  id,
+  kind: "pagedTable",
+  props: { label: "Task log", rows: logHandle, columns: [{ key: "title", label: "Entry" }] },
+});
+
 export const notify = (message: string, bind?: string) =>
   ({ type: "action", name: "demo.notify", args: bind ? {} : { message }, ...(bind ? { bind } : {}) }) as const;
 
@@ -76,6 +85,8 @@ export const examples: UiTree[] = [
         props: { label: "Draft", value: "initial", describedBy: "root/hint" },
         events: { onChange: { type: "setState", key: "query" }, onCommit: notify("", "message") },
       },
+      // The server reads no page: the table draws its header and no row.
+      pagedTable("root/log"),
       // A dialog's content mounts in a portal after the page loads, so server examples leave it empty.
       { id: "root/dialog", kind: "dialog", props: { label: "Dialog", open: false } },
     ],

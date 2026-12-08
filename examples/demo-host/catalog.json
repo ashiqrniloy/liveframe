@@ -776,6 +776,69 @@
       },
       "description": "The dialog primitive.",
       "defaultVariant": "default"
+    },
+    {
+      "kind": "pagedTable",
+      "description": "A table of a collection the app pages in the browser: it reads rows through its `rows` handle, a page at a time, and draws a cell per column.",
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "rows": {
+            "type": "handle",
+            "resource": "collection"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "key",
+                "label"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "label",
+          "rows",
+          "columns"
+        ],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {},
+      "variants": [
+        "default"
+      ],
+      "slots": [
+        "root"
+      ],
+      "styleProps": [
+        "width",
+        "maxWidth",
+        "height"
+      ],
+      "a11y": {
+        "role": "table"
+      },
+      "defaultVariant": "default"
     }
   ]
 }

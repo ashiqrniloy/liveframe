@@ -69,7 +69,7 @@ if (mode === "partial-selection")
   page.emissions = () =>
     emissions().map((e) =>
       e.intent.type === "action" && e.intent.name === archiveAction
-        ? { ...e, intent: { ...e.intent, args: { rows: { mode: "exclude", keys: [] } } } }
+        ? { ...e, intent: { ...e.intent, args: { ...e.intent.args, selection: { mode: "exclude", keys: [] } } } }
         : e,
     );
 // Intent-boundary subjects: one that sends a confirm-required action no one confirmed, one that drops the

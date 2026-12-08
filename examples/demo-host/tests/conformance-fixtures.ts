@@ -1,7 +1,7 @@
 import type { TreeIntent, UiNode, UiTree } from "@arnilo/liveframe";
 import type { BrowserFixtures } from "@arnilo/liveframe/conformance/react";
 import type { Page } from "playwright";
-import { notify, pageOptions, tree } from "../conformance-host.ts";
+import { notify, pagedTable, pageOptions, tree } from "../conformance-host.ts";
 
 const text = (id: string, label: string): UiNode => ({ id, kind: "text", props: { text: label } });
 const press = (id: string, label: string): UiNode => ({
@@ -163,6 +163,13 @@ export const fixtures = {
     },
   ],
   survival: { tree: interaction, next, focus: draftBox, input: draftBox },
+  // The task log: the table reads a page when drawn, and `More` reads the next.
+  resources: {
+    tree: tree("resources", { id: "root", kind: "stack", props: {}, children: [pagedTable("root/log")] }),
+    read: click("More"),
+    page: { rows: [{ id: "l0", title: "Log entry 0", owner: "t1" }], next: "1", total: 1000000 },
+    rows: (page: Page) => page.getByRole("cell", { name: "Log entry 0", exact: true }),
+  },
   states: stateFixtures(),
   overlayKinds: ["dialog"],
   overlays: [

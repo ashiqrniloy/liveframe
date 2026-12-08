@@ -95,6 +95,30 @@ test(`data_table_scrolls_a_long_source_without_an_intent (${browserName})`, asyn
   expect(reads).toBeGreaterThan(10);
 }, 60000);
 
+// LF-37's acceptance: a collection far past the tree's 5,000-node bound, read a page at a time by the app's fetcher.
+test(`million_row_source_scrolls_without_a_host_intent (${browserName})`, async () => {
+  await show(dataTableNode("root/rows"), 1_000_000);
+  await page.getByRole("row").filter({ hasText: "Row 0" }).first().waitFor();
+  // Scroll to the end of what is loaded, frame after frame, until a row past 10,000 is drawn: the hundredth page.
+  const last = await viewport().evaluate(async (element) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    for (let i = 0; i < 2000; i++) {
+      element.scrollTop = element.scrollHeight;
+      await frame();
+      const text = element.querySelector("tbody > tr:last-child")?.textContent ?? "";
+      if (Number(/Row (\d+)/.exec(text)?.[1]) > 10000) return text;
+    }
+    return "";
+  });
+  expect(Number(/Row (\d+)/.exec(last)?.[1])).toBeGreaterThan(10000);
+  expect(await bodyRows().count()).toBeLessThan(120);
+  const { intents, reads } = await record();
+  // Every page was the app's fetcher's, none an intent; and the table read on only as it scrolled.
+  expect(intents).toEqual([]);
+  expect(reads).toBeGreaterThanOrEqual(100);
+  expect(reads).toBeLessThan(110);
+}, 120000);
+
 test(`data_table_sort_change_raises_one_intent (${browserName})`, async () => {
   await show(dataTableNode("root/rows"), 50);
   await page.getByRole("row").filter({ hasText: "Row 0" }).first().waitFor();
@@ -149,4 +173,28 @@ test(`data_table_has_grid_focus_and_row_selection (${browserName})`, async () =>
   // The selection is written to local state, which stays in the surface (the bulk-action conformance case sends it).
   expect((await record()).intents).toEqual([]);
   expect(await page.locator("tbody > tr[aria-selected=true]").count()).toBe(1);
+}, 60000);
+
+// Select-all is "every row except these": rows drawn later, from pages not read when the user selected, are selected
+// too, and clearing one of them excludes only it.
+test(`data_table_select_all_holds_across_a_scroll (${browserName})`, async () => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await show(dataTableNode("root/rows"), 1000);
+  await page.getByRole("row").filter({ hasText: "Row 0" }).first().waitFor();
+  await page.locator("thead .lf_dataTable_default_check").click();
+  const row = (title: string) =>
+    page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: title, exact: true }) });
+  for (let i = 0; i < 40 && !(await row("Row 151").count()); i++) {
+    await viewport().evaluate((element) => {
+      element.scrollTop += element.clientHeight;
+    });
+    await page.waitForTimeout(50);
+  }
+  expect(await row("Row 151").getAttribute("aria-selected")).toBe("true");
+  for (const title of ["Row 150", "Row 151"]) await row(title).locator(".lf_dataTable_default_check").click();
+  expect(await row("Row 150").getAttribute("aria-selected")).toBe("false");
+  expect(await row("Row 152").getAttribute("aria-selected")).toBe("true");
+  expect(errors).toEqual([]);
+  expect(await page.getByRole("grid", { name: "Tasks" }).count()).toBe(1);
 }, 60000);

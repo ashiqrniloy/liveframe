@@ -10,7 +10,7 @@ import {
   validateTheme,
 } from "../../index.ts";
 import {
-  allButT2,
+  allButTwo,
   catalog,
   conformanceCapabilities,
   conformanceCatalog,
@@ -102,7 +102,7 @@ function button(node: Node, element: Element | undefined, mode: string): Element
           intent: { type: "setLocal", label: node.props.label },
           origin: { surfaceId: "local", revision: 1, nodeId: node.domId, event: "onPress" },
         });
-      if (node.events.onSelectionChange) node.emit("onSelectionChange", allButT2);
+      if (node.events.onSelectionChange) node.emit("onSelectionChange", allButTwo);
       else node.emit(mode === "undeclared" ? "missing" : "onPress", mode === "wrong-value" ? "bad" : undefined);
     });
   }

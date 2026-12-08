@@ -3,6 +3,7 @@ import {
   checkValue,
   decodeUrlState,
   encodeUrlState,
+  type Handle,
   type Intent,
   type IntentOrigin,
   type Json,
@@ -52,7 +53,10 @@ type Viewer = { readonly name: string; readonly may: ReadonlySet<string> };
 /** The state scope. One viewer, so one scope; a multi-user host would use the user id. */
 const scope = "";
 /** The demo has one signed-in viewer. A real host takes this from its session. */
-const viewer: Viewer = { name: "ada", may: new Set(["demo.notify", "tasks.claim", "selection.select"]) };
+const viewer: Viewer = {
+  name: "ada",
+  may: new Set(["demo.notify", "tasks.claim", "selection.select", "tasks.export"]),
+};
 
 /**
  * Law 4: the host decides. This is a placeholder for the app's policy: it allows an action only when the viewer
@@ -86,6 +90,10 @@ const affects: Record<string, readonly string[]> = {
   "tasks.claim": ["tasks.page", "selection.current", "tasks.digest"],
   "selection.select": ["selection.current"],
 };
+
+/** How many entries the task log holds: far more than a tree may draw, so a table reads it a page at a time. */
+const LOG_SIZE = 1_000_000;
+const logEntry = (i: number) => ({ id: `l${i}`, title: `Log entry ${i}`, owner: tasks[i % tasks.length]?.id ?? "" });
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
 const isRecord = (value: unknown): value is Record<string, Json> =>
@@ -156,6 +164,20 @@ export async function startHost({
   const selected = new Map<string, string>();
 
   const withOwner = (task: { id: string; title: string }) => ({ ...task, owner: owners.get(task.id) ?? "" });
+  /**
+   * The handles this host issued, by token, to the viewer they were issued to. A token is opaque to the library: the
+   * host issues it with a source's answer, and checks it on every page (`/resources`) and in every intent
+   * (`verifyHandle`). One token per viewer and query, so an unchanged render is still skipped. A host with replicas
+   * signs its tokens instead of keeping them.
+   */
+  const issued = new Map<string, string>();
+  const issue = (who: Viewer): Handle<"collection", "tasks.log"> => {
+    const token = [...issued].find(([, name]) => name === who.name)?.[0] ?? `log.${crypto.randomUUID()}`;
+    issued.set(token, who.name);
+    return { $handle: token, of: "tasks.log" } as Handle<"collection", "tasks.log">;
+  };
+  const issuedTo = (handle: unknown, who: Viewer) =>
+    isRecord(handle) && handle.of === "tasks.log" && issued.get(String(handle.$handle)) === who.name;
   const reads: Record<string, (params: Record<string, Json>, who: Viewer) => Json> = {
     "demo.tasks": () => [...tasks],
     "tasks.page": ({ cursor, limit }) => {
@@ -163,6 +185,7 @@ export async function startHost({
       const end = start + integer(limit, 5);
       return { items: tasks.slice(start, end).map(withOwner), more: end < tasks.length };
     },
+    "tasks.log": (_params, who) => ({ rows: issue(who) }),
     "selection.current": (_params, who) => {
       const task = tasks.find((entry) => entry.id === selected.get(who.name));
       return task ? withOwner(task) : { id: "", title: "Nothing selected", owner: "" };
@@ -221,6 +244,7 @@ export async function startHost({
     const { id, message } = intent.args;
     if (intent.name === "demo.notify") console.log(`demo.notify: ${String(message)}`);
     else if (intent.name === "selection.select") selected.set(who.name, String(id));
+    else if (intent.name === "tasks.export") console.log(`tasks.export: ${LOG_SIZE} entries for ${who.name}`);
     else if (intent.name === "tasks.claim") {
       if (latencyMs) await Bun.sleep(latencyMs);
       if (owners.has(String(id))) return { ok: false, reason: "Already claimed" };
@@ -415,6 +439,22 @@ export async function startHost({
     });
   }
 
+  /**
+   * The page fetcher's endpoint: one page of the collection a handle names, read as the viewer. The surface validates
+   * every page against the resource's `row` before a primitive reads it; this checks who may read, on every page.
+   */
+  async function readPage(request: Request<"/resources">) {
+    const body: unknown = await request.json().catch(() => undefined);
+    if (!isRecord(body) || !issuedTo(body.handle, viewer)) return error("Not allowed", 403);
+    const from = body.cursor === undefined ? 0 : Number(body.cursor);
+    const limit = Number(body.limit);
+    if (!Number.isInteger(from) || from < 0 || from > LOG_SIZE || !Number.isInteger(limit) || limit < 1 || limit > 200)
+      return error("Bad page request", 400);
+    const to = Math.min(LOG_SIZE, from + limit);
+    const rows = Array.from({ length: to - from }, (_, i) => logEntry(from + i));
+    return Response.json(to < LOG_SIZE ? { rows, next: String(to), total: LOG_SIZE } : { rows, total: LOG_SIZE });
+  }
+
   /** One intent from the client. Its answer is a stream of frames (see `streamed`). */
   async function sendIntent(request: Request<"/placements/:id/intents">) {
     const id = request.params.id;
@@ -440,6 +480,8 @@ export async function startHost({
         context: {},
         ...(held === undefined ? {} : { accepted: held }),
         authorize,
+        // A handle in an intent is the page's word: only a token this host issued to this viewer passes.
+        verifyHandle: (handle, who) => issuedTo(handle, who),
         dispatch,
         publish: send,
       });
@@ -548,6 +590,9 @@ export async function startHost({
             await store.putState(id, scope, pkg.manifest.initialState);
           return Response.json({ id });
         }),
+      },
+      "/resources": {
+        POST: readPage,
       },
       "/placements/:id/intents": {
         POST: sendIntent,

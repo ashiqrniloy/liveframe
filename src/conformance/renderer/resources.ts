@@ -1,11 +1,21 @@
 // The validated-read cases of the shared renderer suite (spec §11): a page reaches an implementation only after it
 // fits the resource's declared `row`, a rejected page draws the node fallback, a failing fetcher is reported without
-// its text, and no page read raises an intent (law 2, law 4).
+// its text, no page read raises an intent, and a select-all over a handle is sent as one small selection (law 2, law 4).
 import type { Locator, Page } from "playwright";
-import { compileValidator, type Json, type UiNode, type UiTree, validateCatalog } from "../../index.ts";
+import {
+  compileValidator,
+  type Intent,
+  type Json,
+  type UiNode,
+  type UiTree,
+  validateCapabilities,
+  validateCatalog,
+} from "../../index.ts";
+import { selectionItems } from "../../formats/events.ts";
 import { isHandleValue } from "../../schema.ts";
 import type { SurfaceEvent } from "../../surface/index.ts";
 import { check } from "../case.ts";
+import type { IntentHarness, Interaction } from "./intents.ts";
 import { FETCHER_SECRET, type PageSettings, type Styles, type SuiteOptions } from "./page.ts";
 
 export type ResourceFixtures = {
@@ -22,6 +32,7 @@ export type ResourceHarness = {
   settle(page: Page): Promise<void>;
   /** The markup of the app's fallback as the page draws it. */
   fallbackMarkup(page: Page): Promise<string>;
+  interact: IntentHarness["interact"];
 };
 
 type Fixture = NonNullable<ResourceFixtures["resources"]>;
@@ -44,9 +55,16 @@ const resourceEvents = (all: readonly SurfaceEvent[]) =>
   all.filter((event) => event.type === "resource-rejected" || event.type === "resource-failed");
 const wrapperHtml = (page: Page) => page.locator("[data-lf-conformance]").innerHTML();
 
+/** Every node of `tree`, root first. */
+function nodesOf(tree: UiTree): UiNode[] {
+  const nodes: UiNode[] = [tree.root];
+  for (const node of nodes) nodes.push(...(node.children ?? []));
+  return nodes;
+}
+
 export function resourceCases(
-  options: SuiteOptions & { fixtures: ResourceFixtures },
-  { mount, settle, fallbackMarkup }: ResourceHarness,
+  options: SuiteOptions & { fixtures: ResourceFixtures & { selection?: Interaction } },
+  { mount, settle, fallbackMarkup, interact }: ResourceHarness,
 ) {
   /** The kinds' handle props; empty when the catalog declares none, and every case then passes. */
   function handleProps(): ReadonlyMap<string, readonly string[]> {
@@ -78,6 +96,25 @@ export function resourceCases(
     await configure(page, settings);
     await mount(page, fixture.tree, styles);
     await settle(page);
+  }
+  /**
+   * The manifest's bulk actions over a collection: each action whose capability `args` hold a collection handle and a
+   * selection, by name, with those arguments' names.
+   */
+  function bulkActions(): ReadonlyMap<string, { handles: string[]; selections: string[] }> {
+    const capabilities = validateCapabilities(options.capabilities);
+    if (!capabilities.ok) return new Map();
+    const kept = (options.manifest as { readonly actions?: readonly string[] } | undefined)?.actions ?? [];
+    return new Map(
+      kept.flatMap((name) => {
+        const args = capabilities.value.actions[name]?.args;
+        if (args?.type !== "object") return [];
+        const entries = Object.entries(args.properties);
+        const handles = entries.filter(([, s]) => s.type === "handle" && s.resource === "collection").map(([k]) => k);
+        const selections = entries.filter(([, s]) => selectionItems(s) !== undefined).map(([k]) => k);
+        return handles.length && selections.length ? [[name, { handles, selections }] as const] : [];
+      }),
+    );
   }
   const emitted = (page: Page) => page.evaluate(() => window.liveframeConformance.emissions().length);
 
@@ -161,6 +198,51 @@ export function resourceCases(
       const requests = await page.evaluate(() => window.liveframeConformance.requests().length);
       check(requests > 1, rule, "§13", ["The fixture's `read` must make the primitive read another page"]);
       check(!(await emitted(page)), rule, "§11", [`${requests} page reads raised an intent`]);
+    },
+    async select_all_over_a_handle_sends_one_small_selection(page: Page, styles: Styles, rule: string) {
+      const bulk = bulkActions();
+      if (!bulk.size) return;
+      const found = fixtureFor(rule);
+      if (!found) return;
+      const { fixture } = found;
+      const selection = options.fixtures.selection;
+      check(selection, rule, "§13", [`Missing selection fixture for the bulk actions ${[...bulk.keys()].join(", ")}`]);
+      // The handles the tree's primitives read: the ones the host issued for this viewer (law 4).
+      const handles = handleProps();
+      const issued = nodesOf(selection.tree).flatMap((node) =>
+        (handles.get(node.kind) ?? []).map((prop) => JSON.stringify(node.props[prop])),
+      );
+      const sent = selection.intents.filter(
+        (intent): intent is Extract<Intent, { type: "action" }> =>
+          (intent as Intent).type === "action" && bulk.has((intent as { name: string }).name),
+      );
+      check(sent.length, rule, "§13", ["The selection fixture must raise a bulk action over a collection handle"]);
+      const rows = ((fixture.page as { rows?: Json[] }).rows ?? []).map((row) => JSON.stringify(row));
+      for (const intent of sent) {
+        const { handles: held, selections } = bulk.get(intent.name) ?? { handles: [], selections: [] };
+        const args = intent.args as Record<string, Json>;
+        check(
+          held.every((name) => issued.includes(JSON.stringify(args[name]))),
+          rule,
+          "§8",
+          [`${intent.name} must carry the collection handle a drawn primitive holds, as the host issued it`],
+        );
+        check(
+          selections.every((name) => {
+            const value = args[name] as { mode?: unknown; keys?: unknown[] } | undefined;
+            return value?.mode === "exclude" && Array.isArray(value.keys) && value.keys.length > 0;
+          }),
+          rule,
+          "§8",
+          [`${intent.name} must carry "every row except these" after the user selects all and clears some rows`],
+        );
+        const text = JSON.stringify(intent);
+        check(!rows.some((row) => text.includes(row)), rule, "§8", [
+          `${intent.name} listed rows of the collection: a selection names keys, never rows`,
+        ]);
+      }
+      // A row exists only once a page arrives: the case gives the page a fetcher before the fixture mounts.
+      await interact(page, styles, rule, selection, { pages: { answer: fixture.page } });
     },
   };
 }

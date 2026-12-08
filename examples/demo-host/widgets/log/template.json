@@ -1,0 +1,53 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "props": {
+      "label": "Task log"
+    },
+    "style": {
+      "gap": "space.3",
+      "padding": "space.4"
+    },
+    "children": [
+      {
+        "kind": "pagedTable",
+        "key": "rows",
+        "props": {
+          "label": "Task log",
+          "rows": {
+            "$path": "data.log.rows"
+          },
+          "columns": [
+            {
+              "key": "title",
+              "label": "Entry"
+            },
+            {
+              "key": "owner",
+              "label": "Owner"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "button",
+        "key": "export",
+        "props": {
+          "label": "Export"
+        },
+        "events": {
+          "onPress": {
+            "type": "action",
+            "name": "tasks.export",
+            "args": {
+              "rows": {
+                "$path": "data.log.rows"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

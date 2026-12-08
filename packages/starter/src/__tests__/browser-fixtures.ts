@@ -226,14 +226,20 @@ export const rowsPage = {
   next: "more",
 } satisfies Json;
 
+/** Page `n` of three of 100 distinct rows, `Row 0` to `Row 299`; its `next` is the next page's number. */
+const numberedPage = (n: number): Json => ({
+  rows: Array.from({ length: 100 }, (_, i) => ({ id: `t${n * 100 + i}`, title: `Row ${n * 100 + i}` })),
+  ...(n < 2 ? { next: String(n + 1) } : {}),
+});
+
 /**
- * Mounts `input` again under the scope the page draws now, with the page's fetcher answering `rowsPage`: a state or
- * intent fixture is mounted with no fetcher, and a row exists only once a page arrives. A placeholder surface between
- * the two mounts replaces the surface, so the table reads afresh and `input` keeps its revision.
+ * Mounts `input` again under the scope the page draws now, with the page's fetcher answering `rowsPage`, or `pages` by
+ * cursor (see `numberedPage`): a state or intent fixture is mounted with no fetcher, and a row exists only once a page arrives. A placeholder
+ * surface between the two mounts replaces the surface, so the table reads afresh and `input` keeps its revision.
  */
-async function withRows(page: Page, input: UiTree) {
+async function withRows(page: Page, input: UiTree, pages: readonly Json[] = [rowsPage]) {
   await page.evaluate(
-    ({ serialized, placeholder, answer }) => {
+    ({ serialized, placeholder, answers }) => {
       const scope = document.querySelector("[data-lf-conformance] > .lf_surface");
       const [theme, themeVersion] = (scope?.getAttribute("data-lf-theme") ?? "").split("@");
       const [system, systemVersion] = (scope?.getAttribute("data-lf-ds") ?? "").split("@");
@@ -242,14 +248,14 @@ async function withRows(page: Page, input: UiTree) {
         theme: { id: theme, version: themeVersion },
         designSystem: { id: system, version: systemVersion },
       };
-      window.liveframeConformance.configure({ pages: { answer: JSON.parse(answer) } });
+      window.liveframeConformance.configure({ pages: { answers: JSON.parse(answers) } });
       window.liveframeConformance.mount(JSON.parse(placeholder), styles);
       window.liveframeConformance.mount(JSON.parse(serialized), styles);
     },
     {
       serialized: JSON.stringify(input),
       placeholder: JSON.stringify(tree("starter-placeholder", text("root", "Loading"))),
-      answer: JSON.stringify(rowsPage),
+      answers: JSON.stringify(pages),
     },
   );
   await page.locator(".lf_dataTable_default_row").first().waitFor();
@@ -405,26 +411,32 @@ export const fixtures = {
     scroll: (page: Page) => page.getByRole("region", { name: "Results" }),
   },
   states: { ...stateFixtures(), ...controlStateFixtures(), ...dataStateFixtures() },
-  // Select every row, clear one, then archive: one action whose selection is "all except t2" (spec §8).
+  // Select every row, scroll to the second page, clear two of its rows, then archive: one action whose selection is
+  // "all except t150 and t151", never a list of rows (spec §8).
   selection: {
     tree: selectionTree,
     async act(page: Page) {
-      await withRows(page, selectionTree);
+      await withRows(page, selectionTree, [0, 1, 2].map(numberedPage));
       // The boxes are visually hidden inputs: the pointer presses their labels.
       await page.locator("thead .lf_dataTable_default_check").click();
-      await page
-        .getByRole("row")
-        .filter({ hasText: "Second row" })
-        .first()
-        .locator(".lf_dataTable_default_check")
-        .click();
+      const row = (title: string) =>
+        page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: title, exact: true }) });
+      // Step toward the second page's rows, up or down, until both are drawn: pages arrive as the table scrolls.
+      for (let i = 0; i < 80 && !((await row("Row 150").count()) && (await row("Row 151").count())); i++) {
+        await page.locator(".lf_dataTable_default_viewport").evaluate((element) => {
+          const first = Number(/Row (\d+)/.exec(element.querySelector("tbody > tr")?.textContent ?? "")?.[1] ?? 0);
+          element.scrollTop += ((first > 150 ? -1 : 1) * element.clientHeight) / 2;
+        });
+        await page.waitForTimeout(50);
+      }
+      for (const title of ["Row 150", "Row 151"]) await row(title).locator(".lf_dataTable_default_check").click();
       await click("Archive")(page);
     },
     intents: [
       {
         type: "action",
         name: "app.archive",
-        args: { rows: rowsHandle, selection: { mode: "exclude", keys: ["t2"] } },
+        args: { rows: rowsHandle, selection: { mode: "exclude", keys: ["t150", "t151"] } },
       },
     ],
   },

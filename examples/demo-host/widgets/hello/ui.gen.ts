@@ -96,7 +96,7 @@ type _ExplicitIntent =
       readonly bind?: never;
       readonly bindAll?: never;
     };
-import type { NodeRef as _NodeRef } from "@arnilo/liveframe";
+import type { Handle as _Handle, NodeRef as _NodeRef } from "@arnilo/liveframe";
 
 /**
  * The box primitive.
@@ -501,3 +501,26 @@ export const Dialog = primitive<{
   readonly focus?: boolean;
   readonly children?: _Child;
 }>("dialog");
+
+/**
+ * A table of a collection the app pages in the browser: it reads rows through its `rows` handle, a page at a time, and draws a cell per column.
+ */
+export const PagedTable = primitive<{
+  readonly label: string;
+  readonly rows: _Handle<"collection">;
+  readonly columns: ReadonlyArray<{
+    readonly key: string;
+    readonly label: string;
+  }>;
+  readonly variant?: "default";
+  readonly width?: _Responsive<_Dimension>;
+  readonly maxWidth?: _Responsive<_Dimension>;
+  readonly height?: _Responsive<_Dimension>;
+  readonly when?: _Expr;
+  readonly bind?: {
+    readonly label?: _Expr;
+    readonly rows?: _Expr;
+    readonly columns?: _Expr;
+  };
+  readonly focus?: boolean;
+}>("pagedTable");

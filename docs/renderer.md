@@ -908,6 +908,10 @@ implement(PagedRows, ({ props, resource, slot }) => {
 - The server fetches nothing: read in an effect, as above, and draw the empty or loading state on the server.
   `/dom` implementations call `node.resource(prop)` the same way, after `draw` has returned the element.
 
+The starter's `dataTable` (`packages/starter/src/data-table.tsx`) is a complete primitive on this contract: it
+reads as the user scrolls, draws only the rows near the viewport, and keeps select-all as "every row except these"
+over rows it has not read, so a bulk action sends the handle and a small selection.
+
 ## Save view state per user
 
 A primitive that remembers something for the viewer, such as resized column widths, declares `viewState` in its
