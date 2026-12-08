@@ -1,0 +1,65 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "stack",
+    "props": {},
+    "children": [
+      {
+        "id": "root/a",
+        "kind": "text",
+        "props": {
+          "text": "a"
+        },
+        "drag": {
+          "type": "task",
+          "value": "a"
+        }
+      },
+      {
+        "id": "root/b",
+        "kind": "text",
+        "props": {
+          "text": "b"
+        },
+        "drag": {
+          "type": "task",
+          "value": "b"
+        }
+      },
+      {
+        "id": "root/n",
+        "kind": "text",
+        "props": {
+          "text": "n"
+        },
+        "drag": {
+          "type": "note",
+          "value": 1
+        }
+      },
+      {
+        "id": "root/done",
+        "kind": "box",
+        "props": {},
+        "events": {
+          "onDrop": {
+            "type": "action",
+            "name": "tasks.claim",
+            "args": {},
+            "bind": "id"
+          }
+        },
+        "drop": {
+          "event": "onDrop",
+          "accepts": [
+            "task"
+          ]
+        }
+      }
+    ]
+  }
+}

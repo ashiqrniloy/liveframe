@@ -2,6 +2,8 @@ import type { Definition } from "../index.ts";
 import type { Announce, Emit, Events, HandleProps, Props, ViewOf } from "../surface/implementation.ts";
 import type { Handle } from "../schema.ts";
 import type { ResourceReader } from "../surface/page.ts";
+import type { Drag } from "../formats/drag.ts";
+import type { DropTarget } from "../surface/core.ts";
 import type { ShortcutEntry } from "../surface/shortcuts.ts";
 
 /** What `draw` receives for one node: the core's context, with drawn children and the scoped portal. */
@@ -30,6 +32,10 @@ export type DomNode<D extends Definition = Definition, P = Props<D>> = {
    * or a hint. The surface dispatches them; put `domId` on the focusable element so a shortcut can find it.
    */
   readonly keys: readonly ShortcutEntry[];
+  /** The payload the node offers as a drag source (spec §11); undefined when it declares none. */
+  readonly drag: Drag | undefined;
+  /** The node's drop target (spec §11): the drop event, the accepted types and what rendered sources offer now. */
+  readonly drop: DropTarget | undefined;
   /**
    * The reader for a handle prop (spec §11): `read({ cursor, limit })` asks the app's fetcher for a page and resolves
    * only with rows that fit the resource's declared `row`; no read raises an intent. The same reader is returned while

@@ -428,7 +428,9 @@ export function ownChanged(before: UiNode, after: UiNode): boolean {
     difference(before.events, after.events) !== undefined ||
     difference(before.when, after.when) !== undefined ||
     difference(before.bind, after.bind) !== undefined ||
-    difference(before.keys, after.keys) !== undefined
+    difference(before.keys, after.keys) !== undefined ||
+    difference(before.drag, after.drag) !== undefined ||
+    difference(before.drop, after.drop) !== undefined
   );
 }
 

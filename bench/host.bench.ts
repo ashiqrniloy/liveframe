@@ -29,6 +29,7 @@ import {
 import { idempotencyKey } from "../src/host/intent.ts";
 import {
   bindSources,
+  checkOffered,
   diffTrees,
   obj,
   type Result,
@@ -631,6 +632,79 @@ try {
     assert(drawn.ok && drawn.value.rendered.skipped);
   });
 
+  // Plan 052 T4: checkOffered for a drop within 2× a scalar-carrying event on the agent-home tree (design §11), after
+  // the first drop built the payload index. Every `text` becomes a drag source, and a drop target and a field that
+  // binds the same action's string argument join the root: both checks cover the same tree and action.
+  const dragCatalog = structuredClone(homeInstall.catalog) as unknown as {
+    definitions: { kind: string; draggable?: boolean; events: Record<string, unknown> }[];
+  };
+  for (const definition of dragCatalog.definitions) {
+    if (definition.kind === "text") definition.draggable = true;
+    if (definition.kind === "box")
+      definition.events = { onDrop: { carries: "string", role: "drop", description: "A row was dropped here." } };
+  }
+  const dragValidator = compileValidator({
+    catalog: dragCatalog,
+    capabilities: homeInstall.capabilities,
+    manifest: homePkg.manifest,
+  });
+  const claim = { type: "action", name: "tasks.claim", args: {}, bind: "id" } as const;
+  const withDrag = (node: UiNode): UiNode => ({
+    ...node,
+    ...(node.kind === "text" ? { drag: { type: "row", value: node.id } } : {}),
+    ...(node.children ? { children: node.children.map(withDrag) } : {}),
+  });
+  const dropRoot = withDrag(homeFirst.tree.root);
+  const dropTree = {
+    ...homeFirst.tree,
+    root: {
+      ...dropRoot,
+      children: [
+        ...(dropRoot.children ?? []),
+        {
+          id: "root/lf-drop",
+          kind: "box",
+          props: {},
+          events: { onDrop: claim },
+          drop: { event: "onDrop", accepts: ["row"] },
+        },
+        { id: "root/lf-field", kind: "textField", props: { label: "Id" }, events: { onCommit: claim } },
+      ],
+    },
+  } as typeof homeFirst.tree;
+  assert(dragValidator.validateTree(dropTree).ok);
+  const offeredRow = (function first(node: UiNode): string | undefined {
+    return node.drag ? String(node.drag.value) : node.children?.map(first).find(Boolean);
+  })(dropTree.root) as string;
+  const claimed = { type: "action", name: "tasks.claim", args: { id: offeredRow } } as const;
+  const originOf = (nodeId: string, event: string) => ({
+    surfaceId: dropTree.surfaceId,
+    revision: dropTree.revision,
+    nodeId,
+    event,
+  });
+  const scalarOrigin = originOf("root/lf-field", "onCommit");
+  const dropOrigin = originOf("root/lf-drop", "onDrop");
+  assert(checkOffered(dropTree, scalarOrigin, claimed, dragValidator).ok);
+  assert(checkOffered(dropTree, dropOrigin, claimed, dragValidator).ok);
+  // Alternated rounds, each call's fastest kept: one back-to-back pair measures JIT warm-up, not the check.
+  const scalarRounds: number[] = [];
+  const dropRounds: number[] = [];
+  for (let round = 0; round < 3; round++) {
+    scalarRounds.push(
+      await timeCode(() => {
+        assert(checkOffered(dropTree, scalarOrigin, claimed, dragValidator).ok);
+      }),
+    );
+    dropRounds.push(
+      await timeCode(() => {
+        assert(checkOffered(dropTree, dropOrigin, claimed, dragValidator).ok);
+      }),
+    );
+  }
+  const homeOfferedScalar = Math.min(...scalarRounds);
+  const homeOfferedDrop = Math.min(...dropRounds);
+
   console.log(
     JSON.stringify({
       subject: "agent-home",
@@ -667,6 +741,7 @@ try {
       revive: { reviveMs: homeRevive, compileValidatorMs: homeCompile },
       r9: { recordedMs: homeR9, validatorForMs: homeValidatorFor },
       session: { skippedRenderMs: homeSessionMs },
+      offered: { scalarMs: homeOfferedScalar, dropMs: homeOfferedDrop },
     }),
   );
   // Plan 034 baseline §4: the 20 confirmed CPU budgets, each gated next to the metric it records.
@@ -698,6 +773,13 @@ try {
   metric("code_session_render_ms", homeSessionMs);
   metric("code_r9_recorded_ms", homeR9);
   metric("code_validator_for_ms", homeValidatorFor);
+  metric("code_check_offered_scalar_ms", homeOfferedScalar);
+  metric("code_check_offered_drop_ms", homeOfferedDrop);
+  budget(
+    homeOfferedDrop <= 2 * homeOfferedScalar,
+    `agent-home checkOffered for a drop ${homeOfferedDrop.toFixed(4)} ms exceeds twice a scalar event's ${homeOfferedScalar.toFixed(4)} ms`,
+    "cpu",
+  );
   budget(homeR9 <= 0.05, `agent-home R9 on a recorded tree ${homeR9.toFixed(4)} ms exceeds the 0.05 ms budget`, "cpu");
   budget(load <= 0.8, `template verified loadPlacement ${load.toFixed(3)} ms exceeds the 0.8 ms budget`, "cpu");
   for (const [name, measured, limit] of pipelineRows) {

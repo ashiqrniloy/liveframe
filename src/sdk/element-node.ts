@@ -39,6 +39,8 @@ export const ELEMENT_KEYS: ReadonlySet<string> = new Set([
   "when",
   "bind",
   "keys",
+  "drag",
+  "drop",
   "focus",
   "children",
 ]);
@@ -56,12 +58,24 @@ export function rejectUnknownFields(
 
 /** A fragment adds no node, so it carries only a key and children. */
 export function rejectFragmentFields(value: Record<string, unknown>, pointer: string, reject: ElementReject): void {
-  for (const name of ["$anchor", "variant", "props", "style", "events", "when", "bind", "keys", "focus"] as const)
+  for (const name of [
+    "$anchor",
+    "variant",
+    "props",
+    "style",
+    "events",
+    "when",
+    "bind",
+    "keys",
+    "drag",
+    "drop",
+    "focus",
+  ] as const)
     if (Object.hasOwn(value, name)) reject.at(at(pointer, name), `no ${name} on a fragment`);
 }
 
 /** Node fields that no property section may carry: the SDK reads them off the node itself. */
-const RESERVED = ["key", "children", "variant", "$anchor", "when", "bind", "keys", "focus"] as const;
+const RESERVED = ["key", "children", "variant", "$anchor", "when", "bind", "keys", "drag", "drop", "focus"] as const;
 const PROTOTYPE_NAMES: readonly string[] = ["__proto__", "constructor", "prototype"];
 export const isPrototypeName = (name: string): boolean => PROTOTYPE_NAMES.includes(name);
 const isReserved = (name: string): boolean => (RESERVED as readonly string[]).includes(name) || isPrototypeName(name);

@@ -461,6 +461,61 @@
             "additionalProperties": false
           }
         },
+        "drag": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "maxLength": 64,
+              "pattern": "^[a-z][A-Za-z0-9-]*$",
+              "type": "string"
+            },
+            "value": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          }
+        },
+        "drop": {
+          "type": "object",
+          "properties": {
+            "event": {
+              "maxLength": 64,
+              "pattern": "^on[A-Z][A-Za-z]*$",
+              "type": "string"
+            },
+            "accepts": {
+              "minItems": 1,
+              "maxItems": 8,
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+                "maxLength": 64,
+                "pattern": "^[a-z][A-Za-z0-9-]*$",
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "event",
+            "accepts"
+          ],
+          "additionalProperties": false
+        },
         "children": {
           "type": "array",
           "items": {

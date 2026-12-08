@@ -191,6 +191,23 @@ performs it in the browser; the host never sees it.
 - **Nothing to do on the host.** `checkOffered` refuses a posted `navigate` (`invalid-prop` at `/type`), so
   `handleIntent` never authorises or dispatches one. Routes, history and pages stay yours.
 
+## Accept only offered drops
+
+A drop target raises its drop event with a drag source's payload (`drag` and `drop`,
+[formats](formats.md#definitions-and-catalogs)). The payload comes from the browser, so `checkOffered`
+does not trust it:
+
+- **The value must be on screen.** When the origin event is the node's `drop.event` and the intent
+  forwards the event's value (`bind`, `bindAll` or a value-less `setState`), the value must equal the
+  `drag.value` of a node in the served tree whose `drag.type` the target accepts. Anything else is
+  `invalid-prop` at the value's pointer, before `authorize`.
+- **A gated source counts.** The host cannot evaluate `when`, so a payload of a hidden source passes here;
+  the browser's surface core refuses it, and every payload is still one the widget put in the tree.
+- **One index per served tree.** The first drop checked against a served tree builds an index of its
+  payloads from the walk's record; later drops reuse it. A tree with no drop pays nothing.
+- **Then the usual checks.** The value is an argument like any other: the capability's `args` schema and
+  your `authorize` and `dispatch` still decide what the action does with it.
+
 ## Bind state to the URL
 
 A link can open a widget's view, such as a tab, a filter or a page, when its manifest lists those state

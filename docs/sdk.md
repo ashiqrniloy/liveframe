@@ -168,7 +168,7 @@ const validator = compileValidator({ catalog, capabilities, manifest });
 const result = renderElements(json, { validator, surfaceId: "chat", revision: 1 });
 ```
 
-Each element is `{ kind, key?, $anchor?, variant?, props?, style?, events?, when?, bind?, keys?, focus?, children? }`.
+Each element is `{ kind, key?, $anchor?, variant?, props?, style?, events?, when?, bind?, keys?, drag?, drop?, focus?, children? }`.
 Intents use the tree's `TreeIntent` shape. `renderElements()` derives the same
 key-path ids as `render()`, applies the same props, style, event, child, limit
 and error checks in one walk plus reference resolution, and reports every error with a JSON pointer into
@@ -221,7 +221,7 @@ const json = {
 `fromLocal` reads are checked exactly as for TSX: an undeclared key is
 `unknown-name` with a pointer into the JSON (`/children/1/when/$contains/1/$path`).
 Without `local`, an expression may read only `self` and `shown`. `when`, `bind`,
-`keys` and `focus` belong on the element, never inside `props`, `style` or `events`.
+`keys`, `drag`, `drop` and `focus` belong on the element, never inside `props`, `style` or `events`.
 
 The typed form is `Elements<Catalog>`. To give an agent tool a JSON Schema,
 generate one per catalog:
@@ -624,6 +624,15 @@ An event prop carries one frozen intent, never a callback:
   shortcuts in a tree and the same surface chord on two always-rendered elements
   (`mod+s` and `ctrl+s` count as one); scope one of them `"node"` or gate one with
   `when`. Element JSON and templates take the same `keys` field as literal data.
+- `drag` and `drop` (also node fields) declare drag sources and drop targets as data:
+  `<Card key={task.id} drag={{ type: "task", value: task.id }} />` on a draggable kind, and
+  `<Box onDrop={action("tasks.complete", {}, { bind: "id" })} drop={{ event: "onDrop", accepts: ["task"] }} />`
+  on a kind with a drop event. `liveframe gen` types them as `Drag` and `Drop<"onDrop">`. The drop
+  raises its event with the payload of a source whose type it accepts, and the host refuses any
+  value no `drag` in the served tree offered, so an action never receives an id the widget did not
+  put on screen. `render()` rejects a source whose payload does not fit the drop event's carries and
+  more than 512 sources. Element JSON takes the same fields; in a template `drop` is literal data and
+  `drag.value` a template value, so each row of an `$each` offers its own.
 
 The helpers produce data; they do not update state or dispatch actions. They
 reject functions, promises, class instances, cycles and non-finite numbers with

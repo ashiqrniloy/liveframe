@@ -289,6 +289,8 @@ export function createDomRenderer(
         emit: emitter(context.id),
         announce: context.announce,
         keys: context.keys,
+        drag: context.drag,
+        drop: context.drop,
         resource: context.resource,
         view: context.view,
         upload: context.upload,

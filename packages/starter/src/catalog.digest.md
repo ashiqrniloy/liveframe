@@ -9,7 +9,7 @@ drawing it, so anything this file does not describe is rejected.
 
 ## Writing element JSON
 
-Each element is `{"kind", "key"?, "$anchor"?, "variant"?, "props"?, "style"?, "events"?, "when"?, "bind"?, "keys"?, "focus"?, "children"?}`.
+Each element is `{"kind", "key"?, "$anchor"?, "variant"?, "props"?, "style"?, "events"?, "when"?, "bind"?, "keys"?, "drag"?, "drop"?, "focus"?, "children"?}`.
 
 - `kind`: a kind below, or `"fragment"` (`{"kind": "fragment", "key"?, "children"}` groups children without adding a node).
 - `key`: a string or number, distinct among siblings. Give one to every element of a list.

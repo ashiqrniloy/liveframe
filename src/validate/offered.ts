@@ -3,11 +3,12 @@ import { at, isRecord } from "../formats/capabilities.ts";
 import type { Definition } from "../formats/catalog.ts";
 import { carriesValue } from "../formats/events.ts";
 import { sameJson } from "../formats/json.ts";
-import type { Intent, IntentOrigin, Json, UiTree } from "../formats/tree.ts";
-import { acceptedBy } from "./accepted.ts";
+import type { Intent, IntentOrigin, Json, UiNode, UiTree } from "../formats/tree.ts";
+import { type Accepted, acceptedBy } from "./accepted.ts";
 import { type CompiledValidator, factsOf, UNKNOWN_VALIDATOR } from "./compile.ts";
 import { complete } from "./complete.ts";
 import { difference } from "./difference.ts";
+import { type DragEntry, dragEntry, offeredPayloads, offers, type Payloads } from "./drag.ts";
 import { findNode } from "./patch.ts";
 import type { SchemaCheck } from "./schema.ts";
 
@@ -70,7 +71,49 @@ export function checkOffered(
   if (!checks.intent(intent, "", { errors, maxErrors: 1 })) return { ok: false, errors };
   const event = checks.events.get(node.kind)?.get(origin.event);
   if (!event) return failure("undeclared-event", "/origin/event", "Unknown catalog event");
-  return checkCompletion(offered, event, intent);
+  const completed = checkCompletion(offered, event, intent);
+  if (!completed.ok || node.drop?.event !== origin.event || !eventFillsValue(offered)) return completed;
+  return checkPayload(tree, acceptedBy(tree, facts), node.drop.accepts, extractEventValue(offered, event, intent));
+}
+
+/** Each served tree's payload index, built on the first drop the host checks against it (spec §10). */
+const indexes = new WeakMap<object, Payloads>();
+
+/**
+ * A drop's value is a payload some `drag` in the served tree offers under a type the target accepts (spec §8). The
+ * host cannot evaluate `when`, so a gated source counts.
+ */
+function checkPayload(
+  tree: UiTree,
+  record: Accepted | undefined,
+  accepts: readonly string[],
+  { value, pointer }: { readonly value: Json | undefined; readonly pointer: string },
+): Result<void> {
+  const key = record ?? tree;
+  let index = indexes.get(key);
+  if (!index) {
+    index = offeredPayloads(record ? record.drags : treeSources(tree));
+    indexes.set(key, index);
+  }
+  return offers(index, accepts, value)
+    ? { ok: true, value: undefined }
+    : failure(
+        "invalid-prop",
+        pointer,
+        "Expected a payload a drag source in the served tree offers for an accepted type",
+      );
+}
+
+/** The drag sources of a tree the validator holds no record for. */
+function treeSources(tree: UiTree): DragEntry[] {
+  const found: DragEntry[] = [];
+  const pending: UiNode[] = [tree.root];
+  for (const node of pending) {
+    const entry = node.drag && dragEntry(node as unknown as Record<string, unknown>, node.id);
+    if (entry) found.push(entry);
+    if (node.children) pending.push(...node.children);
+  }
+  return found;
 }
 
 /** The origin names the served surface and revision; `intentId` and `confirmed` are well formed and grant nothing (spec §8). */

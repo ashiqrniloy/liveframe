@@ -70,6 +70,12 @@ export const templateSchema = {
         bind: jsonMap,
         // Shortcuts are literal data, as on a tree node (spec §9).
         keys: treeSchema.$defs.node.properties.keys,
+        // A drag source's `value` is a template value; its `type` and a drop target are literal data (spec §9).
+        drag: {
+          ...treeSchema.$defs.node.properties.drag,
+          properties: { ...treeSchema.$defs.node.properties.drag.properties, value: json },
+        },
+        drop: treeSchema.$defs.node.properties.drop,
         // A template value: the boolean that marks the node the tree's focus moves to (spec §9).
         focus: json,
         children: { type: "array", items: { $ref: "#/$defs/node" } },

@@ -36,6 +36,8 @@ export function reframe(
     gated: known.gated as Set<string>,
     references: known.references as Seed["references"],
     shortcuts: known.shortcuts as Seed["shortcuts"],
+    drags: known.drags as Seed["drags"],
+    drops: known.drops as Seed["drops"],
   };
   const after = seededWalk(key, limits, skipNodes, seed);
   if (!after || before.errors.length) return tree;

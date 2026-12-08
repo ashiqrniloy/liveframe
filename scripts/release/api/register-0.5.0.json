@@ -67,17 +67,17 @@
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers` (1–8 unique names lowest first) and `densities` (2–4 unique names default first), and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `container`, `placeArea`, `columnSpan` and `rowSpan` (LF-45). The vocabulary accepts optional `icons` (1–1,024 unique names matching `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, at most 128 characters), and a definition prop's string form accepts `icon: true`, a value from that list; it may not sit beside `enum`, `pattern` or `url`, and a catalog that uses it without `icons` is `invalid-document` (LF-51, backlog G26). The schema language gains the `handle` form, `{ type: \"handle\", resource: \"collection\" | \"file\", of? }`, with `of` a capability name (LF-37). A definition's handle form that names `of` is `invalid-document`. A definition accepts optional `viewState`, a closed object schema in the `local` form whose arrays may repeat members (LF-44). An event's `carries` accepts `{ handle: \"file\" }`; any other `handle` member is `invalid-document` (LF-49).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers` (1–8 unique names lowest first) and `densities` (2–4 unique names default first), and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `container`, `placeArea`, `columnSpan` and `rowSpan` (LF-45). The vocabulary accepts optional `icons` (1–1,024 unique names matching `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, at most 128 characters), and a definition prop's string form accepts `icon: true`, a value from that list; it may not sit beside `enum`, `pattern` or `url`, and a catalog that uses it without `icons` is `invalid-document` (LF-51, backlog G26). The schema language gains the `handle` form, `{ type: \"handle\", resource: \"collection\" | \"file\", of? }`, with `of` a capability name (LF-37). A definition's handle form that names `of` is `invalid-document`. A definition accepts optional `viewState`, a closed object schema in the `local` form whose arrays may repeat members (LF-44). An event's `carries` accepts `{ handle: \"file\" }`; any other `handle` member is `invalid-document` (LF-49). A definition accepts optional `draggable` (a boolean), and an event optional `role: \"drop\"`; a drop event carries `string`, `number`, `integer` or `boolean` (LF-47).",
     "hostAction": "None.",
-    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3, 048 T4, 048 T9, 051 T2, 051 T5, 051 T6"
+    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3, 048 T4, 048 T9, 051 T2, 051 T5, 051 T6, 052 T4"
   },
   {
     "subpath": ".",
     "name": "Definition",
     "change": "widened",
-    "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42). An event's `carries` gains the `{ selection: { items, maxItems } }` form, whose value is `{ mode: \"include\" | \"exclude\", keys }` (LF-43). Optional `parents`: the kinds a node of the kind may be a direct child of; a node under any other kind, or at the root, is `invalid-children` (backlog \"Let definitions declare their parent kinds\"). Optional `viewState`, the object schema of what one node of the kind remembers for the viewer: the `local` form, whose arrays may repeat members (LF-44). An event's `carries` gains `{ handle: \"file\" }`: a handle of a kept file resource, which fills only a `file` handle form through `bind` (LF-49).",
+    "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42). An event's `carries` gains the `{ selection: { items, maxItems } }` form, whose value is `{ mode: \"include\" | \"exclude\", keys }` (LF-43). Optional `parents`: the kinds a node of the kind may be a direct child of; a node under any other kind, or at the root, is `invalid-children` (backlog \"Let definitions declare their parent kinds\"). Optional `viewState`, the object schema of what one node of the kind remembers for the viewer: the `local` form, whose arrays may repeat members (LF-44). An event's `carries` gains `{ handle: \"file\" }`: a handle of a kept file resource, which fills only a `file` handle form through `bind` (LF-49). Adds optional `draggable?: boolean`, and an event's optional `role?: \"drop\"`: a drop target raises a drop event with a drag source's payload, so it must carry a scalar (LF-47).",
     "hostAction": "None.",
-    "task": "044 T9, 047 T5, 047 T8, 051 T5, 051 T6"
+    "task": "044 T9, 047 T5, 047 T8, 051 T5, 051 T6, 052 T4"
   },
   {
     "subpath": "./schemas/*",
@@ -99,9 +99,9 @@
     "subpath": "./schemas/*",
     "name": "template.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). `setLocal` and its `localWrite` accept optional `op`: `set`, `add`, `remove` or `toggle` (LF-43). The intent union gains `{ type: \"navigate\", to }`, `to` an expression (LF-48). A node accepts optional `keys`, literal data as on a tree node (LF-46).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). `setLocal` and its `localWrite` accept optional `op`: `set`, `add`, `remove` or `toggle` (LF-43). The intent union gains `{ type: \"navigate\", to }`, `to` an expression (LF-48). A node accepts optional `keys`, literal data as on a tree node (LF-46). A node accepts optional `drag` (`type` literal, `value` a template value) and `drop`, literal data as on a tree node (LF-47).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2, 047 T3, 047 T6, 052 T2"
+    "task": "043 T7, 047 T2, 047 T3, 047 T6, 052 T2, 052 T4"
   },
   {
     "subpath": ".",
@@ -722,9 +722,9 @@
     "subpath": "./react",
     "name": "ImplementationProps",
     "change": "changed",
-    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39). Adds `announce(message, options?)`, which queues 1 to 256 code points for the surface's polite or assertive live region; never an intent (LF-50). Adds `resource(prop)`, the validated reader for a handle prop, typed to the definition's handle props; no read raises an intent (LF-37). Adds `view`, typed from the definition's `viewState` (LF-44). Adds `upload(file, { resource })`, which hands a `Blob` to the app's uploader and resolves a handle of that file resource; `emit` takes a `Handle<\"file\">` for a `{ handle: \"file\" }` event (LF-49). Adds `keys`, the node's shortcuts (LF-46).",
+    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39). Adds `announce(message, options?)`, which queues 1 to 256 code points for the surface's polite or assertive live region; never an intent (LF-50). Adds `resource(prop)`, the validated reader for a handle prop, typed to the definition's handle props; no read raises an intent (LF-37). Adds `view`, typed from the definition's `viewState` (LF-44). Adds `upload(file, { resource })`, which hands a `Blob` to the app's uploader and resolves a handle of that file resource; `emit` takes a `Handle<\"file\">` for a `{ handle: \"file\" }` event (LF-49). Adds `keys`, the node's shortcuts (LF-46). Adds `drag` and `drop`, as `NodeContext` (LF-47).",
     "hostAction": "Pass `{ portal: true }` as `implement`'s third argument for every implementation that reads `portal`, and type a separately declared component's props as `PortalProps`; drop `portal` from every other implementation.",
-    "task": "046 T8, 048 T11, 051 T4, 051 T5, 051 T6, 052 T3",
+    "task": "046 T8, 048 T11, 051 T4, 051 T5, 051 T6, 052 T3, 052 T4",
     "migration": "implement: declare portal use",
     "behavior": {
       "file": "src/__tests__/react-browser.test.tsx",
@@ -801,17 +801,17 @@
     "subpath": "./schemas/*",
     "name": "ui-tree.json",
     "change": "widened",
-    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (`to` 1 to 2,048 characters) (LF-48). A node accepts optional `keys`: 1 to 8 shortcuts by chord, each `{ event, scope?: \"surface\" | \"node\", label? }` (1 to 80 characters), the chord matching `[mod+|ctrl+][alt+][shift+]<key>` from a closed key list (LF-46).",
+    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (`to` 1 to 2,048 characters) (LF-48). A node accepts optional `keys`: 1 to 8 shortcuts by chord, each `{ event, scope?: \"surface\" | \"node\", label? }` (1 to 80 characters), the chord matching `[mod+|ctrl+][alt+][shift+]<key>` from a closed key list (LF-46). A node accepts optional `drag: { type, value }` (`type` a name of at most 64 characters, `value` a string of at most 256 characters, a number or a boolean) and `drop: { event, accepts }` (`accepts` 1 to 8 distinct names) (LF-47).",
     "hostAction": "None.",
-    "task": "047 T3, 047 T6, 052 T2"
+    "task": "047 T3, 047 T6, 052 T2, 052 T4"
   },
   {
     "subpath": "./schemas/*",
     "name": "tree-patch.json",
     "change": "widened",
-    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (LF-48). An operation may be `prop` (`{ op, id, path, value? }`) or `splice` (`{ op, id, path, index, remove, items? }`), with `path` a JSON Pointer of 1 to 8 segments inside the node's `props`, and `insert` may carry `nodes` (at least one) in place of `node` (LF-38). A `set` operation and an inserted node carry the node's optional `keys` (LF-46).",
+    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (LF-48). An operation may be `prop` (`{ op, id, path, value? }`) or `splice` (`{ op, id, path, index, remove, items? }`), with `path` a JSON Pointer of 1 to 8 segments inside the node's `props`, and `insert` may carry `nodes` (at least one) in place of `node` (LF-38). A `set` operation and an inserted node carry the node's optional `keys` (LF-46). A `set` operation and an inserted node carry the node's optional `drag` and `drop` (LF-47).",
     "hostAction": "None.",
-    "task": "047 T3, 047 T6, 050 T8, 052 T2"
+    "task": "047 T3, 047 T6, 050 T8, 052 T2, 052 T4"
   },
   {
     "subpath": ".",
@@ -1121,9 +1121,9 @@
     "subpath": "./surface",
     "name": "NodeContext",
     "change": "widened",
-    "reason": "Adds `announce(message, options?)`: queues 1 to 256 code points for the surface's live region of `priority` (`polite` by default, or `assertive`), at most 8 waiting, the oldest dropped with `announcement-dropped`; a bad message throws `RendererError`. Never an intent and reaches no host (LF-50). Adds `resource(prop)`: the validated reader for a handle prop, whose `read({ cursor?, limit })` resolves only with a page that fits the resource's declared `row`; another prop throws `RendererError` (LF-37). Adds `view`, present when the node's kind declares `viewState`: `value`, the stored value once it fits, and `set(next)`, which validates a whole value, redraws only that node and calls `onViewState`, or returns `false` with `view-rejected` (LF-44). Adds `upload(bytes, { resource })`: passes the bytes untouched to the app's uploader and resolves its answer once it is a handle of that kept file resource, or rejects with `RendererError` and `upload-rejected` (LF-49). Adds `keys`: the node's shortcuts as frozen `ShortcutEntry` values, empty when it declares none, for `aria-keyshortcuts` or a hint (LF-46).",
+    "reason": "Adds `announce(message, options?)`: queues 1 to 256 code points for the surface's live region of `priority` (`polite` by default, or `assertive`), at most 8 waiting, the oldest dropped with `announcement-dropped`; a bad message throws `RendererError`. Never an intent and reaches no host (LF-50). Adds `resource(prop)`: the validated reader for a handle prop, whose `read({ cursor?, limit })` resolves only with a page that fits the resource's declared `row`; another prop throws `RendererError` (LF-37). Adds `view`, present when the node's kind declares `viewState`: `value`, the stored value once it fits, and `set(next)`, which validates a whole value, redraws only that node and calls `onViewState`, or returns `false` with `view-rejected` (LF-44). Adds `upload(bytes, { resource })`: passes the bytes untouched to the app's uploader and resolves its answer once it is a handle of that kept file resource, or rejects with `RendererError` and `upload-rejected` (LF-49). Adds `keys`: the node's shortcuts as frozen `ShortcutEntry` values, empty when it declares none, for `aria-keyshortcuts` or a hint (LF-46). Adds `drag` (the node's drag source or undefined) and `drop` (`{ event, accepts, offers }` or undefined; `offers` reads what rendered sources of an accepted type offer now). `emit` on a drop event with any other value throws and raises `emit-rejected` with reason `invalid-value` (LF-47).",
     "hostAction": "None.",
-    "task": "048 T11, 051 T4, 051 T5, 051 T6, 052 T3"
+    "task": "048 T11, 051 T4, 051 T5, 051 T6, 052 T3, 052 T4"
   },
   {
     "subpath": "./surface",
@@ -1153,9 +1153,9 @@
     "subpath": "./dom",
     "name": "DomNode",
     "change": "widened",
-    "reason": "Adds `announce(message, options?)`, as `/react`'s `ImplementationProps` (LF-50). Adds `resource(prop)`, as `/react`'s `ImplementationProps` (LF-37). Adds `view`, as `/react`'s `ImplementationProps` (LF-44). Adds `upload`, as `/react`'s `ImplementationProps` (LF-49). Adds `keys`, as `/react`'s `ImplementationProps` (LF-46).",
+    "reason": "Adds `announce(message, options?)`, as `/react`'s `ImplementationProps` (LF-50). Adds `resource(prop)`, as `/react`'s `ImplementationProps` (LF-37). Adds `view`, as `/react`'s `ImplementationProps` (LF-44). Adds `upload`, as `/react`'s `ImplementationProps` (LF-49). Adds `keys`, as `/react`'s `ImplementationProps` (LF-46). Adds `drag` and `drop`, as `NodeContext` (LF-47).",
     "hostAction": "None.",
-    "task": "048 T11, 051 T4, 051 T5, 051 T6, 052 T3"
+    "task": "048 T11, 051 T4, 051 T5, 051 T6, 052 T3, 052 T4"
   },
   {
     "subpath": "./css",
@@ -1350,17 +1350,17 @@
     "subpath": ".",
     "name": "UiNode",
     "change": "widened",
-    "reason": "Adds optional `keys?: Readonly<Record<string, Shortcut>>`: keyboard shortcuts by chord, each raising one of the node's own value-less events. A 0.4.x validator rejects a tree that uses it (LF-46).",
+    "reason": "Adds optional `keys?: Readonly<Record<string, Shortcut>>`: keyboard shortcuts by chord, each raising one of the node's own value-less events. A 0.4.x validator rejects a tree that uses it (LF-46). Adds optional `drag?: Drag` and `drop?: Drop`: a drag source's payload and a drop target's event and accepted types. A 0.4.x validator rejects a tree that uses them (LF-47).",
     "hostAction": "None.",
-    "task": "052 T2"
+    "task": "052 T2, 052 T4"
   },
   {
     "subpath": "./template",
     "name": "TemplateNode",
     "change": "widened",
-    "reason": "Adds optional `keys`, literal shortcut data copied to the built node (LF-46).",
+    "reason": "Adds optional `keys`, literal shortcut data copied to the built node (LF-46). Adds optional `drag` (a literal `type` and a template-value `value`) and `drop` (literal data) (LF-47).",
     "hostAction": "None.",
-    "task": "052 T2"
+    "task": "052 T2, 052 T4"
   },
   {
     "subpath": "./sdk",
@@ -1425,5 +1425,37 @@
     "reason": "Whether the browser runs on an Apple platform, where `mod` is Command; false without a `navigator` (LF-46).",
     "hostAction": "None.",
     "task": "052 T3"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "Drag",
+    "change": "added",
+    "reason": "`{ type, value }`: the payload a drag source offers (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T4"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "DragValue",
+    "change": "added",
+    "reason": "`string | number | boolean`: a drag payload (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T4"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "Drop",
+    "change": "added",
+    "reason": "`Drop<E>`: `{ event: E, accepts }`, a drop target's drop event and accepted payload types; `liveframe gen` types each component's `drop` with it (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T4"
+  },
+  {
+    "subpath": "./surface",
+    "name": "DropTarget",
+    "change": "added",
+    "reason": "`{ event, accepts, offers }`: a node's drop target as an implementation reads it (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T4"
   }
 ]

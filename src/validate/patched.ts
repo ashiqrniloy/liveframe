@@ -8,6 +8,7 @@ import {
   acceptedWithin,
   checkFocus,
   checkReferences,
+  checkPayloads,
   checkShortcuts,
   frameChildren,
   type Seed,
@@ -175,6 +176,7 @@ function acceptTouched(
     checkReferences(ctx);
     checkFocus(ctx);
     checkShortcuts(ctx);
+    checkPayloads(ctx);
     if (ctx.errors.length) return undefined;
     // Accepted: the changes reach the base's id sets, which the result takes when no other record holds them.
     const own = ownsSets(known);
@@ -275,6 +277,8 @@ function seedFrom(known: Accepted, gone: TreeContext): Seed {
     gated,
     references: known.references.filter((reference) => !gone.ids.has(reference.nodeId)),
     shortcuts: known.shortcuts.filter((shortcut) => !gone.ids.has(shortcut.nodeId)),
+    drags: known.drags.filter((drag) => !gone.ids.has(drag.nodeId)),
+    drops: known.drops.filter((drop) => !gone.ids.has(drop.nodeId)),
   };
 }
 

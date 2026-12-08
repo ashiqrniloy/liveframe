@@ -170,6 +170,7 @@ test("schema_publisher_detects_drift", async () => {
       "src/formats/json.ts",
       "src/formats/tree.ts",
       "src/formats/keys.ts",
+      "src/formats/drag.ts",
       "src/template/schema.ts",
       "src/template/expr.ts",
       "src/template/expr/types.ts",

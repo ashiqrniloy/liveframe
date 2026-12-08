@@ -288,6 +288,8 @@ function item(state: Elements, context: NodeContext): Item {
     emit: context.emit,
     announce: context.announce,
     keys: context.keys,
+    drag: context.drag,
+    drop: context.drop,
     resource: context.resource,
     view: context.view,
     upload: context.upload,

@@ -190,6 +190,16 @@ class Compiler {
     return analyzeExpression(value, scope, pointer, this.c).run;
   }
 
+  /** A drag source with its `value` rendered; an absent value leaves the node without one. */
+  drag(drag: Raw, scope: Scope, pointer: string): Fn {
+    const value = this.expr(drag.value, scope, at(pointer, "value"));
+    const { type } = drag;
+    return (frame) => {
+      const rendered = value(frame);
+      return rendered === absent ? absent : { type, value: rendered };
+    };
+  }
+
   operand(value: unknown, kind: "bool" | "arr", scope: Scope, pointer: string): Fn {
     return analyzeOperand(value, kind, scope, pointer, this.c).run;
   }
@@ -336,6 +346,9 @@ class Compiler {
     if (typeof node.$anchor === "string") fixed.push(["$anchor", node.$anchor]);
     // Shortcuts are literal data, never a template value: `render()` checks them as any tree's (spec §7.6).
     if (Object.hasOwn(node, "keys")) fixed.push(["keys", node.keys]);
+    // So is a drop target; a drag source's `value` is a template value, so each row of a list offers its own (spec §9).
+    if (Object.hasOwn(node, "drop")) fixed.push(["drop", node.drop]);
+    if (isRecord(node.drag)) props.push(["drag", this.drag(node.drag, scope, at(pointer, "drag"))]);
     for (const section of ["props", "style", "events"] as const) {
       const members = isRecord(node[section]) ? node[section] : {};
       for (const [name, value] of Object.entries(members)) {

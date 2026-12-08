@@ -28,12 +28,14 @@ const description = str({ maxLength: 500 });
 const eventName = str({ maxLength: 64, pattern: "^on[A-Z][A-Za-z]*$" });
 /** A host intent's rate bound in milliseconds (spec §5): at least one frame, at most five seconds. */
 const rate = int({ minimum: 16, maximum: 5000 });
+/** `drop`: a drop target raises the event with a source's payload, so it carries a scalar (spec §5). */
+const eventRole = str({ maxLength: 4, enum: ["drop"] });
 const event = obj(
   {
     carries: bool(),
     description,
   },
-  { debounceMs: rate, throttleMs: rate },
+  { debounceMs: rate, throttleMs: rate, role: eventRole },
 );
 const child = obj({ kind: token, min: int({ minimum: 0 }), max: int({ minimum: 0 }) });
 const childRules = arr(child, { maxItems: 256 });
@@ -58,6 +60,8 @@ const definitionFields = obj(
     parents: arr(token, { minItems: 1, maxItems: 256, uniqueItems: true }),
     /** What one node of this kind remembers for the viewer, validated by the surface and saved by the app (spec §5). */
     viewState: bool(),
+    /** A node of this kind may carry `drag`, offering a payload to drop targets (spec §5). */
+    draggable: bool(),
   },
 );
 const axis = obj({ default: str({ maxLength: 64 }) });
@@ -397,7 +401,14 @@ function checkEvents(definition: Definition, i: number, c: Checks): void {
       c.reject(`${pointer}/throttleMs`, "An event declares debounceMs or throttleMs, not both");
     else if (event[rated] !== undefined && event.carries === "none")
       c.reject(`${pointer}/${rated}`, "A rate needs an event that carries a value");
+    if (event.role === "drop" && !isDropCarries(event.carries))
+      c.reject(`${pointer}/carries`, "A drop event carries string, number, integer or boolean");
   }
+}
+
+/** The carries a drop event may declare: one scalar, which a drag source's payload must fit (spec §5). */
+export function isDropCarries(carries: Definition["events"][string]["carries"]): boolean {
+  return carries === "string" || carries === "number" || carries === "integer" || carries === "boolean";
 }
 
 /** `viewState` is a language schema first, then the `local` form with arrays that may repeat (spec §5). */
@@ -625,11 +636,23 @@ function compareDefinition(before: Definition, after: Definition, change: Change
       compareSchemas(was, now, `${path} event ${key}`, changed);
     else if (event.carries !== next.carries) changed();
   }
+  compareDragDrop(before, after, path, change);
   if (before.defaultVariant !== after.defaultVariant) change(true, `${path} defaultVariant changed`);
   if (before.a11y.role !== after.a11y.role || before.a11y.name !== after.a11y.name)
     change(true, `${path} a11y changed`);
   compareChildren(before.children, after.children, path, change);
   compareParents(before, after, path, change);
+}
+
+/** A tree's `drag` needs a draggable kind and its `drop` a drop event: losing either is major, gaining either minor. */
+function compareDragDrop(before: Definition, after: Definition, path: string, change: Change): void {
+  for (const [key, event] of Object.entries(before.events)) {
+    const next = after.events[key];
+    if (next && event.role !== next.role)
+      change(event.role !== undefined, `${path} event ${key} role ${next.role === undefined ? "removed" : "changed"}`);
+  }
+  if ((before.draggable === true) !== (after.draggable === true))
+    change(before.draggable === true, `${path} draggable ${after.draggable === true ? "added" : "removed"}`);
 }
 
 /** Adding `parents` or removing an entry admits fewer trees: major. Removing it or adding an entry: minor. */

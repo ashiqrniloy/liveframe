@@ -1,3 +1,4 @@
+import type { DragEntry, DropEntry } from "./drag.ts";
 import type { ShortcutEntry } from "./keys.ts";
 
 /** @internal The totals a successful arrival walk counted, kept so that tree is not walked again (spec §10). */
@@ -20,10 +21,18 @@ export type Accepted = {
   readonly focus: string | undefined;
   /** Every shortcut in tree order, kept so a patched walk checks the budget and conflicts without a re-walk. */
   readonly shortcuts: readonly RecordedShortcut[];
+  /** Every drag source in tree order, kept so a patched walk checks the payload rules and a host the payloads. */
+  readonly drags: readonly RecordedDrag[];
+  /** Every drop target, kept so a patched walk checks the payload fit without a re-walk. */
+  readonly drops: readonly RecordedDrop[];
 };
 
 /** @internal A shortcut the walk accepted, and the path of the node that declares it. */
 export type RecordedShortcut = ShortcutEntry & { readonly path: readonly (string | number)[] };
+/** @internal A drag source the walk accepted, and the path of its node. */
+export type RecordedDrag = DragEntry & { readonly path: readonly (string | number)[] };
+/** @internal A drop target the walk accepted, and the path of its node. */
+export type RecordedDrop = DropEntry & { readonly path: readonly (string | number)[] };
 
 /**
  * What each validator accepted, by tree object and then by the validator's facts entry. Module-private and

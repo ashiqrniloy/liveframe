@@ -47,7 +47,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * The element JSON that builds `node`: its id's last segment becomes the key, `when`, `bind` and `keys`
+ * The element JSON that builds `node`: its id's last segment becomes the key, `when`, `bind`, `keys`, `drag` and `drop`
  * are element fields, the tree's `focus` becomes `focus: true` on the node it names, and every other
  * field is copied as it is, well-formed or not, so a broken tree becomes the same broken element.
  */
@@ -63,6 +63,8 @@ function toElement(node: unknown, parentId: string | undefined, focus?: unknown)
   if (node.when !== undefined) element.when = node.when;
   if (node.bind !== undefined) element.bind = node.bind;
   if (Object.hasOwn(node, "keys")) element.keys = node.keys;
+  if (Object.hasOwn(node, "drag")) element.drag = node.drag;
+  if (Object.hasOwn(node, "drop")) element.drop = node.drop;
   if (focus !== undefined && node.id === focus) element.focus = true;
   if (Object.hasOwn(node, "children"))
     element.children = Array.isArray(node.children)

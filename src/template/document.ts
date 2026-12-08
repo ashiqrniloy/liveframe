@@ -6,6 +6,7 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import { at, type Capabilities, documentChecks, isRecord, type ObjectSchema } from "../formats/capabilities.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
+import type { Drop } from "../formats/drag.ts";
 import type { Shortcut } from "../formats/keys.ts";
 import { checkFormat } from "../formats/check.ts";
 import { validateJson } from "../formats/json.ts";
@@ -18,6 +19,7 @@ import { actionsSchema } from "../validate/actions.ts";
 import { type BindingCheck, compileBindings, EMBED } from "../validate/bindings.ts";
 import { dataSchema, type KindFacts, kindFacts, propTarget } from "../validate/compile.ts";
 import { type Carries, describeCarries, eventFits, localFits, objectFits } from "../validate/intent.ts";
+import { compileDrag, type DragCheck } from "../validate/drag.ts";
 import { compileKeys, type KeysCheck } from "../validate/keys.ts";
 import { type CompiledStructure, compileStructure } from "../validate/structure.ts";
 import { compileStyles } from "../validate/style.ts";
@@ -85,6 +87,10 @@ export type TemplateNode = {
   readonly events?: Readonly<Record<string, TemplateIntent>>;
   /** Keyboard shortcuts by chord, literal data as on a tree node (spec §9). */
   readonly keys?: Readonly<Record<string, Shortcut>>;
+  /** A drag source (spec §9): a literal `type` and a `value` that is a template value, a scalar once rendered. */
+  readonly drag?: { readonly type: string; readonly value: Expr };
+  /** A drop target's event and types, literal data as on a tree node (spec §9). */
+  readonly drop?: Drop;
   /** A boolean template value; true marks the node the tree's focus moves to (spec §9). */
   readonly focus?: Expr;
   readonly children?: readonly TemplateNode[];
@@ -183,6 +189,7 @@ class Walk {
   nodes = 0;
   readonly bindingChecks = new Map<string, BindingCheck>();
   readonly keysChecks = new Map<string, KeysCheck>();
+  readonly dragChecks = new Map<string, DragCheck>();
 
   constructor(
     readonly template: Template,
@@ -443,7 +450,20 @@ class Walk {
 
   /** A `$use` node: no element fields of its own, and `with` against the component's params. */
   componentNode(node: Raw, pointer: string, scope: Scope, here: Place): void {
-    for (const field of ["props", "style", "events", "children", "variant", "$anchor", "when", "bind", "keys", "focus"])
+    for (const field of [
+      "props",
+      "style",
+      "events",
+      "children",
+      "variant",
+      "$anchor",
+      "when",
+      "bind",
+      "keys",
+      "drag",
+      "drop",
+      "focus",
+    ])
       if (Object.hasOwn(node, field))
         this.reject(at(pointer, field), `no ${field} on a $use node (set it in the component)`, "invalid-document");
     const name = node.$use as string;
@@ -501,6 +521,7 @@ class Walk {
     this.members(node, pointer, entry, scope);
     this.expressions(node, pointer, entry, scope);
     if (Object.hasOwn(node, "keys")) this.shortcuts(node, pointer, entry);
+    if (Object.hasOwn(node, "drag") || Object.hasOwn(node, "drop")) this.payloads(node, pointer, entry, scope);
     // The focus mark is a template value, a boolean known once rendered (spec §7.6); `render()` keeps one per tree.
     if (Object.hasOwn(node, "focus"))
       this.bindTo(
@@ -551,6 +572,39 @@ class Walk {
     }
     const sink = { errors: [] as LiveframeError[], maxErrors: 20 };
     check(node, sink);
+    for (const error of sink.errors) this.c.reject(pointer + error.pointer, error.message, error.kind, error.expected);
+  }
+
+  /**
+   * A node's `drag` and `drop`, checked as the validator checks a node's, except that a drag source's `value` is a
+   * template value: a scalar known once rendered, which `render()` checks with the tree's source budget and payload
+   * fit (spec §7.6, §10).
+   */
+  payloads(node: Raw, pointer: string, entry: Kind, scope: Scope): void {
+    const kind = entry.definition.kind;
+    let check = this.dragChecks.get(kind);
+    if (!check) {
+      check = compileDrag(entry.definition);
+      this.dragChecks.set(kind, check);
+    }
+    const { drag } = node;
+    let literal = node;
+    if (isRecord(drag) && Object.hasOwn(drag, "value")) {
+      const place = at(at(pointer, "drag"), "value");
+      const type = this.expression(drag.value, scope, place);
+      const { schema } = type;
+      const scalar =
+        typeof schema === "object" &&
+        (schema.type === "string" ||
+          schema.type === "number" ||
+          schema.type === "integer" ||
+          schema.type === "boolean");
+      if (schema !== "dynamic" && !scalar) this.reject(place, "a string, number or boolean template value");
+      // The shape is checked with a stand-in payload; the rendered one is `render()`'s.
+      literal = { ...node, drag: { ...drag, value: true } };
+    }
+    const sink = { errors: [] as LiveframeError[], maxErrors: 20 };
+    check(literal, sink);
     for (const error of sink.errors) this.c.reject(pointer + error.pointer, error.message, error.kind, error.expected);
   }
 

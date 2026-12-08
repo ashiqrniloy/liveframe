@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "../common/drag-proof-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

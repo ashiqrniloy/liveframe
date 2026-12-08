@@ -6,6 +6,7 @@ import { slotClass, styleDeclarations } from "../css/index.ts";
 import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
 import { nodeAxisValues } from "../formats/axes.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
+import type { Drag, DragValue } from "../formats/drag.ts";
 import { carriesValue } from "../formats/events.ts";
 import { frozenJsonCopy, sameJson } from "../formats/json.ts";
 import type { Intent, IntentOrigin, Json, LocalWrite, UiNode, UiTree } from "../formats/tree.ts";
@@ -24,6 +25,7 @@ import { complete } from "../validate/complete.ts";
 import { carriesCheck } from "../validate/intent.ts";
 import { compileSchema, type SchemaCheck } from "../validate/schema.ts";
 import { acceptedBy } from "../validate/accepted.ts";
+import { type DragEntry, dragEntry, offeredPayloads, offers, type Payloads } from "../validate/drag.ts";
 import { acceptedWithin, type ValidateTreeOptions } from "../validate/tree.ts";
 import { type Announcements, type AnnouncePriority, createAnnouncements, type Speaker } from "./announce.ts";
 import { type Bindings, compileBindings, evaluateBindings, type LocalState } from "./bindings.ts";
@@ -67,6 +69,16 @@ export type EventMeta = Readonly<{
   irreversible: boolean;
 }>;
 
+/**
+ * A drop target as an implementation reads it (spec §11): the drop event it raises, the payload types it accepts, and
+ * the payloads the rendered sources of those types offer now. `emit` on the drop event refuses any other value.
+ */
+export type DropTarget = {
+  readonly event: string;
+  readonly accepts: readonly string[];
+  readonly offers: readonly DragValue[];
+};
+
 /** One drawable node: the validated, bound and projected facts a renderer needs, and nothing of the framework. */
 export type NodeContext = {
   /** The tree node this context was built from; an adapter reports a failed implementation against it. */
@@ -81,6 +93,10 @@ export type NodeContext = {
   readonly events: Readonly<Record<string, EventMeta>>;
   /** The node's shortcuts (spec §11), for `aria-keyshortcuts` or a hint; empty when it declares none. */
   readonly keys: readonly ShortcutEntry[];
+  /** The payload the node offers as a drag source (spec §11); undefined when it declares none. */
+  readonly drag: Drag | undefined;
+  /** The node's drop target (spec §11); undefined when it declares none. */
+  readonly drop: DropTarget | undefined;
   /** The one recipe class string for a declared slot; the root slot adds style-prop classes. */
   slot(name: string): string;
   /** The root's inline style-prop declarations. */
@@ -1110,6 +1126,48 @@ function carried(
   return check ? check(value, "", { errors: [], maxErrors: 1 }) : carriesValue(carries, value);
 }
 
+/** The payloads of the drawn sources, by the root context they were read from; built on first use per root. */
+const payloadIndexes = new WeakMap<NodeContext, Payloads>();
+const NO_PAYLOADS: Payloads = new Map();
+
+/** What the rendered drag sources offer now: a node hidden by `when`, or faulted, offers nothing (spec §11). */
+function drawnPayloads(core: CoreState): Payloads {
+  const { root } = core;
+  if (!root) return NO_PAYLOADS;
+  let index = payloadIndexes.get(root);
+  if (!index) {
+    const sources: DragEntry[] = [];
+    const visit = (context: NodeContext): void => {
+      if (context.fault) return;
+      const entry = context.drag && dragEntry(context.node as unknown as Record<string, unknown>, context.id);
+      if (entry) sources.push(entry);
+      for (const item of context.items) visit(item);
+    };
+    visit(root);
+    index = sources.length ? offeredPayloads(sources) : NO_PAYLOADS;
+    payloadIndexes.set(root, index);
+  }
+  return index;
+}
+
+/** A drop target whose `offers` reads the drawn sources when asked, so a source's `when` changing is seen. */
+function dropTarget(core: CoreState, drop: NonNullable<UiNode["drop"]>): DropTarget {
+  let read: { readonly index: Payloads; readonly values: readonly DragValue[] } | undefined;
+  return Object.freeze({
+    event: drop.event,
+    accepts: drop.accepts,
+    get offers() {
+      const index = drawnPayloads(core);
+      if (read?.index !== index)
+        read = {
+          index,
+          values: Object.freeze([...new Set(drop.accepts.flatMap((type) => [...(index.get(type)?.keys() ?? [])]))]),
+        };
+      return read.values;
+    },
+  });
+}
+
 /** The context of one node; `emit` reads the surface as it is when the event is raised, not when it was built. */
 function context(
   core: CoreState,
@@ -1148,6 +1206,8 @@ function context(
     domId: `${prefix}:${node.id}`,
     events,
     keys: nodeShortcuts(node),
+    drag: node.drag,
+    drop: node.drop && dropTarget(core, node.drop),
     slot(name) {
       if (!definition.slots.includes(name as never)) throw new Error(`Undeclared slot: ${node.kind}.${name}`);
       const recipe = slotClass(node.kind, node.variant ?? definition.defaultVariant, name, axes);
@@ -1160,6 +1220,9 @@ function context(
       const intent = node.events[event];
       if (!intent) return;
       if (!carried(core, node.kind, definition, eventChecks, event, value))
+        rejected(core, node, event, "invalid-value");
+      // A drop carries only a payload a rendered source offers to this target (spec §11).
+      if (node.drop?.event === event && !offers(drawnPayloads(core), node.drop.accepts, value))
         rejected(core, node, event, "invalid-value");
       if (intent.type === "setLocal") {
         core.writeLocal(node, event, [intent], value);

@@ -79,6 +79,9 @@
           "viewState": {
             "$ref": "#/$defs/objectSchema"
           },
+          "draggable": {
+            "type": "boolean"
+          },
           "kind": {
             "maxLength": 64,
             "pattern": "^[a-z][A-Za-z0-9-]*$",
@@ -252,6 +255,13 @@
                     "minimum": 16,
                     "maximum": 5000,
                     "type": "integer"
+                  },
+                  "role": {
+                    "maxLength": 4,
+                    "enum": [
+                      "drop"
+                    ],
+                    "type": "string"
                   },
                   "carries": {
                     "oneOf": [

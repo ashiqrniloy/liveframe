@@ -331,6 +331,17 @@ defineComponent({
 });
 ```
 
+Optional `draggable: true` lets a node of the kind carry `drag`, and an event may
+set `role: "drop"`: a drop target raises it with a drag source's payload, so it
+must carry `"string"`, `"number"`, `"integer"` or `"boolean"` (anything else is
+`invalid-document` at its `carries`). Removing either is a major catalog change,
+adding either minor. The gesture stays in the app's primitive; the catalog only
+says which kinds may offer and take payloads.
+
+```json
+{ "kind": "box", "events": { "onDrop": { "carries": "string", "role": "drop", "description": "A card was dropped here." } } }
+```
+
 `a11y.role` is a lowercase token of at most 32 characters; the optional
 `a11y.name` names a string prop. Children are `"none"`, `"any"`, or at most 256
 `{ kind, min, max }` rules with unique declared kinds and nonnegative integer
@@ -525,8 +536,22 @@ key raises what a click raises, never a value. The validator rejects, at
 conflict. `parseChord` and `ariaKeyShortcuts` in `src/formats/keys.ts` read the
 grammar; they are internal until the surface dispatches shortcuts.
 
+A node of a draggable kind may carry `drag: { "type": "task", "value": "t-42" }`:
+`type` is a name (`^[a-z][A-Za-z0-9-]*$`, at most 64 characters) and `value` a
+string of at most 256 characters, a finite number or a boolean. `bind` cannot set
+it. A node may carry `drop: { "event": "onDrop", "accepts": ["task"] }`: `event`
+names one of the node's own events with the drop role, and `accepts` lists 1 to 8
+distinct types. The validator rejects, with `invalid-prop`: `drag` on a kind that
+is not draggable or with a malformed payload (at `/…/drag`); a `drop` whose
+`event` the node does not offer or that is not a drop event (at
+`/…/drop/event`); and a source whose type some drop accepts but whose value does
+not fit that drop event's `carries` (at `/…/drag/value`). More than 512 sources
+in a tree is `limit-exceeded`. The host accepts a drop only when its value is a
+payload some `drag` in the served tree offers to that target
+([host](host.md#accept-only-offered-drops)).
+
 Every node requires `id`, `kind` and `props`; `variant`, `style`, `events`,
-`when`, `bind`, `keys` and `children` are optional. Props, style values and action arguments contain only
+`when`, `bind`, `keys`, `drag`, `drop` and `children` are optional. Props, style values and action arguments contain only
 JSON values. Each event carries one intent:
 
 - `{ type: "setState", key, value?, fromLocal?, local? }`: an absent `value` (and `fromLocal`) uses the event's

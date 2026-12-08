@@ -614,6 +614,42 @@
     ]
   },
   {
+    "name": "drag on a kind that is not draggable",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/drag",
+        "expected": "no drag: kind text is not draggable",
+        "message": "Expected no drag: kind text is not draggable",
+        "nodeId": "root"
+      }
+    ]
+  },
+  {
+    "name": "drop naming an event without the drop role",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/drop/event",
+        "expected": "a drop event this node offers: none",
+        "message": "Expected a drop event this node offers: none",
+        "nodeId": "root"
+      }
+    ]
+  },
+  {
+    "name": "drag value a drop cannot carry",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "nodeId": "root/a",
+        "pointer": "/root/children/0/drag/value",
+        "expected": "a payload its drop event can carry (integer): drop root/b accepts type row",
+        "message": "Expected a payload its drop event can carry (integer): drop root/b accepts type row"
+      }
+    ]
+  },
+  {
     "name": "focus on a missing node",
     "errors": [
       {

@@ -1,5 +1,6 @@
 import { bool, type Infer, int, obj, str } from "../schema.ts";
 import { capabilityName } from "./capabilities.ts";
+import { type Drag, type Drop, dragSchema, dropSchema } from "./drag.ts";
 import { keysSchema, type Shortcut } from "./keys.ts";
 import { jsonSchema } from "./language.ts";
 
@@ -91,11 +92,21 @@ export type IntentOrigin = {
 
 const nodeFields = obj(
   { id: name, kind: token, props: bool() },
-  { variant: token, style: bool(), events: bool(), when: bool(), bind: bool(), keys: bool(), children: bool() },
+  {
+    variant: token,
+    style: bool(),
+    events: bool(),
+    when: bool(),
+    bind: bool(),
+    keys: bool(),
+    drag: bool(),
+    drop: bool(),
+    children: bool(),
+  },
 );
 export type UiNode = Omit<
   Infer<typeof nodeFields>,
-  "props" | "style" | "events" | "when" | "bind" | "keys" | "children"
+  "props" | "style" | "events" | "when" | "bind" | "keys" | "drag" | "drop" | "children"
 > & {
   readonly props: Readonly<Record<string, Json>>;
   readonly style?: Readonly<Record<string, Json>>;
@@ -106,6 +117,10 @@ export type UiNode = Omit<
   readonly bind?: Readonly<Record<string, Json>>;
   /** Keyboard shortcuts by chord (spec §9), each raising one of this node's own value-less events. */
   readonly keys?: Readonly<Record<string, Shortcut>>;
+  /** The payload this node offers as a drag source (spec §9); only a draggable kind may carry it. */
+  readonly drag?: Drag;
+  /** The drop event this node raises and the payload types it accepts (spec §9). */
+  readonly drop?: Drop;
   readonly children?: readonly UiNode[];
 };
 const treeFields = obj(
@@ -201,6 +216,8 @@ export const treeSchema = {
         when: json,
         bind: jsonMap,
         keys: keysSchema,
+        drag: dragSchema,
+        drop: dropSchema,
         children: { type: "array", items: node },
       },
     },

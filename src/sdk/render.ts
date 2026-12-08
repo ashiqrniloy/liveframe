@@ -11,11 +11,14 @@ import type { UiNode, UiTree } from "../formats/tree.ts";
 import { isThenable, widgetThrown } from "../internal.ts";
 import { type Accepted, markSealed, recordAccepted } from "../validate/accepted.ts";
 import { isGated, MAX_TREE_EXPRESSION_NODES } from "../validate/bindings.ts";
+import { checkPayloads, type DragEntry, type DropEntry, dragEntry, dropEntry, payloadsHold } from "../validate/drag.ts";
 import { checkShortcuts, type ShortcutEntry, shortcutEntries, shortcutsHold } from "../validate/keys.ts";
 import {
   BIND_MEMBER_BYTES,
   BRACKET_BYTES,
   childrenFramingBytes,
+  DRAG_MEMBER_BYTES,
+  DROP_MEMBER_BYTES,
   EVENTS_MEMBER_BYTES,
   KEYS_MEMBER_BYTES,
   nodeOpenBytes,
@@ -287,6 +290,7 @@ export function streamBuild(
       if (bytes > ctx.budget.bytes || expressions > MAX_TREE_EXPRESSION_NODES) return undefined;
       // A stream only appends, so shortcuts that break the tree's rules now break the final tree too.
       if (ctx.shortcuts.length && !shortcutsHold(ctx.shortcuts, ctx.gated)) return undefined;
+      if (ctx.drags.length && !payloadsHold(ctx.drags, ctx.drops)) return undefined;
       return { format: FORMAT, catalogId, surfaceId: options.surfaceId, revision, root } as UiTree;
     },
     finish(revision) {
@@ -324,6 +328,9 @@ type RenderContext = {
   focus: { readonly id: string; readonly pointer: string } | undefined;
   /** Every shortcut in emit order, and where its node's `keys` is; checked once the tree is built (spec §10). */
   readonly shortcuts: (ShortcutEntry & { readonly pointer: string })[];
+  /** Every drag source and drop target in emit order, and where its field is; checked once the tree is built. */
+  readonly drags: (DragEntry & { readonly pointer: string })[];
+  readonly drops: DropEntry[];
   readonly idPointers: Map<string, string>;
   readonly path: (string | number)[];
   readonly ancestors: Set<object>;
@@ -390,6 +397,8 @@ function createContext(options: RenderOptions, sourcePointers: WeakMap<Element, 
     deferred: [],
     focus: undefined,
     shortcuts: [],
+    drags: [],
+    drops: [],
     idPointers: new Map<string, string>(),
     path,
     ancestors,
@@ -480,6 +489,12 @@ function conclude(
       else fail(ctx, kind, pointer, expected, entry.nodeId);
       return ctx.stopped;
     });
+  if (!ctx.stopped)
+    checkPayloads(ctx.drags, ctx.drops, (entry, kind, expected) => {
+      if (kind === "limit-exceeded") limit(ctx, expected, entry.nodeId, entry.pointer);
+      else fail(ctx, kind, `${entry.pointer}/value`, expected, entry.nodeId);
+      return ctx.stopped;
+    });
 
   if (ctx.errors.length) return { ok: false, errors: finish(ctx) };
   const { surfaceId, revision } = options;
@@ -499,8 +514,7 @@ function conclude(
  * record safe: a widget that kept a prop container cannot change the tree after it was checked.
  */
 function seal(ctx: RenderContext, tree: UiTree): void {
-  const references: Accepted["references"][number][] = [];
-  const shortcuts: Accepted["shortcuts"][number][] = [];
+  const entries: Entries = { references: [], shortcuts: [], drags: [], drops: [] };
   // Only a node that took a reference prop can hold one; most trees have none, so no node looks up its kind.
   const referring = ctx.references.length ? new Set(ctx.references.map((reference) => reference.id)) : undefined;
   const path: (string | number)[] = ["root"];
@@ -508,14 +522,7 @@ function seal(ctx: RenderContext, tree: UiTree): void {
   const visit = (node: UiNode, level: number): void => {
     if (level > depth) depth = level;
     const record = node as unknown as Record<string, unknown>;
-    // The walk's `collectReferences`: each declared reference prop holding a string, in declaration order.
-    const names = referring?.has(node.id) ? ctx.kinds.get(node.kind)?.refProps : undefined;
-    if (names)
-      for (const name of names) {
-        const target = (node.props as Record<string, unknown>)[name];
-        if (typeof target === "string") references.push({ target, nodeId: node.id, path: path.slice(), name });
-      }
-    if (ctx.shortcuts.length) recordShortcuts(record, path, shortcuts);
+    recordEntries(ctx, node, path, referring, entries);
     for (const field in record) if (field !== "children") freezeValue(record[field]);
     const { children } = node;
     if (children) {
@@ -542,11 +549,50 @@ function seal(ctx: RenderContext, tree: UiTree): void {
       expressions: ctx.sink.expressions?.nodes ?? 0,
       ids: ctx.ids,
       gated: ctx.gated,
-      references,
       focus: tree.focus,
-      shortcuts,
+      ...entries,
     }),
   );
+}
+
+/** What the record keeps per node, as the walk collects it (spec §10). */
+type Entries = { readonly [K in "references" | "shortcuts" | "drags" | "drops"]: Accepted[K][number][] };
+
+/** One sealed node's record entries: its references, shortcuts, drag source and drop target, with its path. */
+function recordEntries(
+  ctx: RenderContext,
+  node: UiNode,
+  path: readonly (string | number)[],
+  referring: ReadonlySet<string> | undefined,
+  entries: Entries,
+): void {
+  const record = node as unknown as Record<string, unknown>;
+  // The walk's `collectReferences`: each declared reference prop holding a string, in declaration order.
+  const names = referring?.has(node.id) ? ctx.kinds.get(node.kind)?.refProps : undefined;
+  if (names)
+    for (const name of names) {
+      const target = (node.props as Record<string, unknown>)[name];
+      if (typeof target === "string") entries.references.push({ target, nodeId: node.id, path: path.slice(), name });
+    }
+  if (ctx.shortcuts.length) recordShortcuts(record, path, entries.shortcuts);
+  if (ctx.drags.length || ctx.drops.length) recordPayloads(ctx, record, path, entries.drags, entries.drops);
+}
+
+/** The walk's drag and drop entries for one sealed node, with the node's path (spec §10). */
+function recordPayloads(
+  ctx: RenderContext,
+  record: Readonly<Record<string, unknown>>,
+  path: readonly (string | number)[],
+  drags: Accepted["drags"][number][],
+  drops: Accepted["drops"][number][],
+): void {
+  const id = record.id as string;
+  const drag = Object.hasOwn(record, "drag") ? dragEntry(record, id) : undefined;
+  if (drag) drags.push({ ...drag, path: path.slice() });
+  const drop = Object.hasOwn(record, "drop")
+    ? dropEntry(record, id, ctx.kinds.get(record.kind as string)?.drops)
+    : undefined;
+  if (drop) drops.push({ ...drop, path: path.slice() });
 }
 
 /** The walk's shortcut entries for one sealed node, with the node's path (spec §10). */
@@ -1193,13 +1239,13 @@ function authorReference(
 }
 
 /**
- * Adds a node's `when`, `bind` and `keys`, which must be JSON data like any prop, and takes its `focus` mark; false
+ * Adds a node's `when`, `bind`, `keys`, `drag` and `drop`, which must be JSON data like any prop, and takes its `focus` mark; false
  * after a stopping error.
  */
 function attachExpressions(ctx: RenderContext, open: OpenNode, props: Readonly<Record<string, unknown>>): boolean {
   const { id, pointer, record } = open;
   if (Object.hasOwn(props, "focus")) markFocus(ctx, open, props.focus);
-  for (const name of ["when", "bind", "keys"] as const) {
+  for (const name of ["when", "bind", "keys", "drag", "drop"] as const) {
     const entry = Object.hasOwn(props, name) ? props[name] : undefined;
     if (entry === undefined) continue;
     const rejected = dataKind(entry);
@@ -1213,6 +1259,7 @@ function attachExpressions(ctx: RenderContext, open: OpenNode, props: Readonly<R
     else if (name === "keys")
       shortcutEntries(entry, id, (shortcut) => ({ ...shortcut, pointer: `${pointer}/keys` }), ctx.shortcuts);
   }
+  if (record.drag !== undefined || record.drop !== undefined) collectPayloads(ctx, open);
   // Ancestors are open before their descendants, so the gated set already holds every `when` above this node.
   if (ctx.focus?.id === id && isGated(ctx.gated, id))
     fail(
@@ -1223,6 +1270,15 @@ function attachExpressions(ctx: RenderContext, open: OpenNode, props: Readonly<R
       id,
     );
   return !ctx.stopped;
+}
+
+/** A node's drag source and drop target, for the tree's payload rules once the tree is built (spec §10). */
+function collectPayloads(ctx: RenderContext, open: OpenNode): void {
+  const { id, pointer, record } = open;
+  const drag = dragEntry(record, id);
+  if (drag) ctx.drags.push({ ...drag, pointer: `${pointer}/drag` });
+  const drop = dropEntry(record, id, ctx.kinds.get(open.kind)?.drops);
+  if (drop) ctx.drops.push(drop);
 }
 
 /** `focus={true}` marks the node the tree's focus moves to; one per tree, never on a gated node (spec §9). */
@@ -1236,7 +1292,7 @@ function markFocus(ctx: RenderContext, open: OpenNode, value: unknown): void {
 }
 
 /** Element attributes that are never props: children, the node's browser-evaluated expressions (spec §8), its shortcuts and its focus mark. */
-const NOT_PROPS: ReadonlySet<string> = new Set(["children", "when", "bind", "keys", "focus"]);
+const NOT_PROPS: ReadonlySet<string> = new Set(["children", "when", "bind", "keys", "drag", "drop", "focus"]);
 
 /** Sorts props into the node's wire sections, rejecting function and promise values; false after a stopping error. */
 function classifyProps(ctx: RenderContext, element: Element, definition: KindFacts, open: OpenNode): boolean {
@@ -1342,6 +1398,14 @@ function countNode(ctx: RenderContext, open: OpenNode): void {
   if (Object.hasOwn(record, "keys")) {
     addBytes(ctx, KEYS_MEMBER_BYTES, `${pointer}/keys`, id);
     count(ctx, record.keys, `${pointer}/keys`, id);
+  }
+  if (Object.hasOwn(record, "drag")) {
+    addBytes(ctx, DRAG_MEMBER_BYTES, `${pointer}/drag`, id);
+    count(ctx, record.drag, `${pointer}/drag`, id);
+  }
+  if (Object.hasOwn(record, "drop")) {
+    addBytes(ctx, DROP_MEMBER_BYTES, `${pointer}/drop`, id);
+    count(ctx, record.drop, `${pointer}/drop`, id);
   }
   addBytes(ctx, BRACKET_BYTES, pointer, id);
   if (childCount) addBytes(ctx, childrenFramingBytes(childCount), `${pointer}/children`, id);

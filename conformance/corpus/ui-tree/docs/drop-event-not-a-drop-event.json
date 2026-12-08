@@ -1,0 +1,33 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "stack",
+    "props": {},
+    "children": [
+      {
+        "id": "root/b",
+        "kind": "button",
+        "props": {
+          "label": "b"
+        },
+        "events": {
+          "onPress": {
+            "type": "action",
+            "name": "queue.retry",
+            "args": {}
+          }
+        },
+        "drop": {
+          "event": "onPress",
+          "accepts": [
+            "task"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -3,6 +3,7 @@ import { type Capabilities, keptResources, type ObjectSchema } from "../formats/
 import type { Catalog } from "../formats/catalog.ts";
 import type { styleProps } from "../formats/fixed.ts";
 import type { Manifest } from "../formats/manifest.ts";
+import { MAX_DRAG_VALUE, MAX_DROP_ACCEPTS, MAX_TREE_DRAGS } from "../formats/drag.ts";
 import { CHORD_PATTERN, MAX_NODE_SHORTCUTS, MAX_SHORTCUT_LABEL } from "../formats/keys.ts";
 import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
 import { handleForms, type LanguageSchema, MAX_HANDLE_TOKEN } from "../schema.ts";
@@ -153,6 +154,8 @@ function prelude(catalog: Catalog): string[] {
     "  type Json as _Json,",
     "  type LocalIntent as _LocalIntent,",
     "  type Shortcuts as _Shortcuts,",
+    "  type Drag as _Drag,",
+    "  type Drop as _Drop,",
     "  primitive,",
     '} from "@arnilo/liveframe/sdk";',
     "",
@@ -228,6 +231,49 @@ function keysMember(d: Catalog["definitions"][number]): Record<string, unknown> 
   };
 }
 
+/** A kind's drop events: the only ones a `drop` may name (spec §9). */
+function dropNames(d: Catalog["definitions"][number]): string[] {
+  return Object.keys(d.events).filter((name) => d.events[name]?.role === "drop");
+}
+
+/** A kind's `drag` and `drop` members for the element and template schemas; `value` is the drag payload's schema. */
+function payloadMembers(d: Catalog["definitions"][number], value: unknown): Record<string, unknown> {
+  const drops = dropNames(d);
+  const token = { type: "string", pattern: "^[a-z][A-Za-z0-9-]*$", maxLength: 64 };
+  return {
+    ...(d.draggable
+      ? {
+          drag: {
+            type: "object",
+            description: "The payload this element offers to drop targets that accept its type.",
+            additionalProperties: false,
+            required: ["type", "value"],
+            properties: { type: token, value },
+          },
+        }
+      : {}),
+    ...(drops.length
+      ? {
+          drop: {
+            type: "object",
+            description: "The drop event this element raises, and the payload types it accepts.",
+            additionalProperties: false,
+            required: ["event", "accepts"],
+            properties: {
+              event: { enum: drops },
+              accepts: { type: "array", items: token, minItems: 1, maxItems: MAX_DROP_ACCEPTS, uniqueItems: true },
+            },
+          },
+        }
+      : {}),
+  };
+}
+
+/** A drag payload's schema in element JSON: a scalar, as the tree holds it. */
+const dragValue = {
+  anyOf: [{ type: "string", maxLength: MAX_DRAG_VALUE }, { type: "number" }, { type: "boolean" }],
+};
+
 /** `bind`, typed per bindable prop (references name other nodes, so a binding cannot rewrite them). */
 function bindMember(d: Catalog["definitions"][number]): string[] {
   const names = Object.keys(d.props.properties).filter((key) => !d.refProps?.includes(key));
@@ -247,6 +293,8 @@ function component(d: Catalog["definitions"][number], names: Set<string>): strin
     "when",
     "bind",
     "keys",
+    "drag",
+    "drop",
     "focus",
     ...d.styleProps,
     ...Object.keys(d.events),
@@ -266,6 +314,8 @@ function component(d: Catalog["definitions"][number], names: Set<string>): strin
     member("when", true, "_Expr"),
     ...bindMember(d),
     ...(valueless(d).length ? [member("keys", true, `_Shortcuts<${union(valueless(d))}>`)] : []),
+    ...(d.draggable ? [member("drag", true, "_Drag")] : []),
+    ...(dropNames(d).length ? [member("drop", true, `_Drop<${union(dropNames(d))}>`)] : []),
     member("focus", true, "boolean"),
     ...(d.children === "none" ? [] : [member("children", true, "_Child")]),
   ];
@@ -732,6 +782,7 @@ export function generateElementsSchema(catalog: Catalog, options: ElementsSchema
           },
           ...(local ? expressionMembers(definition) : {}),
           ...keysMember(definition),
+          ...payloadMembers(definition, dragValue),
           focus: { type: "boolean", description: "Moves focus here when a later revision first carries this mark." },
           children: { type: "array", items: { $ref: "#/$defs/element" } },
         },
@@ -1107,6 +1158,7 @@ function templateKind(
         ),
       },
       ...keysMember(definition),
+      ...payloadMembers(definition, expr),
       focus: { anyOf: [{ type: "boolean" }, ref("operator")] },
       ...(definition.children === "none" ? {} : { children: { type: "array", items: ref("node") } }),
       ...directives,
@@ -1511,10 +1563,13 @@ function digestExample(catalog: Catalog, local: ObjectSchema | undefined): strin
 }
 
 function digestWriting(catalog: Catalog, local: ObjectSchema | undefined, navigation: UrlRule | undefined): string[] {
+  const dragging = catalog.definitions.some(
+    (d) => d.draggable || Object.values(d.events).some((event) => event.role === "drop"),
+  );
   return [
     "## Writing element JSON",
     "",
-    'Each element is `{"kind", "key"?, "$anchor"?, "variant"?, "props"?, "style"?, "events"?, "when"?, "bind"?, "keys"?, "focus"?, "children"?}`.',
+    'Each element is `{"kind", "key"?, "$anchor"?, "variant"?, "props"?, "style"?, "events"?, "when"?, "bind"?, "keys"?, "drag"?, "drop"?, "focus"?, "children"?}`.',
     "",
     '- `kind`: a kind below, or `"fragment"` (`{"kind": "fragment", "key"?, "children"}` groups children without adding a node).',
     "- `key`: a string or number, distinct among siblings. Give one to every element of a list.",
@@ -1522,6 +1577,12 @@ function digestWriting(catalog: Catalog, local: ObjectSchema | undefined, naviga
     "- `variant`, `style`, `events`, `children`: as each kind lists. `events` maps an event name to one intent.",
     ...(local ? ["- `when`, `bind`: see Expressions."] : []),
     '- `keys`: shortcuts by chord, e.g. `{"mod+s": {"event": "onPress", "scope"?: "surface" | "node", "label"?: <text>}}`; 1 to 8 per element, 64 per tree. A chord is `[mod+|ctrl+][alt+][shift+]<key>` in that order (`mod` is Command on Apple, Control elsewhere); `event` is the element\'s own event that carries nothing. Two always-drawn elements may not share a surface chord.',
+    ...(dragging
+      ? [
+          `- \`drag\`: \`{"type": <name>, "value": <string ≤${MAX_DRAG_VALUE} | number | boolean>}\` on a draggable kind: the payload it offers, at most ${MAX_TREE_DRAGS} per tree.`,
+          `- \`drop\`: \`{"event": <a [drop] event of the element>, "accepts": [<name>, …]}\` (1 to ${MAX_DROP_ACCEPTS} types): a drop raises that event with the payload of a source of an accepted type, which must fit what the event carries. Only a payload some \`drag\` offers is accepted.`,
+        ]
+      : []),
     "- `focus`: `true` moves focus here when a later revision first carries it.",
     "- Write `children` after the element's other members, so the document can be drawn while it streams.",
     `- At most ${DEFAULT_LIMITS.nodes} elements, depth ${DEFAULT_LIMITS.depth} and ${DEFAULT_LIMITS.bytes} bytes (the host may set less).`,
@@ -1601,7 +1662,9 @@ function digestExpressions(local: ObjectSchema): string[] {
 function digestKind(d: Catalog["definitions"][number]): string[] {
   const children =
     typeof d.children === "string" ? d.children : d.children.map((c) => `${c.kind} ${c.min}..${c.max}`).join(", ");
-  const events = sortedEntries(d.events).map(([name, event]) => `${name}(${digestCarries(event.carries)})`);
+  const events = sortedEntries(d.events).map(
+    ([name, event]) => `${name}(${digestCarries(event.carries)})${event.role === "drop" ? " [drop]" : ""}`,
+  );
   const axes = sortedEntries(d.axes ?? {}).map(([name, axis]) => `${name} (default ${axis.default})`);
   const props = digestProps(d.props, d.refProps);
   return [
@@ -1614,6 +1677,7 @@ function digestKind(d: Catalog["definitions"][number]): string[] {
     ...(axes.length ? [`- axes: ${axes.join(", ")}`] : []),
     ...(events.length ? [`- events: ${events.join(", ")}`] : []),
     `- children: ${children}`,
+    ...(d.draggable ? ["- draggable: may carry `drag`"] : []),
     ...(d.parents ? [`- parents: only directly inside ${d.parents.join(", ")}; never the root`] : []),
     // What the primitive remembers per viewer: kept by the app, never a widget input or a tree prop (spec §11).
     ...(d.viewState ? [`- view state (per viewer; not a prop): ${digestMembers(d.viewState)}`] : []),

@@ -19,6 +19,7 @@ import { hostListProblem, MAX_HOST_LIST } from "../url.ts";
 import { actionsSchema, compileActions } from "./actions.ts";
 import { type BindingCheck, compileBindings } from "./bindings.ts";
 import { closed, field, reject } from "./checks.ts";
+import { compileDrag, type DragCheck, type DropCarries, dropEvents } from "./drag.ts";
 import { carriesCheck, compileIntents } from "./intent.ts";
 import { compileKeys, type KeysCheck } from "./keys.ts";
 import type { OfferedEvent } from "./offered.ts";
@@ -45,15 +46,19 @@ export type KindFacts = {
   readonly events: ReadonlySet<string>;
   readonly children: ChildRules | undefined;
   readonly refProps: ReadonlySet<string> | undefined;
+  /** The kind's drop events and the scalar each carries; undefined when it has none. */
+  readonly drops: ReadonlyMap<string, DropCarries> | undefined;
 };
 /** @internal The per-kind facts `render()` and template validation read from a catalog definition. */
 export function kindFacts(definition: Definition, structure: CompiledStructure): KindFacts {
+  const drops = dropEvents(definition);
   return {
     variants: new Set(definition.variants),
     refProps: definition.refProps?.length ? new Set(definition.refProps) : undefined,
     styleProps: new Set(definition.styleProps),
     events: new Set(Object.keys(definition.events)),
     children: structure.children.get(definition.kind),
+    drops: drops.size ? drops : undefined,
   };
 }
 
@@ -187,6 +192,8 @@ type NodeCheckSpec = {
   readonly bindings: BindingCheck;
   /** Checks a node's `keys` against its own events. */
   readonly keys: KeysCheck;
+  /** Checks a node's `drag` and `drop` against its kind. */
+  readonly drag: DragCheck;
 };
 
 /** The event-to-intent check for one kind; `events` is already bound to this call's manifest. */
@@ -205,11 +212,15 @@ function eventMapCheck(events: ReadonlyMap<string, SchemaCheck>, eventExpected: 
   };
 }
 
-/** A node's browser-side fields: its `when` and `bind` expressions and its `keys` shortcuts, each when present. */
+/**
+ * A node's interaction fields, each when present: its `when` and `bind` expressions, its `keys` shortcuts, and its
+ * `drag` source and `drop` target.
+ */
 function browserFields(spec: NodeCheckSpec, node: Record<string, unknown>, sink: SchemaSink): boolean {
   let valid = true;
   if ((Object.hasOwn(node, "when") || Object.hasOwn(node, "bind")) && !spec.bindings(node, sink)) valid = false;
   if (Object.hasOwn(node, "keys") && !spec.keys(node, sink)) valid = false;
+  if ((Object.hasOwn(node, "drag") || Object.hasOwn(node, "drop")) && !spec.drag(node, sink)) valid = false;
   return valid;
 }
 
@@ -268,6 +279,7 @@ type CatalogKind = {
   readonly events: Definition["events"];
   readonly eventExpected: string;
   readonly keys: KeysCheck;
+  readonly drag: DragCheck;
   readonly facts: KindFacts;
 };
 type CatalogWork = {
@@ -420,6 +432,7 @@ function compileCatalog(
       events: definition.events,
       eventExpected: `a declared event: ${Object.keys(definition.events).join(", ") || "none"}`,
       keys: compileKeys(definition.events),
+      drag: compileDrag(definition),
       facts,
     });
   }
@@ -498,6 +511,7 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
           refProps: spec.facts.refProps,
         }),
         keys: spec.keys,
+        drag: spec.drag,
       }),
     );
     facts.set(kind, spec.facts);

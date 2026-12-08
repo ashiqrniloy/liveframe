@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "../common/drag-drop-carries-none-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/0/events/onDrop/carries"
+      }
+    ]
+  }
+}

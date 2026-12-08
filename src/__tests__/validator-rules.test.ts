@@ -64,6 +64,7 @@ const rules = {
   id: "ids are unique and key-derived",
   focus: "a tree's `focus` names a node of the tree that is always rendered, with no `when` on it or an ancestor (§9)",
   keys: 'a node\'s `keys` holds 1 to 8 entries; each chord is in the grammar (§9) and each entry is closed, else `invalid-prop` at `/…/keys/<chord>` or below; `event` is in the node\'s own `events` (`undeclared-event`) and its definition carries `"none"` (`invalid-prop`: a key supplies no value). A tree holds at most 64 shortcuts (`limit-exceeded` at the 65th). Two nodes that both always render (no `when` on either or an ancestor) may not hold the same chord at scope `"surface"`: `invalid-prop` at the later entry, with `mod+x` and `ctrl+x` counted as one chord, since off Apple platforms both are Control. A gated node\'s chord is not a certain conflict; the surface settles any that remain on screen (§11)',
+  drag: "a node's `drag` is on a `draggable` kind and is closed, with a payload as §9 says, else `invalid-prop` at `/…/drag`; a node's `drop` is closed, with `accepts` 1 to 8 distinct types, and its `event` is one of the node's own events with the drop role, else `invalid-prop` at `/…/drop` or below. A tree holds at most 512 drag sources (`limit-exceeded` at the 513th). Every source whose type some drop target accepts offers a value that fits that drop event's `carries`, else `invalid-prop` at the source's `/…/drag/value`: a payload no drop could carry is a dead pairing",
   limits:
     "limits hold: node count (default 5,000), depth (default 64), and tree size in bytes (default 1 MiB), all configurable. Tree size is the UTF-8 length of the tree's `JSON.stringify` output, counted during the walk without serialising. String bounds count code points. The runner adds a time limit (§7.5)",
   urlHosts:
@@ -72,6 +73,24 @@ const rules = {
 
 const validator = compileValidator({ catalog, capabilities, manifest });
 const limited = compileValidator({ catalog, capabilities, manifest: { ...manifest, actions: [] } });
+/** The proof catalog with `text` draggable and a `box` drop event carrying an integer. */
+const dragging = compileValidator({
+  catalog: {
+    ...catalog,
+    definitions: catalog.definitions.map((definition) =>
+      definition.kind === "text"
+        ? { ...definition, draggable: true }
+        : definition.kind === "box"
+          ? {
+              ...definition,
+              events: { onDrop: { carries: "integer", role: "drop", description: "A row was dropped." } },
+            }
+          : definition,
+    ),
+  },
+  capabilities,
+  manifest,
+});
 const node = (kind = "stack", props: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({
   id: "root",
   kind,
@@ -676,6 +695,63 @@ const rows: readonly Row[] = [
     nodeId: "root/b",
     pointer: "/root/children/1/keys/ctrl+s",
     expected: ["no other always-rendered node holds"],
+  },
+  {
+    rule: "drag",
+    name: "drag on a kind that is not draggable",
+    source: "docs/spec.md:1590",
+    input: tree(node("text", { text: "Row" }, { drag: { type: "row", value: "a" } })),
+    kind: "invalid-prop",
+    nodeId: "root",
+    pointer: "/root/drag",
+    expected: ["is not draggable"],
+  },
+  {
+    rule: "drag",
+    name: "drop naming an event without the drop role",
+    source: "docs/spec.md:1590",
+    input: tree(
+      node(
+        "button",
+        { label: "Test" },
+        {
+          events: { onPress: { type: "setState", key: "filter", value: "all" } },
+          drop: { event: "onPress", accepts: ["row"] },
+        },
+      ),
+    ),
+    kind: "invalid-prop",
+    nodeId: "root",
+    pointer: "/root/drop/event",
+    expected: ["a drop event this node offers"],
+  },
+  {
+    rule: "drag",
+    name: "drag value a drop cannot carry",
+    source: "docs/spec.md:1590",
+    input: tree(
+      node(
+        "stack",
+        {},
+        {
+          children: [
+            { id: "root/a", kind: "text", props: { text: "Row" }, drag: { type: "row", value: "a" } },
+            {
+              id: "root/b",
+              kind: "box",
+              props: {},
+              events: { onDrop: { type: "setState", key: "filter", value: "all" } },
+              drop: { event: "onDrop", accepts: ["row"] },
+            },
+          ],
+        },
+      ),
+    ),
+    kind: "invalid-prop",
+    nodeId: "root/a",
+    pointer: "/root/children/0/drag/value",
+    expected: ["a payload its drop event can carry (integer)"],
+    validator: dragging,
   },
   {
     rule: "focus",

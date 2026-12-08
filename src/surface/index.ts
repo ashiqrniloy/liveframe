@@ -4,6 +4,7 @@ export type { LocalState } from "./bindings.ts";
 export {
   createSurfaceCore,
   type EventMeta,
+  type DropTarget,
   type NodeContext,
   type SurfaceCore,
   type SurfaceCoreOptions,

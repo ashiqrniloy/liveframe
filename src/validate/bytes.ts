@@ -64,6 +64,9 @@ export const WHEN_MEMBER_BYTES = memberBytes("when", false);
 export const BIND_MEMBER_BYTES = memberBytes("bind", false);
 /** `,"keys":` before a node's shortcuts. */
 export const KEYS_MEMBER_BYTES = memberBytes("keys", false);
+/** `,"drag":` and `,"drop":` before a node's drag source and drop target. */
+export const DRAG_MEMBER_BYTES = memberBytes("drag", false);
+export const DROP_MEMBER_BYTES = memberBytes("drop", false);
 
 /** A node's opening `{"id":…,"kind":…`. */
 export function nodeOpenBytes(id: string, kind: string): number {

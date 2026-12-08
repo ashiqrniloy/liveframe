@@ -5,10 +5,19 @@ import { validateJson } from "../formats/json.ts";
 import { treeSchema, type UiTree } from "../formats/tree.ts";
 import { realmError } from "../internal.ts";
 import { str } from "../schema.ts";
-import { type Accepted, RELEASED, type RecordedShortcut, recordAccepted, recordOf } from "./accepted.ts";
+import {
+  type Accepted,
+  RELEASED,
+  type RecordedDrag,
+  type RecordedDrop,
+  type RecordedShortcut,
+  recordAccepted,
+  recordOf,
+} from "./accepted.ts";
 import { isGated } from "./bindings.ts";
 import { CONTAINER_BYTES, memberBytes, SEPARATOR_BYTES } from "./bytes.ts";
 import { closed, field } from "./checks.ts";
+import { checkPayloads as checkTreePayloads, type DropCarries, dragEntry, dropEntry, dropEvents } from "./drag.ts";
 import { checkShortcuts as checkTreeShortcuts, shortcutEntries } from "./keys.ts";
 import { compileSchema, type SchemaCheck, type SchemaSink } from "./schema.ts";
 import {
@@ -59,6 +68,11 @@ export type TreeContext = {
   focus: string | undefined;
   /** Shortcuts of valid nodes, checked after the walk for the tree budget and conflicts (spec §10). */
   readonly shortcuts: RecordedShortcut[];
+  /** Drag sources and drop targets of valid nodes, checked after the walk for the budget and payload fit (spec §10). */
+  readonly drags: RecordedDrag[];
+  readonly drops: RecordedDrop[];
+  /** Each kind's drop events and the scalar each carries. */
+  readonly dropCarries: ReadonlyMap<string, ReadonlyMap<string, DropCarries>>;
   readonly ancestors: Set<object>;
   readonly jsonSink: JsonWalk;
   readonly structureSink: StructureSink & { nodeId: string };
@@ -79,6 +93,7 @@ type Parts = {
   readonly structure: CompiledStructure;
   readonly metadata: ReadonlyMap<string, SchemaCheck>;
   readonly refProps: ReadonlyMap<string, readonly string[]>;
+  readonly dropCarries: ReadonlyMap<string, ReadonlyMap<string, DropCarries>>;
 };
 const compiled = new WeakMap<object, Parts>();
 
@@ -102,9 +117,13 @@ export function compileTree(
   const refProps = new Map(
     catalog.definitions.filter((d) => d.refProps?.length).map((d) => [d.kind, d.refProps?.slice() ?? []]),
   );
-  if (key) compiled.set(key, { checkNode, structure, metadata, refProps });
+  const dropCarries = new Map(
+    catalog.definitions.map((d) => [d.kind, dropEvents(d)] as const).filter(([, events]) => events.size),
+  );
+  const parts: Parts = { checkNode, structure, metadata, refProps, dropCarries };
+  if (key) compiled.set(key, parts);
   return (tree, options = {}) => {
-    const ctx = createContext(checkNode, structure, metadata, options, refProps);
+    const ctx = createContext(parts, options);
     const { budget, errors, maxErrors } = ctx;
     if (!Number.isSafeInteger(maxErrors) || maxErrors < 1)
       return {
@@ -137,6 +156,7 @@ export function compileTree(
     checkReferences(ctx);
     checkFocus(ctx);
     checkShortcuts(ctx);
+    checkPayloads(ctx);
     if (ctx.bounded) addBoundMarker(errors, ctx.lastNodeId);
     if (errors.length) return { ok: false, errors };
     if (key) recordAccepted(tree as UiTree, key, totals(ctx));
@@ -146,7 +166,7 @@ export function compileTree(
 
 /** @internal The totals a walk counted, as its record (spec §10). */
 export function totals(ctx: TreeContext): Accepted {
-  const { nodes, bytes, depth, ids, gated, references, focus, shortcuts } = ctx;
+  const { nodes, bytes, depth, ids, gated, references, focus, shortcuts, drags, drops } = ctx;
   return Object.freeze({
     nodes,
     bytes,
@@ -157,6 +177,8 @@ export function totals(ctx: TreeContext): Accepted {
     references,
     focus,
     shortcuts,
+    drags,
+    drops,
   });
 }
 
@@ -195,6 +217,7 @@ function rewalk(tree: unknown, key: object, limits: ValidateTreeOptions["limits"
   checkReferences(ctx);
   checkFocus(ctx);
   checkShortcuts(ctx);
+  checkPayloads(ctx);
   if (ctx.errors.length) return undefined;
   const accepted = totals(ctx);
   recordAccepted(tree as UiTree, key, accepted);
@@ -261,6 +284,19 @@ export function checkShortcuts(ctx: TreeContext): void {
   });
 }
 
+/** @internal The tree's drag-source budget and payload fit, over the sources and targets the walk collected (spec §10). */
+export function checkPayloads(ctx: TreeContext): void {
+  if (ctx.stopped) return;
+  checkTreePayloads(ctx.drags, ctx.drops, (entry, kind, expected) => {
+    ctx.path.length = 0;
+    ctx.path.push(...entry.path, "drag");
+    if (kind === "limit-exceeded") limit(ctx, expected, entry.nodeId);
+    else fail(ctx, expected, entry.nodeId, kind, "/value");
+    ctx.path.length = 0;
+    return ctx.stopped;
+  });
+}
+
 /** A node id: `root`, or an encoded key path under it. */
 export function isNodeId(value: unknown): value is string {
   return typeof value === "string" && (value === "root" || (value.startsWith("root/") && keyPath.test(value.slice(5))));
@@ -276,6 +312,8 @@ export type Seed = {
   readonly gated: Set<string>;
   readonly references: TreeContext["references"];
   readonly shortcuts: RecordedShortcut[];
+  readonly drags: RecordedDrag[];
+  readonly drops: RecordedDrop[];
 };
 
 /**
@@ -290,15 +328,7 @@ export function seededWalk(
 ): TreeContext | undefined {
   const parts = compiled.get(key);
   if (!parts) return undefined;
-  const ctx = createContext(
-    parts.checkNode,
-    parts.structure,
-    parts.metadata,
-    limits === undefined ? { maxErrors: 1 } : { limits, maxErrors: 1 },
-    parts.refProps,
-    skip,
-    seed,
-  );
+  const ctx = createContext(parts, limits === undefined ? { maxErrors: 1 } : { limits, maxErrors: 1 }, skip, seed);
   if (seed) {
     ctx.nodes = seed.nodes;
     ctx.bytes = seed.bytes;
@@ -308,15 +338,8 @@ export function seededWalk(
   return ctx;
 }
 
-function createContext(
-  checkNode: SchemaCheck,
-  structure: CompiledStructure,
-  metadata: ReadonlyMap<string, SchemaCheck>,
-  options: ValidateTreeOptions,
-  refProps: ReadonlyMap<string, readonly string[]>,
-  skip?: Skip,
-  seed?: Seed,
-): TreeContext {
+function createContext(parts: Parts, options: ValidateTreeOptions, skip?: Skip, seed?: Seed): TreeContext {
+  const { checkNode, structure, metadata, refProps, dropCarries } = parts;
   const errors: LiveframeError[] = [];
   const budget = { ...DEFAULT_LIMITS, ...options.limits };
   const maxErrors = options.maxErrors ?? DEFAULT_MAX_ERRORS;
@@ -337,6 +360,9 @@ function createContext(
     references: seed?.references ?? [],
     focus: undefined,
     shortcuts: seed?.shortcuts ?? [],
+    drags: seed?.drags ?? [],
+    drops: seed?.drops ?? [],
+    dropCarries,
     ancestors,
     jsonSink: {
       nodeId: "root",
@@ -509,6 +535,7 @@ function enterNode(
     const path = ctx.path.slice();
     shortcutEntries(value.keys, nodeId, (entry) => ({ ...entry, path }), ctx.shortcuts);
   }
+  if (valid && (Object.hasOwn(value, "drag") || Object.hasOwn(value, "drop"))) collectPayloads(ctx, value, nodeId);
   ctx.structureSink.nodeId = nodeId;
   ctx.jsonSink.nodeId = nodeId;
   ctx.structure.node(
@@ -519,6 +546,15 @@ function enterNode(
     ctx.structureSink,
   );
   return valid;
+}
+
+/** A valid node's drag source and drop target, for the checks after the walk (spec §10). */
+function collectPayloads(ctx: TreeContext, node: Record<string, unknown>, nodeId: string): void {
+  const path = ctx.path.slice();
+  const drag = dragEntry(node, nodeId);
+  if (drag) ctx.drags.push({ ...drag, path });
+  const drop = dropEntry(node, nodeId, ctx.dropCarries.get(node.kind as string));
+  if (drop) ctx.drops.push({ ...drop, path });
 }
 
 /** A node id is `root` at the root, otherwise an encoded key path under its parent, and unique. */

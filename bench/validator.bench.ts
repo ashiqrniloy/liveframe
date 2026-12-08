@@ -474,6 +474,65 @@ budget(hitMedian <= 0.25, "compileValidator: reused-catalog call exceeded 0.25 m
     );
   }
 }
+// Plan 052 Task 4 (LF-47): the per-node cost of present `drag` and `drop`, recorded with no budget: every `text` of the
+// agent-home tree a drag source and one drop target at the root, under a catalog that makes `text` draggable and gives
+// `box` a drop event, against the same tree with none (the 2% gate on a tree with neither is `bench/ab.ts`).
+{
+  const definitions = structuredClone(catalogDocument.definitions) as {
+    kind: string;
+    draggable?: boolean;
+    events: Record<string, unknown>;
+  }[];
+  for (const definition of definitions) {
+    if (definition.kind === "text") definition.draggable = true;
+    if (definition.kind === "box")
+      definition.events = { onDrop: { carries: "string", role: "drop", description: "A row was dropped here." } };
+  }
+  let sources = 0;
+  const addDrag = (node: UiNode): UiNode => {
+    const children = node.children?.map(addDrag);
+    const take = node.kind === "text";
+    if (take) sources++;
+    return {
+      ...node,
+      ...(take ? { drag: { type: "row", value: node.id } } : {}),
+      ...(children ? { children } : {}),
+    } as UiNode;
+  };
+  const root = addDrag(subject.tree.root);
+  const target = {
+    id: "root/lf-drop",
+    kind: "box",
+    props: {},
+    events: { onDrop: { type: "action", name: "tasks.claim", args: {}, bind: "id" } },
+    drop: { event: "onDrop", accepts: ["row"] },
+  };
+  const tree = { ...subject.tree, root: { ...root, children: [...(root.children ?? []), target] } } as UiTree;
+  const plain = { ...subject.tree, root: { ...subject.tree.root, children: [...(subject.tree.root.children ?? [])] } };
+  // `bench/ab.ts` runs this file against an older `src/` too, which rejects the catalog: the row is then left out.
+  const dragging = (() => {
+    try {
+      return compileValidator({
+        catalog: { ...catalogDocument, definitions },
+        capabilities: capabilitiesDocument,
+        manifest: manifestDocument,
+      });
+    } catch {
+      return undefined;
+    }
+  })();
+  if (!dragging?.validateTree(tree).ok) console.log("drag: this checkout's validator rejects drag; row left out");
+  else {
+    assert(dragging.validateTree(plain).ok);
+    const withoutMs = measure(() => dragging.validateTree(plain).ok);
+    const withMs = measure(() => dragging.validateTree(tree).ok);
+    metric("drag.withoutUsPerNode", (withoutMs * 1_000) / subject.nodes);
+    metric("drag.withUsPerNode", (withMs * 1_000) / subject.nodes);
+    console.log(
+      `drag: ${subject.nodes} nodes, ${sources} sources and one target; without ${((withoutMs * 1_000) / subject.nodes).toFixed(3)} µs/node, with ${((withMs * 1_000) / subject.nodes).toFixed(3)} µs/node (recorded)`,
+    );
+  }
+}
 // Plan 047 Task 8: a 500-row table whose rows and cells declare their parents (`starter.ui@2`) against the
 // same tree under `starter.ui@1`, which declares none: one set lookup per parented node.
 {

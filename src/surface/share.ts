@@ -33,6 +33,8 @@ function shareNode(previous: UiNode | undefined, next: UiNode, failed: FailedNod
     sameJson(previous.when, next.when) &&
     sameJson(previous.bind, next.bind) &&
     sameJson(previous.keys, next.keys) &&
+    sameJson(previous.drag, next.drag) &&
+    sameJson(previous.drop, next.drop) &&
     (previous.children?.length ?? 0) === (next.children?.length ?? 0);
   let blocked = previous !== undefined && failed?.has(previous) === true;
   // Ids are unique in a validated tree, so a child's previous node is the one with its id among

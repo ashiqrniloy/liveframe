@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "doc": "docs/drop-event-not-a-drop-event.json",
+    "catalog": "../common/drag-proof-catalog.json",
+    "capabilities": "../common/capabilities.json",
+    "manifest": "../common/local-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/children/0/drop/event"
+      }
+    ]
+  }
+}
