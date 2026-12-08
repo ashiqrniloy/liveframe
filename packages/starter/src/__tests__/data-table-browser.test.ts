@@ -192,7 +192,14 @@ test(`data_table_select_all_holds_across_a_scroll (${browserName})`, async () =>
     await page.waitForTimeout(50);
   }
   expect(await row("Row 151").getAttribute("aria-selected")).toBe("true");
-  for (const title of ["Row 150", "Row 151"]) await row(title).locator(".lf_dataTable_default_check").click();
+  // React Aria cancels a press its scroll container scrolls under, and WebKit delivers the click's own scroll late:
+  // bring the row into view and let the scroll settle first.
+  for (const title of ["Row 150", "Row 151"]) {
+    const check = row(title).locator(".lf_dataTable_default_check");
+    await check.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await check.click();
+  }
   // A click resolves before React commits the selection; wait for it, so a loaded host reads the committed row.
   await row("Row 151").and(page.locator('[aria-selected="false"]')).waitFor({ timeout: 10000 });
   expect(await row("Row 150").getAttribute("aria-selected")).toBe("false");

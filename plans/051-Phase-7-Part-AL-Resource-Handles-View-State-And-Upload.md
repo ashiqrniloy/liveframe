@@ -586,7 +586,57 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - Scroll latency of about 140 ms at load 32 is worth a quiet-host measurement before the impact analysis states it.
       - Conformance `PageSettings.pages.answers` is internal. If adopters' fixtures need later pages, it could become part of `configure`'s documented settings.
 
-- [ ] Task 9: Analyze architectural impact and dispose of every finding
+- [x] Task 9a: Execute the impact findings F1 to F3 and fix the select-all test's race (owner's approval 2026-12-08)
+  - Acceptance Criteria:
+    - Functional:
+      - F1: `generate` imports `_Intent` and `_LocalIntent` only when the module uses them, so a catalog with no value-carrying event and no manifest generates no unused import.
+      - F2: `host_refuses_a_forged_handle` also forges an offered literal handle: when no offer binds an event into a handle argument, it replaces the token of a handle an offered action holds in that argument. It fails only when neither offer exists. The demo runs the case over its `log` surface.
+      - F3: the README's subpath rows, `docs/model.md` and the `liveframe-execution` skill references describe handles, page reads, view state, upload and `verifyHandle`.
+      - F9 (found by the verification run): `data_table_select_all_holds_across_a_scroll` waits for the committed selection instead of reading `aria-selected` as soon as the click resolves.
+    - Performance: none. The generator runs once per `liveframe gen`, and the host case is a test.
+    - Code Quality: the import check is one pass over the generated text; the host case keeps one helper (`forgedHandles`) that lists bound offers first.
+    - Security: law 4. The host case now proves an app whose handle arguments are only literals refuses a forged token.
+  - Approach:
+    - Chosen Approach: the dispositions in [`evidence/051-impact-analysis.md`](evidence/051-impact-analysis.md).
+    - Files to Create/Edit: `src/sdk/gen.ts`, `src/__tests__/sdk-gen.test.ts`; `src/conformance/host.ts`, `src/__tests__/conformance-host.test.ts`, `examples/demo-host/tests/host-suite.test.ts`, `docs/conformance.md`; `README.md`, `docs/model.md`, `.agents/skills/liveframe-execution/references/{architecture,formats,renderer}.md`; `packages/starter/src/__tests__/data-table-browser.test.ts`.
+  - Test Cases to Write:
+    - `gen_imports_only_the_intent_types_it_uses`: fails on the old generator.
+    - `host_suite_forged_handle_case_forges_a_literal_handle`: the reference host with only a literal handle offer passes, and one that skips `checkOffered` fails; fails on the old case. `host_suite_forged_handle_case_needs_a_bound_handle_offer` is renamed `..._needs_a_handle_offer`.
+    - `demo_log_refuses_a_forged_handle` (demo).
+  - Notes (executed 2026-12-08):
+    - **F1.** `generate` keeps an aliased type import from the prelude only when the rest of the module names the alias. Every checked-in generated file uses both intent types, so `gen:check` shows no drift. The new test fails on the old generator and passes on the new one. Task 2's handle fixture keeps its `onOpen` string event, which does no harm.
+      - The second full check failed `gen_prints_formatted_tagged_unions`: with two names dropped, the import fits in 120 columns and Biome prints it on one line. `generate` now joins the import onto one line when it fits, as the formatter does. `union.test.ts` passes 10 of 10 and `sdk-gen.test.ts` 12 of 12.
+    - **F2.** `forgedHandles` lists bound offers, then literal ones: an action, not confirm-required, with no `bind`, `bindAll` or `fromLocal`, whose tree arguments hold a handle value in a handle argument with `of`. The literal's token is replaced with the forged one. Such a post is refused by `checkOffered`, or by `verifyHandle` in a host that skips that check. The precondition message names both shapes, and `docs/conformance.md` describes them.
+      - The demo's `home` surface offers no handle action, so its suite still skips the case. The case now runs over the `log` surface (`demo_log_refuses_a_forged_handle`), with the suite's options shared through `options(placement)`.
+      - The new reference-host test fails on the old case: 0 pass, 1 fail.
+    - **F3.**
+      - README rows: the root names `handle()` and `capabilities.resources`; `/react` names `<Surface resources viewState onViewState uploads>`; `/surface` names validated page reads, view state and uploads; `/host` names `verifyHandle`.
+      - `docs/model.md` gains **D4. Rows beside the tree**, the H4a paragraph in Phase E and a **View state** paragraph.
+      - The skill's renderer reference names `resource`, `view` and `upload` on the implementation and the three `src/surface/` files. The formats reference adds a handles paragraph, and the architecture reference widens the `/surface` row.
+    - **F9.** The full run at load 18 to 38 failed `data_table_select_all_holds_across_a_scroll` on `expect(aria-selected).toBe("false")` for Row 150, while it passed 5 of 5 alone. Playwright's `click` resolves before React commits the selection. The test now waits up to 10 s for Row 151 to read `aria-selected="false"`, so a lost click still fails. The file passed 6 of 6, three times.
+    - **Check.** `build`, `gen:check`, `typecheck`, `lint` and `format:check` pass. Tests: `sdk-gen` 12 of 12, and 131 of 131 across the docs, API-stability, portability, generator, host-conformance and handle files. `bun run demo:test` gives 133 pass and the demo's `tsc --noEmit` passes. `bun run guide:test` passes.
+
+- [x] Task 9b: Bring `validateCapabilities` back to its plan-050 cost (F10, owner's approval 2026-12-08)
+  - Acceptance Criteria:
+    - Functional: no behaviour change. `handleForms` returns the same forms with the same pointers, in the same order.
+    - Performance: `validateCapabilities` and `validateManifestShape` on the same document cost what they did at `0b3d3e0`, and the page-of-twelve row moves back toward parity with its base.
+    - Code Quality: one internal walk; no cache and no change to what R4 re-checks per render.
+    - Security: none. Every check still runs on every render.
+  - Approach:
+    - Why: `bindSources` (R4) validates the capabilities document and the manifest's shape on every render. Plan 051's handle checks walked every capability schema twice per entry, building a pointer at every node.
+    - Options Considered: memoise `bindSources`' validation per deeply frozen object (the `installKey` precedent). Not chosen by the owner: it changes what R4 re-checks, and plan 050 F8's backlog entry owns load-path caching.
+    - Chosen Approach: `handleForms` walks with a path stack and builds a pointer only for a form it finds (`findHandles`, `src/schema.ts`).
+    - Files to Create/Edit: `src/schema.ts`.
+  - Test Cases to Write:
+    - none new. The pointers are held by the capabilities, catalog and manifest corpus cases (`handle-of-missing`, `handle-in-row`, `handle-in-action-result` and the rest) and `handle.test.ts`.
+  - Notes (executed 2026-12-08):
+    - **The finding.** The first host A/B (12 rounds, gated) failed `host_page_of_twelve_ms`: 1.097 [1.036, 1.161], control 0.985. A CPU profile of 4,000 pages put the difference in `bindSources`: `validateCapabilities` rose from 3.8 s to 5.6 s inclusive.
+    - **Most of it was the input.** `bench/ab.ts` copies `bench/` into the base worktree but not `examples/`, so the base side validated the demo's `capabilities.json` from before Task 8. That file is 69 lines shorter, with no `tasks.log` resource and no `tasks.export` action. On the same document, `validateCapabilities` cost 58 to 61 µs at base and 63 to 65 µs at head, about 6%.
+    - **After the change**, on the same document: `validateCapabilities` 45.6 / 46.3 and 46.0 / 46.3 µs (base / head, load about 7); `validateManifestShape` 5.92 / 5.53 µs over 300 rounds.
+    - **The page of twelve**, with base's demo capabilities on both sides (an interleaved CPU loop of 2,000 pages a run, since `bench/ab.ts` reads each side's own `examples/`): head/base 1.025 [0.995, 1.064] over 24 pairs at load 12 to 24. That is consistent with parity and does not prove it within 2%. Plan 056's quiet run is where that can be shown.
+    - **Check.** The handle, handle-source, capabilities-for, corpus, view-state, upload, host-conformance, catalog, manifest, validator-rules, corpus-replay and generator tests pass (112 of 112). The full `bun run check` result is in Task 9's notes.
+
+- [x] Task 9: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/051-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists the validator, host and arrival bench rows before and after, and the new page-validation row.
@@ -611,6 +661,38 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/051-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-08):
+    - **The sweep.** [`evidence/051-impact-analysis.md`](evidence/051-impact-analysis.md) has the twelve areas, the law per addition with its rejection test, the code-quality sweep, the bench rows before and after, and twelve findings.
+    - **Dispositions.** The owner approved F1 to F8 as recommended and chose to execute F10.
+      - Executed: F1 to F3 and F9 (a race in this plan's own test, found by the verification run) in Task 9a; F10 in Task 9b; F12 here (see below).
+      - Backlogged: F4 (P3), F6 (P4, an update), F7 (P4) and F11 (P3, found while measuring F10).
+      - Folded into existing entries: F5 and F8.
+    - **Code quality.**
+      - Every register entry plans 051 added has a CHANGELOG line and, where a type widened, a migration note.
+      - No existing corpus expectation changed; the plan only added cases.
+      - `/surface` passes `portability.test.ts`.
+    - **Security.**
+      - Each addition names the laws it touches and the rejection test that holds it (the evidence's "Laws per addition").
+      - Tokens and rows: events carry no source data; errors name a pointer and a kind, never a value; the surface logs nothing. `host_events_hold_no_handle_token` and the page-check tests hold this.
+    - **Verification.**
+      - First full `bun run check`, load 18 to 38: 2,896 pass, 6 skip, 8 fail.
+        - F9 was one of the eight; Task 9a fixed it.
+        - The other seven passed alone and went to the timing backlog entry.
+      - Second full `bun run check`, after Tasks 9a and 9b, load 15 to 28, 3,283 s: 2,901 pass, 6 skip, 5 fail.
+        - `gen_prints_formatted_tagged_unions` was Task 9a's own. Its fix is in 9a's notes, and `union.test.ts` now passes 10 of 10.
+        - Three passed alone: `render_scenarios_returns_tree_or_errors` (`cli-mcp` 95 of 95), `each_child_is_replaced_on_its_own` (`runner-quickjs` 31 of 31) and `every_styled_state_is_reachable` (the starter's browser suite, alone in Chromium at load 43).
+        - `stream_patch_matches_diff_trees_in_effect` hits its 5 s limit alone at load 15 too; Task 3 saw it fail the same way on a clean tree. All four are in the timing backlog entry.
+      - After the fix, the 33 files that call the generator passed 420 of 425 at load 27; the five failures passed alone.
+      - `build`, `gen:check`, `typecheck`, `lint` and `format:check` pass.
+      - `bun run demo:test` gives 133 pass, and the demo's `tsc --noEmit` passes.
+      - `bun run guide:test` passes in 21.4 s.
+      - Benches: the evidence's "Before and after" table, with the load of each run.
+      - `bun run release:gate` passes for the core, the QuickJS runner and the starter.
+      - **WebKit and Firefox.** The 16 browser test files together ran past their 2,400 s limit at load 23 to 37. WebKit: 290 pass, 6 fail. Firefox: one timeout broke the shared page, and every later case failed in about 1 ms. So this plan's five browser files were rerun one at a time, at load 20 to 47, in a clean worktree at Task 9b's commit, since another session had uncommitted changes in the tree.
+        - `windowed-browser` and `controls-browser` pass in both engines.
+        - This plan's six resource, view and upload conformance cases pass in both engines. The starter suite passes in Firefox without `every_styled_state_is_reachable`, 36 of 36, and in WebKit 36 of 37, that case being the miss. The other failures were cases that timed out (one at 5 s, the rest at 120 to 137 s), and in Firefox the cases after them; each passes alone. All are in the timing backlog entry.
+        - **F12.** `data_table_select_all_holds_across_a_scroll` failed every time in WebKit. Clicking Row 150's box made Playwright scroll the viewport about 800 px; WebKit delivered that scroll during the press, and React Aria cancels a press its scroll container scrolls under. Chromium was unaffected. The test now brings each row into view and waits two frames before clicking. The file passes 6 of 6 in WebKit three times, in Chromium and in Firefox.
+    - **Files.** `plans/evidence/051-impact-analysis.md`, `plans/backlog.md`, `roadmap.md` §3, this plan and `packages/starter/src/__tests__/data-table-browser.test.ts` (F12).
 
 ## Verification (whole plan)
 
@@ -623,8 +705,27 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **No quiet host.**
+  - Every bench ran at load 7 to 54, so the rows are paired ratios, not budget proofs.
+  - The page-of-twelve row is 1.025 [0.995, 1.064] after Task 9b: consistent with parity, but not shown within 2%.
+  - Plan 056's quiet run is where it can be.
+- **Scroll latency is recorded, not gated.**
+  - The median was 142.6 to 164.8 ms at load 32, mostly React Aria redrawing about 60 rows.
+  - Only checking the page is gated (≤ 0.5 ms CPU).
+- **`dataTable` windows by hand.**
+  - It draws a slice of rows, so `aria-rowindex` counts within the slice, not the collection (F4).
+- **The demo's `home` surface skips the forged-handle case.**
+  - It offers no handle action. The case runs over the `log` surface instead.
+- **Load-sensitive tests remain.**
+  - Ten tests across the two full runs failed on time limits under load (backlog: timing).
+  - `stream_patch_matches_diff_trees_in_effect` fails alone at load 15.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- [Re-run the full benchmark suite on a quiet host](backlog.md#re-run-the-full-benchmark-suite-on-a-quiet-host): P1, updated (F5). It confirms the scroll latency and the page-of-twelve row within 2%.
+- [Let `dataTable` announce each row's position in the whole collection](backlog.md#let-datatable-announce-each-rows-position-in-the-whole-collection): P3 (F4). Screen-reader users hear the slice position.
+- [Let `bench/ab.ts` compare the same inputs on both sides](backlog.md#let-benchabts-compare-the-same-inputs-on-both-sides): P3 (F11). Without it, a bench that reads `examples/` compares different documents.
+- [Move the starter's `radio` off React Aria's deprecated `Radio`](backlog.md#move-the-starters-radio-off-react-arias-deprecated-radio): P3, updated (F8). It now also covers `Checkbox`.
+- [Stop browser and timing tests timing out under load in `bun run check`](backlog.md#stop-browser-and-timing-tests-timing-out-under-load-in-bun-run-check): updated with both runs' failures.
+- [Make generated modules Biome-clean or exclude them from formatting](backlog.md#make-generated-modules-biome-clean-or-exclude-them-from-formatting): P4, updated (F6). It decides whether import order is enforced.
+- [Document later pages in the conformance page's `configure`](backlog.md#document-later-pages-in-the-conformance-pages-configure): P4 (F7).
