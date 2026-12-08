@@ -3,6 +3,7 @@ export { type Component, type Element, primitive } from "./element.ts";
 export { type Elements, ephemeralManifest, renderElements } from "./elements.ts";
 export { action, navigate, state } from "./intents.ts";
 export { Fragment, jsx, jsxs } from "./jsx-runtime.ts";
+export type { ChordName, Shortcut, Shortcuts } from "../formats/keys.ts";
 export { ref } from "./ref.ts";
 export { type RenderLimits, type RenderOptions, render } from "./render.ts";
 export { type ElementStream, type StreamElementsOptions, streamElements } from "./stream.ts";

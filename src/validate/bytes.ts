@@ -62,6 +62,8 @@ export const EVENTS_MEMBER_BYTES = memberBytes("events", false);
 /** `,"when":` and `,"bind":` before a node's browser-evaluated expressions. */
 export const WHEN_MEMBER_BYTES = memberBytes("when", false);
 export const BIND_MEMBER_BYTES = memberBytes("bind", false);
+/** `,"keys":` before a node's shortcuts. */
+export const KEYS_MEMBER_BYTES = memberBytes("keys", false);
 
 /** A node's opening `{"id":…,"kind":…`. */
 export function nodeOpenBytes(id: string, kind: string): number {

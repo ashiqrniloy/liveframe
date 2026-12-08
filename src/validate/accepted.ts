@@ -1,3 +1,5 @@
+import type { ShortcutEntry } from "./keys.ts";
+
 /** @internal The totals a successful arrival walk counted, kept so that tree is not walked again (spec §10). */
 export type Accepted = {
   readonly nodes: number;
@@ -16,7 +18,12 @@ export type Accepted = {
     readonly name: string;
   }[];
   readonly focus: string | undefined;
+  /** Every shortcut in tree order, kept so a patched walk checks the budget and conflicts without a re-walk. */
+  readonly shortcuts: readonly RecordedShortcut[];
 };
+
+/** @internal A shortcut the walk accepted, and the path of the node that declares it. */
+export type RecordedShortcut = ShortcutEntry & { readonly path: readonly (string | number)[] };
 
 /**
  * What each validator accepted, by tree object and then by the validator's facts entry. Module-private and

@@ -3,6 +3,7 @@ import { type Capabilities, keptResources, type ObjectSchema } from "../formats/
 import type { Catalog } from "../formats/catalog.ts";
 import type { styleProps } from "../formats/fixed.ts";
 import type { Manifest } from "../formats/manifest.ts";
+import { CHORD_PATTERN, MAX_NODE_SHORTCUTS, MAX_SHORTCUT_LABEL } from "../formats/keys.ts";
 import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
 import { handleForms, type LanguageSchema, MAX_HANDLE_TOKEN } from "../schema.ts";
 import { type UrlRule, urlExpected, urlPattern } from "../url.ts";
@@ -151,6 +152,7 @@ function prelude(catalog: Catalog): string[] {
     "  type Intent as _Intent,",
     "  type Json as _Json,",
     "  type LocalIntent as _LocalIntent,",
+    "  type Shortcuts as _Shortcuts,",
     "  primitive,",
     '} from "@arnilo/liveframe/sdk";',
     "",
@@ -196,6 +198,36 @@ function prelude(catalog: Catalog): string[] {
   ];
 }
 
+/** A kind's events that carry nothing: the only ones a shortcut may raise (spec §9). */
+function valueless(d: Catalog["definitions"][number]): string[] {
+  return Object.keys(d.events).filter((name) => d.events[name]?.carries === "none");
+}
+
+/** A kind's `keys` member for the element and template schemas; none when no event of the kind carries nothing. */
+function keysMember(d: Catalog["definitions"][number]): Record<string, unknown> {
+  const events = valueless(d);
+  if (!events.length) return {};
+  return {
+    keys: {
+      type: "object",
+      description: "Keyboard shortcuts by chord, each raising one of this element's own events that carries nothing.",
+      minProperties: 1,
+      maxProperties: MAX_NODE_SHORTCUTS,
+      propertyNames: { pattern: CHORD_PATTERN },
+      additionalProperties: {
+        type: "object",
+        additionalProperties: false,
+        required: ["event"],
+        properties: {
+          event: { enum: events },
+          scope: { enum: ["surface", "node"] },
+          label: { type: "string", minLength: 1, maxLength: MAX_SHORTCUT_LABEL },
+        },
+      },
+    },
+  };
+}
+
 /** `bind`, typed per bindable prop (references name other nodes, so a binding cannot rewrite them). */
 function bindMember(d: Catalog["definitions"][number]): string[] {
   const names = Object.keys(d.props.properties).filter((key) => !d.refProps?.includes(key));
@@ -214,6 +246,7 @@ function component(d: Catalog["definitions"][number], names: Set<string>): strin
     "children",
     "when",
     "bind",
+    "keys",
     "focus",
     ...d.styleProps,
     ...Object.keys(d.events),
@@ -232,6 +265,7 @@ function component(d: Catalog["definitions"][number], names: Set<string>): strin
     ),
     member("when", true, "_Expr"),
     ...bindMember(d),
+    ...(valueless(d).length ? [member("keys", true, `_Shortcuts<${union(valueless(d))}>`)] : []),
     member("focus", true, "boolean"),
     ...(d.children === "none" ? [] : [member("children", true, "_Child")]),
   ];
@@ -697,6 +731,7 @@ export function generateElementsSchema(catalog: Catalog, options: ElementsSchema
             additionalProperties: false,
           },
           ...(local ? expressionMembers(definition) : {}),
+          ...keysMember(definition),
           focus: { type: "boolean", description: "Moves focus here when a later revision first carries this mark." },
           children: { type: "array", items: { $ref: "#/$defs/element" } },
         },
@@ -1071,6 +1106,7 @@ function templateKind(
             .map((name) => [name, expr]),
         ),
       },
+      ...keysMember(definition),
       focus: { anyOf: [{ type: "boolean" }, ref("operator")] },
       ...(definition.children === "none" ? {} : { children: { type: "array", items: ref("node") } }),
       ...directives,
@@ -1478,13 +1514,14 @@ function digestWriting(catalog: Catalog, local: ObjectSchema | undefined, naviga
   return [
     "## Writing element JSON",
     "",
-    'Each element is `{"kind", "key"?, "$anchor"?, "variant"?, "props"?, "style"?, "events"?, "when"?, "bind"?, "focus"?, "children"?}`.',
+    'Each element is `{"kind", "key"?, "$anchor"?, "variant"?, "props"?, "style"?, "events"?, "when"?, "bind"?, "keys"?, "focus"?, "children"?}`.',
     "",
     '- `kind`: a kind below, or `"fragment"` (`{"kind": "fragment", "key"?, "children"}` groups children without adding a node).',
     "- `key`: a string or number, distinct among siblings. Give one to every element of a list.",
     "- `props`: the kind's props; the ones without `?` are required. A `ref` prop names another element's `$anchor`.",
     "- `variant`, `style`, `events`, `children`: as each kind lists. `events` maps an event name to one intent.",
     ...(local ? ["- `when`, `bind`: see Expressions."] : []),
+    '- `keys`: shortcuts by chord, e.g. `{"mod+s": {"event": "onPress", "scope"?: "surface" | "node", "label"?: <text>}}`; 1 to 8 per element, 64 per tree. A chord is `[mod+|ctrl+][alt+][shift+]<key>` in that order (`mod` is Command on Apple, Control elsewhere); `event` is the element\'s own event that carries nothing. Two always-drawn elements may not share a surface chord.',
     "- `focus`: `true` moves focus here when a later revision first carries it.",
     "- Write `children` after the element's other members, so the document can be drawn while it streams.",
     `- At most ${DEFAULT_LIMITS.nodes} elements, depth ${DEFAULT_LIMITS.depth} and ${DEFAULT_LIMITS.bytes} bytes (the host may set less).`,

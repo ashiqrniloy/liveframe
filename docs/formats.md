@@ -507,8 +507,26 @@ rendered (no `when` on it or an ancestor): the renderer moves focus there when a
 later revision of the surface changes the mark. A missing target is `not-found` at
 `/focus`, a gated one or a malformed id `invalid-prop`.
 
-Every node requires `id`, `kind` and `props`; `variant`, `style`, `events` and
-`children` are optional. Props, style values and action arguments contain only
+A node may carry `keys`, its keyboard shortcuts: 1 to 8 entries by chord, each
+`{ "event": "onPress", "scope"?: "surface" | "node", "label"?: "Save" }`. A chord
+is `[mod+|ctrl+][alt+][shift+]<key>`, modifiers in that order only (`mod` is
+Command on Apple platforms and Control elsewhere). `<key>` is a letter, a digit,
+`f1`–`f12`, `enter`, `escape`, `space`, `backspace`, `delete`, `home`, `end`,
+`pageup`, `pagedown`, an arrow (`up`, `down`, `left`, `right`) or one of
+`` , . / ; ' [ ] - = ` \ ``; punctuation takes no `shift`, and `tab` is not a key.
+`event` names one of the node's own events whose definition carries `"none"`: a
+key raises what a click raises, never a value. The validator rejects, at
+`/…/keys/<chord>` or below: a chord outside the grammar or a malformed entry
+(`invalid-prop`); an event the node's `events` does not hold
+(`undeclared-event`); an event that carries a value (`invalid-prop`); more than
+64 shortcuts in a tree (`limit-exceeded`); and the same chord at scope
+`"surface"` on two nodes that always render (`invalid-prop` at the later one,
+`mod+x` and `ctrl+x` counting as one). A chord on a node under a `when` is not a
+conflict. `parseChord` and `ariaKeyShortcuts` in `src/formats/keys.ts` read the
+grammar; they are internal until the surface dispatches shortcuts.
+
+Every node requires `id`, `kind` and `props`; `variant`, `style`, `events`,
+`when`, `bind`, `keys` and `children` are optional. Props, style values and action arguments contain only
 JSON values. Each event carries one intent:
 
 - `{ type: "setState", key, value?, fromLocal?, local? }`: an absent `value` (and `fromLocal`) uses the event's

@@ -5,6 +5,7 @@ import {
   type Intent as _Intent,
   type Json as _Json,
   type LocalIntent as _LocalIntent,
+  type Shortcuts as _Shortcuts,
   primitive,
 } from "@arnilo/liveframe/sdk";
 
@@ -50,6 +51,7 @@ export const Button = primitive<{
   readonly variant?: "default" | "primary";
   readonly onPress?: _ExplicitIntent;
   readonly when?: _Expr;
+  readonly keys?: _Shortcuts<"onPress">;
   readonly focus?: boolean;
 }>("button");
 

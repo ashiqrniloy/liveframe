@@ -81,6 +81,41 @@
                   "$ref": "#/$defs/json"
                 }
               },
+              "keys": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 8,
+                "propertyNames": {
+                  "pattern": "^(?:(?:mod|ctrl)\\+)?(?:alt\\+)?(?:(?:shift\\+)?(?:a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12|enter|escape|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right)|(?:,|\\.|/|;|'|\\[|\\]|-|=|`|\\\\))$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "scope": {
+                      "maxLength": 7,
+                      "enum": [
+                        "surface",
+                        "node"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "type": "string"
+                    },
+                    "event": {
+                      "maxLength": 64,
+                      "pattern": "^on[A-Z][A-Za-z]*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "event"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "id": {
                 "type": "string",
                 "pattern": "^root(?:/(?:[a-zA-Z0-9_.!~*'():-]|%[0-9A-F]{2})+)*$"
@@ -572,6 +607,41 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/json"
+          }
+        },
+        "keys": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^(?:(?:mod|ctrl)\\+)?(?:alt\\+)?(?:(?:shift\\+)?(?:a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12|enter|escape|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right)|(?:,|\\.|/|;|'|\\[|\\]|-|=|`|\\\\))$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "maxLength": 7,
+                "enum": [
+                  "surface",
+                  "node"
+                ],
+                "type": "string"
+              },
+              "label": {
+                "minLength": 1,
+                "maxLength": 80,
+                "type": "string"
+              },
+              "event": {
+                "maxLength": 64,
+                "pattern": "^on[A-Z][A-Za-z]*$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "event"
+            ],
+            "additionalProperties": false
           }
         },
         "children": {

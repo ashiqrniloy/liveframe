@@ -1,5 +1,6 @@
 import { bool, type Infer, int, obj, str } from "../schema.ts";
 import { capabilityName } from "./capabilities.ts";
+import { keysSchema, type Shortcut } from "./keys.ts";
 import { jsonSchema } from "./language.ts";
 
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
@@ -90,9 +91,12 @@ export type IntentOrigin = {
 
 const nodeFields = obj(
   { id: name, kind: token, props: bool() },
-  { variant: token, style: bool(), events: bool(), when: bool(), bind: bool(), children: bool() },
+  { variant: token, style: bool(), events: bool(), when: bool(), bind: bool(), keys: bool(), children: bool() },
 );
-export type UiNode = Omit<Infer<typeof nodeFields>, "props" | "style" | "events" | "when" | "bind" | "children"> & {
+export type UiNode = Omit<
+  Infer<typeof nodeFields>,
+  "props" | "style" | "events" | "when" | "bind" | "keys" | "children"
+> & {
   readonly props: Readonly<Record<string, Json>>;
   readonly style?: Readonly<Record<string, Json>>;
   readonly events?: Readonly<Record<string, TreeIntent>>;
@@ -100,6 +104,8 @@ export type UiNode = Omit<Infer<typeof nodeFields>, "props" | "style" | "events"
   readonly when?: Json;
   /** Browser-evaluated prop overrides (spec §8), by prop name; `props` remains the static fallback. */
   readonly bind?: Readonly<Record<string, Json>>;
+  /** Keyboard shortcuts by chord (spec §9), each raising one of this node's own value-less events. */
+  readonly keys?: Readonly<Record<string, Shortcut>>;
   readonly children?: readonly UiNode[];
 };
 const treeFields = obj(
@@ -194,6 +200,7 @@ export const treeSchema = {
         events: { type: "object", additionalProperties: { $ref: "#/$defs/intent" } },
         when: json,
         bind: jsonMap,
+        keys: keysSchema,
         children: { type: "array", items: node },
       },
     },

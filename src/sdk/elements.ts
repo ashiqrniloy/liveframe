@@ -80,7 +80,8 @@ function elementProps(
   if (!merged) return undefined;
   if (Object.hasOwn(value, "$anchor")) merged.$anchor = value.$anchor;
   if (value.variant !== undefined) merged.variant = value.variant;
-  for (const name of ["when", "bind", "focus"] as const) if (Object.hasOwn(value, name)) merged[name] = value[name];
+  for (const name of ["when", "bind", "keys", "focus"] as const)
+    if (Object.hasOwn(value, name)) merged[name] = value[name];
   return merged;
 }
 

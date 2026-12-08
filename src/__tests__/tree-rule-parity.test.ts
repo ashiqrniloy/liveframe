@@ -47,7 +47,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * The element JSON that builds `node`: its id's last segment becomes the key, `when` and `bind`
+ * The element JSON that builds `node`: its id's last segment becomes the key, `when`, `bind` and `keys`
  * are element fields, the tree's `focus` becomes `focus: true` on the node it names, and every other
  * field is copied as it is, well-formed or not, so a broken tree becomes the same broken element.
  */
@@ -62,6 +62,7 @@ function toElement(node: unknown, parentId: string | undefined, focus?: unknown)
   if (Object.hasOwn(node, "events")) element.events = node.events;
   if (node.when !== undefined) element.when = node.when;
   if (node.bind !== undefined) element.bind = node.bind;
+  if (Object.hasOwn(node, "keys")) element.keys = node.keys;
   if (focus !== undefined && node.id === focus) element.focus = true;
   if (Object.hasOwn(node, "children"))
     element.children = Array.isArray(node.children)
@@ -229,6 +230,7 @@ describe("tree rule parity", () => {
               kind: "menuItem",
               props: { label: "A" },
               events: { onPress: { type: "action", name: "tasks.claim", args: { id: "task:1" } } },
+              keys: { "mod+enter": { event: "onPress", label: "Claim" } },
             },
           ],
         },
@@ -258,7 +260,7 @@ describe("tree rule parity", () => {
     return { root: root as unknown as UiNode, node };
   }
 
-  const FIELDS = ["kind", "variant", "props", "style", "events", "children", "when", "bind"] as const;
+  const FIELDS = ["kind", "variant", "props", "style", "events", "children", "when", "bind", "keys"] as const;
   /** A node of the base tree that carries each field, by child-index path. */
   const CARRIER: Readonly<Record<(typeof FIELDS)[number], readonly number[]>> = {
     kind: [1],
@@ -269,6 +271,7 @@ describe("tree rule parity", () => {
     children: [0],
     when: [3],
     bind: [3],
+    keys: [0, 0],
   };
   /** A value of the wrong JSON type for each field. */
   const RETYPED: Readonly<Record<(typeof FIELDS)[number], unknown>> = {
@@ -280,6 +283,7 @@ describe("tree rule parity", () => {
     children: { kind: "menuItem" },
     when: "yes",
     bind: [],
+    keys: ["mod+enter"],
   };
 
   /** The base tree with one menu item past the menu's maximum of 100. */

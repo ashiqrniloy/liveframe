@@ -1073,6 +1073,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/037-Phase-7-Part-X-Interaction-Capabilities.md Task 5 finding, plans/evidence/037-impact-analysis.md F7
 - What: `validateCatalog` accepts a definition whose `props` declare `when`, `bind` or `focus`. Only `liveframe gen` refuses those names (`src/sdk/gen.ts:184`). Element JSON reads a `focus` or `when` inside `props` as the node field, because `mergeSections` reserves only `key`, `children`, `variant` and `$anchor`. Reject the reserved names at catalog install (`invalid-document` at the prop) and in element JSON's `props`, or decide they are allowed and say what wins.
 - Why: a catalog that declares such a prop installs and validates, but no authoring path can set it, and element JSON silently changes its meaning.
+- Update (2026-12-08, plan 052 Task 2): `keys` joins the reserved names (design K.7). Element JSON's sections refuse it and `liveframe gen` refuses a catalog prop named `keys`; `validateCatalog` still accepts one, as for the other three.
 
 ## Narrow generated `bind` types to the argument a carry fits
 

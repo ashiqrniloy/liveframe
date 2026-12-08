@@ -11,11 +11,13 @@ import type { UiNode, UiTree } from "../formats/tree.ts";
 import { isThenable, widgetThrown } from "../internal.ts";
 import { type Accepted, markSealed, recordAccepted } from "../validate/accepted.ts";
 import { isGated, MAX_TREE_EXPRESSION_NODES } from "../validate/bindings.ts";
+import { checkShortcuts, type ShortcutEntry, shortcutEntries, shortcutsHold } from "../validate/keys.ts";
 import {
   BIND_MEMBER_BYTES,
   BRACKET_BYTES,
   childrenFramingBytes,
   EVENTS_MEMBER_BYTES,
+  KEYS_MEMBER_BYTES,
   nodeOpenBytes,
   PROPS_MEMBER_BYTES,
   STYLE_MEMBER_BYTES,
@@ -158,7 +160,7 @@ export type StreamBuild = {
   ): UiNode | undefined;
   /**
    * A tree around a root, with the framing `renderElements` would give it, or undefined when it would
-   * pass the byte budget or the tree's expression bound. The count is the closed nodes, the shells
+   * pass the byte budget or the tree's expression bound, or its shortcuts break the tree's rules. The count is the closed nodes, the shells
    * `shell` drew into `totals`, the closing bracket and the revision's digits. Invalid nodes, and shells
    * a left-out ancestor drops, stay in it: it may overcount, which only delays drawing, and never undercounts.
    */
@@ -283,6 +285,8 @@ export function streamBuild(
       const bytes = ctx.bytes + totals.bytes + BRACKET_BYTES + revisionBytes(revision);
       const expressions = (ctx.sink.expressions?.nodes ?? 0) + totals.expressions;
       if (bytes > ctx.budget.bytes || expressions > MAX_TREE_EXPRESSION_NODES) return undefined;
+      // A stream only appends, so shortcuts that break the tree's rules now break the final tree too.
+      if (ctx.shortcuts.length && !shortcutsHold(ctx.shortcuts, ctx.gated)) return undefined;
       return { format: FORMAT, catalogId, surfaceId: options.surfaceId, revision, root } as UiTree;
     },
     finish(revision) {
@@ -318,6 +322,8 @@ type RenderContext = {
   readonly deferred: { node: UiNode; id: string; pointer: string }[];
   /** The element marked `focus`, and where; at most one per tree (spec §9). */
   focus: { readonly id: string; readonly pointer: string } | undefined;
+  /** Every shortcut in emit order, and where its node's `keys` is; checked once the tree is built (spec §10). */
+  readonly shortcuts: (ShortcutEntry & { readonly pointer: string })[];
   readonly idPointers: Map<string, string>;
   readonly path: (string | number)[];
   readonly ancestors: Set<object>;
@@ -383,6 +389,7 @@ function createContext(options: RenderOptions, sourcePointers: WeakMap<Element, 
     references: [],
     deferred: [],
     focus: undefined,
+    shortcuts: [],
     idPointers: new Map<string, string>(),
     path,
     ancestors,
@@ -466,6 +473,13 @@ function conclude(
   if (focus) addBytes(ctx, treeFieldBytes("focus", false, stringBytes(focus.id)), focus.pointer, focus.id);
   addBytes(ctx, BRACKET_BYTES, "", "root");
   resolveReferences(ctx);
+  if (!ctx.stopped)
+    checkShortcuts(ctx.shortcuts, ctx.gated, (entry, kind, expected) => {
+      const pointer = at(entry.pointer, entry.chord);
+      if (kind === "limit-exceeded") limit(ctx, expected, entry.nodeId, pointer);
+      else fail(ctx, kind, pointer, expected, entry.nodeId);
+      return ctx.stopped;
+    });
 
   if (ctx.errors.length) return { ok: false, errors: finish(ctx) };
   const { surfaceId, revision } = options;
@@ -486,6 +500,7 @@ function conclude(
  */
 function seal(ctx: RenderContext, tree: UiTree): void {
   const references: Accepted["references"][number][] = [];
+  const shortcuts: Accepted["shortcuts"][number][] = [];
   // Only a node that took a reference prop can hold one; most trees have none, so no node looks up its kind.
   const referring = ctx.references.length ? new Set(ctx.references.map((reference) => reference.id)) : undefined;
   const path: (string | number)[] = ["root"];
@@ -500,6 +515,7 @@ function seal(ctx: RenderContext, tree: UiTree): void {
         const target = (node.props as Record<string, unknown>)[name];
         if (typeof target === "string") references.push({ target, nodeId: node.id, path: path.slice(), name });
       }
+    if (ctx.shortcuts.length) recordShortcuts(record, path, shortcuts);
     for (const field in record) if (field !== "children") freezeValue(record[field]);
     const { children } = node;
     if (children) {
@@ -528,8 +544,20 @@ function seal(ctx: RenderContext, tree: UiTree): void {
       gated: ctx.gated,
       references,
       focus: tree.focus,
+      shortcuts,
     }),
   );
+}
+
+/** The walk's shortcut entries for one sealed node, with the node's path (spec §10). */
+function recordShortcuts(
+  record: Readonly<Record<string, unknown>>,
+  path: readonly (string | number)[],
+  into: Accepted["shortcuts"][number][],
+): void {
+  if (!Object.hasOwn(record, "keys")) return;
+  const nodePath = path.slice();
+  shortcutEntries(record.keys, record.id as string, (entry) => ({ ...entry, path: nodePath }), into);
 }
 
 /** Freezes a JSON value in place; the SDK's own copies and deeply frozen caller data are already immutable. */
@@ -1165,13 +1193,13 @@ function authorReference(
 }
 
 /**
- * Adds a node's `when` and `bind`, which must be JSON data like any prop, and takes its `focus` mark; false
+ * Adds a node's `when`, `bind` and `keys`, which must be JSON data like any prop, and takes its `focus` mark; false
  * after a stopping error.
  */
 function attachExpressions(ctx: RenderContext, open: OpenNode, props: Readonly<Record<string, unknown>>): boolean {
   const { id, pointer, record } = open;
   if (Object.hasOwn(props, "focus")) markFocus(ctx, open, props.focus);
-  for (const name of ["when", "bind"] as const) {
+  for (const name of ["when", "bind", "keys"] as const) {
     const entry = Object.hasOwn(props, name) ? props[name] : undefined;
     if (entry === undefined) continue;
     const rejected = dataKind(entry);
@@ -1182,6 +1210,8 @@ function attachExpressions(ctx: RenderContext, open: OpenNode, props: Readonly<R
     }
     record[name] = entry;
     if (name === "when") ctx.gated.add(id);
+    else if (name === "keys")
+      shortcutEntries(entry, id, (shortcut) => ({ ...shortcut, pointer: `${pointer}/keys` }), ctx.shortcuts);
   }
   // Ancestors are open before their descendants, so the gated set already holds every `when` above this node.
   if (ctx.focus?.id === id && isGated(ctx.gated, id))
@@ -1205,8 +1235,8 @@ function markFocus(ctx: RenderContext, open: OpenNode, value: unknown): void {
   else ctx.focus = { id, pointer };
 }
 
-/** Element attributes that are never props: children, the node's browser-evaluated expressions (spec §8) and its focus mark. */
-const NOT_PROPS: ReadonlySet<string> = new Set(["children", "when", "bind", "focus"]);
+/** Element attributes that are never props: children, the node's browser-evaluated expressions (spec §8), its shortcuts and its focus mark. */
+const NOT_PROPS: ReadonlySet<string> = new Set(["children", "when", "bind", "keys", "focus"]);
 
 /** Sorts props into the node's wire sections, rejecting function and promise values; false after a stopping error. */
 function classifyProps(ctx: RenderContext, element: Element, definition: KindFacts, open: OpenNode): boolean {
@@ -1308,6 +1338,10 @@ function countNode(ctx: RenderContext, open: OpenNode): void {
   if (Object.hasOwn(record, "bind")) {
     addBytes(ctx, BIND_MEMBER_BYTES, `${pointer}/bind`, id);
     count(ctx, record.bind, `${pointer}/bind`, id);
+  }
+  if (Object.hasOwn(record, "keys")) {
+    addBytes(ctx, KEYS_MEMBER_BYTES, `${pointer}/keys`, id);
+    count(ctx, record.keys, `${pointer}/keys`, id);
   }
   addBytes(ctx, BRACKET_BYTES, pointer, id);
   if (childCount) addBytes(ctx, childrenFramingBytes(childCount), `${pointer}/children`, id);

@@ -6,6 +6,7 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import { at, type Capabilities, documentChecks, isRecord, type ObjectSchema } from "../formats/capabilities.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
+import type { Shortcut } from "../formats/keys.ts";
 import { checkFormat } from "../formats/check.ts";
 import { validateJson } from "../formats/json.ts";
 import { type Manifest, NO_LOCAL } from "../formats/manifest.ts";
@@ -17,6 +18,7 @@ import { actionsSchema } from "../validate/actions.ts";
 import { type BindingCheck, compileBindings, EMBED } from "../validate/bindings.ts";
 import { dataSchema, type KindFacts, kindFacts, propTarget } from "../validate/compile.ts";
 import { type Carries, describeCarries, eventFits, localFits, objectFits } from "../validate/intent.ts";
+import { compileKeys, type KeysCheck } from "../validate/keys.ts";
 import { type CompiledStructure, compileStructure } from "../validate/structure.ts";
 import { compileStyles } from "../validate/style.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
@@ -81,6 +83,8 @@ export type TemplateNode = {
   readonly props?: Readonly<Record<string, Expr>>;
   readonly style?: Readonly<Record<string, Expr>>;
   readonly events?: Readonly<Record<string, TemplateIntent>>;
+  /** Keyboard shortcuts by chord, literal data as on a tree node (spec §9). */
+  readonly keys?: Readonly<Record<string, Shortcut>>;
   /** A boolean template value; true marks the node the tree's focus moves to (spec §9). */
   readonly focus?: Expr;
   readonly children?: readonly TemplateNode[];
@@ -178,6 +182,7 @@ class Walk {
   readonly maxNodes: number;
   nodes = 0;
   readonly bindingChecks = new Map<string, BindingCheck>();
+  readonly keysChecks = new Map<string, KeysCheck>();
 
   constructor(
     readonly template: Template,
@@ -438,7 +443,7 @@ class Walk {
 
   /** A `$use` node: no element fields of its own, and `with` against the component's params. */
   componentNode(node: Raw, pointer: string, scope: Scope, here: Place): void {
-    for (const field of ["props", "style", "events", "children", "variant", "$anchor", "when", "bind", "focus"])
+    for (const field of ["props", "style", "events", "children", "variant", "$anchor", "when", "bind", "keys", "focus"])
       if (Object.hasOwn(node, field))
         this.reject(at(pointer, field), `no ${field} on a $use node (set it in the component)`, "invalid-document");
     const name = node.$use as string;
@@ -495,6 +500,7 @@ class Walk {
       this.reject(at(pointer, "children"), `no children in ${kind}`, "invalid-children");
     this.members(node, pointer, entry, scope);
     this.expressions(node, pointer, entry, scope);
+    if (Object.hasOwn(node, "keys")) this.shortcuts(node, pointer, entry);
     // The focus mark is a template value, a boolean known once rendered (spec §7.6); `render()` keeps one per tree.
     if (Object.hasOwn(node, "focus"))
       this.bindTo(
@@ -526,6 +532,22 @@ class Walk {
         embed: true,
       });
       this.bindingChecks.set(kind, check);
+    }
+    const sink = { errors: [] as LiveframeError[], maxErrors: 20 };
+    check(node, sink);
+    for (const error of sink.errors) this.c.reject(pointer + error.pointer, error.message, error.kind, error.expected);
+  }
+
+  /**
+   * A node's `keys`, checked as the validator checks a node's: the chords and that each names one of the node's own
+   * value-less events. The tree's shortcut budget and conflicts are `render()`'s, once the tree is known (spec §10).
+   */
+  shortcuts(node: Raw, pointer: string, entry: Kind): void {
+    const kind = entry.definition.kind;
+    let check = this.keysChecks.get(kind);
+    if (!check) {
+      check = compileKeys(entry.definition.events);
+      this.keysChecks.set(kind, check);
     }
     const sink = { errors: [] as LiveframeError[], maxErrors: 20 };
     check(node, sink);

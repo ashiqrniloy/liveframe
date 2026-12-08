@@ -334,6 +334,8 @@ class Compiler {
     const fixed: (readonly [string, unknown])[] = [];
     if (typeof node.variant === "string") fixed.push(["variant", node.variant]);
     if (typeof node.$anchor === "string") fixed.push(["$anchor", node.$anchor]);
+    // Shortcuts are literal data, never a template value: `render()` checks them as any tree's (spec §7.6).
+    if (Object.hasOwn(node, "keys")) fixed.push(["keys", node.keys]);
     for (const section of ["props", "style", "events"] as const) {
       const members = isRecord(node[section]) ? node[section] : {};
       for (const [name, value] of Object.entries(members)) {

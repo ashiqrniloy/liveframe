@@ -5,10 +5,11 @@ import { validateJson } from "../formats/json.ts";
 import { treeSchema, type UiTree } from "../formats/tree.ts";
 import { realmError } from "../internal.ts";
 import { str } from "../schema.ts";
-import { type Accepted, RELEASED, recordAccepted, recordOf } from "./accepted.ts";
+import { type Accepted, RELEASED, type RecordedShortcut, recordAccepted, recordOf } from "./accepted.ts";
 import { isGated } from "./bindings.ts";
 import { CONTAINER_BYTES, memberBytes, SEPARATOR_BYTES } from "./bytes.ts";
 import { closed, field } from "./checks.ts";
+import { checkShortcuts as checkTreeShortcuts, shortcutEntries } from "./keys.ts";
 import { compileSchema, type SchemaCheck, type SchemaSink } from "./schema.ts";
 import {
   type CompiledStructure,
@@ -56,6 +57,8 @@ export type TreeContext = {
   readonly references: { target: string; nodeId: string; path: readonly (string | number)[]; name: string }[];
   /** The tree's `focus` mark once it passed its own check; resolved after the walk like a reference. */
   focus: string | undefined;
+  /** Shortcuts of valid nodes, checked after the walk for the tree budget and conflicts (spec §10). */
+  readonly shortcuts: RecordedShortcut[];
   readonly ancestors: Set<object>;
   readonly jsonSink: JsonWalk;
   readonly structureSink: StructureSink & { nodeId: string };
@@ -133,6 +136,7 @@ export function compileTree(
     }
     checkReferences(ctx);
     checkFocus(ctx);
+    checkShortcuts(ctx);
     if (ctx.bounded) addBoundMarker(errors, ctx.lastNodeId);
     if (errors.length) return { ok: false, errors };
     if (key) recordAccepted(tree as UiTree, key, totals(ctx));
@@ -142,7 +146,7 @@ export function compileTree(
 
 /** @internal The totals a walk counted, as its record (spec §10). */
 export function totals(ctx: TreeContext): Accepted {
-  const { nodes, bytes, depth, ids, gated, references, focus } = ctx;
+  const { nodes, bytes, depth, ids, gated, references, focus, shortcuts } = ctx;
   return Object.freeze({
     nodes,
     bytes,
@@ -152,6 +156,7 @@ export function totals(ctx: TreeContext): Accepted {
     gated,
     references,
     focus,
+    shortcuts,
   });
 }
 
@@ -189,6 +194,7 @@ function rewalk(tree: unknown, key: object, limits: ValidateTreeOptions["limits"
   }
   checkReferences(ctx);
   checkFocus(ctx);
+  checkShortcuts(ctx);
   if (ctx.errors.length) return undefined;
   const accepted = totals(ctx);
   recordAccepted(tree as UiTree, key, accepted);
@@ -242,6 +248,19 @@ export function checkFocus(ctx: TreeContext): void {
   );
 }
 
+/** @internal The tree's shortcut budget and certain conflicts, over the shortcuts the walk collected (spec §10). */
+export function checkShortcuts(ctx: TreeContext): void {
+  if (ctx.stopped) return;
+  checkTreeShortcuts(ctx.shortcuts, ctx.gated, (entry, kind, expected) => {
+    ctx.path.length = 0;
+    ctx.path.push(...entry.path, "keys", entry.chord);
+    if (kind === "limit-exceeded") limit(ctx, expected, entry.nodeId);
+    else fail(ctx, expected, entry.nodeId, kind);
+    ctx.path.length = 0;
+    return ctx.stopped;
+  });
+}
+
 /** A node id: `root`, or an encoded key path under it. */
 export function isNodeId(value: unknown): value is string {
   return typeof value === "string" && (value === "root" || (value.startsWith("root/") && keyPath.test(value.slice(5))));
@@ -256,6 +275,7 @@ export type Seed = {
   readonly ids: Set<string>;
   readonly gated: Set<string>;
   readonly references: TreeContext["references"];
+  readonly shortcuts: RecordedShortcut[];
 };
 
 /**
@@ -316,6 +336,7 @@ function createContext(
     refProps,
     references: seed?.references ?? [],
     focus: undefined,
+    shortcuts: seed?.shortcuts ?? [],
     ancestors,
     jsonSink: {
       nodeId: "root",
@@ -484,6 +505,10 @@ function enterNode(
   if (names) collectReferences(ctx, value.props, names, nodeId);
   if (typeof value.id === "string") checkId(ctx, value.id, depth, parentId, nodeId);
   if (Object.hasOwn(value, "when")) ctx.gated.add(nodeId);
+  if (valid && Object.hasOwn(value, "keys")) {
+    const path = ctx.path.slice();
+    shortcutEntries(value.keys, nodeId, (entry) => ({ ...entry, path }), ctx.shortcuts);
+  }
   ctx.structureSink.nodeId = nodeId;
   ctx.jsonSink.nodeId = nodeId;
   ctx.structure.node(

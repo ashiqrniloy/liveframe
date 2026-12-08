@@ -1,0 +1,83 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "stack",
+    "props": {},
+    "children": [
+      {
+        "id": "root/save",
+        "kind": "button",
+        "props": {
+          "label": "save"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "mod+s": {
+            "event": "onPress",
+            "scope": "surface",
+            "label": "Save"
+          },
+          "ctrl+alt+shift+f12": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "/": {
+            "event": "onPress"
+          }
+        }
+      },
+      {
+        "id": "root/other",
+        "kind": "button",
+        "props": {
+          "label": "other"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "when": {
+          "$path": "local.expanded"
+        },
+        "keys": {
+          "ctrl+s": {
+            "event": "onPress"
+          }
+        }
+      },
+      {
+        "id": "root/third",
+        "kind": "button",
+        "props": {
+          "label": "third"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "mod+s": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      }
+    ]
+  }
+}

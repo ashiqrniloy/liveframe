@@ -168,7 +168,7 @@ const validator = compileValidator({ catalog, capabilities, manifest });
 const result = renderElements(json, { validator, surfaceId: "chat", revision: 1 });
 ```
 
-Each element is `{ kind, key?, $anchor?, variant?, props?, style?, events?, when?, bind?, focus?, children? }`.
+Each element is `{ kind, key?, $anchor?, variant?, props?, style?, events?, when?, bind?, keys?, focus?, children? }`.
 Intents use the tree's `TreeIntent` shape. `renderElements()` derives the same
 key-path ids as `render()`, applies the same props, style, event, child, limit
 and error checks in one walk plus reference resolution, and reports every error with a JSON pointer into
@@ -220,8 +220,8 @@ const json = {
 (`TypeError` otherwise). Expressions, compound `local` writes on an intent and
 `fromLocal` reads are checked exactly as for TSX: an undeclared key is
 `unknown-name` with a pointer into the JSON (`/children/1/when/$contains/1/$path`).
-Without `local`, an expression may read only `self` and `shown`. `when`, `bind`
-and `focus` belong on the element, never inside `props`, `style` or `events`.
+Without `local`, an expression may read only `self` and `shown`. `when`, `bind`,
+`keys` and `focus` belong on the element, never inside `props`, `style` or `events`.
 
 The typed form is `Elements<Catalog>`. To give an agent tool a JSON Schema,
 generate one per catalog:
@@ -615,6 +615,15 @@ An event prop carries one frozen intent, never a callback:
   `when` (`invalid-prop`); `false` marks nothing. Element JSON takes the same
   `focus: true` field. The renderer moves focus only when the mark changes between
   revisions, never on the first tree.
+- `keys` (also a node field) declares keyboard shortcuts as data:
+  `<Button onPress={action("doc.save", {})} keys={{ "mod+s": { event: "onPress", label: "Save" } }} />`.
+  Each chord is `[mod+|ctrl+][alt+][shift+]<key>` in that order, and each names one
+  of the element's own events that carries nothing, which the element must also
+  offer. `liveframe gen` types it as `Shortcuts<"onPress">`, so a misspelt chord or
+  a value-carrying event fails to compile. `render()` rejects more than 64
+  shortcuts in a tree and the same surface chord on two always-rendered elements
+  (`mod+s` and `ctrl+s` count as one); scope one of them `"node"` or gate one with
+  `when`. Element JSON and templates take the same `keys` field as literal data.
 
 The helpers produce data; they do not update state or dispatch actions. They
 reject functions, promises, class instances, cycles and non-finite numbers with

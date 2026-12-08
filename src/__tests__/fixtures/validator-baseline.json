@@ -578,6 +578,42 @@
     ]
   },
   {
+    "name": "keys chord outside the grammar",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/keys/shift+mod+s",
+        "expected": "a chord [mod+|ctrl+][alt+][shift+]<key>, modifiers in that order, with a key from a-z, 0-9, f1-f12, enter, escape, space, backspace, delete, home, end, pageup, pagedown, up, down, left, right or , . / ; ' [ ] - = ` \\ (no shift with punctuation)",
+        "message": "Expected a chord [mod+|ctrl+][alt+][shift+]<key>, modifiers in that order, with a key from a-z, 0-9, f1-f12, enter, escape, space, backspace, delete, home, end, pageup, pagedown, up, down, left, right or , . / ; ' [ ] - = ` \\ (no shift with punctuation)",
+        "nodeId": "root"
+      }
+    ]
+  },
+  {
+    "name": "keys event not offered",
+    "errors": [
+      {
+        "kind": "undeclared-event",
+        "pointer": "/root/keys/mod+s/event",
+        "expected": "an event this node offers: none",
+        "message": "Expected an event this node offers: none",
+        "nodeId": "root"
+      }
+    ]
+  },
+  {
+    "name": "keys surface chord on two always-rendered nodes",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "nodeId": "root/b",
+        "pointer": "/root/children/1/keys/ctrl+s",
+        "expected": "a chord no other always-rendered node holds at scope surface: root/a holds ctrl+s (mod and ctrl are one chord; put a when on one of them or scope one to its node)",
+        "message": "Expected a chord no other always-rendered node holds at scope surface: root/a holds ctrl+s (mod and ctrl are one chord; put a when on one of them or scope one to its node)"
+      }
+    ]
+  },
+  {
     "name": "focus on a missing node",
     "errors": [
       {

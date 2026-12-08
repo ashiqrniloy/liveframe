@@ -63,6 +63,7 @@ const rules = {
     "event names are declared, `setState` keys exist in the state schema and their values match it, action names are in the manifest, action args match the action's schema in the app's capabilities, a scalar or array `bind` names a compatible argument, implicit array `setState` names a compatible key, and object `bindAll` and implicit object `setState` satisfy the structural fit rule (§8)",
   id: "ids are unique and key-derived",
   focus: "a tree's `focus` names a node of the tree that is always rendered, with no `when` on it or an ancestor (§9)",
+  keys: 'a node\'s `keys` holds 1 to 8 entries; each chord is in the grammar (§9) and each entry is closed, else `invalid-prop` at `/…/keys/<chord>` or below; `event` is in the node\'s own `events` (`undeclared-event`) and its definition carries `"none"` (`invalid-prop`: a key supplies no value). A tree holds at most 64 shortcuts (`limit-exceeded` at the 65th). Two nodes that both always render (no `when` on either or an ancestor) may not hold the same chord at scope `"surface"`: `invalid-prop` at the later entry, with `mod+x` and `ctrl+x` counted as one chord, since off Apple platforms both are Control. A gated node\'s chord is not a certain conflict; the surface settles any that remain on screen (§11)',
   limits:
     "limits hold: node count (default 5,000), depth (default 64), and tree size in bytes (default 1 MiB), all configurable. Tree size is the UTF-8 length of the tree's `JSON.stringify` output, counted during the walk without serialising. String bounds count code points. The runner adds a time limit (§7.5)",
   urlHosts:
@@ -622,6 +623,59 @@ const rows: readonly Row[] = [
     nodeId: "root",
     pointer: "/root/events/onPress/script",
     expected: ["fields: type, key, value"],
+  },
+  {
+    rule: "keys",
+    name: "keys chord outside the grammar",
+    source: "docs/spec.md:1581",
+    input: tree(
+      node(
+        "button",
+        { label: "Test" },
+        {
+          events: { onPress: { type: "setState", key: "filter", value: "all" } },
+          keys: { "shift+mod+s": { event: "onPress" } },
+        },
+      ),
+    ),
+    kind: "invalid-prop",
+    nodeId: "root",
+    pointer: "/root/keys/shift+mod+s",
+    expected: ["modifiers in that order"],
+  },
+  {
+    rule: "keys",
+    name: "keys event not offered",
+    source: "docs/spec.md:1581",
+    input: tree(node("button", { label: "Test" }, { keys: { "mod+s": { event: "onPress" } } })),
+    kind: "undeclared-event",
+    nodeId: "root",
+    pointer: "/root/keys/mod+s/event",
+    expected: ["an event this node offers"],
+  },
+  {
+    rule: "keys",
+    name: "keys surface chord on two always-rendered nodes",
+    source: "docs/spec.md:1581",
+    input: tree(
+      node(
+        "stack",
+        {},
+        {
+          children: ["root/a", "root/b"].map((id) => ({
+            id,
+            kind: "button",
+            props: { label: "Test" },
+            events: { onPress: { type: "setState", key: "filter", value: "all" } },
+            keys: { [id === "root/a" ? "mod+s" : "ctrl+s"]: { event: "onPress" } },
+          })),
+        },
+      ),
+    ),
+    kind: "invalid-prop",
+    nodeId: "root/b",
+    pointer: "/root/children/1/keys/ctrl+s",
+    expected: ["no other always-rendered node holds"],
   },
   {
     rule: "focus",

@@ -438,6 +438,42 @@ budget(hitMedian <= 0.25, "compileValidator: reused-catalog call exceeded 0.25 m
   // Design P3 asked for 1.5; the measured split (JSON walk of the expressions, then analysis) is in plan 029 Task 3.
   budget(perNode <= 1.75, "bindings: 50 when expressions exceeded 1.75 µs/node", "wall");
 }
+// Plan 052 Task 2 (LF-46): the per-node cost of present `keys`, recorded with no budget: two node-scoped shortcuts on each
+// of the first 32 nodes that offer a value-less event (64, the tree's limit), against the same tree with none (the 2%
+// gate on a tree with no `keys` is `bench/ab.ts`).
+{
+  const valueless = new Map(
+    (catalogDocument.definitions as { kind: string; events: Record<string, { carries: unknown }> }[]).map((d) => [
+      d.kind,
+      Object.keys(d.events).filter((name) => d.events[name]?.carries === "none"),
+    ]),
+  );
+  let keyed = 0;
+  const addKeys = (node: UiNode): UiNode => {
+    const children = node.children?.map(addKeys);
+    const event = valueless.get(node.kind)?.find((name) => node.events && Object.hasOwn(node.events, name));
+    const take = event !== undefined && keyed < 32;
+    if (take) keyed++;
+    return {
+      ...node,
+      ...(take ? { keys: { "mod+enter": { event, scope: "node" }, escape: { event, scope: "node" } } } : {}),
+      ...(children ? { children } : {}),
+    } as UiNode;
+  };
+  const tree = { ...subject.tree, root: addKeys(subject.tree.root) };
+  assert(keyed > 0, "some node offers a value-less event");
+  // `bench/ab.ts` runs this file against an older `src/` too, which rejects `keys`: the row is then left out.
+  if (!subject.validateTree(tree).ok) console.log("keys: this checkout's validator rejects keys; row left out");
+  else {
+    const withoutMs = measure(() => subject.validateTree(subject.tree).ok);
+    const withMs = measure(() => subject.validateTree(tree).ok);
+    metric("keys.withoutUsPerNode", (withoutMs * 1_000) / subject.nodes);
+    metric("keys.withUsPerNode", (withMs * 1_000) / subject.nodes);
+    console.log(
+      `keys: ${subject.nodes} nodes, ${keyed} with two shortcuts; without ${((withoutMs * 1_000) / subject.nodes).toFixed(3)} µs/node, with ${((withMs * 1_000) / subject.nodes).toFixed(3)} µs/node (recorded)`,
+    );
+  }
+}
 // Plan 047 Task 8: a 500-row table whose rows and cells declare their parents (`starter.ui@2`) against the
 // same tree under `starter.ui@1`, which declares none: one set lookup per parented node.
 {

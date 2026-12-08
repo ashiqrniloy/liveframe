@@ -1,0 +1,51 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "stack",
+    "props": {},
+    "children": [
+      {
+        "id": "root/save",
+        "kind": "button",
+        "props": {
+          "label": "save"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "mod+s": {
+            "event": "onPress"
+          }
+        }
+      },
+      {
+        "id": "root/store",
+        "kind": "button",
+        "props": {
+          "label": "store"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "ctrl+s": {
+            "event": "onPress"
+          }
+        }
+      }
+    ]
+  }
+}

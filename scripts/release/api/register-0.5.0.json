@@ -99,9 +99,9 @@
     "subpath": "./schemas/*",
     "name": "template.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). `setLocal` and its `localWrite` accept optional `op`: `set`, `add`, `remove` or `toggle` (LF-43). The intent union gains `{ type: \"navigate\", to }`, `to` an expression (LF-48).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). `setLocal` and its `localWrite` accept optional `op`: `set`, `add`, `remove` or `toggle` (LF-43). The intent union gains `{ type: \"navigate\", to }`, `to` an expression (LF-48). A node accepts optional `keys`, literal data as on a tree node (LF-46).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2, 047 T3, 047 T6"
+    "task": "043 T7, 047 T2, 047 T3, 047 T6, 052 T2"
   },
   {
     "subpath": ".",
@@ -801,17 +801,17 @@
     "subpath": "./schemas/*",
     "name": "ui-tree.json",
     "change": "widened",
-    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (`to` 1 to 2,048 characters) (LF-48).",
+    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (`to` 1 to 2,048 characters) (LF-48). A node accepts optional `keys`: 1 to 8 shortcuts by chord, each `{ event, scope?: \"surface\" | \"node\", label? }` (1 to 80 characters), the chord matching `[mod+|ctrl+][alt+][shift+]<key>` from a closed key list (LF-46).",
     "hostAction": "None.",
-    "task": "047 T3, 047 T6"
+    "task": "047 T3, 047 T6, 052 T2"
   },
   {
     "subpath": "./schemas/*",
     "name": "tree-patch.json",
     "change": "widened",
-    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (LF-48). An operation may be `prop` (`{ op, id, path, value? }`) or `splice` (`{ op, id, path, index, remove, items? }`), with `path` a JSON Pointer of 1 to 8 segments inside the node's `props`, and `insert` may carry `nodes` (at least one) in place of `node` (LF-38).",
+    "reason": "`setLocal` and `$defs.localWrite` accept optional `op: \"set\" | \"add\" | \"remove\" | \"toggle\"` (absent is `set`); `add`, `remove` and `toggle` change one member of a local array, which `value`, or the event's scalar, names (LF-43). The intent union gains a closed `{ type: \"navigate\", to }` (LF-48). An operation may be `prop` (`{ op, id, path, value? }`) or `splice` (`{ op, id, path, index, remove, items? }`), with `path` a JSON Pointer of 1 to 8 segments inside the node's `props`, and `insert` may carry `nodes` (at least one) in place of `node` (LF-38). A `set` operation and an inserted node carry the node's optional `keys` (LF-46).",
     "hostAction": "None.",
-    "task": "047 T3, 047 T6, 050 T8"
+    "task": "047 T3, 047 T6, 050 T8, 052 T2"
   },
   {
     "subpath": ".",
@@ -1345,5 +1345,45 @@
     "reason": "`{ resource }`: the kept file resource an upload is for, as the uploader receives it (LF-49).",
     "hostAction": "None.",
     "task": "051 T6"
+  },
+  {
+    "subpath": ".",
+    "name": "UiNode",
+    "change": "widened",
+    "reason": "Adds optional `keys?: Readonly<Record<string, Shortcut>>`: keyboard shortcuts by chord, each raising one of the node's own value-less events. A 0.4.x validator rejects a tree that uses it (LF-46).",
+    "hostAction": "None.",
+    "task": "052 T2"
+  },
+  {
+    "subpath": "./template",
+    "name": "TemplateNode",
+    "change": "widened",
+    "reason": "Adds optional `keys`, literal shortcut data copied to the built node (LF-46).",
+    "hostAction": "None.",
+    "task": "052 T2"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "ChordName",
+    "change": "added",
+    "reason": "Every chord the key grammar accepts, as a template-literal union, so a misspelt chord fails to compile (LF-46).",
+    "hostAction": "None.",
+    "task": "052 T2"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "Shortcut",
+    "change": "added",
+    "reason": "`{ event, scope?: \"surface\" | \"node\", label? }`: one shortcut a node declares (LF-46).",
+    "hostAction": "None.",
+    "task": "052 T2"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "Shortcuts",
+    "change": "added",
+    "reason": "`Shortcuts<E>`: a node's `keys` as JSX types it, each chord naming one of `E`, the kind's value-less events. `liveframe gen` types each component's `keys` with it (LF-46).",
+    "hostAction": "None.",
+    "task": "052 T2"
   }
 ]

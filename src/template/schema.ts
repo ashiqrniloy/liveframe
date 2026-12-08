@@ -68,6 +68,8 @@ export const templateSchema = {
         // Tree expressions, copied verbatim; only `{ "$embed": Expr }` inside them is a template value (spec §7.6).
         when: json,
         bind: jsonMap,
+        // Shortcuts are literal data, as on a tree node (spec §9).
+        keys: treeSchema.$defs.node.properties.keys,
         // A template value: the boolean that marks the node the tree's focus moves to (spec §9).
         focus: json,
         children: { type: "array", items: { $ref: "#/$defs/node" } },

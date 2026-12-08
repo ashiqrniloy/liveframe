@@ -5,6 +5,7 @@ import {
   type Intent as _Intent,
   type Json as _Json,
   type LocalIntent as _LocalIntent,
+  type Shortcuts as _Shortcuts,
   primitive,
 } from "@arnilo/liveframe/sdk";
 
@@ -683,6 +684,7 @@ export const Button = primitive<{
     readonly current?: _Expr;
     readonly pressed?: _Expr;
   };
+  readonly keys?: _Shortcuts<"onPress">;
   readonly focus?: boolean;
 }>("button");
 
@@ -949,6 +951,7 @@ export const MenuItem = primitive<{
     readonly icon?: _Expr;
     readonly disabled?: _Expr;
   };
+  readonly keys?: _Shortcuts<"onPress">;
   readonly focus?: boolean;
 }>("menuItem");
 
@@ -1027,6 +1030,7 @@ export const Dialog = primitive<{
     readonly label?: _Expr;
     readonly open?: _Expr;
   };
+  readonly keys?: _Shortcuts<"onClose">;
   readonly focus?: boolean;
   readonly children?: _Child;
 }>("dialog");

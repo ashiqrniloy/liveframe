@@ -1,0 +1,445 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "stack",
+    "props": {},
+    "children": [
+      {
+        "id": "root/b0",
+        "kind": "button",
+        "props": {
+          "label": "b0"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "a": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "b": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "c": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "d": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "e": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "f": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "g": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "h": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      },
+      {
+        "id": "root/b1",
+        "kind": "button",
+        "props": {
+          "label": "b1"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "i": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "j": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "k": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "l": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "m": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "n": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "o": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "p": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      },
+      {
+        "id": "root/b2",
+        "kind": "button",
+        "props": {
+          "label": "b2"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "q": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "r": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "s": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "t": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "u": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "v": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "w": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "x": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      },
+      {
+        "id": "root/b3",
+        "kind": "button",
+        "props": {
+          "label": "b3"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "y": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "z": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+a": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+b": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+c": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+d": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+e": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+f": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      },
+      {
+        "id": "root/b4",
+        "kind": "button",
+        "props": {
+          "label": "b4"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "alt+g": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+h": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+i": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+j": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+k": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+l": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+m": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+n": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      },
+      {
+        "id": "root/b5",
+        "kind": "button",
+        "props": {
+          "label": "b5"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "alt+o": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+p": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+q": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+r": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+s": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+t": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+u": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+v": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      },
+      {
+        "id": "root/b6",
+        "kind": "button",
+        "props": {
+          "label": "b6"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "alt+w": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+x": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+y": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "alt+z": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+a": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+b": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+c": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+d": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      },
+      {
+        "id": "root/b7",
+        "kind": "button",
+        "props": {
+          "label": "b7"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "mod+e": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+f": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+g": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+h": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+i": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+j": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+k": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+l": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      },
+      {
+        "id": "root/b8",
+        "kind": "button",
+        "props": {
+          "label": "b8"
+        },
+        "events": {
+          "onPress": {
+            "type": "setLocal",
+            "key": "expanded",
+            "value": true
+          }
+        },
+        "keys": {
+          "mod+m": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+n": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+o": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+p": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+q": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+r": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+s": {
+            "event": "onPress",
+            "scope": "node"
+          },
+          "mod+t": {
+            "event": "onPress",
+            "scope": "node"
+          }
+        }
+      }
+    ]
+  }
+}

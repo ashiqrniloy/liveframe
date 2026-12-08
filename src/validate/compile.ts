@@ -20,6 +20,7 @@ import { actionsSchema, compileActions } from "./actions.ts";
 import { type BindingCheck, compileBindings } from "./bindings.ts";
 import { closed, field, reject } from "./checks.ts";
 import { carriesCheck, compileIntents } from "./intent.ts";
+import { compileKeys, type KeysCheck } from "./keys.ts";
 import type { OfferedEvent } from "./offered.ts";
 import { compileSchema, type ResourceKinds, type SchemaCheck, type SchemaSink } from "./schema.ts";
 import { type ChildRules, type CompiledStructure, compileStructure } from "./structure.ts";
@@ -184,6 +185,8 @@ type NodeCheckSpec = {
   readonly variantExpected: string;
   /** Checks a node's `when` and `bind` against this manifest's local state and the kind's props. */
   readonly bindings: BindingCheck;
+  /** Checks a node's `keys` against its own events. */
+  readonly keys: KeysCheck;
 };
 
 /** The event-to-intent check for one kind; `events` is already bound to this call's manifest. */
@@ -202,6 +205,14 @@ function eventMapCheck(events: ReadonlyMap<string, SchemaCheck>, eventExpected: 
   };
 }
 
+/** A node's browser-side fields: its `when` and `bind` expressions and its `keys` shortcuts, each when present. */
+function browserFields(spec: NodeCheckSpec, node: Record<string, unknown>, sink: SchemaSink): boolean {
+  let valid = true;
+  if ((Object.hasOwn(node, "when") || Object.hasOwn(node, "bind")) && !spec.bindings(node, sink)) valid = false;
+  if (Object.hasOwn(node, "keys") && !spec.keys(node, sink)) valid = false;
+  return valid;
+}
+
 /** One kind's node check; the dispatcher has already checked the node object and its kind. */
 function nodeCheck(spec: NodeCheckSpec): SchemaCheck {
   return (value, _path, sink) => {
@@ -214,7 +225,7 @@ function nodeCheck(spec: NodeCheckSpec): SchemaCheck {
     if (!field(spec.props, Object.hasOwn(node, "props") ? node.props : undefined, sink, "props")) valid = false;
     if (Object.hasOwn(node, "style") && !field(spec.style, node.style, sink, "style")) valid = false;
     if (Object.hasOwn(node, "events") && !field(spec.events, node.events, sink, "events")) valid = false;
-    if ((Object.hasOwn(node, "when") || Object.hasOwn(node, "bind")) && !spec.bindings(node, sink)) valid = false;
+    if (!browserFields(spec, node, sink)) valid = false;
     if (Object.hasOwn(node, "children") && !Array.isArray(node.children))
       valid = reject(sink, "/children", "an array of child nodes", INVALID_CHILDREN);
     return valid;
@@ -256,6 +267,7 @@ type CatalogKind = {
   readonly variantExpected: string;
   readonly events: Definition["events"];
   readonly eventExpected: string;
+  readonly keys: KeysCheck;
   readonly facts: KindFacts;
 };
 type CatalogWork = {
@@ -407,6 +419,7 @@ function compileCatalog(
       variantExpected: `one of: ${definition.variants.join(", ")}`,
       events: definition.events,
       eventExpected: `a declared event: ${Object.keys(definition.events).join(", ") || "none"}`,
+      keys: compileKeys(definition.events),
       facts,
     });
   }
@@ -484,6 +497,7 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
           props: spec.propsSchema,
           refProps: spec.facts.refProps,
         }),
+        keys: spec.keys,
       }),
     );
     facts.set(kind, spec.facts);
