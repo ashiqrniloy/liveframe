@@ -2,7 +2,10 @@ import { type Implementation, type ImplementationProps, implement } from "@arnil
 import { createElement, type ReactNode } from "react";
 import * as Aria from "react-aria-components";
 import { type Inline, parseRichText } from "./rich-text.ts";
+import { describeChart, type Series, scale, seriesSlots } from "./shared.ts";
 import { Chart, RichText, Table, TableCell, TableRow } from "./ui.definitions.gen.ts";
+
+export { describeChart, scale };
 
 /**
  * Children passed as arguments, not as an array: drawn content has no identity beyond its position, and React keys
@@ -32,40 +35,6 @@ function inline(child: Inline, slot: Slot): ReactNode {
   );
 }
 const inlines = (children: readonly Inline[], slot: Slot) => children.map((child) => inline(child, slot));
-
-/** Ticks with a 1, 2 or 5 step over a range that always holds zero, so bars stand on a zero baseline. */
-export function scale(values: readonly number[]) {
-  let low = 0;
-  let high = 0;
-  for (const value of values) {
-    if (value < low) low = value;
-    if (value > high) high = value;
-  }
-  if (low === high) high = 1;
-  const raw = (high - low) / 4;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const step = (raw / power <= 1 ? 1 : raw / power <= 2 ? 2 : raw / power <= 5 ? 5 : 10) * power;
-  const from = Math.floor(low / step) * step;
-  const to = Math.ceil(high / step) * step;
-  const ticks: number[] = [];
-  for (let tick = from; tick <= to + step / 2; tick += step) ticks.push(Number(tick.toPrecision(12)));
-  /** A value's position from the top of the plot, in percent. */
-  const y = (value: number) => ((to - value) / (to - from)) * 100;
-  return { ticks, y };
-}
-
-type Series = { readonly name: string; readonly values: readonly number[] };
-const seriesSlots = ["series1", "series2", "series3", "series4"] as const;
-
-/** The chart's text alternative: every drawn point, by series. */
-export function describeChart(labels: readonly string[], series: readonly Series[]): string {
-  const points = (s: Series) =>
-    s.values
-      .slice(0, labels.length)
-      .map((value, i) => `${labels[i]} ${value}`)
-      .join(", ");
-  return series.map((s) => `${s.name}: ${points(s)}`).join("; ");
-}
 
 /** One table row; `starter.ui@2` binds the same view to its narrowed definition. */
 export const TableRowView = ({ slot, style, children }: ImplementationProps<typeof TableRow>) => (

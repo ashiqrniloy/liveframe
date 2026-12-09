@@ -15,7 +15,7 @@ export const primitiveCss = `
 .lf_heading_default_root,.lf_dialog_default_title{margin:0;text-wrap:balance}
 .lf_textField_default_root,.lf_select_default_root{display:flex;flex-direction:column}
 .lf_select_default_trigger{display:flex;justify-content:space-between;align-items:center;min-height:2.25rem;text-align:left}
-.lf_checkbox_default_root,.lf_switch_default_root{display:inline-flex;align-items:center}
+.lf_checkbox_default_root,.lf_switch_default_root{position:relative;display:inline-flex;align-items:center}
 .lf_checkbox_default_indicator{display:inline-flex;align-items:center;justify-content:center;width:1.1em;height:1.1em;line-height:1}
 .lf_switch_default_track{display:inline-flex;align-items:center;width:2.2em;height:1.2em;padding:2px;box-sizing:border-box}
 .lf_switch_default_thumb{width:calc(1.2em - 6px);height:calc(1.2em - 6px)}
@@ -37,12 +37,13 @@ export const primitiveCss = `
 .lf_disclosure_default_summary{width:fit-content;min-height:2rem;cursor:pointer}
 .lf_radioGroup_default_root,.lf_slider_default_root,.lf_progress_default_root,.lf_dateField_default_root{display:flex;flex-direction:column}
 .lf_radioGroup_default_root[data-orientation=horizontal]{flex-direction:row;flex-wrap:wrap;align-items:center}
-.lf_radio_default_root{display:inline-flex;align-items:center;min-height:2rem;cursor:pointer}
+.lf_radio_default_root{position:relative;display:inline-flex;align-items:center;min-height:2rem;cursor:pointer}
 .lf_radio_default_indicator{display:inline-block;flex:none;width:1.1em;height:1.1em;box-sizing:border-box}
 .lf_slider_default_root{display:grid;grid-template-columns:1fr auto}
 .lf_slider_default_track{grid-column:1/-1;position:relative;height:0.375rem;margin-block:0.6rem}
 .lf_slider_default_fill{position:absolute;inset-block:0;inset-inline-start:0}
-.lf_slider_default_thumb{width:1.1rem;height:1.1rem;top:50%;box-sizing:border-box;cursor:grab}
+.lf_slider_default_thumb{position:absolute;width:1.1rem;height:1.1rem;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;cursor:grab}
+.lf_progress_default_root{position:relative}
 .lf_progress_default_track{display:block;position:relative;height:0.375rem;overflow:hidden}
 .lf_progress_default_fill{position:absolute;inset-block:0;inset-inline-start:0}
 .lf_progress_default_root[data-mixed] .lf_progress_default_fill{inset-inline-end:0}
@@ -78,12 +79,13 @@ export const primitiveCss = `
 .lf_dataTable_default_resizer{flex:none;width:2px;align-self:stretch;cursor:col-resize;touch-action:none}
 .lf_dataTable_default_check{display:inline-flex;align-items:center;justify-content:center;width:1.1em;height:1.1em;line-height:1}
 .lf_dataTable_default_status:empty{display:none}
-.lf_meter_default_root,.lf_upload_default_root{display:flex;flex-direction:column}
+.lf_meter_default_root,.lf_upload_default_root{position:relative;display:flex;flex-direction:column}
 .lf_meter_default_root{display:grid;grid-template-columns:1fr auto}
 .lf_meter_default_track{grid-column:1/-1;display:block;position:relative;height:0.375rem;overflow:hidden}
 .lf_meter_default_fill{position:absolute;inset-block:0;inset-inline-start:0}
 .lf_upload_default_root{align-items:flex-start;margin:0;padding:0;border:0;min-inline-size:0}
 .lf_upload_default_status:empty{display:none}
+.starter-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 `;
 
 /**

@@ -1,13 +1,5 @@
 import { valueVar } from "@arnilo/liveframe/css";
-import {
-  applePlatform,
-  childKey,
-  type Describe,
-  type DragNode,
-  dragSource,
-  dropTarget,
-  reorderable,
-} from "@arnilo/liveframe/dom";
+import { applePlatform, childKey, type DragNode, dragSource, dropTarget, reorderable } from "@arnilo/liveframe/dom";
 import { type Implementation, type ImplementationProps, implement } from "@arnilo/liveframe/react";
 import { ariaKeyShortcuts, type ShortcutEntry } from "@arnilo/liveframe/surface";
 import {
@@ -61,28 +53,8 @@ import {
   TableCell as TableCellV2,
   TableRow as TableRowV2,
 } from "./ui.v2.definitions.gen.ts";
+import { describeDrag, glyph, layoutRoles, layoutTags, type Semantics } from "./shared.ts";
 import { useValue } from "./use-value.ts";
-
-const tags = {
-  section: "section",
-  article: "article",
-  aside: "aside",
-  header: "header",
-  footer: "footer",
-  nav: "nav",
-  list: "ul",
-  listItem: "li",
-  terms: "dl",
-  term: "dt",
-  detail: "dd",
-  form: "form",
-  group: "div",
-  figure: "figure",
-  status: "div",
-  alert: "div",
-} as const;
-const roles = { group: "group", status: "status", alert: "alert" } as const;
-type Semantics = keyof typeof tags;
 
 // `semantics` picks the element; without one a layout primitive stays a plain div. It carries the node's `domId`, so a
 // shortcut or a reorderable parent can find it.
@@ -95,34 +67,18 @@ function layout(
 ) {
   const { semantics, label } = props;
   return createElement(
-    semantics ? tags[semantics] : "div",
+    semantics ? layoutTags[semantics] : "div",
     {
       ...extra,
       className,
       style,
-      ...(semantics && semantics in roles ? { role: roles[semantics as keyof typeof roles] } : {}),
+      ...(semantics && semantics in layoutRoles ? { role: layoutRoles[semantics as keyof typeof layoutRoles] } : {}),
       ...(label ? { "aria-label": label } : {}),
       ...(semantics === "form" ? { onSubmit: (event: FormEvent) => event.preventDefault() } : {}),
     },
     children,
   );
 }
-
-/** What the starter says at each step of a drag; the library ships no announcement text (spec §11). */
-const describeDrag: Describe = (step) => {
-  switch (step.type) {
-    case "lifted":
-      return "Picked up. Use the arrow keys to move, Space to drop, Escape to cancel.";
-    case "moved":
-      return step.before ? "Moved." : "Moved to the end.";
-    case "over":
-      return step.target ? "Over a drop target." : "Not over a drop target.";
-    case "dropped":
-      return "Dropped.";
-    case "cancelled":
-      return "Move cancelled.";
-  }
-};
 
 /** The drag helpers' view of the latest props: one object per mount, so a listener added once stays right. */
 function useDragNode(input: ImplementationProps): DragNode {
@@ -223,22 +179,6 @@ function StackView(input: ImplementationProps<typeof Stack>) {
   });
 }
 
-// A small generic glyph set. Replace it with your icon registry. `starter.ui@2` declares exactly these names in
-// `vocabulary.icons`, so the `◇` fallback is reachable only through `starter.ui@1`, whose icon names are any string.
-const glyphs: Record<string, string> = {
-  check: "✓",
-  close: "×",
-  plus: "+",
-  minus: "−",
-  alert: "!",
-  info: "i",
-  search: "⌕",
-  "chevron-down": "⌄",
-  "chevron-right": "›",
-  "arrow-right": "→",
-  refresh: "↻",
-};
-const glyph = (name: string) => glyphs[name] ?? "◇";
 const iconGlyph = (name: string | undefined, className: string) =>
   name ? (
     <span aria-hidden="true" className={className} data-icon={name}>

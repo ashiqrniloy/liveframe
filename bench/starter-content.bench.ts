@@ -2,14 +2,17 @@
 // selected before React loads. The chart row is a server render of the whole surface, the React work a client frame
 // also pays; layout and paint are the browser's, and the browser test draws the same chart at its bound.
 import { strict as assert } from "node:assert";
+import { chromium } from "playwright";
+import { browserHost } from "../src/__tests__/fixtures/conformance-browser-host.ts";
 import { metric, timed } from "./metrics.ts";
+import { median } from "./stats.ts";
 
 process.env.NODE_ENV = "production";
 const { compileValidator } = await import("@arnilo/liveframe");
 const { createRenderer } = await import("@arnilo/liveframe/react");
 const { createElement } = await import("react");
 const { renderToString } = await import("react-dom/server");
-const { catalog, designSystem, implementations, themes } = await import("../packages/starter/src/index.ts");
+const { catalog, designSystem, implementations, styles, themes } = await import("../packages/starter/src/index.ts");
 const { parseRichText } = await import("../packages/starter/src/rich-text.ts");
 const { capabilities, dataTableNode, manifest, tree, uploadNode } = await import(
   "../packages/starter/src/__tests__/host.ts"
@@ -76,3 +79,48 @@ console.log(`richText: parse ${text.length} characters: ${parse.wallMs.toFixed(3
 console.log(`chart: 4 × 100 bars, production server render: ${render.wallMs.toFixed(3)} ms (frame 16 ms)`);
 console.log(`dataTable: 64 columns, production server render: ${tableRender.wallMs.toFixed(3)} ms (frame 16 ms)`);
 console.log(`meter and upload: production server render: ${controlsRender.wallMs.toFixed(3)} ms`);
+
+// Mount of the starter's largest Task-8 fixture in Chromium (production build), DOM beside React: recorded, not gated.
+const largest = tree("bench", {
+  id: "root",
+  kind: "stack",
+  props: {},
+  children: [
+    { id: "root/rich", kind: "richText", props: { text } },
+    { id: "root/chart", kind: "chart", props: { label: "Bound", type: "bar", labels, series } },
+    { id: "root/meter", kind: "meter", props: { label: "Storage", value: 70, low: 20, high: 80, optimum: 10 } },
+    uploadNode("root/upload"),
+  ],
+});
+assert(validator.validateTree(largest).ok, "largest Task-8 fixture is valid");
+const sheets = Object.values(styles()).join("\n");
+const server = await browserHost(new URL("./starter-content-client.tsx", import.meta.url).pathname, sheets, true);
+const browser = await chromium.launch({ headless: true });
+try {
+  const page = await browser.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(server.url.href);
+  await page.waitForFunction(() => !!window.starterContentBench);
+  const serialized = JSON.stringify(largest);
+  const samples = { react: [] as number[], dom: [] as number[] };
+  for (let round = 0; round < 3; round++)
+    for (const adapter of ["react", "dom"] as const) {
+      const result = await page.evaluate(([which, json]) => window.starterContentBench.measure(which, json, 10), [
+        adapter,
+        serialized,
+      ] as const);
+      if (round > 0) samples[adapter].push(...result);
+    }
+  assert.equal(errors.length, 0, errors.join("\n"));
+  const reactMount = median(samples.react);
+  const domMount = median(samples.dom);
+  metric("starter.mount.reactMs", reactMount);
+  metric("starter.mount.domMs", domMount);
+  console.log(
+    `largest fixture mount (chromium production): react ${reactMount.toFixed(3)} ms → dom ${domMount.toFixed(3)} ms (×${(domMount / reactMount).toFixed(2)})`,
+  );
+} finally {
+  await browser.close();
+  await server.stop(true);
+}

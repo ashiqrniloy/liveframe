@@ -2,22 +2,11 @@ import { type Implementation, type ImplementationProps, implement } from "@arnil
 import { parseDate } from "@internationalized/date";
 import { useContext, useEffect, useRef, useState } from "react";
 import * as Aria from "react-aria-components";
+import { byteSize, fillEnd, outsideOptimum, range, uploadHint } from "./shared.ts";
 import { DateField, Meter, Progress, Radio, RadioGroup, Slider, Upload } from "./ui.definitions.gen.ts";
 import { useValue } from "./use-value.ts";
 
-/**
- * The bounds a slider or progress bar draws with. A `maximum` at or below `minimum` cannot be checked by a schema, so it
- * collapses onto `minimum`, and the value is clamped into the range.
- */
-export function range(minimum = 0, maximum = 100, value?: number | null) {
-  const high = Math.max(minimum, maximum);
-  const clamped = value == null ? undefined : Math.min(high, Math.max(minimum, value));
-  return { minimum, maximum: high, value: clamped, empty: high === minimum };
-}
-
-/** The fill is the one geometry these controls compute: a position, never a colour (law 3). */
-const fillEnd = (minimum: number, maximum: number, value: number) =>
-  `${maximum > minimum ? 100 - ((value - minimum) / (maximum - minimum)) * 100 : 100}%`;
+export { byteSize, outsideOptimum, range, uploadHint };
 
 /** A calendar date for an ISO `YYYY-MM-DD` string, or null when it names no real day (such as `2026-02-30`). */
 export function calendarDate(value: string | null | undefined) {
@@ -27,43 +16,6 @@ export function calendarDate(value: string | null | undefined) {
   } catch {
     return null;
   }
-}
-
-/**
- * Whether a meter's value lies outside the region its `optimum` is in, as `<meter>` defines the regions: below `low`,
- * between `low` and `high`, above `high`. Without an `optimum`, or with neither bound, no value is out of it.
- */
-export function outsideOptimum(
-  value: number,
-  bounds: {
-    readonly low?: number | undefined;
-    readonly high?: number | undefined;
-    readonly optimum?: number | undefined;
-  },
-) {
-  const { low, high, optimum } = bounds;
-  if (optimum === undefined || (low === undefined && high === undefined)) return false;
-  const region = (n: number) => (low !== undefined && n < low ? 0 : high !== undefined && n > high ? 2 : 1);
-  return region(value) !== region(optimum);
-}
-
-/** A byte count as a person reads it: `512 B`, `2 KB`, `1.5 MB`, in powers of 1,024. */
-export function byteSize(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${Number(value.toFixed(value < 10 && unit > 0 ? 1 : 0))} ${units[unit]}`;
-}
-
-/** What an upload shows before a file is picked: the types it takes and the largest size, as its props give them. */
-export function uploadHint(accept: readonly string[] | undefined, maxBytes: number | undefined): string {
-  return [accept?.length ? `Accepts ${accept.join(", ")}` : "", maxBytes ? `Up to ${byteSize(maxBytes)}` : ""]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 /** One radio; `starter.ui@2` binds the same view to its narrowed definition. */
