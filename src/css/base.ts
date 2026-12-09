@@ -1,6 +1,6 @@
 import type { Result } from "../errors.ts";
 import { type Catalog, validateCatalog } from "../formats/catalog.ts";
-import { typographyVar } from "./names.ts";
+import { extensionVar, typographyVar } from "./names.ts";
 
 /** Generic surface defaults; app primitives own all per-kind structure. */
 export function baseCss(catalog: Catalog): Result<string> {
@@ -20,9 +20,22 @@ export function baseCss(catalog: Catalog): Result<string> {
   const typography = Object.entries(fields)
     .map(([property, field]) => `${property}:var(${typographyVar(role, field)})`)
     .join(";");
+  // The `--lf-` families the projection or a primitive reads where no sheet need set them start unset at the surface,
+  // so a page's custom property never inherits in, through the light DOM or a shadow host (spec §6.4). A theme or
+  // design-system sheet, coming after this one, sets its own on the same element.
+  const unset = [
+    "--lf-alpha",
+    "--lf-motion",
+    ...Object.keys(checked.value.vocabulary.extensions ?? {})
+      .sort()
+      .map(extensionVar),
+  ]
+    .map((name) => `${name}:initial`)
+    .join(";");
   return {
     ok: true,
     value: [
+      `:where([data-lf-ds]){${unset}}`,
       ":where([data-lf-ds]) *{box-sizing:border-box;margin:0;border:0 solid}",
       ":where([data-lf-ds]) :where(button,input,select,textarea){font:inherit}",
       `:where([data-lf-ds]).lf_surface{${typography}}`,

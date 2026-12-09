@@ -204,6 +204,17 @@ test("base_sheet_has_transparency_attribute_rule_once", () => {
   ).toHaveLength(2);
 });
 
+test("base_sheet_unsets_the_lf_families_no_sheet_need_set", async () => {
+  // A page's `--lf-alpha`, `--lf-motion` or extension value must not inherit into a surface, light DOM or shadow (spec §6.4).
+  const extended: Catalog = await Bun.file(
+    new URL("../../conformance/corpus/common/extensions-catalog.json", import.meta.url),
+  ).json();
+  expect(css(baseCss(extended))).toContain(
+    ":where([data-lf-ds]){--lf-alpha:initial;--lf-motion:initial;--lf-p-glow:initial;--lf-p-notch:initial;--lf-p-sheen:initial}",
+  );
+  expect(css(baseCss(catalog))).toContain(":where([data-lf-ds]){--lf-alpha:initial;--lf-motion:initial}");
+});
+
 test("colour_authority_holds", async () => {
   function check(sheet: string) {
     const forcedRanges = [...sheet.matchAll(/@media \(forced-colors:active\)\{/g)].map((match) => {

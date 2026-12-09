@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { stateSelectors } from "../css/design-system.ts";
-import { baseCss, designSystemCss, slotClass } from "../css/index.ts";
+import { baseCss, designSystemCss, registeredProperties, slotClass } from "../css/index.ts";
 import { recipeDeclarations } from "../css/recipe.ts";
 import type { RecipeKey } from "../formats/design-system.ts";
 import { recipeProperties } from "../formats/fixed.ts";
@@ -585,6 +585,8 @@ test("motion_projects_marker_enter_and_exit_rules", () => {
   });
   const lines = css.split("\n");
   expect(lines[0]).toBe('@property --lf-m{syntax:"*";inherits:false}');
+  // Shadow mode registers the same list with `CSS.registerProperty`, so the two cannot drift (spec §6.4).
+  expect(registeredProperties).toEqual([{ name: "--lf-m", syntax: "*", inherits: false }]);
   expect(lines[1]).toEndWith(";--lf-motion:1}");
   const text = `.${slotClass("text", "default", "root")}`;
   const button = `.${slotClass("button", "default", "root")}`;

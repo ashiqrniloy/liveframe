@@ -34,7 +34,14 @@ type Timings = { readonly mountMs: number[]; readonly patchMs: number[] };
  * sample is the mean over its revisions, timed as one span: one patch is below the coarse timers of WebKit and
  * Firefox (1 ms).
  */
-function measure(adapter: "react" | "dom", manifest: unknown, trees: readonly UiTree[], runs: number): Timings {
+function measure(
+  adapter: "react" | "dom" | "shadow",
+  manifest: unknown,
+  trees: readonly UiTree[],
+  runs: number,
+): Timings {
+  // Shadow mode adopts the page's own sheet text, constructed once by the renderer and shared by every run.
+  const sheets = [document.querySelector("style")?.textContent ?? ""];
   const validator = compileValidator({ catalog, capabilities, manifest });
   const mountMs: number[] = [];
   const patchMs: number[] = [];
@@ -73,6 +80,7 @@ function measure(adapter: "react" | "dom", manifest: unknown, trees: readonly Ui
         designSystem: identity,
         onIntent: () => {},
         fallback: () => Object.assign(document.createElement("p"), { textContent: "Unavailable" }),
+        ...(adapter === "shadow" ? { isolation: "shadow" as const, sheets } : {}),
       });
       surface.update(first);
       mountMs.push(performance.now() - started);
@@ -161,7 +169,7 @@ declare global {
   interface Window {
     domBench: {
       production: boolean;
-      measure(adapter: "react" | "dom", manifestJson: string, treesJson: string, runs: number): Timings;
+      measure(adapter: "react" | "dom" | "shadow", manifestJson: string, treesJson: string, runs: number): Timings;
       overlay(manifestJson: string, treeJson: string, runs: number, padding: number): Promise<Timings>;
       reorder(count: number, moves: number, runs: number): number[];
     };

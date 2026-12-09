@@ -9,9 +9,9 @@ let server: ReturnType<typeof Bun.serve>;
 let browser: Browser;
 let page: Page;
 
-async function open() {
+async function open(search = "") {
   page = await browser.newPage();
-  await page.goto(server.url.href);
+  await page.goto(server.url.href + search);
   await page.waitForFunction(() => !!window.dragTest);
 }
 beforeAll(async () => {
@@ -129,6 +129,29 @@ test("drag_source_reaches_only_accepting_targets_of_its_own_surface", async () =
   const after = await state();
   expect(after.over).toEqual([]);
   expect(after.transforms[3]).toBe("");
+});
+
+test("drag_and_drop_inside_a_shadow_root_stay_in_its_surface", async () => {
+  // Surface p draws in a shadow root, q in another, r in the light DOM (plan 052 Task 6).
+  await open("?shadow");
+  await page.locator('[id="p:root/list/a"]').focus();
+  await keys("Space", "ArrowDown", "Space");
+  expect((await take()).raised).toEqual([
+    { node: "p:root/list", event: "onReorder", value: { moved: "a", before: "c" } },
+  ]);
+  expect((await state()).focused).toBe("p:root/list/a");
+  // Only p's bin takes p's card, by keyboard or pointer; a target of another surface, shadowed or not, never does.
+  await page.locator('[id="p:root/card"]').focus();
+  await keys("Space", "ArrowDown");
+  expect((await state()).over).toEqual(["p:root/bin"]);
+  await keys("ArrowDown", "Escape");
+  for (const id of ["q:root/bin", "r:root/bin"]) {
+    await drag("p:root/card", await centre(id));
+    expect((await take()).raised).toEqual([]);
+  }
+  await drag("p:root/card", await centre("p:root/bin"));
+  expect((await take()).raised).toEqual([{ node: "p:root/bin", event: "onDrop", value: "t1" }]);
+  expect((await state()).over).toEqual([]);
 });
 
 test("escape_cancels_a_pointer_drag", async () => {

@@ -33,6 +33,16 @@ import { cssString, slotClass, valueVar } from "./names.ts";
 import { placeholderDeclarations, recipeDeclarations } from "./recipe.ts";
 import { responsiveRules } from "./style-props.ts";
 
+/**
+ * The custom properties the projection registers. A light-DOM sheet registers them with `@property`; a shadow tree
+ * ignores `@property`, so `/dom`'s shadow mode registers the same list with `CSS.registerProperty` (spec §6.4).
+ */
+export const registeredProperties: readonly Readonly<{ name: string; syntax: string; inherits: boolean }>[] =
+  Object.freeze([Object.freeze({ name: "--lf-m", syntax: "*", inherits: false })]);
+const propertyRules = registeredProperties.map(
+  ({ name, syntax, inherits }) => `@property ${name}{syntax:${cssString(syntax)};inherits:${inherits}}`,
+);
+
 export const stateSelectors = {
   rest: "",
   alternate: ":nth-child(even)",
@@ -634,11 +644,7 @@ export function designSystemCss(system: DesignSystem, context: DesignSystemConte
     const changed = tokenVariables(layer, vocabulary).filter((token, index) => token !== defaultTokens[index]);
     if (changed.length) densityVars.push(`${entry.scope}{${changed.join(";")}}`);
   }
-  const rules = [
-    ...(motion.used ? ['@property --lf-m{syntax:"*";inherits:false}'] : []),
-    `${scope}{${variables.join(";")}}`,
-    ...densityVars,
-  ];
+  const rules = [...(motion.used ? propertyRules : []), `${scope}{${variables.join(";")}}`, ...densityVars];
   const forced: string[] = [];
   const reduced: string[] = [];
   const declared = new Set([

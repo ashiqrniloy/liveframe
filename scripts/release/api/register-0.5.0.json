@@ -945,9 +945,9 @@
     "subpath": "./dom",
     "name": "MountOptions",
     "change": "widened",
-    "reason": "Optional `onNavigate(to, origin)` performs a widget's `navigate` with the app's router (LF-48). Optional `density` selects a declared name from `vocabulary.densities`, setting `data-lf-density` on wrapper and portal and throwing `RendererError` for an undeclared name (LF-45). Optional `resources` (the app's page fetcher for handle props) and `pageBytes` (LF-37). Optional `viewState` and `onViewState`; `set({ viewState })` reads a new map (LF-44). Optional `uploads`, the app's uploader (LF-49).",
+    "reason": "Optional `onNavigate(to, origin)` performs a widget's `navigate` with the app's router (LF-48). Optional `density` selects a declared name from `vocabulary.densities`, setting `data-lf-density` on wrapper and portal and throwing `RendererError` for an undeclared name (LF-45). Optional `resources` (the app's page fetcher for handle props) and `pageBytes` (LF-37). Optional `viewState` and `onViewState`; `set({ viewState })` reads a new map (LF-44). Optional `uploads`, the app's uploader (LF-49). Optional `isolation: \"none\" | \"shadow\"` and `sheets`: shadow mode draws in an open shadow root that adopts `sheets`, so page CSS does not reach the surface and no sheet enters the document; `set` takes neither `validator` nor `isolation` (LF-40).",
     "hostAction": "None.",
-    "task": "047 T6, 048 T4, 051 T4, 051 T5, 051 T6"
+    "task": "047 T6, 048 T4, 051 T4, 051 T5, 051 T6, 052 T6"
   },
   {
     "subpath": "./sdk",
@@ -1633,5 +1633,21 @@
     "reason": "The options of `dropTarget` (LF-47); re-exported from `/dom`.",
     "hostAction": "None.",
     "task": "052 T5"
+  },
+  {
+    "subpath": "./css",
+    "name": "registeredProperties",
+    "change": "added",
+    "reason": "The custom properties the projection registers with `@property` (today `--lf-m`); `/dom`'s shadow mode registers the same list with `CSS.registerProperty`, because a shadow tree ignores `@property` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T6"
+  },
+  {
+    "subpath": "./dom",
+    "name": "DomSurface",
+    "change": "widened",
+    "reason": "`set(partial)` takes every `MountOptions` field but `validator` and the new `isolation`, which is fixed at mount; so it accepts the new `sheets`, which a shadow-mode surface adopts (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T6"
   }
 ]

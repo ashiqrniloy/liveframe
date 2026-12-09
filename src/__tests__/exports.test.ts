@@ -75,6 +75,7 @@ test("css_exports_are_pinned", () => {
     "colourVar",
     "designSystemCss",
     "extensionVar",
+    "registeredProperties",
     "slotClass",
     "styleDeclarations",
     "surfaceAttributes",

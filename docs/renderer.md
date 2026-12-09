@@ -1325,13 +1325,13 @@ surface.set({ theme: dark }); // runs the switching sequence on the wrapper and 
 
 `mount(container, options)` appends a wrapper and a sibling portal container, both carrying the scope attributes.
 It takes `/react`'s options: `validator`, `theme`, `designSystem`, `transparency`, `density`, `onIntent`, `confirm`,
-`onEvent`, `limits`, `fallback`, `invalid` and `focusContinuity`, plus host-only `wrapperClass` and `portalClass`.
-`fallback` is a function that returns a new element each call. It returns:
+`onEvent`, `limits`, `fallback`, `invalid` and `focusContinuity`, plus host-only `wrapperClass` and `portalClass`,
+and `isolation` with `sheets` (below). `fallback` is a function that returns a new element each call. It returns:
 
 - `update(tree)`, which validates the arrival through the core and draws before it returns. An invalid arrival
   draws only `fallback()`, or keeps the last tree with `data-lf-stale` and `aria-busy` under `invalid:
   "keep-last"`. A lower revision of the same surface is ignored; a different `surfaceId` replaces the surface.
-- `set(partial)`, which changes any option but `validator`. A new theme, design system, transparency or density runs the
+- `set(partial)`, which changes any option but `validator` and `isolation`. A new theme, design system, transparency or density runs the
   switching sequence of spec §6.4 on the wrapper and the portal together, and plays no motion. Passing an undeclared
   `density` to `mount` or `set` throws `RendererError`.
 - `dispose()`, which disposes every drawn node and removes both containers.
@@ -1345,6 +1345,34 @@ The rest of this guide holds for `/dom` as it does for `/react`:
 - Local state, `setLocal`, compound `local` writes and `fromLocal` are applied in the core; `onIntent` receives
   complete intents only. An `add`, `remove` or `toggle` write is resolved to the next whole array before it is
   checked, so an `add` past `maxItems` is `emit-rejected` (`invalid-local`) and changes nothing.
+
+### Keep the page's CSS out
+
+A surface on someone else's page meets their CSS: a universal reset, `div { display: none !important }`, a font
+on `body`. Mount it in shadow mode and pass the sheets the surface needs:
+
+```ts
+const surface = mount(app, {
+  ...options,
+  isolation: "shadow",
+  sheets: [base, primitiveCss, themeSheet, designSystemSheet], // CSS text or constructed CSSStyleSheets
+});
+```
+
+`mount` attaches an open shadow root to `app` and draws the wrapper and the portal inside it. The root adopts an
+isolation sheet, `:host{all:initial!important;display:block!important}`, then `sheets` in order; text is built
+into a constructed sheet once per renderer and shared by every surface. Nothing is added to the document, so do
+not also insert these sheets there. Page selectors cannot match inside the root, and an `!important` rule in the
+shadow tree beats the page's, so neither page rules nor inherited page typography and colour reach the surface.
+Focus continuity, the focus mark, motion, shortcuts, overlays and the drag helpers all work inside the root:
+they look elements up through the wrapper's root node, never the document.
+
+Isolation is fixed at mount; `set({ sheets })` adopts a new list, for example after loading another design
+system. Four things still cross the boundary, by design: `rem` follows the page's root font size (a user's
+font-size preference), fonts must be loaded by `@font-face` in the document, `dir` inherits from the page, and
+`--lf-m` is registered for the whole document with `CSS.registerProperty`, because a shadow tree ignores
+`@property`. Nested surfaces are not isolated from each other. A closed shadow root is not offered: it would
+stop conformance drivers and assistive-technology tooling, and protects nothing against page script.
 
 ### Wrap it in a custom element
 

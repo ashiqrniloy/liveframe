@@ -103,6 +103,29 @@ and `/dom` implementations that apply `style` through `element.style` write
 through the CSSOM, which `style-src-attr` does not govern, while a hydrated
 surface keeps its blocked server attributes.
 
+## Isolate a surface from the page
+
+A surface drawn with `/dom`'s `mount(container, { isolation: "shadow", sheets })` lives in an open shadow root
+that adopts `sheets` (base, primitives, themes, design systems, in that order) after one isolation sheet,
+`:host{all:initial!important;display:block!important}`. Page selectors, `!important` resets and inherited page
+typography do not reach it, and none of its sheets enter the document. The sheets are unchanged: every rule
+hangs off `[data-lf-ds]` or `[data-lf-portal]`, which match inside the root as they do outside
+([renderer guide](renderer.md#keep-the-pages-css-out)).
+
+The base sheet sets `--lf-alpha`, `--lf-motion` and each declared extension variable to `initial` on the scope
+elements, in both modes, so a page's `--lf-*` value does not inherit into a surface; the theme, design-system
+and responsive rules set the other families where they are read. The limits are these:
+
+- `rem` resolves against the page's root font size, inside a shadow root too. That is how a user's font-size
+  preference reaches the surface; a design system that must ignore the page's size uses `px`.
+- `@font-face` is ignored inside a shadow tree: load fonts in the document.
+- `dir` inherits from the page, as the spec expects.
+- `@property` is ignored inside a shadow tree, so shadow mode registers `registeredProperties` from `/css`
+  (`--lf-m`) for the whole document with `CSS.registerProperty`.
+
+There is no `@scope` mode: `@scope` is outside the Baseline 2024 floor, and a light-DOM reset cannot stop a page
+rule marked `!important`. Inline style attributes and the CSP rules above are unchanged by isolation.
+
 ## Two catalog majors on one page
 
 A design system is compiled for one catalog, so generate each major's sheets from

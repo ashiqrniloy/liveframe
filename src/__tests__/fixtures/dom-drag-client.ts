@@ -46,7 +46,18 @@ source.tabIndex = 0;
 const bin = element("div", "p:root/bin", "Bin");
 const notes = element("div", "p:root/notes", "Notes");
 const other = element("div", "q:root/bin", "Other surface's bin");
-document.body.append(list, source, bin, notes, other);
+/** With `?shadow`, `p` and `q` each draw in their own open shadow root, and a third surface `r` in the light DOM. */
+const shadowed = location.search === "?shadow";
+const light = element("div", "r:root/bin", "Light surface's bin");
+if (shadowed) {
+  const shadow = (...children: HTMLElement[]) => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.attachShadow({ mode: "open" }).append(...children);
+  };
+  shadow(list, source, bin, notes);
+  shadow(other);
+  document.body.append(light);
+} else document.body.append(list, source, bin, notes, other);
 
 const stops = {
   list: reorderable(list, {
@@ -65,6 +76,11 @@ const stops = {
   other: dropTarget(other, {
     node: stub("q:root/bin", { drop: { event: "onDrop", accepts: ["task"], offers: ["t1"] } }),
   }),
+  light: shadowed
+    ? dropTarget(light, {
+        node: stub("r:root/bin", { drop: { event: "onDrop", accepts: ["task"], offers: ["t1"] } }),
+      })
+    : () => {},
 };
 
 declare global {
@@ -89,9 +105,9 @@ window.dragTest = {
     return taken;
   },
   state() {
-    const all = [...items, source, bin, notes, other];
+    const all = [...items, source, bin, notes, other, light];
     return {
-      focused: document.activeElement?.id,
+      focused: (document.activeElement?.shadowRoot?.activeElement ?? document.activeElement)?.id,
       lifted: all.filter((e) => e.hasAttribute("data-drag-lifted")).map((e) => e.id),
       over: all.filter((e) => e.hasAttribute("data-drag-over")).map((e) => e.id),
       transforms: [...items, source].map((e) => e.style.transform),

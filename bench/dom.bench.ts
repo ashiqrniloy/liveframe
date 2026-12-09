@@ -64,10 +64,11 @@ try {
       const samples = {
         react: { mountMs: [] as number[], patchMs: [] as number[] },
         dom: { mountMs: [] as number[], patchMs: [] as number[] },
+        shadow: { mountMs: [] as number[], patchMs: [] as number[] },
       };
       // A warm-up round each, then alternating rounds so drift on a busy host lands on both sides.
       for (let round = 0; round < 3; round++)
-        for (const adapter of ["react", "dom"] as const) {
+        for (const adapter of ["react", "dom", "shadow"] as const) {
           const result = await page.evaluate(
             ([adapter, manifest, trees, runs]) => window.domBench.measure(adapter, manifest, trees, runs),
             [adapter, manifestJson, treesJson, MOUNT_RUNS] as const,
@@ -96,6 +97,28 @@ try {
           );
       }
       console.log(`${name} (${production ? "production" : "development"}), agent-home: ${line.join("; ")}`);
+      // Shadow isolation (plan 052 Task 6, design question 15): the same surface in an open shadow root with adopted
+      // sheets costs at most 1.10× the unisolated mount and 1.05× its update, gated as the adapter ratio is.
+      const shadowLine: string[] = [];
+      for (const [measure, threshold] of [
+        ["mountMs", 1.1],
+        ["patchMs", 1.05],
+      ] as const) {
+        const shadow = median(samples.shadow[measure]);
+        const ratio = bootstrap(pairedRatios(samples.dom[measure], samples.shadow[measure]));
+        metric(`dom.${name}.shadow.${measure}`, shadow);
+        metric(`dom.${name}.shadowRatio.${measure}`, ratio.median);
+        shadowLine.push(
+          `${measure} ${shadow.toFixed(3)} (×${ratio.median.toFixed(2)}, 95% ${ratio.low.toFixed(2)}–${ratio.high.toFixed(2)})`,
+        );
+        if (name === "chromium" && production)
+          budget(
+            verdict(ratio, threshold) !== "fail",
+            `shadow ${measure} exceeds ×${threshold} the unisolated row: ×${ratio.median.toFixed(2)} (95% ${ratio.low.toFixed(2)}–${ratio.high.toFixed(2)})`,
+            "ratio",
+          );
+      }
+      console.log(`${name}, shadow isolation: ${shadowLine.join("; ")}`);
       // `openOverlay` (plan 048 Task 10): inertness touches the portal's siblings only, so open and close cost the
       // same on a page with 5,000 more elements outside the surface. Recorded, not gated.
       const overlayLine: string[] = [];

@@ -1,6 +1,6 @@
 // The plain DOM adapter (spec §11): maps the surface core's node contexts to elements with no framework. Every rule
 // before drawing is the core's; this module only creates, updates, places and disposes elements.
-import { surfaceAttributes } from "../css/index.ts";
+import { registeredProperties, surfaceAttributes } from "../css/index.ts";
 import type { Result } from "../errors.ts";
 import type { CompiledValidator, Intent, IntentOrigin, Json, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createSurfaceCore } from "../surface/core.ts";
@@ -16,9 +16,9 @@ import type {
 import { type CatalogBinding, checkRegistries, refusal, refusedCore, resolveDensity } from "../surface/registry.ts";
 import { observeBreakpoints } from "./breakpoints.ts";
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
-import { listenShortcuts } from "./keys.ts";
 import { type DomImplementation, type DomItem, domBinding } from "./implement.ts";
 import { randomIntentId } from "./intent-id.ts";
+import { listenShortcuts } from "./keys.ts";
 import { liveRegions } from "./live.ts";
 import { createMotion, type Motion } from "./motion.ts";
 import { disposeOverlays } from "./overlay.ts";
@@ -82,13 +82,24 @@ export type MountOptions = {
   /** Host-only classes added to the wrapper and the portal container. */
   readonly wrapperClass?: string;
   readonly portalClass?: string;
+  /**
+   * Where the surface is drawn (spec §6.4), fixed at mount: `"none"` (default) draws into `container`, styled by the
+   * sheets the app put in the document; `"shadow"` draws into an open shadow root on `container`, styled only by
+   * `sheets`, so page styles do not reach the surface and no surface sheet enters the document.
+   */
+  readonly isolation?: "none" | "shadow";
+  /**
+   * The sheets a shadow-mode surface adopts, in cascade order (base, primitives, themes, design systems). CSS text is
+   * constructed once per renderer and document and shared by every surface. Ignored with `"none"`.
+   */
+  readonly sheets?: readonly (string | CSSStyleSheet)[];
 };
 
 export type DomSurface = {
   /** Validates an arrival through the core and draws the result before returning. */
   update(tree: unknown): Result<SurfaceSnapshot>;
   /** Changes options; a new theme, design system, transparency or density runs the switching sequence (spec §6.4). */
-  set(partial: Partial<Omit<MountOptions, "validator">>): void;
+  set(partial: Partial<Omit<MountOptions, "validator" | "isolation">>): void;
   /** Detaches the core, disposes every drawn node and removes the wrapper and the portal container. */
   dispose(): void;
 };
@@ -120,6 +131,29 @@ function cssStyle(context: NodeContext): Readonly<Record<string, string>> {
 let mounted = 0;
 
 /**
+ * Resets inherited properties on the shadow host. An `!important` declaration in the shadow tree wins over the page's,
+ * so a page rule on the host (`div{display:none!important}`) cannot reach it or, by inheritance, the surface.
+ */
+const ISOLATION = ":host{all:initial!important;display:block!important}";
+/** Shadow roots this module attached, so a re-mount on the same container reuses its own and no one else's. */
+const shadows = new WeakMap<Element, ShadowRoot>();
+/** Documents whose registered properties are in place (spec §6.4): `@property` is ignored in a shadow tree. */
+const registered = new WeakSet<Document>();
+
+function registerProperties(document: Document): void {
+  const css = document.defaultView?.CSS;
+  if (registered.has(document) || !css?.registerProperty) return;
+  registered.add(document);
+  for (const property of registeredProperties)
+    try {
+      css.registerProperty(property);
+    } catch (error) {
+      // Already registered by another surface or the app, with the same descriptor.
+      if ((error as { name?: unknown } | null)?.name !== "InvalidModificationError") throw error;
+    }
+}
+
+/**
  * Binds DOM implementations to one catalog (`{ catalog, implementations }`) or to several (`{ catalogs }`), each
  * checked as `createRenderer` checks them. A mounted surface uses the catalog its `validator` was compiled with.
  */
@@ -127,6 +161,33 @@ export function createDomRenderer(
   options: CatalogBinding<DomImplementation> | { readonly catalogs: readonly CatalogBinding<DomImplementation>[] },
 ) {
   const registries = checkRegistries(options, (implementation) => implementation[domBinding].definition);
+  /** Constructed sheets by document and CSS text: a sheet is adopted only in the document that built it. */
+  const constructed = new WeakMap<Document, Map<string, CSSStyleSheet>>();
+  function sheet(document: Document, text: string): CSSStyleSheet {
+    let built = constructed.get(document);
+    if (!built) {
+      built = new Map();
+      constructed.set(document, built);
+    }
+    let found = built.get(text);
+    if (!found) {
+      const view = document.defaultView;
+      if (!view) throw new Error("Shadow isolation needs a document with a window");
+      found = new view.CSSStyleSheet();
+      found.replaceSync(text);
+      built.set(text, found);
+    }
+    return found;
+  }
+  /** The open shadow root a shadow-mode surface draws in, attached once per container. */
+  function shadowOf(container: Element): ShadowRoot {
+    let root = shadows.get(container);
+    if (!root) {
+      root = container.attachShadow({ mode: "open" });
+      shadows.set(container, root);
+    }
+    return root;
+  }
   // Used only to scope the surface before any tree has been accepted.
   const emptyTree: UiTree = {
     format: "liveframe/1",
@@ -184,10 +245,24 @@ export function createDomRenderer(
       : refusedCore(refusal(validator), () => options.onEvent);
     const registry: ReadonlyMap<string, DomImplementation> = found?.registry ?? new Map();
 
+    const shadow = options.isolation === "shadow" ? shadowOf(container) : undefined;
+    /** Adopts the isolation sheet and the app's sheets, in that order. */
+    function adopt(sheets: MountOptions["sheets"]): void {
+      if (!shadow) return;
+      shadow.adoptedStyleSheets = [
+        sheet(document, ISOLATION),
+        ...(sheets ?? []).map((entry) => (typeof entry === "string" ? sheet(document, entry) : entry)),
+      ];
+    }
+    if (shadow) {
+      registerProperties(document);
+      adopt(options.sheets);
+    }
+
     const wrapper = document.createElement("div");
     const portal = document.createElement("div");
     portal.setAttribute("data-lf-portal", "");
-    container.append(wrapper, portal);
+    (shadow ?? container).append(wrapper, portal);
 
     let drawnTree: UiTree | undefined;
     let applied = "";
@@ -440,6 +515,7 @@ export function createDomRenderer(
         )
           switchScope();
         else scope();
+        if (options.sheets !== before.sheets) adopt(options.sheets);
         // A new view-state map redraws the nodes whose value changed.
         if (options.viewState !== before.viewState) core.readViewState();
         // A changed `invalid` mode changes what a rejected arrival draws: draw the current snapshot again.

@@ -10,6 +10,16 @@ import type { SurfaceEvent } from "../surface/index.ts";
 export type FocusScope = readonly (Element | null)[];
 
 /**
+ * The document or shadow root the surface is drawn in. Every lookup of the focused element or of an element by id
+ * goes through it, so a surface mounted in a shadow root finds its own elements (spec §6.4, §11). Undefined while the
+ * surface is not connected.
+ */
+export function rootOf(scope: FocusScope): Document | ShadowRoot | undefined {
+  const root = scope.find(Boolean)?.getRootNode();
+  return root && "activeElement" in root ? (root as Document | ShadowRoot) : undefined;
+}
+
+/**
  * Sequential focus navigation order (HTML, "tabindex processing"): the elements a Tab key may reach.
  * The snapshot only collects what matches inside the surface; whether a candidate is reachable
  * (not disabled, inert, hidden or unrendered) is checked after the update, on the rare path where
@@ -43,6 +53,8 @@ const isHTMLElement = (element: Element | null | undefined): element is HTMLElem
   !!element && "focus" in element && "tabIndex" in element;
 
 export type FocusSnapshot = {
+  /** The root the surface is drawn in, read before the update can disconnect `focused`. */
+  readonly root: Document | ShadowRoot;
   readonly focused: HTMLElement;
   /** The focused text control's selection, put back when a move blurred it. */
   readonly selection: readonly [number, number] | undefined;
@@ -57,9 +69,10 @@ export type FocusSnapshot = {
  */
 export function focusSnapshot(
   scope: FocusScope,
-  focused: Element | null | undefined = scope.find(Boolean)?.ownerDocument.activeElement,
+  focused: Element | null | undefined = rootOf(scope)?.activeElement,
 ): FocusSnapshot | null {
-  if (!isHTMLElement(focused)) return null;
+  const root = rootOf(scope);
+  if (!root || !isHTMLElement(focused)) return null;
   if (!scope.some((element) => element?.contains(focused))) return null;
   // The wrapper precedes the portal container, so concatenation keeps document order.
   const order = scope.flatMap((root) => [...(root?.querySelectorAll<HTMLElement>(tabbableSelector) ?? [])]);
@@ -79,7 +92,7 @@ export function focusSnapshot(
   } catch {
     // An input type without a selection.
   }
-  return { focused, selection, after, before };
+  return { root, focused, selection, after, before };
 }
 
 /**
@@ -90,14 +103,15 @@ export function focusSnapshot(
  */
 export function restoreFocus(snapshot: FocusSnapshot | null, wrapper: HTMLElement | null): void {
   if (!snapshot) return;
-  const { focused } = snapshot;
+  const { root, focused } = snapshot;
+  // The document's focus: inside a shadow root it is the host while focus stays there, and the body once it is lost.
   const document = focused.ownerDocument;
   const active = document.activeElement;
   if (active && active !== document.body) return;
   if (focused.isConnected) {
     focused.focus({ preventScroll: true });
     const [start, end] = snapshot.selection ?? [];
-    if (start !== undefined && end !== undefined && document.activeElement === focused)
+    if (start !== undefined && end !== undefined && root.activeElement === focused)
       try {
         (focused as HTMLInputElement).setSelectionRange(start, end);
       } catch {
@@ -138,14 +152,14 @@ export function moveFocus(
   scope: FocusScope,
   onEvent: ((event: SurfaceEvent) => unknown) | undefined,
 ): void {
-  const document = scope.find(Boolean)?.ownerDocument;
-  const target = document?.getElementById(`${domIdPrefix}:${nodeId}`);
+  const root = rootOf(scope);
+  const target = root?.getElementById(`${domIdPrefix}:${nodeId}`);
   if (!isHTMLElement(target) || !scope.some((root) => root?.contains(target))) {
     notifyHost(onEvent, { type: "focus-missed", nodeId, reason: "no-element" });
     return;
   }
   target.focus({ preventScroll: false });
-  const active = target.ownerDocument.activeElement;
+  const active = root?.activeElement ?? null;
   if (active !== target && !target.contains(active))
     notifyHost(onEvent, { type: "focus-missed", nodeId, reason: "not-focusable" });
 }

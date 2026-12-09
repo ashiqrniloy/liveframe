@@ -1,5 +1,5 @@
 export { baseCss } from "./base.ts";
-export { designSystemCss } from "./design-system.ts";
+export { designSystemCss, registeredProperties } from "./design-system.ts";
 export { colourVar, extensionVar, slotClass, valueVar } from "./names.ts";
 export { styleDeclarations } from "./style-props.ts";
 export { surfaceAttributes } from "./surface.ts";

@@ -11,6 +11,7 @@
  *
  * Framework-free and internal: `/react` calls it around its commit, and `/dom` around its own mutation.
  */
+import { rootOf } from "./focus.ts";
 
 /** The part of a core node context this module reads. `NodeContext` satisfies it. */
 export type MotionNode = {
@@ -72,7 +73,7 @@ const STAY = "data-lf-stay";
 
 /** The element of a `domId`, only when it lies inside this surface. */
 function find(domId: string, scope: MotionScope): HTMLElement | undefined {
-  const element = scope.find(Boolean)?.ownerDocument.getElementById(domId);
+  const element = rootOf(scope)?.getElementById(domId);
   return element && "style" in element && scope.some((root) => root?.contains(element))
     ? (element as HTMLElement)
     : undefined;

@@ -49,7 +49,8 @@ const keyframed: DesignSystem = {
     "text.default.root.pending": { animation: "working" },
   },
 };
-const sheets = [
+/** Base, the motion and keyframed systems, both themes and certified, for the proof catalog. */
+export const sheets = [
   css(baseCss(catalog)),
   css(designSystemCss(motion, { catalog, registry: {} })),
   css(designSystemCss(keyframed, { catalog, registry: {} })),
