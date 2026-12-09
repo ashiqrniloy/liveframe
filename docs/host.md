@@ -208,6 +208,11 @@ does not trust it:
 - **Then the usual checks.** The value is an argument like any other: the capability's `args` schema and
   your `authorize` and `dispatch` still decide what the action does with it.
 
+A reorder is checked the same way. When the origin event has the reorder role and the intent forwards its
+`{ moved, before }`, `moved` must be the key of a direct child of the origin node in the served tree and
+`before` `""` or the key of a different child; anything else is `invalid-prop` at the value's pointer. A gated
+child counts. Apply the move to your own order: put `moved` before `before`, or last.
+
 ## Bind state to the URL
 
 A link can open a widget's view, such as a tab, a filter or a page, when its manifest lists those state

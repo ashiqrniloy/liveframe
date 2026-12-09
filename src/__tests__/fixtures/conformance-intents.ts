@@ -12,6 +12,7 @@ import {
   selectionSchema,
   str,
 } from "../../index.ts";
+import { reorderCarries } from "../../formats/drag.ts";
 import { capabilities, catalog as formCatalog, manifest as formManifest } from "./object-events.ts";
 
 /** The action the capabilities mark `confirm: true`; the `ungated` subject posts it anyway. */
@@ -75,6 +76,12 @@ export function withPagedList<S extends { recipes: Record<string, unknown> }>(sy
   return { ...system, recipes: { ...system.recipes, ...Object.fromEntries(copied) } };
 }
 
+/** The drag fixtures' events, and the actions they bind: a move of one task, and filing a dropped task. */
+const reorderEvent = { carries: reorderCarries, description: "A child moved.", role: "reorder" } as const;
+const dropEvent = { carries: "string", description: "A task was dropped here.", role: "drop" } as const;
+export const moveAction = "tasks.move";
+export const fileAction = "tasks.file";
+
 /** `textField.onCommit` waits this long; the fixture's commits come far faster than that. */
 const debounceMs = 500;
 
@@ -89,6 +96,11 @@ export function conformanceCatalog(rated = true): Catalog {
     definitions: [
       ...formCatalog.definitions.map((definition: Definition): Definition => {
         const commit = definition.events.onCommit;
+        // The drag fixtures: a stack reorders its children, a text is a drag source and a box a drop target.
+        if (definition.kind === "stack")
+          return { ...definition, events: { ...definition.events, onReorder: reorderEvent } };
+        if (definition.kind === "text") return { ...definition, draggable: true };
+        if (definition.kind === "box") return { ...definition, events: { ...definition.events, onDrop: dropEvent } };
         if (definition.kind === "button")
           return { ...definition, events: { ...definition.events, onSelectionChange: selection } };
         return rated && definition.kind === "textField" && commit
@@ -123,6 +135,11 @@ export const conformanceCapabilities: Capabilities = {
       description: "Export a collection of tasks.",
       args: obj({ rows: handle({ resource: "collection", of: rowsResource }) }),
     },
+    [moveAction]: {
+      description: "Move a task before another, or to the end.",
+      args: obj({ moved: str({ maxLength: 128 }), before: str({ maxLength: 128 }) }),
+    },
+    [fileAction]: { description: "File a dropped task.", args: obj({ id: str({ maxLength: 80 }) }) },
     [attachAction]: {
       description: "Attach an uploaded file to a task.",
       args: obj({ file: handle({ resource: "file", of: attachmentsResource }) }),
@@ -135,7 +152,7 @@ export const conformanceCapabilities: Capabilities = {
 export const manifest = {
   ...formManifest,
   navigate: true as const,
-  actions: [...formManifest.actions, removeAction, archiveAction, exportAction, attachAction],
+  actions: [...formManifest.actions, removeAction, archiveAction, exportAction, attachAction, moveAction, fileAction],
   local: obj({ open: bool(), title: str({ maxLength: 80 }), picked }),
   initialLocal: { open: false, title: "", picked: { mode: "include", keys: [] } },
 };

@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "../common/reorder-proof-catalog.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

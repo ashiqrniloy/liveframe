@@ -64,6 +64,18 @@ const checked = validateCapabilities({
         required: ["rows", "selection"],
       },
     },
+    "app.move": {
+      description: "Move a task before another, or to the end.",
+      args: {
+        ...empty,
+        properties: { moved: { type: "string", maxLength: 128 }, before: { type: "string", maxLength: 128 } },
+        required: ["moved", "before"],
+      },
+    },
+    "app.file": {
+      description: "File a dropped task.",
+      args: { ...empty, properties: { id: { type: "string", maxLength: 64 } }, required: ["id"] },
+    },
     "app.attach": {
       description: "Attach an uploaded file.",
       args: {
@@ -87,7 +99,7 @@ export const manifest = {
   context: empty,
   initialState: {},
   sources: {},
-  actions: ["app.notify", "app.archive", "app.attach"],
+  actions: ["app.notify", "app.archive", "app.attach", "app.move", "app.file"],
   state: {
     ...empty,
     properties: {

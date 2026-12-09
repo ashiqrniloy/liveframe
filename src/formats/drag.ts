@@ -46,3 +46,53 @@ export function isDragValue(value: unknown): value is DragValue {
   if (typeof value === "string") return codePointsWithin(value, MAX_DRAG_VALUE);
   return typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
 }
+
+/** The longest child key a reorder names, in characters: a node id's bound. */
+export const MAX_CHILD_KEY = 128;
+
+/** The one `carries` a reorder event declares (spec §5): the moved child's key and the key it now precedes. */
+export const reorderCarries = {
+  object: {
+    type: "object",
+    properties: {
+      moved: { type: "string", maxLength: MAX_CHILD_KEY },
+      before: { type: "string", maxLength: MAX_CHILD_KEY },
+    },
+    required: ["moved", "before"],
+    additionalProperties: false,
+  },
+} as const;
+
+/** What a reorder event carries: child keys, `before` empty when the child moves to the end (spec §5). */
+export type Reorder = { readonly moved: string; readonly before: string };
+
+/**
+ * A child's key (spec §9): the last segment of its id, decoded. Undefined for `root` or a segment that does not
+ * decode.
+ */
+export function childKey(id: string): string | undefined {
+  const slash = id.lastIndexOf("/");
+  if (slash < 0) return undefined;
+  try {
+    return decodeURIComponent(id.slice(slash + 1));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether `value` is a reorder of the children whose ids `children` yields (spec §8): `moved` is one child's key, and
+ * `before` is empty or the key of a different child.
+ */
+export function reorders(value: unknown, children: Iterable<{ readonly id: string }>): value is Reorder {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const { moved, before } = value as Record<string, unknown>;
+  if (typeof moved !== "string" || typeof before !== "string" || moved === before) return false;
+  let found = 0;
+  for (const child of children) {
+    const key = childKey(child.id);
+    if (key === moved) found |= 1;
+    else if (key === before) found |= 2;
+  }
+  return found === (before === "" ? 1 : 3);
+}

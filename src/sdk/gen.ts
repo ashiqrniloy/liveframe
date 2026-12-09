@@ -1663,7 +1663,7 @@ function digestKind(d: Catalog["definitions"][number]): string[] {
   const children =
     typeof d.children === "string" ? d.children : d.children.map((c) => `${c.kind} ${c.min}..${c.max}`).join(", ");
   const events = sortedEntries(d.events).map(
-    ([name, event]) => `${name}(${digestCarries(event.carries)})${event.role === "drop" ? " [drop]" : ""}`,
+    ([name, event]) => `${name}(${digestCarries(event.carries)})${event.role ? ` [${event.role}]` : ""}`,
   );
   const axes = sortedEntries(d.axes ?? {}).map(([name, axis]) => `${name} (default ${axis.default})`);
   const props = digestProps(d.props, d.refProps);

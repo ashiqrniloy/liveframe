@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { domImplementations, PROPS_ATTRIBUTE } from "../src/__tests__/fixtures/dom-renderer.ts";
 import { catalog } from "../src/__tests__/fixtures/react-surface.tsx";
 import capabilities from "../src/__tests__/fixtures/widgets/capabilities.json" with { type: "json" };
-import { createDomRenderer, openOverlay } from "../src/dom/index.ts";
+import { createDomRenderer, openOverlay, reorderable } from "../src/dom/index.ts";
 import { compileValidator, type UiTree } from "../src/index.ts";
 import { createRenderer, implement } from "../src/react/index.ts";
 
@@ -127,12 +127,43 @@ async function overlay(manifest: unknown, tree: UiTree, runs: number, padding: n
   return { mountMs: openMs, patchMs: closeMs };
 }
 
+/**
+ * The reorder helper's cost per keyboard move over `count` items (plan 052 Task 5): one lift, then each arrow key moves
+ * the lifted item one slot, which re-reads no layout and sets one transform per item. Escape ends each run.
+ */
+function reorder(count: number, moves: number, runs: number): number[] {
+  const list = document.createElement("div");
+  const items = Array.from({ length: count }, (_, i) => {
+    const item = Object.assign(document.createElement("div"), { tabIndex: 0, textContent: `Item ${i}` });
+    item.style.height = "24px";
+    return { key: String(i), element: item };
+  });
+  list.append(...items.map((item) => item.element));
+  document.body.append(list);
+  const node = { domId: "bench:root/list", emit: () => undefined, announce: () => {} };
+  const stop = reorderable(list, { node, event: "onReorder", items: () => items, describe: () => undefined });
+  const press = (key: string) =>
+    items[0]?.element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const perMove: number[] = [];
+  for (let run = 0; run < runs; run++) {
+    press(" ");
+    const started = performance.now();
+    for (let move = 0; move < moves; move++) press("ArrowDown");
+    perMove.push((performance.now() - started) / moves);
+    press("Escape");
+  }
+  stop();
+  list.remove();
+  return perMove;
+}
+
 declare global {
   interface Window {
     domBench: {
       production: boolean;
       measure(adapter: "react" | "dom", manifestJson: string, treesJson: string, runs: number): Timings;
       overlay(manifestJson: string, treeJson: string, runs: number, padding: number): Promise<Timings>;
+      reorder(count: number, moves: number, runs: number): number[];
     };
   }
 }
@@ -143,4 +174,5 @@ window.domBench = {
     measure(adapter, JSON.parse(manifestJson), JSON.parse(treesJson), runs),
   overlay: (manifestJson, treeJson, runs, padding) =>
     overlay(JSON.parse(manifestJson), JSON.parse(treeJson), runs, padding),
+  reorder,
 };

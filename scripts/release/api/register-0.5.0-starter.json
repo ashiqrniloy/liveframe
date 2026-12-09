@@ -3,9 +3,9 @@
     "subpath": ".",
     "name": "catalogV2",
     "change": "added",
-    "reason": "The `starter.ui@2` catalog: `image.src` is relative-only; `starter.ui@1` is unchanged (LF-20). `radio`, `tableRow` and `tableCell` declare `parents` (`radioGroup`, `table`, `tableRow`), so a stray one is `invalid-children` (backlog \"Let definitions declare their parent kinds\"). `vocabulary.icons` declares the eleven names the starter's glyphs draw, and `icon.name`, `button.icon` and `menuItem.icon` take only those, so an unknown name is `invalid-prop` instead of a `◇` placeholder (LF-51, backlog G26).",
+    "reason": "The `starter.ui@2` catalog: `image.src` is relative-only; `starter.ui@1` is unchanged (LF-20). `radio`, `tableRow` and `tableCell` declare `parents` (`radioGroup`, `table`, `tableRow`), so a stray one is `invalid-children` (backlog \"Let definitions declare their parent kinds\"). `vocabulary.icons` declares the eleven names the starter's glyphs draw, and `icon.name`, `button.icon` and `menuItem.icon` take only those, so an unknown name is `invalid-prop` instead of a `◇` placeholder (LF-51, backlog G26). `stack` gains `onReorder` and `box` `onDrop`, both are `draggable`, and `vocabulary.states` declares `dragLifted` and `dragOver`, as in `starter.ui@1` (LF-47).",
     "hostAction": "None.",
-    "task": "043 T9, 047 T8, 048 T9"
+    "task": "043 T9, 047 T8, 048 T9, 052 T5"
   },
   {
     "subpath": ".",
@@ -966,5 +966,21 @@
     "reason": "The trusted structural CSS gains rules for `dataTable` (the scroll viewport, sticky header, the pinned first column, row height and resizer), `meter` (track and fill) and `upload` (layout). Existing rules are unchanged.",
     "hostAction": "None for a host that serves `styles()` or `primitiveCss`. A host that copied the 0.4 sheet adds the new rules to draw the three kinds.",
     "task": "051 T7"
+  },
+  {
+    "subpath": "./definitions",
+    "name": "Box",
+    "change": "widened",
+    "reason": "Gains the optional `onDrop` event (role `drop`, carries `string`) and `draggable: true`, so a box is a drop target and a drag source; a minor catalog change (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./definitions",
+    "name": "Stack",
+    "change": "widened",
+    "reason": "Gains the optional `onReorder` event (role `reorder`, carries `{ moved, before }`) and `draggable: true`, so a stack's children reorder and a stack is a drag source; a minor catalog change (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
   }
 ]

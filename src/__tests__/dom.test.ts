@@ -89,6 +89,7 @@ test("dom_adapter_sets_no_inner_html_and_evaluates_nothing", async () => {
   const files = [...new Bun.Glob("**/*.ts").scanSync(root)];
   expect(files.sort()).toEqual([
     "breakpoints.ts",
+    "drag.ts",
     "focus.ts",
     "implement.ts",
     "index.ts",

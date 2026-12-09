@@ -152,6 +152,50 @@ const keyboardFocus = (target: (page: Page) => Locator) => async (page: Page) =>
 };
 const first = (selector: string) => (page: Page) => page.locator(selector).first();
 
+/**
+ * `box` and `stack` as drag sources (focus, `dragLifted`) and `box` as a drop target (`dragOver`), each reached from the
+ * keyboard: a drag source is focusable, Space lifts it and an arrow key moves it over the first accepting target.
+ */
+function dragStateFixtures(): NonNullable<BrowserFixtures["states"]> {
+  const result: Record<string, NonNullable<BrowserFixtures["states"]>[string]> = {};
+  const drag = { type: "task", value: "t1" };
+  const file = { type: "action", name: "app.file", args: {}, bind: "id" } as const;
+  for (const [kind, variants] of [
+    ["box", ["default", "plate", "rule", "callout"]],
+    ["stack", ["default"]],
+  ] as const)
+    for (const variant of variants)
+      for (const state of kind === "box" ? ["focus", "dragLifted", "dragOver"] : ["focus", "dragLifted"]) {
+        const key = `${kind}.${variant}.${state}`;
+        const target = first(`.lf_${kind}_${variant}_root`);
+        const label = text("root/source/label", "Source");
+        // Over: the target is the root, a drop target holding the source; otherwise the root is the source.
+        const root: UiNode =
+          state === "dragOver"
+            ? {
+                id: "root",
+                kind,
+                variant,
+                props: { label: "Target" },
+                events: { onDrop: file },
+                drop: { event: "onDrop", accepts: ["task"] },
+                children: [{ id: "root/source", kind: "stack", props: {}, drag, children: [label] }],
+              }
+            : { id: "root", kind, variant, props: { label: "Source" }, drag, children: [label] };
+        const source = state === "dragOver" ? first('[id$=":root/source"]') : target;
+        result[key] = {
+          tree: tree(`state-${key}`, root),
+          target,
+          async drive(page: Page) {
+            await keyboardFocus(source)(page);
+            if (state !== "focus") await page.keyboard.press("Space");
+            if (state === "dragOver") await page.keyboard.press("ArrowDown");
+          },
+        };
+      }
+  return result;
+}
+
 /** The 0.4 controls and content kinds: each state is reached on the element that carries its attribute. */
 function controlStateFixtures(): NonNullable<BrowserFixtures["states"]> {
   const label = "State target";
@@ -364,8 +408,42 @@ const shortcuts = {
   ),
 };
 
+/** A box with a text label: a block a transform can move, unlike a text's inline span. */
+const card = (id: string, label: string, extra: Partial<UiNode> = {}): UiNode => ({
+  id,
+  kind: "box",
+  props: { label },
+  ...extra,
+  children: [text(`${id}/label`, label)],
+});
+const reorder = {
+  tree: screen("reorder", [
+    {
+      id: "root/list",
+      kind: "stack",
+      props: { label: "Tasks" },
+      events: { onReorder: { type: "action", name: "app.move", args: {}, bindAll: true } },
+      children: ["a", "b", "c"].map((key) => card(`root/list/${key}`, `Task ${key}`)),
+    },
+  ]),
+  items: (page: Page) => page.locator('[id$=":root/list"] > [id]'),
+};
+const drop = {
+  tree: screen("drop", [
+    card("root/card", "Task t1", { drag: { type: "task", value: "t1" } }),
+    card("root/bin", "Done", {
+      events: { onDrop: { type: "action", name: "app.file", args: {}, bind: "id" } },
+      drop: { event: "onDrop", accepts: ["task"] },
+    }),
+  ]),
+  source: (page: Page) => page.locator('[id$=":root/card"]'),
+  target: (page: Page) => page.locator('[id$=":root/bin"]'),
+};
+
 export const fixtures = {
   shortcuts,
+  reorder,
+  drop,
   local: {
     tree: screen("local", [
       button("root/show", "Show", { type: "setLocal", key: "open", value: true }),
@@ -435,7 +513,7 @@ export const fixtures = {
     input: draftBox,
     scroll: (page: Page) => page.getByRole("region", { name: "Results" }),
   },
-  states: { ...stateFixtures(), ...controlStateFixtures(), ...dataStateFixtures() },
+  states: { ...stateFixtures(), ...controlStateFixtures(), ...dataStateFixtures(), ...dragStateFixtures() },
   // Select every row, scroll to the second page, clear two of its rows, then archive: one action whose selection is
   // "all except t150 and t151", never a list of rows (spec §8).
   selection: {

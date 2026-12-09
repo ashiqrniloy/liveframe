@@ -6,6 +6,8 @@ import {
   type Json as _Json,
   type LocalIntent as _LocalIntent,
   type Shortcuts as _Shortcuts,
+  type Drag as _Drag,
+  type Drop as _Drop,
   primitive,
 } from "@arnilo/liveframe/sdk";
 
@@ -124,11 +126,14 @@ export const Box = primitive<{
   readonly surface?: _Responsive<_Surface>;
   readonly fill?: _Responsive<_Fill>;
   readonly radius?: _Responsive<_Radius>;
+  readonly onDrop?: _Intent | _LocalIntent | _Navigate;
   readonly when?: _Expr;
   readonly bind?: {
     readonly semantics?: _Expr;
     readonly label?: _Expr;
   };
+  readonly drag?: _Drag;
+  readonly drop?: _Drop<"onDrop">;
   readonly focus?: boolean;
   readonly children?: _Child;
 }>("box");
@@ -185,11 +190,13 @@ export const Stack = primitive<{
   readonly align?: _Responsive<"start" | "center" | "end" | "stretch" | "baseline">;
   readonly justify?: _Responsive<"start" | "center" | "end" | "between" | "around" | "evenly">;
   readonly wrap?: _Responsive<"nowrap" | "wrap">;
+  readonly onReorder?: _Intent | _LocalIntent | _Navigate;
   readonly when?: _Expr;
   readonly bind?: {
     readonly semantics?: _Expr;
     readonly label?: _Expr;
   };
+  readonly drag?: _Drag;
   readonly focus?: boolean;
   readonly children?: _Child;
 }>("stack");

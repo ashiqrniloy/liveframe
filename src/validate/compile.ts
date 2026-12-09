@@ -440,9 +440,9 @@ function compileCatalog(
     catalog.definitions.map((definition) => [
       definition.kind,
       new Map(
-        Object.entries(definition.events).map(([name, { carries }]) => [
+        Object.entries(definition.events).map(([name, { carries, role }]) => [
           name,
-          { carries, check: carriesCheck(carries) },
+          { carries, check: carriesCheck(carries), role },
         ]),
       ),
     ]),

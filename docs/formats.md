@@ -338,6 +338,17 @@ must carry `"string"`, `"number"`, `"integer"` or `"boolean"` (anything else is
 adding either minor. The gesture stays in the app's primitive; the catalog only
 says which kinds may offer and take payloads.
 
+An event may also set `role: "reorder"`: the node's children move, and the event
+carries exactly `{ moved, before }`, both strings of at most 128 characters
+(anything else is `invalid-document` at its `carries`). Both are child keys, the
+last segment of a direct child's id, decoded; `before` is `""` when the child
+moves to the end. The host accepts a reorder only when both name children of the
+origin node ([host](host.md#accept-only-offered-drops)).
+
+```json
+{ "kind": "stack", "events": { "onReorder": { "carries": { "object": { "type": "object", "properties": { "moved": { "type": "string", "maxLength": 128 }, "before": { "type": "string", "maxLength": 128 } }, "required": ["moved", "before"], "additionalProperties": false } }, "role": "reorder", "description": "A child moved." } } }
+```
+
 ```json
 { "kind": "box", "events": { "onDrop": { "carries": "string", "role": "drop", "description": "A card was dropped here." } } }
 ```

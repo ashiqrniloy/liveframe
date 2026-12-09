@@ -128,6 +128,16 @@
         "type": "colour",
         "description": "A highlight along a control's top edge, read by the primitive CSS."
       }
+    },
+    "states": {
+      "dragLifted": {
+        "attribute": "data-drag-lifted",
+        "description": "An item a drag or keyboard move has picked up."
+      },
+      "dragOver": {
+        "attribute": "data-drag-over",
+        "description": "A drop target a lifted item is over."
+      }
     }
   },
   "definitions": [
@@ -167,7 +177,13 @@
         "additionalProperties": false
       },
       "children": "any",
-      "events": {},
+      "events": {
+        "onDrop": {
+          "carries": "string",
+          "description": "A drag source's payload was dropped here.",
+          "role": "drop"
+        }
+      },
       "variants": [
         "default",
         "plate",
@@ -212,7 +228,8 @@
         "role": "generic"
       },
       "description": "A generic container. Variants add a plate, rule or callout; `semantics` picks the element.",
-      "defaultVariant": "default"
+      "defaultVariant": "default",
+      "draggable": true
     },
     {
       "kind": "stack",
@@ -250,7 +267,32 @@
         "additionalProperties": false
       },
       "children": "any",
-      "events": {},
+      "events": {
+        "onReorder": {
+          "carries": {
+            "object": {
+              "type": "object",
+              "properties": {
+                "moved": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "before": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "moved",
+                "before"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "description": "A child moved: its key, and the key it now precedes (empty: last).",
+          "role": "reorder"
+        }
+      },
       "variants": [
         "default"
       ],
@@ -292,7 +334,8 @@
         "role": "generic"
       },
       "description": "Lays its children out in a column.",
-      "defaultVariant": "default"
+      "defaultVariant": "default",
+      "draggable": true
     },
     {
       "kind": "inline",

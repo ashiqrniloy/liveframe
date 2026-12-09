@@ -67,17 +67,17 @@
     "subpath": "./schemas/*",
     "name": "catalog.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers` (1–8 unique names lowest first) and `densities` (2–4 unique names default first), and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `container`, `placeArea`, `columnSpan` and `rowSpan` (LF-45). The vocabulary accepts optional `icons` (1–1,024 unique names matching `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, at most 128 characters), and a definition prop's string form accepts `icon: true`, a value from that list; it may not sit beside `enum`, `pattern` or `url`, and a catalog that uses it without `icons` is `invalid-document` (LF-51, backlog G26). The schema language gains the `handle` form, `{ type: \"handle\", resource: \"collection\" | \"file\", of? }`, with `of` a capability name (LF-37). A definition's handle form that names `of` is `invalid-document`. A definition accepts optional `viewState`, a closed object schema in the `local` form whose arrays may repeat members (LF-44). An event's `carries` accepts `{ handle: \"file\" }`; any other `handle` member is `invalid-document` (LF-49). A definition accepts optional `draggable` (a boolean), and an event optional `role: \"drop\"`; a drop event carries `string`, `number`, `integer` or `boolean` (LF-47).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000 (LF-42). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). An object carry's property may be a bounded array of scalars (`items` a scalar form, `maxItems` 1–256), which `bindAll` spreads into an array argument (LF-43). An event accepts `carries: { selection: { items, maxItems } }`: `items` a non-nullable string of at most 256 characters or integer, `maxItems` 1–256 (LF-43). A definition accepts optional `parents`, 1–256 unique kinds it may be a direct child of (backlog \"Let definitions declare their parent kinds\"). The vocabulary accepts optional `layers` (1–8 unique names lowest first) and `densities` (2–4 unique names default first), and a definition's `styleProps` may list `insetLeft`, `insetRight`, `layer`, `overflow`, `container`, `placeArea`, `columnSpan` and `rowSpan` (LF-45). The vocabulary accepts optional `icons` (1–1,024 unique names matching `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, at most 128 characters), and a definition prop's string form accepts `icon: true`, a value from that list; it may not sit beside `enum`, `pattern` or `url`, and a catalog that uses it without `icons` is `invalid-document` (LF-51, backlog G26). The schema language gains the `handle` form, `{ type: \"handle\", resource: \"collection\" | \"file\", of? }`, with `of` a capability name (LF-37). A definition's handle form that names `of` is `invalid-document`. A definition accepts optional `viewState`, a closed object schema in the `local` form whose arrays may repeat members (LF-44). An event's `carries` accepts `{ handle: \"file\" }`; any other `handle` member is `invalid-document` (LF-49). A definition accepts optional `draggable` (a boolean), and an event optional `role: \"drop\"`; a drop event carries `string`, `number`, `integer` or `boolean` (LF-47). An event's `role` also accepts `\"reorder\"`, whose `carries` must be exactly `{ object: { moved, before } }`, both strings of at most 128 (LF-47).",
     "hostAction": "None.",
-    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3, 048 T4, 048 T9, 051 T2, 051 T5, 051 T6, 052 T4"
+    "task": "043 T7, 044 T9, 047 T2, 047 T4, 047 T5, 047 T8, 048 T2, 048 T3, 048 T4, 048 T9, 051 T2, 051 T5, 051 T6, 052 T4, 052 T5"
   },
   {
     "subpath": ".",
     "name": "Definition",
     "change": "widened",
-    "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42). An event's `carries` gains the `{ selection: { items, maxItems } }` form, whose value is `{ mode: \"include\" | \"exclude\", keys }` (LF-43). Optional `parents`: the kinds a node of the kind may be a direct child of; a node under any other kind, or at the root, is `invalid-children` (backlog \"Let definitions declare their parent kinds\"). Optional `viewState`, the object schema of what one node of the kind remembers for the viewer: the `local` form, whose arrays may repeat members (LF-44). An event's `carries` gains `{ handle: \"file\" }`: a handle of a kept file resource, which fills only a `file` handle form through `bind` (LF-49). Adds optional `draggable?: boolean`, and an event's optional `role?: \"drop\"`: a drop target raises a drop event with a drag source's payload, so it must carry a scalar (LF-47).",
+    "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42). An event's `carries` gains the `{ selection: { items, maxItems } }` form, whose value is `{ mode: \"include\" | \"exclude\", keys }` (LF-43). Optional `parents`: the kinds a node of the kind may be a direct child of; a node under any other kind, or at the root, is `invalid-children` (backlog \"Let definitions declare their parent kinds\"). Optional `viewState`, the object schema of what one node of the kind remembers for the viewer: the `local` form, whose arrays may repeat members (LF-44). An event's `carries` gains `{ handle: \"file\" }`: a handle of a kept file resource, which fills only a `file` handle form through `bind` (LF-49). Adds optional `draggable?: boolean`, and an event's optional `role?: \"drop\"`: a drop target raises a drop event with a drag source's payload, so it must carry a scalar (LF-47). An event's `role` also accepts `\"reorder\"`: the node's children move, and the event carries `{ moved, before }`, child keys, `before` empty for the end; any other `carries` is `invalid-document` (LF-47).",
     "hostAction": "None.",
-    "task": "044 T9, 047 T5, 047 T8, 051 T5, 051 T6, 052 T4"
+    "task": "044 T9, 047 T5, 047 T8, 051 T5, 051 T6, 052 T4, 052 T5"
   },
   {
     "subpath": "./schemas/*",
@@ -403,18 +403,18 @@
     "subpath": "./conformance/react",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44). Optional `upload: { tree, act }` for two upload cases (`upload_emits_the_uploaders_handle`, `rejected_upload_raises_upload_rejected`), needed when a catalog event carries a handle (LF-49). Optional `shortcuts: { tree, focus, input, conflict }` for four shortcut cases (`shortcut_dispatches`, `shortcut_scope`, `shortcut_conflict_is_reported`, `shortcut_does_not_fire_in_a_text_input_without_a_modifier`), which always run and fail without it (LF-46).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44). Optional `upload: { tree, act }` for two upload cases (`upload_emits_the_uploaders_handle`, `rejected_upload_raises_upload_rejected`), needed when a catalog event carries a handle (LF-49). Optional `shortcuts: { tree, focus, input, conflict }` for four shortcut cases (`shortcut_dispatches`, `shortcut_scope`, `shortcut_conflict_is_reported`, `shortcut_does_not_fire_in_a_text_input_without_a_modifier`), which always run and fail without it (LF-46). Optional `reorder: { tree, items }` and `drop: { tree, source, target }` for five drag cases (`reorder_by_pointer_sends_one_intent`, `reorder_by_keyboard_sends_one_intent`, `reorder_cancelled_with_escape_sends_nothing`, `drop_by_pointer_carries_the_source_payload`, `drop_by_keyboard_carries_the_source_payload`), needed when a catalog event has the reorder or drop role (LF-47).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5, 051 T6, 052 T3",
+    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5, 051 T6, 052 T3, 052 T5",
     "migration": "The renderer suites need a queue fixture"
   },
   {
     "subpath": "./conformance/dom",
     "name": "BrowserFixtures",
     "change": "changed",
-    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44). Optional `upload: { tree, act }` for two upload cases (`upload_emits_the_uploaders_handle`, `rejected_upload_raises_upload_rejected`), needed when a catalog event carries a handle (LF-49). Optional `shortcuts: { tree, focus, input, conflict }` for four shortcut cases (`shortcut_dispatches`, `shortcut_scope`, `shortcut_conflict_is_reported`, `shortcut_does_not_fire_in_a_text_input_without_a_modifier`), which always run and fail without it (LF-46).",
+    "reason": "Adds the optional `confirmation`, `queue` and `debounced` fixtures for four new intent cases. `held_emit_is_sent_at_the_newer_revision` always runs and fails without `queue`; the confirmation cases need `confirmation` only when an action sets `confirm: true`, and `debounced_event_sends_once` needs `debounced` only when an event declares `debounceMs` (LF-22, LF-42). Adds the optional `selection` fixture for `bulk_action_sends_the_selection`, needed only when a catalog event carries a selection (LF-43). Optional `navigation: { tree, act, targets }` for `navigate_is_delivered_to_the_app`, needed when the manifest navigates (LF-48). Optional `resources: { tree, read, page, rows }` for four page cases (`valid_page_reaches_the_implementation`, `rejected_page_draws_the_node_fallback`, `failing_fetcher_raises_resource_failed`, `page_reads_raise_no_intent`), needed when a catalog kind declares a handle prop (LF-37). Optional `view: { tree, write, stored, shows, changed }` for four view-state cases (`view_write_is_validated_and_saved`, `stored_view_state_is_restored`, `invalid_stored_view_state_is_dropped`, `view_state_of_a_changed_kind_is_dropped`), needed when a catalog kind declares `viewState` (LF-44). Optional `upload: { tree, act }` for two upload cases (`upload_emits_the_uploaders_handle`, `rejected_upload_raises_upload_rejected`), needed when a catalog event carries a handle (LF-49). Optional `shortcuts: { tree, focus, input, conflict }` for four shortcut cases (`shortcut_dispatches`, `shortcut_scope`, `shortcut_conflict_is_reported`, `shortcut_does_not_fire_in_a_text_input_without_a_modifier`), which always run and fail without it (LF-46). Optional `reorder: { tree, items }` and `drop: { tree, source, target }` for five drag cases (`reorder_by_pointer_sends_one_intent`, `reorder_by_keyboard_sends_one_intent`, `reorder_cancelled_with_escape_sends_nothing`, `drop_by_pointer_carries_the_source_payload`, `drop_by_keyboard_carries_the_source_payload`), needed when a catalog event has the reorder or drop role (LF-47).",
     "hostAction": "Add a `queue` fixture; add `confirmation` and `debounced` fixtures when the app declares a confirm-required action or a debounced event.",
-    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5, 051 T6, 052 T3",
+    "task": "044 T10, 047 T5, 047 T6, 051 T4, 051 T5, 051 T6, 052 T3, 052 T5",
     "migration": "The renderer suites need a queue fixture"
   },
   {
@@ -1457,5 +1457,181 @@
     "reason": "`{ event, accepts, offers }`: a node's drop target as an implementation reads it (LF-47).",
     "hostAction": "None.",
     "task": "052 T4"
+  },
+  {
+    "subpath": "./dom",
+    "name": "reorderable",
+    "change": "added",
+    "reason": "`reorderable(container, { node, event, items, describe })`: makes a primitive's items reorderable by pointer (Pointer Events, a 4-pixel threshold) and by keyboard (Space or Enter lifts and drops, arrows move, Escape cancels), raising the reorder event once at the drop with `{ moved, before }`. Returns the dispose function (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "dragSource",
+    "change": "added",
+    "reason": "`dragSource(element, { node, describe, handle? })`: makes a node with `drag` a drag source by pointer and keyboard; a drop on an accepting target of the same surface raises that target's drop event once with the payload. Returns the dispose function (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "dropTarget",
+    "change": "added",
+    "reason": "`dropTarget(element, { node })`: registers a node with `drop` as a drop target of its surface. Returns the dispose function (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "childKey",
+    "change": "added",
+    "reason": "`childKey(id)`: a child's key, the last segment of its id decoded, as a reorder's `moved` and `before` name it; undefined for `root` (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "DragNode",
+    "change": "added",
+    "reason": "What the drag helpers read of a node (`domId`, `emit`, `announce`, `drag`, `drop`); `DomNode` and `ImplementationProps` both fit (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "DragStep",
+    "change": "added",
+    "reason": "One step of a drag (`lifted`, `moved`, `over`, `dropped`, `cancelled`), for the primitive's announcement text (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "Describe",
+    "change": "added",
+    "reason": "`(step: DragStep) => string | undefined`: the primitive's announcement text for a step (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "ReorderItem",
+    "change": "added",
+    "reason": "`{ key, element }`: one item of a reorderable collection (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "ReorderableOptions",
+    "change": "added",
+    "reason": "The options of `reorderable` (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "DragSourceOptions",
+    "change": "added",
+    "reason": "The options of `dragSource` (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "DropTargetOptions",
+    "change": "added",
+    "reason": "The options of `dropTarget` (LF-47).",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "reorderable",
+    "change": "added",
+    "reason": "`reorderable(container, { node, event, items, describe })`: makes a primitive's items reorderable by pointer (Pointer Events, a 4-pixel threshold) and by keyboard (Space or Enter lifts and drops, arrows move, Escape cancels), raising the reorder event once at the drop with `{ moved, before }`. Returns the dispose function (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "dragSource",
+    "change": "added",
+    "reason": "`dragSource(element, { node, describe, handle? })`: makes a node with `drag` a drag source by pointer and keyboard; a drop on an accepting target of the same surface raises that target's drop event once with the payload. Returns the dispose function (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "dropTarget",
+    "change": "added",
+    "reason": "`dropTarget(element, { node })`: registers a node with `drop` as a drop target of its surface. Returns the dispose function (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "childKey",
+    "change": "added",
+    "reason": "`childKey(id)`: a child's key, the last segment of its id decoded, as a reorder's `moved` and `before` name it; undefined for `root` (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "DragNode",
+    "change": "added",
+    "reason": "What the drag helpers read of a node (`domId`, `emit`, `announce`, `drag`, `drop`); `DomNode` and `ImplementationProps` both fit (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "DragStep",
+    "change": "added",
+    "reason": "One step of a drag (`lifted`, `moved`, `over`, `dropped`, `cancelled`), for the primitive's announcement text (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "Describe",
+    "change": "added",
+    "reason": "`(step: DragStep) => string | undefined`: the primitive's announcement text for a step (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "ReorderItem",
+    "change": "added",
+    "reason": "`{ key, element }`: one item of a reorderable collection (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "ReorderableOptions",
+    "change": "added",
+    "reason": "The options of `reorderable` (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "DragSourceOptions",
+    "change": "added",
+    "reason": "The options of `dragSource` (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
+  },
+  {
+    "subpath": "./react",
+    "name": "DropTargetOptions",
+    "change": "added",
+    "reason": "The options of `dropTarget` (LF-47); re-exported from `/dom`.",
+    "hostAction": "None.",
+    "task": "052 T5"
   }
 ]

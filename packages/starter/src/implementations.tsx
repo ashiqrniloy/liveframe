@@ -1,5 +1,13 @@
 import { valueVar } from "@arnilo/liveframe/css";
-import { applePlatform } from "@arnilo/liveframe/dom";
+import {
+  applePlatform,
+  childKey,
+  type Describe,
+  type DragNode,
+  dragSource,
+  dropTarget,
+  reorderable,
+} from "@arnilo/liveframe/dom";
 import { type Implementation, type ImplementationProps, implement } from "@arnilo/liveframe/react";
 import { ariaKeyShortcuts, type ShortcutEntry } from "@arnilo/liveframe/surface";
 import {
@@ -7,7 +15,9 @@ import {
   createElement,
   type FormEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
+  useMemo,
   useRef,
   useSyncExternalStore,
 } from "react";
@@ -74,17 +84,20 @@ const tags = {
 const roles = { group: "group", status: "status", alert: "alert" } as const;
 type Semantics = keyof typeof tags;
 
-// `semantics` picks the element; without one a layout primitive stays a plain div.
+// `semantics` picks the element; without one a layout primitive stays a plain div. It carries the node's `domId`, so a
+// shortcut or a reorderable parent can find it.
 function layout(
   props: { semantics?: Semantics | undefined; label?: string | undefined },
   className: string,
   style: CSSProperties,
   children: ReactNode,
+  extra: { readonly id?: string; readonly ref?: RefObject<HTMLElement | null>; readonly tabIndex?: number } = {},
 ) {
   const { semantics, label } = props;
   return createElement(
     semantics ? tags[semantics] : "div",
     {
+      ...extra,
       className,
       style,
       ...(semantics && semantics in roles ? { role: roles[semantics as keyof typeof roles] } : {}),
@@ -93,6 +106,121 @@ function layout(
     },
     children,
   );
+}
+
+/** What the starter says at each step of a drag; the library ships no announcement text (spec §11). */
+const describeDrag: Describe = (step) => {
+  switch (step.type) {
+    case "lifted":
+      return "Picked up. Use the arrow keys to move, Space to drop, Escape to cancel.";
+    case "moved":
+      return step.before ? "Moved." : "Moved to the end.";
+    case "over":
+      return step.target ? "Over a drop target." : "Not over a drop target.";
+    case "dropped":
+      return "Dropped.";
+    case "cancelled":
+      return "Move cancelled.";
+  }
+};
+
+/** The drag helpers' view of the latest props: one object per mount, so a listener added once stays right. */
+function useDragNode(input: ImplementationProps): DragNode {
+  const latest = useRef(input);
+  latest.current = input;
+  return useMemo(
+    () => ({
+      get domId() {
+        return latest.current.domId;
+      },
+      get emit() {
+        return latest.current.emit;
+      },
+      get announce() {
+        return latest.current.announce;
+      },
+      get drag() {
+        return latest.current.drag;
+      },
+      get drop() {
+        return latest.current.drop;
+      },
+    }),
+    [],
+  );
+}
+
+/** Makes the element a drag source when the node carries `drag`, and a drop target when it carries `drop`. */
+function useDragAndDrop(element: RefObject<HTMLElement | null>, input: ImplementationProps): void {
+  const node = useDragNode(input);
+  const source = input.drag !== undefined;
+  const target = input.drop !== undefined;
+  useEffect(() => {
+    const current = element.current;
+    if (!current) return;
+    const stops = [
+      source ? dragSource(current, { node, describe: describeDrag }) : undefined,
+      target ? dropTarget(current, { node }) : undefined,
+    ];
+    return () => {
+      for (const stop of stops) stop?.();
+    };
+  }, [element, node, source, target]);
+}
+
+/**
+ * Makes the children reorderable when the node offers `onReorder`. Each child is found by its `domId` and made
+ * focusable, so a child kind that does not put its `domId` on its element cannot be moved.
+ */
+function useReorder(element: RefObject<HTMLElement | null>, input: ImplementationProps): void {
+  const node = useDragNode(input);
+  const reorder = input.events.onReorder !== undefined;
+  const ids = input.items.map((item) => item.id).join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Set up again when the children change, for `touch-action`.
+  useEffect(() => {
+    const current = element.current;
+    if (!reorder || !current) return;
+    const root = current.getRootNode() as Document | ShadowRoot;
+    const items = () =>
+      input.items.flatMap((item) => {
+        const found = root.getElementById(item.domId);
+        const key = childKey(item.id);
+        return found instanceof HTMLElement && current.contains(found) && key !== undefined
+          ? [{ key, element: found }]
+          : [];
+      });
+    for (const item of items()) if (item.element.tabIndex < 0) item.element.tabIndex = 0;
+    return reorderable(current, { node, event: "onReorder", items, describe: describeDrag });
+  }, [element, node, reorder, ids]);
+}
+
+function BoxView(input: ImplementationProps<typeof Box>) {
+  const { props, slot, style, children, domId } = input;
+  const element = useRef<HTMLElement>(null);
+  useDragAndDrop(element, input as unknown as ImplementationProps);
+  return layout(
+    props,
+    slot("root"),
+    style,
+    <>
+      {/* Drawn only by the callout variant's CSS. */}
+      <span aria-hidden="true" className={slot("rail")} />
+      {children}
+    </>,
+    { id: domId, ref: element, ...(input.drag ? { tabIndex: 0 } : {}) },
+  );
+}
+
+function StackView(input: ImplementationProps<typeof Stack>) {
+  const { props, slot, style, children, domId } = input;
+  const element = useRef<HTMLElement>(null);
+  useDragAndDrop(element, input as unknown as ImplementationProps);
+  useReorder(element, input as unknown as ImplementationProps);
+  return layout(props, slot("root"), style, children, {
+    id: domId,
+    ref: element,
+    ...(input.drag ? { tabIndex: 0 } : {}),
+  });
 }
 
 // A small generic glyph set. Replace it with your icon registry. `starter.ui@2` declares exactly these names in
@@ -262,21 +390,14 @@ const menuItem = implement(MenuItem, MenuItemView);
 
 /** One React implementation for every primitive of the starter catalog, built on React Aria Components. */
 export const implementations: Implementation[] = [
-  implement(Box, ({ props, slot, style, children }) =>
-    layout(
-      props,
-      slot("root"),
-      style,
-      <>
-        {/* Drawn only by the callout variant's CSS. */}
-        <span aria-hidden="true" className={slot("rail")} />
-        {children}
-      </>,
-    ),
+  implement(Box, BoxView),
+  implement(Stack, StackView),
+  implement(Inline, ({ props, slot, style, children, domId }) =>
+    layout(props, slot("root"), style, children, { id: domId }),
   ),
-  implement(Stack, ({ props, slot, style, children }) => layout(props, slot("root"), style, children)),
-  implement(Inline, ({ props, slot, style, children }) => layout(props, slot("root"), style, children)),
-  implement(Grid, ({ props, slot, style, children }) => layout(props, slot("root"), style, children)),
+  implement(Grid, ({ props, slot, style, children, domId }) =>
+    layout(props, slot("root"), style, children, { id: domId }),
+  ),
   implement(Scroll, ScrollView),
   implement(Separator, ({ props, slot, style }) => (
     <Aria.Separator orientation={props.orientation ?? "horizontal"} className={slot("root")} style={style} />

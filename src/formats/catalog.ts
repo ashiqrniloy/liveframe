@@ -16,9 +16,10 @@ import type { UrlRule } from "../url.ts";
 import { maxAxisValues, maxCatalogCombinations, maxCombinations } from "./axes.ts";
 import { at, documentChecks, isRecord } from "./capabilities.ts";
 import { checkFormat } from "./check.ts";
+import { reorderCarries } from "./drag.ts";
 import { carriesSchema, type SelectionItems } from "./events.ts";
 import { semantics, styleProps } from "./fixed.ts";
-import { validateJson } from "./json.ts";
+import { sameJson, validateJson } from "./json.ts";
 import { languageForms, objectSchema } from "./language.ts";
 import { checkScalarForm } from "./local.ts";
 import { type Vocabulary, validateVocabulary, vocabularySchema } from "./vocabulary.ts";
@@ -28,8 +29,11 @@ const description = str({ maxLength: 500 });
 const eventName = str({ maxLength: 64, pattern: "^on[A-Z][A-Za-z]*$" });
 /** A host intent's rate bound in milliseconds (spec §5): at least one frame, at most five seconds. */
 const rate = int({ minimum: 16, maximum: 5000 });
-/** `drop`: a drop target raises the event with a source's payload, so it carries a scalar (spec §5). */
-const eventRole = str({ maxLength: 4, enum: ["drop"] });
+/**
+ * `drop`: a drop target raises the event with a source's payload, so it carries a scalar. `reorder`: the node's
+ * children reorder, and the event carries the moved child's key and its new neighbour's (spec §5).
+ */
+const eventRole = str({ maxLength: 7, enum: ["drop", "reorder"] });
 const event = obj(
   {
     carries: bool(),
@@ -401,14 +405,36 @@ function checkEvents(definition: Definition, i: number, c: Checks): void {
       c.reject(`${pointer}/throttleMs`, "An event declares debounceMs or throttleMs, not both");
     else if (event[rated] !== undefined && event.carries === "none")
       c.reject(`${pointer}/${rated}`, "A rate needs an event that carries a value");
-    if (event.role === "drop" && !isDropCarries(event.carries))
-      c.reject(`${pointer}/carries`, "A drop event carries string, number, integer or boolean");
+    checkRole(event, pointer, c);
   }
+}
+
+/** A drop event carries one scalar; a reorder event carries exactly `reorderCarries` (spec §5). */
+function checkRole(event: Definition["events"][string], pointer: string, c: Checks): void {
+  if (event.role === "drop" && !isDropCarries(event.carries))
+    c.reject(`${pointer}/carries`, "A drop event carries string, number, integer or boolean");
+  if (event.role === "reorder" && !isReorderCarries(event.carries))
+    c.reject(
+      `${pointer}/carries`,
+      "A reorder event carries { object: { moved, before } }, both strings of at most 128",
+    );
 }
 
 /** The carries a drop event may declare: one scalar, which a drag source's payload must fit (spec §5). */
 export function isDropCarries(carries: Definition["events"][string]["carries"]): boolean {
   return carries === "string" || carries === "number" || carries === "integer" || carries === "boolean";
+}
+
+/** The carries a reorder event may declare: exactly `reorderCarries`, `required` in either order (spec §5). */
+export function isReorderCarries(carries: Definition["events"][string]["carries"]): boolean {
+  if (typeof carries !== "object" || !("object" in carries)) return false;
+  const { object } = carries;
+  const fixed = reorderCarries.object;
+  return (
+    sameJson({ ...object, required: undefined }, { ...fixed, required: undefined }) &&
+    object.required?.length === 2 &&
+    fixed.required.every((name) => object.required?.includes(name))
+  );
 }
 
 /** `viewState` is a language schema first, then the `local` form with arrays that may repeat (spec §5). */

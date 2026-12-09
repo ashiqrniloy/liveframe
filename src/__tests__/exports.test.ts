@@ -103,19 +103,31 @@ test("surface_export_surface", () => {
 });
 
 test("react_export_surface", () => {
-  expect(Object.keys(react).sort()).toEqual(["RendererError", "createRenderer", "implement"]);
+  expect(Object.keys(react).sort()).toEqual([
+    "RendererError",
+    "childKey",
+    "createRenderer",
+    "dragSource",
+    "dropTarget",
+    "implement",
+    "reorderable",
+  ]);
 });
 
 test("dom_export_surface", () => {
   expect(Object.keys(dom).sort()).toEqual([
     "RendererError",
     "applePlatform",
+    "childKey",
     "chordOf",
     "createDomRenderer",
     "disposeOverlays",
+    "dragSource",
+    "dropTarget",
     "implement",
     "openOverlay",
     "place",
+    "reorderable",
   ]);
   // One error class: a DOM host catches what a React host catches.
   expect(dom.RendererError).toBe(react.RendererError);

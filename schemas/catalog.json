@@ -257,9 +257,10 @@
                     "type": "integer"
                   },
                   "role": {
-                    "maxLength": 4,
+                    "maxLength": 7,
                     "enum": [
-                      "drop"
+                      "drop",
+                      "reorder"
                     ],
                     "type": "string"
                   },

@@ -21,6 +21,8 @@ const production = Bun.argv.includes("--production");
 const MOUNT_RUNS = 12;
 const REVISIONS = 50;
 const OVERLAY_RUNS = 40;
+const REORDER_MOVES = 100;
+const REORDER_RUNS = 20;
 
 const fixture = proofWidgets.find((entry) => entry.name === "agent-home");
 assert(fixture, "agent-home fixture missing");
@@ -109,6 +111,16 @@ try {
         );
       }
       console.log(`${name}, overlay ms: ${overlayLine.join("; ")}`);
+      // A 200-item reorder (plan 052 Task 5): each keyboard move sets one transform per item. Recorded, not gated.
+      const moveMs = median(
+        await page.evaluate(([count, moves, runs]) => window.domBench.reorder(count, moves, runs), [
+          200,
+          REORDER_MOVES,
+          REORDER_RUNS,
+        ] as const),
+      );
+      metric(`dom.${name}.reorder.items200.moveMs`, moveMs);
+      console.log(`${name}, reorder of 200 items: ${moveMs.toFixed(4)} ms per move`);
     } finally {
       await browser.close();
     }

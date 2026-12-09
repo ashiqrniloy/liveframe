@@ -6,7 +6,7 @@ import { slotClass, styleDeclarations } from "../css/index.ts";
 import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
 import { nodeAxisValues } from "../formats/axes.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
-import type { Drag, DragValue } from "../formats/drag.ts";
+import { type Drag, type DragValue, reorders } from "../formats/drag.ts";
 import { carriesValue } from "../formats/events.ts";
 import { frozenJsonCopy, sameJson } from "../formats/json.ts";
 import type { Intent, IntentOrigin, Json, LocalWrite, UiNode, UiTree } from "../formats/tree.ts";
@@ -1168,6 +1168,22 @@ function dropTarget(core: CoreState, drop: NonNullable<UiNode["drop"]>): DropTar
   });
 }
 
+/**
+ * A drop carries only a payload a rendered source offers to this target, and a reorder names two different rendered
+ * children of this node (spec §11).
+ */
+function onScreen(
+  core: CoreState,
+  node: UiNode,
+  definition: Definition,
+  event: string,
+  value: unknown,
+  items: readonly NodeContext[],
+): boolean {
+  if (node.drop?.event === event && !offers(drawnPayloads(core), node.drop.accepts, value)) return false;
+  return definition.events[event]?.role !== "reorder" || reorders(value, items);
+}
+
 /** The context of one node; `emit` reads the surface as it is when the event is raised, not when it was built. */
 function context(
   core: CoreState,
@@ -1219,10 +1235,10 @@ function context(
       if (!core.valid || !tree || !node.events || !Object.hasOwn(node.events, event)) return;
       const intent = node.events[event];
       if (!intent) return;
-      if (!carried(core, node.kind, definition, eventChecks, event, value))
-        rejected(core, node, event, "invalid-value");
-      // A drop carries only a payload a rendered source offers to this target (spec §11).
-      if (node.drop?.event === event && !offers(drawnPayloads(core), node.drop.accepts, value))
+      if (
+        !carried(core, node.kind, definition, eventChecks, event, value) ||
+        !onScreen(core, node, definition, event, value, items)
+      )
         rejected(core, node, event, "invalid-value");
       if (intent.type === "setLocal") {
         core.writeLocal(node, event, [intent], value);

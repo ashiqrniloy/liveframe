@@ -16,6 +16,8 @@ Each element is `{"kind", "key"?, "$anchor"?, "variant"?, "props"?, "style"?, "e
 - `props`: the kind's props; the ones without `?` are required. A `ref` prop names another element's `$anchor`.
 - `variant`, `style`, `events`, `children`: as each kind lists. `events` maps an event name to one intent.
 - `keys`: shortcuts by chord, e.g. `{"mod+s": {"event": "onPress", "scope"?: "surface" | "node", "label"?: <text>}}`; 1 to 8 per element, 64 per tree. A chord is `[mod+|ctrl+][alt+][shift+]<key>` in that order (`mod` is Command on Apple, Control elsewhere); `event` is the element's own event that carries nothing. Two always-drawn elements may not share a surface chord.
+- `drag`: `{"type": <name>, "value": <string ≤256 | number | boolean>}` on a draggable kind: the payload it offers, at most 512 per tree.
+- `drop`: `{"event": <a [drop] event of the element>, "accepts": [<name>, …]}` (1 to 8 types): a drop raises that event with the payload of a source of an accepted type, which must fit what the event carries. Only a payload some `drag` offers is accepted.
 - `focus`: `true` moves focus here when a later revision first carries it.
 - Write `children` after the element's other members, so the document can be drawn while it streams.
 - At most 5000 elements, depth 64 and 1048576 bytes (the host may set less).
@@ -85,7 +87,9 @@ A generic container. Variants add a plate, rule or callout; `semantics` picks th
 
 - props: label?: string≤80; semantics?: section|article|aside|header|footer|nav|list|listItem|terms|term|detail|form|group|figure|status|alert
 - variants: default, plate, rule, callout (default default)
+- events: onDrop(string) [drop]
 - children: any
+- draggable: may carry `drag`
 - style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom, deferOffscreen, surface, fill, radius
 
 ### stack
@@ -93,7 +97,9 @@ A generic container. Variants add a plate, rule or callout; `semantics` picks th
 Lays its children out in a column.
 
 - props: label?: string≤80; semantics?: section|article|aside|header|footer|nav|list|listItem|terms|term|detail|form|group|figure|status|alert
+- events: onReorder({before: string≤128; moved: string≤128}) [reorder]
 - children: any
+- draggable: may carry `drag`
 - style: padding, paddingX, paddingY, paddingTop, paddingRight, paddingBottom, paddingLeft, margin, marginX, marginY, marginTop, marginRight, marginBottom, marginLeft, width, height, minWidth, maxWidth, grow, shrink, basis, position, insetTop, insetBottom, gap, direction, align, justify, wrap
 
 ### inline

@@ -117,12 +117,14 @@ function set(prefix: string, states: Readonly<Record<string, Recipe>>) {
 }
 const empty: Recipe = {};
 
-set("box.*.root", { rest: empty });
+// The drag helpers mark the lifted item and the target under it; both are app states (spec §6.4).
+const lifted: Recipe = { shadow: "shadow.pop" };
+set("box.*.root", { rest: empty, focus, dragLifted: lifted, dragOver: focus });
 set("box.*.rail", { rest: empty });
 set("box.plate.root", {
   rest: {
     backgroundColor: "surface.raised",
-    borderColor: "border.subtle",
+    borderColor: "border.strong",
     borderWidth: "border.hairline",
     borderRadius: "radius.plate",
     padding: "space.4",
@@ -133,11 +135,12 @@ set("box.plate.root", {
   },
 });
 set("box.rule.root", {
-  rest: { borderColor: "border.subtle", borderTopWidth: "border.hairline", paddingY: "space.3", gap: "space.1" },
+  rest: { borderColor: "border.strong", borderTopWidth: "border.hairline", paddingY: "space.3", gap: "space.1" },
 });
 set("box.callout.root", { rest: { gap: "space.3", paddingY: "space.1" } });
 set("box.callout.rail", { rest: { backgroundColor: "accent.edge", borderRadius: "radius.pill" } });
-for (const kind of ["stack", "inline", "grid", "icon", "image"]) set(`${kind}.*.root`, { rest: empty });
+set("stack.*.root", { rest: empty, focus, dragLifted: lifted });
+for (const kind of ["inline", "grid", "icon", "image"]) set(`${kind}.*.root`, { rest: empty });
 set("scroll.*.root", { rest: empty });
 set("scroll.*.scrollbar", { rest: empty });
 // The viewport is the region's tab stop; `onRange` makes the kind interactive, so it carries the focus overlay, inset.

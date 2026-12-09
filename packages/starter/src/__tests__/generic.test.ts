@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { type Catalog, classifyCatalogChange } from "@arnilo/liveframe";
 import { implement } from "@arnilo/liveframe/react";
-import { catalog } from "../catalog.ts";
+import { catalog, catalogV2 } from "../catalog.ts";
 import * as definitions from "../ui.definitions.gen.ts";
 import * as ui from "../ui.gen.ts";
 
@@ -63,6 +63,27 @@ test("adding_the_0_5_kinds_is_a_minor_catalog_change", () => {
     definitions: catalog.definitions.filter((definition) => !added.includes(definition.kind)),
   };
   expect(classifyCatalogChange(before, catalog).level).toBe("minor");
+});
+
+test("starter_catalog_evolution_is_additive", () => {
+  // Both catalogs as 0.4.1 shipped them: no drag events, no draggable kinds and no drag states (plan 052 Task 5).
+  for (const current of [catalog, catalogV2]) {
+    const { states: _, ...vocabulary } = current.vocabulary;
+    const before: Catalog = {
+      ...current,
+      vocabulary,
+      definitions: current.definitions.map((definition) => {
+        if (definition.kind !== "box" && definition.kind !== "stack") return definition;
+        const { draggable: _d, ...rest } = definition;
+        return { ...rest, events: {} };
+      }),
+    };
+    const kinds = new Map(current.definitions.map((definition) => [definition.kind, definition]));
+    expect(kinds.get("stack")?.events.onReorder?.role).toBe("reorder");
+    expect(kinds.get("box")?.events.onDrop).toMatchObject({ role: "drop", carries: "string" });
+    expect(Object.keys(current.vocabulary.states ?? {})).toEqual(["dragLifted", "dragOver"]);
+    expect(classifyCatalogChange(before, current)).toMatchObject({ level: "minor" });
+  }
 });
 
 test("pinning_a_table_column_uses_style_props_and_is_a_minor_catalog_change", () => {

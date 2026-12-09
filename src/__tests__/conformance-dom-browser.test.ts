@@ -93,6 +93,11 @@ test("dom_suite_runs_the_shared_cases", () => {
     "shortcut_scope",
     "shortcut_conflict_is_reported",
     "shortcut_does_not_fire_in_a_text_input_without_a_modifier",
+    "reorder_by_pointer_sends_one_intent",
+    "reorder_by_keyboard_sends_one_intent",
+    "reorder_cancelled_with_escape_sends_nothing",
+    "drop_by_pointer_carries_the_source_payload",
+    "drop_by_keyboard_carries_the_source_payload",
     "overlay_keeps_surface_scope",
     "overlay_exit_finishes_before_unmount",
     "open_overlay_locks_scroll_and_makes_background_inert",
@@ -118,6 +123,19 @@ test("both_adapters_pass_the_intent_cases: dom", async () => {
   ];
   const cases = suite().filter((c) => rules.includes(c.name));
   expect(cases.map((c) => c.name)).toEqual(rules);
+  for (const c of cases) await c.run();
+}, 120000);
+
+const dragRules = [
+  "reorder_by_pointer_sends_one_intent",
+  "reorder_by_keyboard_sends_one_intent",
+  "reorder_cancelled_with_escape_sends_nothing",
+  "drop_by_pointer_carries_the_source_payload",
+  "drop_by_keyboard_carries_the_source_payload",
+];
+test("both_adapters_pass_the_drag_cases: dom", async () => {
+  const cases = suite().filter((c) => dragRules.includes(c.name));
+  expect(cases.map((c) => c.name)).toEqual(dragRules);
   for (const c of cases) await c.run();
 }, 120000);
 
@@ -173,6 +191,7 @@ for (const [mode, name] of [
   ["no-queue", "held_emit_is_sent_at_the_newer_revision"],
   ["no-rate", "debounced_event_sends_once"],
   ["no-key-id", "shortcut_dispatches"],
+  ["no-reorder", "reorder_by_keyboard_sends_one_intent"],
 ] as const)
   test(`dom_suite_fails_a_broken_subject_on_its_named_rule: ${mode}`, async () => {
     const c = suite(mode, domImplementations(mode)).find((c) => c.name === name);

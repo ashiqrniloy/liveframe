@@ -910,6 +910,78 @@ document.addEventListener("keydown", (event) => {
 });
 ```
 
+## Drag, drop and reorder
+
+The tree declares what may move (spec §5, §9): a `draggable` kind's `drag`
+payload, a `drop` target and the types it accepts, and a node that offers a
+reorder event. The gesture stays in your primitive, which calls three helpers
+from `/dom` (re-exported from `/react`). They hold behaviour only: Pointer
+Events for mouse, touch and pen, a keyboard model, and one `emit` at the drop,
+so the core's and the host's checks apply as they do to a click.
+
+```tsx
+import { childKey, dragSource, dropTarget, reorderable } from "@arnilo/liveframe/react";
+
+function Board(input: ImplementationProps<typeof Stack>) {
+  const list = useRef<HTMLDivElement>(null);
+  const latest = useRef(input);
+  latest.current = input;
+  const children = input.items.map((item) => item.id).join(" ");
+  useEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    // Raise through the latest props, so a re-render does not cancel a drag in progress.
+    const node = {
+      domId: latest.current.domId,
+      emit: (event: string, value: Json) => latest.current.emit(event, value),
+      announce: (message: string) => latest.current.announce(message),
+    };
+    const items = () =>
+      [...element.querySelectorAll<HTMLElement>(":scope > [data-key]")].map((item) => ({
+        key: item.dataset.key ?? "",
+        element: item,
+      }));
+    return reorderable(element, { node, event: "onReorder", items, describe: (step) => messages[step.type] });
+  }, [children]);
+  return (
+    <div ref={list} className={input.slot("root")}>
+      {input.items.map((item) => (
+        <div key={item.id} data-key={childKey(item.id)} tabIndex={0}>
+          {item.render()}
+        </div>
+      ))}
+    </div>
+  );
+}
+```
+
+- **Reorder.** `reorderable(container, { node, event, items, describe })`
+  sends `{ moved, before }` once, at the drop: child keys (`childKey(item.id)`),
+  `before` empty when the item moves to the end. Items take
+  `touch-action: none` when the helper is called, so set it up again when the
+  children change. Moving an item keeps its element, so focus stays on it when
+  the next revision draws the new order.
+- **Drag and drop.** `dragSource(element, { node, describe, handle? })` on a
+  node with `drag`, and `dropTarget(element, { node })` on a node with `drop`.
+  A source reaches only targets of its own surface that accept its type; a drop
+  raises the target's drop event with the source's payload.
+- **Keyboard.** Make each item and source focusable. Space or Enter lifts;
+  arrow keys move the item, or the source between accepting targets; Space or
+  Enter drops; Escape, Tab or blur cancels. Nothing is sent until the drop, and
+  a drop where the item started sends nothing.
+- **Announcements.** Each step (`lifted`, `moved`, `over`, `dropped`,
+  `cancelled`) goes to your `describe(step)`; what it returns is spoken through
+  the node's `announce`. The library ships no strings.
+- **Styling.** The helpers set `data-drag-lifted` on the lifted element and
+  `data-drag-over` on the target under it. Declare them as app states
+  (`vocabulary.states`: `dragLifted`, `dragOver`) and style them in recipes;
+  the helpers set no style but the `transform` that follows the pointer and
+  `touch-action`.
+
+Pass a node whose `emit` is the current one: `/dom`'s is stable per node id;
+in React, read the latest props through a ref, as above and in the starter.
+The helpers do not scroll the page at its edges during a pointer drag.
+
 ## Read pages of a handle
 
 A tree holds at most 5,000 nodes, so a primitive that shows a long collection reads it beside the tree. The

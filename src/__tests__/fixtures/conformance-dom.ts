@@ -1,6 +1,17 @@
 // DOM implementations of the conformance fixture catalog, written as an app would write them on `/dom`, and the
 // page options of `conformance-dom-client.ts`. Each `mode` is one broken subject a shared case must catch.
-import { type DomImplementation, type DomNode, implement, openOverlay, place } from "../../dom/index.ts";
+import {
+  childKey,
+  type DomImplementation,
+  type DomNode,
+  type DragNode,
+  dragSource,
+  dropTarget,
+  implement,
+  openOverlay,
+  place,
+  reorderable,
+} from "../../dom/index.ts";
 import {
   type Definition,
   type IntentOrigin,
@@ -159,10 +170,88 @@ function dialog(node: Node, element: Element | undefined, mode: string): Element
   return root;
 }
 
-/** Everything else: a box with its children and its `text`. */
+/** The node each drag element was last drawn for; the helpers read it through `latest`. */
+const drawnDrags = new WeakMap<Element, Node>();
+/** What tears down an element's drag helpers, called when the adapter disposes the element. */
+const cleanups = new WeakMap<Element, () => void>();
+function latest(root: Element): DragNode {
+  const now = () => drawnDrags.get(root) as Node;
+  return {
+    get domId() {
+      return now().domId;
+    },
+    get emit() {
+      return now().emit;
+    },
+    get announce() {
+      return now().announce;
+    },
+    get drag() {
+      return now().drag;
+    },
+    get drop() {
+      return now().drop;
+    },
+  };
+}
+const quiet = () => undefined;
+const itemsOf = new WeakMap<Element, Map<string, HTMLElement>>();
+/** A stack whose children reorder: each drawn in a focusable item. `no-reorder` draws them but never moves one. */
+function sortable(node: Node, element: Element | undefined, mode: string): Element {
+  const root = (element as HTMLElement | undefined) ?? document.createElement("div");
+  drawnDrags.set(root, node);
+  styled(root, node, mode);
+  root.id = node.domId;
+  const wrappers = itemsOf.get(root) ?? new Map<string, HTMLElement>();
+  itemsOf.set(root, wrappers);
+  const drawn = node.items.map((item) => {
+    let wrapper = wrappers.get(item.id);
+    if (!wrapper) {
+      wrapper = Object.assign(document.createElement("div"), { tabIndex: 0 });
+      wrapper.dataset.reorderItem = "";
+      wrapper.dataset.key = childKey(item.id) ?? "";
+      wrappers.set(item.id, wrapper);
+    }
+    place(wrapper, [item.render()]);
+    return wrapper;
+  });
+  for (const [id, wrapper] of wrappers) if (!drawn.includes(wrapper)) wrappers.delete(id);
+  place(root, drawn);
+  if (!element && mode !== "no-reorder")
+    cleanups.set(
+      root,
+      reorderable(root, {
+        node: latest(root),
+        event: "onReorder",
+        items: () =>
+          [...root.querySelectorAll<HTMLElement>(":scope > [data-reorder-item]")].map((wrapper) => ({
+            key: wrapper.dataset.key ?? "",
+            element: wrapper,
+          })),
+        describe: quiet,
+      }),
+    );
+  return root;
+}
+
+/** Everything else: a box with its children and its `text`, a drag source or drop target when it declares one. */
 function box(node: Node, element: Element | undefined, mode: string): Element {
   const root = (element as HTMLElement | undefined) ?? document.createElement("div");
   styled(root, node, mode);
+  if ((node.drag || node.drop) && !element) {
+    drawnDrags.set(root, node);
+    const stops = [
+      node.drag ? dragSource(root, { node: latest(root), describe: quiet }) : undefined,
+      node.drop ? dropTarget(root, { node: latest(root) }) : undefined,
+    ];
+    if (node.drag) root.tabIndex = 0;
+    root.toggleAttribute("data-drag-source", Boolean(node.drag));
+    root.toggleAttribute("data-drop-target", Boolean(node.drop));
+    cleanups.set(root, () => {
+      for (const stop of stops) stop?.();
+    });
+  }
+  if (drawnDrags.has(root)) drawnDrags.set(root, node);
   if (mode === "id" && node.kind === "hint") root.removeAttribute("id");
   else root.id = node.domId;
   let text = root.lastChild?.nodeType === 3 ? (root.lastChild as Text) : undefined;
@@ -264,6 +353,7 @@ export function domImplementations(mode = ""): DomImplementation[] {
       (node, element) => {
         if (mode === "throw" && definition.kind === "button") throw new Error("Broken button");
         if (definition.kind === "stack" && node.props.semantics === "form") return form(node, element);
+        if (definition.kind === "stack" && node.events.onReorder) return sortable(node, element, mode);
         if (definition.kind === "textField") return textField(node, element, mode);
         if (definition.kind === "button") return button(node, element, mode);
         if (definition.kind === "dialog") return dialog(node, element, mode);
@@ -271,7 +361,12 @@ export function domImplementations(mode = ""): DomImplementation[] {
         if (definition.kind === "filePicker") return filePicker(node, element);
         return box(node, element, mode);
       },
-      { dispose: (element) => overlays.get(element)?.close() },
+      {
+        dispose: (element) => {
+          overlays.get(element)?.close();
+          cleanups.get(element)?.();
+        },
+      },
     ),
   );
 }

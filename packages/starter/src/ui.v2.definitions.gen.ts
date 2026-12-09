@@ -37,7 +37,13 @@ export const Box = {
     additionalProperties: false,
   },
   children: "any",
-  events: {},
+  events: {
+    onDrop: {
+      carries: "string",
+      description: "A drag source's payload was dropped here.",
+      role: "drop",
+    },
+  },
   variants: ["default", "plate", "rule", "callout"],
   slots: ["root", "rail"],
   styleProps: [
@@ -75,6 +81,7 @@ export const Box = {
   },
   description: "A generic container. Variants add a plate, rule or callout; `semantics` picks the element.",
   defaultVariant: "default",
+  draggable: true,
 } as const satisfies Definition;
 
 export const Stack = {
@@ -113,7 +120,29 @@ export const Stack = {
     additionalProperties: false,
   },
   children: "any",
-  events: {},
+  events: {
+    onReorder: {
+      carries: {
+        object: {
+          type: "object",
+          properties: {
+            moved: {
+              type: "string",
+              maxLength: 128,
+            },
+            before: {
+              type: "string",
+              maxLength: 128,
+            },
+          },
+          required: ["moved", "before"],
+          additionalProperties: false,
+        },
+      },
+      description: "A child moved: its key, and the key it now precedes (empty: last).",
+      role: "reorder",
+    },
+  },
   variants: ["default"],
   slots: ["root"],
   styleProps: [
@@ -152,6 +181,7 @@ export const Stack = {
   },
   description: "Lays its children out in a column.",
   defaultVariant: "default",
+  draggable: true,
 } as const satisfies Definition;
 
 export const Inline = {

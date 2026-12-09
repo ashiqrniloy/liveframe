@@ -1,6 +1,7 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import { at, isRecord } from "../formats/capabilities.ts";
 import type { Definition } from "../formats/catalog.ts";
+import { reorders } from "../formats/drag.ts";
 import { carriesValue } from "../formats/events.ts";
 import { sameJson } from "../formats/json.ts";
 import type { Intent, IntentOrigin, Json, UiNode, UiTree } from "../formats/tree.ts";
@@ -12,7 +13,11 @@ import { type DragEntry, dragEntry, offeredPayloads, offers, type Payloads } fro
 import { findNode } from "./patch.ts";
 import type { SchemaCheck } from "./schema.ts";
 
-export type OfferedEvent = { carries: Definition["events"][string]["carries"]; check: SchemaCheck | undefined };
+export type OfferedEvent = {
+  carries: Definition["events"][string]["carries"];
+  check: SchemaCheck | undefined;
+  role?: Definition["events"][string]["role"];
+};
 
 /** The intent id grammar (spec §8). */
 const INTENT_ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -72,8 +77,35 @@ export function checkOffered(
   const event = checks.events.get(node.kind)?.get(origin.event);
   if (!event) return failure("undeclared-event", "/origin/event", "Unknown catalog event");
   const completed = checkCompletion(offered, event, intent);
-  if (!completed.ok || node.drop?.event !== origin.event || !eventFillsValue(offered)) return completed;
-  return checkPayload(tree, acceptedBy(tree, facts), node.drop.accepts, extractEventValue(offered, event, intent));
+  if (!completed.ok || !eventFillsValue(offered)) return completed;
+  return checkForwarded(tree, facts, node, origin.event, extractEventValue(offered, event, intent), event.role);
+}
+
+/** A forwarded value the served tree constrains: a drop's payload, or a reorder's children (spec §8). */
+function checkForwarded(
+  tree: UiTree,
+  facts: NonNullable<ReturnType<typeof factsOf>>,
+  node: UiNode,
+  event: string,
+  forwarded: { readonly value: Json | undefined; readonly pointer: string },
+  role: OfferedEvent["role"],
+): Result<void> {
+  if (role === "reorder") return checkReorder(node, forwarded);
+  if (node.drop?.event !== event) return { ok: true, value: undefined };
+  return checkPayload(tree, acceptedBy(tree, facts), node.drop.accepts, forwarded);
+}
+
+/**
+ * A reorder names the origin node's own children (spec §8): `moved` one child's key, `before` empty or a different
+ * child's. The host cannot evaluate `when`, so a gated child counts.
+ */
+function checkReorder(
+  node: UiNode,
+  { value, pointer }: { readonly value: Json | undefined; readonly pointer: string },
+): Result<void> {
+  return reorders(value, node.children ?? [])
+    ? { ok: true, value: undefined }
+    : failure("invalid-prop", pointer, "Expected a reorder of two different children of the origin node");
 }
 
 /** Each served tree's payload index, built on the first drop the host checks against it (spec §10). */

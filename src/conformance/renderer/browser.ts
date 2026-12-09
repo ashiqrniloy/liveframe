@@ -11,6 +11,7 @@ import {
   validateCatalog,
 } from "../../index.ts";
 import { type ConformanceCase, ConformanceFailure, check } from "../case.ts";
+import { type DragFixtures, dragCases } from "./drag.ts";
 import { type IntentFixtures, type Interaction, intentCases } from "./intents.ts";
 import { type LifecycleFixtures, lifecycleCases } from "./overlays.ts";
 import type { PageSettings, Styles, SuiteOptions } from "./page.ts";
@@ -26,6 +27,7 @@ export type BrowserFixtures = LifecycleFixtures &
   ViewFixtures &
   UploadFixtures &
   ShortcutFixtures &
+  DragFixtures &
   IntentFixtures & {
     states?: StateFixtures;
     interactions: readonly Interaction[];
@@ -382,6 +384,7 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
     }),
     ...uploadCases(options, { mount: (page, tree, styles) => mount(page, tree, styles), settle }),
     ...shortcutCases(options, { mount: (page, tree, styles) => mount(page, tree, styles), settle }),
+    ...dragCases(options, { mount: (page, tree, styles) => mount(page, tree, styles), settle }),
     ...lifecycleCases(
       options,
       async (page, tree, styles) => {

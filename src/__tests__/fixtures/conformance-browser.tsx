@@ -11,7 +11,7 @@ import {
 } from "react";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 import { createPortal } from "react-dom";
-import { openOverlay } from "../../dom/index.ts";
+import { childKey, type DragNode, dragSource, dropTarget, openOverlay, reorderable } from "../../dom/index.ts";
 import {
   type Definition,
   type IntentOrigin,
@@ -29,8 +29,10 @@ import {
   catalog,
   conformanceCapabilities,
   conformanceCatalog,
+  fileAction,
   firstPage,
   manifest,
+  moveAction,
   removeAction,
   rowsHandle,
   savedWidth,
@@ -149,6 +151,92 @@ function FilePicker(input: ImplementationProps) {
     </div>
   );
 }
+/** The drag helpers' view of the latest props, so a listener added once raises through the current node. */
+function latestNode(latest: { readonly current: ImplementationProps }): DragNode {
+  return {
+    get domId() {
+      return latest.current.domId;
+    },
+    get emit() {
+      return latest.current.emit;
+    },
+    get announce() {
+      return latest.current.announce;
+    },
+    get drag() {
+      return latest.current.drag;
+    },
+    get drop() {
+      return latest.current.drop;
+    },
+  };
+}
+const quiet = () => undefined;
+/** A stack whose children reorder: each drawn in a focusable item. `no-reorder` draws them but never moves one. */
+function Sortable({ input, mode }: { input: ImplementationProps; mode: string }) {
+  const list = useRef<HTMLDivElement>(null);
+  const latest = useRef(input);
+  latest.current = input;
+  const keys = input.items.map((item) => item.id).join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The helper reads the items when a drag starts; it is set up again when they change.
+  useEffect(() => {
+    const root = list.current;
+    if (mode === "no-reorder" || !root) return;
+    return reorderable(root, {
+      node: latestNode(latest),
+      event: "onReorder",
+      items: () =>
+        [...root.querySelectorAll<HTMLElement>(":scope > [data-reorder-item]")].map((element) => ({
+          key: element.dataset.key ?? "",
+          element,
+        })),
+      describe: quiet,
+    });
+  }, [keys, mode]);
+  return (
+    <div ref={list} className={input.slot("root")} style={input.style}>
+      {input.items.map((item) => (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: A reorderable item takes focus: Space lifts it (spec §11).
+        <div key={item.id} data-reorder-item="" data-key={childKey(item.id)} tabIndex={0}>
+          {item.render()}
+        </div>
+      ))}
+    </div>
+  );
+}
+/** A node that is a drag source, a drop target or both. */
+function DragBox({ input }: { input: ImplementationProps }) {
+  const box = useRef<HTMLDivElement>(null);
+  const latest = useRef(input);
+  latest.current = input;
+  const source = input.drag !== undefined;
+  const target = input.drop !== undefined;
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const node = latestNode(latest);
+    const stops = [
+      source ? dragSource(element, { node, describe: quiet }) : undefined,
+      target ? dropTarget(element, { node }) : undefined,
+    ];
+    return () => {
+      for (const stop of stops) stop?.();
+    };
+  }, [source, target]);
+  return (
+    <div
+      ref={box}
+      className={input.slot("root")}
+      style={input.style}
+      tabIndex={source ? 0 : undefined}
+      data-drag-source={source ? "" : undefined}
+      data-drop-target={target ? "" : undefined}
+    >
+      {input.children}
+      {input.props.text as string | undefined}
+    </div>
+  );
+}
 export function implementations(mode = "") {
   return conformanceCatalog(mode !== "no-rate").definitions.map((definition) => {
     // biome-ignore lint/correctness/noComponentHookFactories: Test bindings are created once before mounting.
@@ -171,6 +259,8 @@ export function implementations(mode = "") {
         return () => observer.disconnect();
       }, []);
       if (definition.kind === "stack" && input.props.semantics === "form") return <ObjectForm {...input} />;
+      if (definition.kind === "stack" && input.events.onReorder) return <Sortable input={input} mode={mode} />;
+      if (input.drag || input.drop) return <DragBox input={input} />;
       if (definition.kind === "pagedList") return <PagedList {...input} />;
       if (definition.kind === "filePicker") return <FilePicker {...input} />;
       if (definition.kind === "textField")
@@ -324,6 +414,49 @@ const current: UiTree = {
   },
 };
 const focus = (p: Page) => p.getByRole("textbox", { name: "Draft", exact: true });
+/** A stack of three tasks whose reorder raises `tasks.move`, and a task card a bin files when it is dropped on it. */
+const reorderTree: UiTree = {
+  ...current,
+  surfaceId: "reorder",
+  root: {
+    id: "root",
+    kind: "stack",
+    props: {},
+    children: [
+      {
+        id: "root/list",
+        kind: "stack",
+        props: {},
+        events: { onReorder: { type: "action", name: moveAction, args: {}, bindAll: true } },
+        children: ["a", "b", "c"].map((key) => ({
+          id: `root/list/${key}`,
+          kind: "text",
+          props: { text: `Task ${key}` },
+        })),
+      },
+    ],
+  },
+};
+const dropTree: UiTree = {
+  ...current,
+  surfaceId: "drop",
+  root: {
+    id: "root",
+    kind: "stack",
+    props: {},
+    children: [
+      { id: "root/card", kind: "text", props: { text: "Task t1" }, drag: { type: "task", value: "t1" } },
+      {
+        id: "root/bin",
+        kind: "box",
+        props: {},
+        events: { onDrop: { type: "action", name: fileAction, args: {}, bind: "id" } },
+        drop: { event: "onDrop", accepts: ["task"] },
+        children: [{ id: "root/bin/label", kind: "text", props: { text: "Done" } }],
+      },
+    ],
+  },
+};
 /** A surface chord with `mod`, a bare one, and a node chord on `Own` that `Save` also holds at surface scope. */
 const shortcutTree: UiTree = {
   ...current,
@@ -587,6 +720,12 @@ function viewTree(
 }
 
 export const fixtures = {
+  reorder: { tree: reorderTree, items: (p: Page) => p.locator("[data-reorder-item]") },
+  drop: {
+    tree: dropTree,
+    source: (p: Page) => p.locator("[data-drag-source]"),
+    target: (p: Page) => p.locator("[data-drop-target]"),
+  },
   confirmation: {
     tree: confirmTree,
     act: press("Remove"),
