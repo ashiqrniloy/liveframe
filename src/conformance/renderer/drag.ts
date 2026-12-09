@@ -135,7 +135,9 @@ export function dragCases(options: SuiteOptions & { fixtures: DragFixtures }, { 
           ? { ...node, children: [second, first, ...rest] as UiNode[] }
           : { ...node, ...(node.children ? { children: node.children.map(moved) } : {}) };
       await mount(page, { ...tree, revision: tree.revision + 1, root: moved(tree.root) }, styles);
-      const focused = await items.nth(1).evaluate((element) => element === element.ownerDocument.activeElement);
+      const focused = await items
+        .nth(1)
+        .evaluate((element) => element === (element.getRootNode() as Document | ShadowRoot).activeElement);
       check(focused, rule, "§11", ["The moved item lost focus when the next revision was drawn"]);
     },
     async reorder_cancelled_with_escape_sends_nothing(page: Page, styles: Styles, rule: string) {

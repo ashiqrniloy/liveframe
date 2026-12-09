@@ -18,7 +18,7 @@ import { observeBreakpoints } from "./breakpoints.ts";
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
 import { type DomImplementation, type DomItem, domBinding } from "./implement.ts";
 import { randomIntentId } from "./intent-id.ts";
-import { listenShortcuts } from "./keys.ts";
+import { listenShortcuts, usableShortcutTarget } from "./keys.ts";
 import { liveRegions } from "./live.ts";
 import { createMotion, type Motion } from "./motion.ts";
 import { disposeOverlays } from "./overlay.ts";
@@ -100,8 +100,20 @@ export type DomSurface = {
   update(tree: unknown): Result<SurfaceSnapshot>;
   /** Changes options; a new theme, design system, transparency or density runs the switching sequence (spec §6.4). */
   set(partial: Partial<Omit<MountOptions, "validator" | "isolation">>): void;
+  /** The surface's current snapshot, including the `shortcuts` currently on screen. */
+  snapshot(): SurfaceSnapshot;
+  /**
+   * Raises the event a chord picks (spec §11), checking that the target node's element is present and usable.
+   * Use this to forward a chord from outside the surface. Returns whether a node raised.
+   */
+  shortcut(key: string, focusedNodeId?: string): boolean;
   /** Detaches the core, disposes every drawn node and removes the wrapper and the portal container. */
   dispose(): void;
+};
+
+/** What `createDomRenderer` returns: mounts surfaces for the checked catalog registry. */
+export type DomRenderer = {
+  mount(container: Element, options: MountOptions): DomSurface;
 };
 
 /** One drawn node: the context it was drawn from, its element, and the implementation that drew it. */
@@ -159,7 +171,7 @@ function registerProperties(document: Document): void {
  */
 export function createDomRenderer(
   options: CatalogBinding<DomImplementation> | { readonly catalogs: readonly CatalogBinding<DomImplementation>[] },
-) {
+): DomRenderer {
   const registries = checkRegistries(options, (implementation) => implementation[domBinding].definition);
   /** Constructed sheets by document and CSS text: a sheet is adopted only in the document that built it. */
   const constructed = new WeakMap<Document, Map<string, CSSStyleSheet>>();
@@ -523,6 +535,13 @@ export function createDomRenderer(
           shown = undefined;
           draw();
         }
+      },
+      snapshot() {
+        return core.snapshot();
+      },
+      shortcut(key, focusedNodeId) {
+        if (disposed) return false;
+        return core.shortcut(key, focusedNodeId, (nodeId) => usableShortcutTarget(nodeId, scopes, domIdPrefix));
       },
       dispose() {
         if (disposed) return;

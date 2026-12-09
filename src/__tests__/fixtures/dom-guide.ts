@@ -1,6 +1,7 @@
 // The `/dom` guide's examples (docs/renderer.md, "Render without a framework"), run in the browser by
 // `dom-guide.test.ts`. The blocks between the markers appear in the guide verbatim.
 import { createDomRenderer, type DomSurface, implement, place } from "@arnilo/liveframe/dom";
+import { defineSurfaceElement, type SurfaceElement } from "@arnilo/liveframe/dom/element";
 import { type Catalog, compileValidator, type Intent, type UiTree } from "@arnilo/liveframe";
 import manifest from "./proof/agent-home.manifest.json" with { type: "json" };
 import capabilities from "./proof/capabilities.json" with { type: "json" };
@@ -105,24 +106,20 @@ surface.set({ theme: dark }); // runs the switching sequence on the wrapper and 
 // guide:mount:end
 
 // guide:element:start
-class LiveframeSurface extends HTMLElement {
-  #surface: DomSurface | undefined;
+const renderer = createDomRenderer({ catalog, implementations: [Stack, Text, Button, ...others] });
+defineSurfaceElement(renderer); // registers <lf-surface>; importing the module registers nothing
 
-  connectedCallback() {
-    const fallback = () => Object.assign(document.createElement("p"), { textContent: "Unavailable" });
-    this.#surface = mount(this, { validator, theme, designSystem, onIntent: send, fallback });
-  }
-
-  disconnectedCallback() {
-    this.#surface?.dispose();
-    this.#surface = undefined;
-  }
-
-  set tree(tree: unknown) {
-    this.#surface?.update(tree);
-  }
-}
-customElements.define("liveframe-surface", LiveframeSurface);
+const el = document.createElement("lf-surface") as SurfaceElement;
+el.options = {
+  validator,
+  theme,
+  designSystem,
+  themes: [theme, dark],
+  onIntent: send,
+  fallback: () => Object.assign(document.createElement("p"), { textContent: "Unavailable" }),
+  sheets: [], // CSS text or constructed CSSStyleSheets adopted into the shadow root
+};
+el.tree = tree; // kept and drawn on connect; setting an invalid tree draws the fallback
 // guide:element:end
 
 declare global {
@@ -131,7 +128,7 @@ declare global {
       drawn: boolean;
       sent: Intent[];
       surface: DomSurface;
-      element(): { text: string | undefined; disposed: boolean };
+      element(): { text: string | undefined; theme: string | null; disposed: boolean };
     };
   }
 }
@@ -141,11 +138,11 @@ window.domGuide = {
   sent,
   surface,
   element() {
-    const element = document.createElement("liveframe-surface") as LiveframeSurface;
-    document.body.append(element);
-    element.tree = { ...tree, surfaceId: "element" };
-    const text = element.querySelector(".lf_surface p")?.textContent ?? undefined;
-    element.remove();
-    return { text, disposed: element.children.length === 0 };
+    document.body.append(el);
+    el.setAttribute("theme", "rack@1.0.0");
+    const text = el.shadowRoot?.querySelector(".lf_surface p")?.textContent ?? undefined;
+    const theme = el.shadowRoot?.querySelector(".lf_surface")?.getAttribute("data-lf-theme") ?? null;
+    el.remove();
+    return { text, theme, disposed: (el.shadowRoot?.children.length ?? 0) === 0 };
   },
 };

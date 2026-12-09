@@ -80,8 +80,10 @@ function unlockScroll(document: Document): void {
 
 /** The background a modal overlay inerts: the portal's siblings and its other children, except live regions. */
 function background(content: HTMLElement, portal: Element | null): Element[] {
-  const parent = portal?.parentElement;
-  const siblings = parent ? [...parent.children].filter((element) => element !== portal) : [];
+  // `parentNode` (not `parentElement`) so a portal inside a shadow root still sees its sibling wrapper.
+  const parent = portal?.parentNode;
+  const siblings =
+    parent && "children" in parent ? [...(parent as ParentNode).children].filter((element) => element !== portal) : [];
   const others = portal ? [...portal.children].filter((element) => element !== content) : [];
   return [...siblings, ...others].filter((element) => !element.matches(LIVE));
 }

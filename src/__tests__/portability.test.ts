@@ -49,7 +49,8 @@ const subpaths = [
   { path: "preview/worker", dependencies: false, loader: true, host: "Worker/self", globals: [] },
   { path: "preview/react", dependencies: false, loader: false, host: "DOM", globals: [] },
   { path: "react", dependencies: false, loader: false, host: "DOM", globals: [] },
-  // The plain DOM adapter, whose modules `/react` also imports; it imports no framework (checked below).
+  // The plain DOM adapter and its `<lf-surface>` element (`/dom`, `/dom/element`), whose modules `/react` also imports;
+  // neither imports a framework (checked below).
   { path: "dom", dependencies: false, loader: false, host: "DOM", globals: [] },
 ] as const;
 
@@ -251,6 +252,27 @@ test("compiled_output_is_host_api_free", async () => {
   const root = new URL("../../dist/", import.meta.url).pathname;
   if (!(await Bun.file(`${root}index.js`).exists())) throw new Error("dist/ is missing: run `bun run build`");
   await scanHostApiFree(root);
+});
+
+test("portability_scan_excludes_only_dom_subpaths", async () => {
+  const manifest = (await Bun.file(new URL("../../package.json", import.meta.url)).json()) as {
+    exports: Record<string, unknown>;
+  };
+  const codeSubpaths = Object.keys(manifest.exports)
+    .filter((key) => !key.includes("*") && !key.endsWith(".json") && !key.endsWith(".bundle.js"))
+    .map((key) => (key === "." ? "." : key.slice(2)));
+  const domOwned = subpaths.filter(({ host }) => host === "DOM").map(({ path }) => path);
+  expect(domOwned.sort()).toEqual([
+    "conformance/dom",
+    "conformance/react",
+    "conformance/renderer",
+    "dom",
+    "preview/react",
+    "react",
+  ]);
+  // `/dom/element` is covered under the framework-free `dom` entry.
+  expect(codeSubpaths).toContain("dom/element");
+  expect(frameworkFree.has("dom")).toBe(true);
 });
 
 test.each(subpaths.filter(({ host }) => host === "none"))(

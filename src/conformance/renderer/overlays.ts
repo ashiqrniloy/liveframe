@@ -63,6 +63,13 @@ export function lifecycleCases(
   }
   async function open(page: Page, styles: Styles, fixture: NonNullable<LifecycleFixtures["overlays"]>[number]) {
     await mount(page, fixture.tree, styles);
+    await page.evaluate((css) => {
+      const shadow = document.querySelector("[data-lf-conformance]")?.shadowRoot;
+      if (!shadow) return;
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets, sheet];
+    }, fixture.exitCss);
     await page.addStyleTag({ content: fixture.exitCss });
     await fixture.open(page);
     await fixture.content(page).waitFor({ state: "visible" });
@@ -75,10 +82,13 @@ export function lifecycleCases(
         for (const target of [fixture.content, fixture.backdrop]) {
           check(
             await target(page).evaluate((element, styles) => {
-              const scope = element.closest("[data-lf-conformance] > .lf_surface");
+              const host = document.querySelector("[data-lf-conformance]");
+              const root = host?.shadowRoot ?? host;
+              const scope = element.closest(".lf_surface");
               return (
-                scope?.getAttribute("data-lf-theme") === `${styles.theme.id}@${styles.theme.version}` &&
-                scope?.getAttribute("data-lf-ds") === `${styles.designSystem.id}@${styles.designSystem.version}`
+                scope?.parentNode === root &&
+                scope.getAttribute("data-lf-theme") === `${styles.theme.id}@${styles.theme.version}` &&
+                scope.getAttribute("data-lf-ds") === `${styles.designSystem.id}@${styles.designSystem.version}`
               );
             }, styles),
             rule,
@@ -129,7 +139,11 @@ export function lifecycleCases(
             element.addEventListener("animationcancel", () => {
               state.cancelled = true;
             });
-            state.observer.observe(document.body, { childList: true, subtree: true });
+            const root = element.getRootNode();
+            state.observer.observe(root instanceof ShadowRoot ? root : document.body, {
+              childList: true,
+              subtree: true,
+            });
             return state;
           }, content);
           try {
@@ -200,11 +214,12 @@ export function lifecycleCases(
           `${fixture.kind}: background scrolled`,
         ]);
         check(
-          await fixture
-            .background(page)
-            .evaluate((element) =>
-              Boolean(element.closest("[data-lf-conformance] > .lf_surface")?.closest('[inert], [aria-hidden="true"]')),
-            ),
+          await fixture.background(page).evaluate((element) => {
+            const host = document.querySelector("[data-lf-conformance]");
+            const root = host?.shadowRoot ?? host;
+            const scope = element.closest(".lf_surface");
+            return Boolean(scope && scope.parentNode === root && scope.closest('[inert], [aria-hidden="true"]'));
+          }),
           rule,
           "§11",
           [`${fixture.kind}: surface background is not inert`],
@@ -214,7 +229,8 @@ export function lifecycleCases(
         const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
         check(
           await fixture.backdrop(page).evaluate((element, point) => {
-            const hit = document.elementFromPoint(point.x, point.y);
+            const root = element.getRootNode() as Document | ShadowRoot;
+            const hit = root.elementFromPoint(point.x, point.y);
             return hit === element || element.contains(hit);
           }, point),
           rule,
@@ -235,23 +251,38 @@ export function lifecycleCases(
     async announcement_is_spoken_once_in_order(page: Page, styles: Styles, rule: string) {
       for (const fixture of overlays(rule)) {
         await open(page, styles, fixture);
-        await page.waitForFunction(
-          () => document.querySelectorAll("[data-lf-conformance] > [data-lf-portal] > [data-lf-live]").length === 2,
-        );
+        await page.waitForFunction(() => {
+          const host = document.querySelector("[data-lf-conformance]");
+          const root = host?.shadowRoot ?? host;
+          return (
+            [...(root?.children ?? [])]
+              .filter((child) => child.hasAttribute("data-lf-portal"))
+              .flatMap((portal) => [...portal.children].filter((child) => child.hasAttribute("data-lf-live")))
+              .length === 2
+          );
+        });
         // The app's overlay must leave the regions audible: not inert and not hidden from assistive technology.
         check(
-          await page.evaluate(() =>
-            [...document.querySelectorAll("[data-lf-conformance] > [data-lf-portal] > [data-lf-live]")].every(
-              (region) => !region.closest('[inert], [aria-hidden="true"]'),
-            ),
-          ),
+          await page.evaluate(() => {
+            const host = document.querySelector("[data-lf-conformance]");
+            const root = host?.shadowRoot ?? host;
+            const regions = [...(root?.children ?? [])]
+              .filter((child) => child.hasAttribute("data-lf-portal"))
+              .flatMap((portal) => [...portal.children].filter((child) => child.hasAttribute("data-lf-live")));
+            return regions.every((region) => !region.closest('[inert], [aria-hidden="true"]'));
+          }),
           rule,
           "§11",
           [`${fixture.kind}: an open overlay silenced the surface's live regions`],
         );
         const heard = await page.evaluateHandle(() => {
           const heard: string[] = [];
-          for (const region of document.querySelectorAll("[data-lf-conformance] > [data-lf-portal] > [data-lf-live]"))
+          const host = document.querySelector("[data-lf-conformance]");
+          const root = host?.shadowRoot ?? host;
+          const regions = [...(root?.children ?? [])]
+            .filter((child) => child.hasAttribute("data-lf-portal"))
+            .flatMap((portal) => [...portal.children].filter((child) => child.hasAttribute("data-lf-live")));
+          for (const region of regions)
             new MutationObserver(() => {
               if (region.textContent) heard.push(region.textContent);
             }).observe(region, { childList: true, characterData: true, subtree: true });

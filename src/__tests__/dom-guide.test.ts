@@ -36,7 +36,11 @@ test("dom_guide_examples_run", async () => {
     expect(await page.evaluate(() => window.domGuide.sent)).toEqual([
       { type: "setState", key: "reason", value: "saved" },
     ]);
-    expect(await page.evaluate(() => window.domGuide.element())).toEqual({ text: "Inbox", disposed: true });
+    expect(await page.evaluate(() => window.domGuide.element())).toEqual({
+      text: "Inbox",
+      theme: "rack@1.0.0",
+      disposed: true,
+    });
     expect(errors).toEqual([]);
   } finally {
     await page.close();

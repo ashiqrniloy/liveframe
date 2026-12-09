@@ -31,6 +31,7 @@ import { fileServedStore } from "./served-store.ts";
 import { readDraft } from "./widgets/draft.ts";
 
 const page = await Bun.file(new URL("./page.html", import.meta.url)).text();
+const embedPage = await Bun.file(new URL("./embed.html", import.meta.url)).text();
 // The browser gets this bundle and the validated tree. Widget code never reaches it (law 1).
 const clientBundle = Bun.build({
   entrypoints: [new URL("./client.tsx", import.meta.url).pathname],
@@ -38,6 +39,14 @@ const clientBundle = Bun.build({
 }).then((build) => {
   const [bundle] = build.outputs;
   if (!build.success || !bundle) throw new AggregateError(build.logs, "Client build failed");
+  return bundle;
+});
+const embedBundle = Bun.build({
+  entrypoints: [new URL("./embed-client.ts", import.meta.url).pathname],
+  target: "browser",
+}).then((build) => {
+  const [bundle] = build.outputs;
+  if (!build.success || !bundle) throw new AggregateError(build.logs, "Embed client build failed");
   return bundle;
 });
 // The first render also starts the worker, so the demo allows more than the 100 ms default.
@@ -128,6 +137,7 @@ export async function startHost({
   digestMs?: number;
 } = {}) {
   const bundle = await clientBundle;
+  const embedded = await embedBundle;
   const store = fileStore(dataDir);
   const runner = workerRunner();
   // The preview page uses the production runner, so what an author sees is what a viewer gets.
@@ -514,6 +524,11 @@ export async function startHost({
       "/": () =>
         new Response(page, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } }),
       "/client.js": () => new Response(bundle, { headers: { "Content-Type": "text/javascript" } }),
+      "/embed": () =>
+        new Response(embedPage, {
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        }),
+      "/embed-client.js": () => new Response(embedded, { headers: { "Content-Type": "text/javascript" } }),
       "/widgets": {
         POST: mutation(async (request: Request<"/widgets">) => {
           const draft: unknown = await request.json().catch(() => undefined);

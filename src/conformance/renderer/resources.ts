@@ -17,6 +17,7 @@ import type { SurfaceEvent } from "../../surface/index.ts";
 import { check } from "../case.ts";
 import type { IntentHarness, Interaction } from "./intents.ts";
 import { FETCHER_SECRET, type PageSettings, type Styles, type SuiteOptions } from "./page.ts";
+import { conformanceHtml } from "./shadow.ts";
 
 export type ResourceFixtures = {
   /**
@@ -53,7 +54,7 @@ const configure = (page: Page, settings: PageSettings) =>
 const events = (page: Page): Promise<SurfaceEvent[]> => page.evaluate(() => window.liveframeConformance.events());
 const resourceEvents = (all: readonly SurfaceEvent[]) =>
   all.filter((event) => event.type === "resource-rejected" || event.type === "resource-failed");
-const wrapperHtml = (page: Page) => page.locator("[data-lf-conformance]").innerHTML();
+const wrapperHtml = conformanceHtml;
 
 /** Every node of `tree`, root first. */
 function nodesOf(tree: UiTree): UiNode[] {

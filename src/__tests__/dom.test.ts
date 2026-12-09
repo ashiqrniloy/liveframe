@@ -90,6 +90,7 @@ test("dom_adapter_sets_no_inner_html_and_evaluates_nothing", async () => {
   expect(files.sort()).toEqual([
     "breakpoints.ts",
     "drag.ts",
+    "element.ts",
     "focus.ts",
     "implement.ts",
     "index.ts",

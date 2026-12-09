@@ -94,12 +94,19 @@ type Gesture = {
  * the gesture, or undefined to leave the press alone. The pointer is captured only then, so a click inside is still a click. The click
  * that ends a drag is swallowed. Returns the function that stops listening and cancels a gesture in progress.
  */
-function pressToDrag(handle: HTMLElement, begin: (event: PointerEvent) => Gesture | undefined): () => void {
-  let press: { readonly down: PointerEvent; gesture?: Gesture | undefined } | undefined;
+function pressToDrag(
+  handle: HTMLElement,
+  begin: (event: PointerEvent, target: EventTarget | null) => Gesture | undefined,
+): () => void {
+  // Capture `event.target` during `pointerdown`: once the event bubbles past a shadow boundary, the browser
+  // retargets `event.target` to the shadow host, so reading `press.down.target` later in `pointermove` would miss it.
+  let press:
+    | { readonly down: PointerEvent; readonly target: EventTarget | null; gesture?: Gesture | undefined }
+    | undefined;
   let dragged = false;
   const down = (event: PointerEvent) => {
     if (press || !event.isPrimary || event.button !== 0) return;
-    press = { down: event };
+    press = { down: event, target: event.target };
   };
   const move = (event: PointerEvent) => {
     if (press?.down.pointerId !== event.pointerId) return;
@@ -108,7 +115,7 @@ function pressToDrag(handle: HTMLElement, begin: (event: PointerEvent) => Gestur
     if (!press.gesture) {
       if (Math.hypot(dx, dy) < THRESHOLD) return;
       // A helper on an element inside took this press first: a source inside a reorderable item drags, not reorders.
-      press.gesture = event.defaultPrevented ? undefined : begin(press.down);
+      press.gesture = event.defaultPrevented ? undefined : begin(press.down, press.target);
       if (!press.gesture) {
         press = undefined;
         return;
@@ -285,8 +292,8 @@ export function reorderable(container: HTMLElement, options: ReorderableOptions)
   const focusout = (event: FocusEvent) => {
     if (lift && event.target === lift.elements[lift.from]) finish(false);
   };
-  const stopPress = pressToDrag(container, (down) => {
-    const target = down.target as Node | null;
+  const stopPress = pressToDrag(container, (_down, rawTarget) => {
+    const target = rawTarget as Node | null;
     const index = items().findIndex((item) => target && item.element.contains(target));
     const current = index < 0 ? undefined : start(index);
     if (!current) return undefined;

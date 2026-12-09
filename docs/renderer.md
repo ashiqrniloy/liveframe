@@ -1334,6 +1334,8 @@ and `isolation` with `sheets` (below). `fallback` is a function that returns a n
 - `set(partial)`, which changes any option but `validator` and `isolation`. A new theme, design system, transparency or density runs the
   switching sequence of spec §6.4 on the wrapper and the portal together, and plays no motion. Passing an undeclared
   `density` to `mount` or `set` throws `RendererError`.
+- `snapshot()`, which returns the surface's current `SurfaceSnapshot` (including the `shortcuts` currently on screen).
+- `shortcut(key, focusedNodeId?)`, which dispatches a shortcut chord through the surface with the same element guards as a `keydown`.
 - `dispose()`, which disposes every drawn node and removes both containers.
 
 The rest of this guide holds for `/dom` as it does for `/react`:
@@ -1376,30 +1378,38 @@ stop conformance drivers and assistive-technology tooling, and protects nothing 
 
 ### Wrap it in a custom element
 
-The library ships no custom element; one is a few lines over `mount`:
+`@arnilo/liveframe/dom/element` ships `defineSurfaceElement(renderer, defaults?)`, a thin shell over `mount` in its own
+subpath so an app that never registers an element bundles none of it. Importing the module registers nothing; call
+`defineSurfaceElement` to register the tag (default `lf-surface`, default isolation `"shadow"`). A taken or invalid tag
+throws `RendererError`.
 
 ```ts
-class LiveframeSurface extends HTMLElement {
-  #surface: DomSurface | undefined;
+const renderer = createDomRenderer({ catalog, implementations: [Stack, Text, Button, ...others] });
+defineSurfaceElement(renderer); // registers <lf-surface>; importing the module registers nothing
 
-  connectedCallback() {
-    const fallback = () => Object.assign(document.createElement("p"), { textContent: "Unavailable" });
-    this.#surface = mount(this, { validator, theme, designSystem, onIntent: send, fallback });
-  }
-
-  disconnectedCallback() {
-    this.#surface?.dispose();
-    this.#surface = undefined;
-  }
-
-  set tree(tree: unknown) {
-    this.#surface?.update(tree);
-  }
-}
-customElements.define("liveframe-surface", LiveframeSurface);
+const el = document.createElement("lf-surface") as SurfaceElement;
+el.options = {
+  validator,
+  theme,
+  designSystem,
+  themes: [theme, dark],
+  onIntent: send,
+  fallback: () => Object.assign(document.createElement("p"), { textContent: "Unavailable" }),
+  sheets: [], // CSS text or constructed CSSStyleSheets adopted into the shadow root
+};
+el.tree = tree; // kept and drawn on connect; setting an invalid tree draws the fallback
 ```
 
-Prove a DOM registry with `@arnilo/liveframe/conformance/dom` ([conformance guide](conformance.md)).
+Object inputs are properties: `options` (everything `mount` takes, plus optional `themes` and `designSystems` lists the
+attributes pick from) and `tree` (validated and drawn through `update`, or kept until connect). Properties set before
+the element upgrades are promoted in the constructor. String inputs are attributes: `theme`, `design-system`
+(`id@version` from the installed list; unknown values are ignored and the current one stays), `transparency` and
+`isolation` (`"shadow"` or `"none"`, re-mounting on change). Connecting mounts, disconnecting disposes, and moving the
+element re-mounts with local state reset. The element exposes `snapshot()` and `shortcut()` so the embedding page can
+draw a shortcut sheet or forward chords.
+
+Prove a DOM registry — on a plain page or inside `<lf-surface>` with `domConformancePage({ ..., element: true })` — with
+`@arnilo/liveframe/conformance/dom` ([conformance guide](conformance.md)).
 
 ### Writing another renderer
 

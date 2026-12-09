@@ -80,13 +80,14 @@ export function shortcutCases(options: SuiteOptions & { fixtures: ShortcutFixtur
   }
   /** Focuses the surface's wrapper, where a chord with no node focused is heard. */
   async function focusSurface(page: Page, rule: string) {
-    const inside = await page
-      .locator("[data-lf-conformance] > .lf_surface")
-      .first()
-      .evaluate((wrapper) => {
-        (wrapper as HTMLElement).focus();
-        return wrapper.contains(document.activeElement);
-      });
+    const inside = await page.evaluate(() => {
+      const host = document.querySelector("[data-lf-conformance]");
+      const root = host?.shadowRoot ?? host;
+      const wrapper = [...(root?.children ?? [])].find((child) => child.classList.contains("lf_surface"));
+      if (!wrapper) return false;
+      (wrapper as HTMLElement).focus();
+      return wrapper.contains((wrapper.getRootNode() as Document | ShadowRoot).activeElement);
+    });
     check(inside, rule, "§11", ["The surface's wrapper did not take focus"]);
   }
   /** Presses `chord` and returns what reached the host. */

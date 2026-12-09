@@ -39,7 +39,7 @@ Each peer is optional and only the subpaths that need it use it:
 | `playwright` | `^1.49.0` | `liveframe preview capture`, the MCP server's `capture_preview` |
 | `@modelcontextprotocol/server` | `^2.0.0` | `liveframe mcp` |
 
-The backend subpaths (`/store/fs`, `/preview/worker`, the in-process package loader and the CLI) need Bun ≥ 1.4.2. The host-API-free subpaths need ES2022 plus only the globals listed below. The browser subpaths (`/css`, `/react`, `/dom`, `/preview/react`, `/conformance/react`, `/conformance/dom`) need any ESM bundler. The package ships compiled ES2022 JavaScript with `.d.ts` declarations and the published JSON Schemas; [spec §13](docs/spec.md#13-tech-stack-and-packages) has the runtime matrix and package contents.
+The backend subpaths (`/store/fs`, `/preview/worker`, the in-process package loader and the CLI) need Bun ≥ 1.4.2. The host-API-free subpaths need ES2022 plus only the globals listed below. The browser subpaths (`/css`, `/react`, `/dom`, `/dom/element`, `/preview/react`, `/conformance/react`, `/conformance/dom`) need any ESM bundler. The package ships compiled ES2022 JavaScript with `.d.ts` declarations and the published JSON Schemas; [spec §13](docs/spec.md#13-tech-stack-and-packages) has the runtime matrix and package contents.
 
 | Host-API-free subpath | Non-ECMAScript globals |
 |---|---|
@@ -192,6 +192,7 @@ if (patch.ok) {
 | `@arnilo/liveframe/validator.bundle.js` | The root exports as one import-free ES module for hosts that validate without rendering |
 | `@arnilo/liveframe/preview/capture` | Capture as bytes with a pluggable backend |
 | `@arnilo/liveframe/dom` | The plain DOM adapter: `createDomRenderer()`, `implement()` and `place()`, with no framework |
+| `@arnilo/liveframe/dom/element` | The `<lf-surface>` custom element over `/dom`: `defineSurfaceElement()` (registers only when called; shadow mode by default) |
 | `@arnilo/liveframe/preview/worker` | `workerRunner()`, which needs the `Worker` global |
 | `@arnilo/liveframe/preview/react` | `<Preview>` |
 | `@arnilo/liveframe/conformance` | Host-API-free catalog, design-system, store, served-store, runner and intent-endpoint suites |

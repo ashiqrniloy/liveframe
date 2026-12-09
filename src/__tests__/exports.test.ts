@@ -15,6 +15,7 @@ import * as conformanceDom from "@arnilo/liveframe/conformance/dom";
 import * as conformanceReact from "@arnilo/liveframe/conformance/react";
 import * as css from "@arnilo/liveframe/css";
 import * as dom from "@arnilo/liveframe/dom";
+import * as domElement from "@arnilo/liveframe/dom/element";
 import * as host from "@arnilo/liveframe/host";
 import * as pack from "@arnilo/liveframe/pack";
 import * as preview from "@arnilo/liveframe/preview";
@@ -132,6 +133,11 @@ test("dom_export_surface", () => {
   ]);
   // One error class: a DOM host catches what a React host catches.
   expect(dom.RendererError).toBe(react.RendererError);
+});
+
+test("dom_element_export_surface", () => {
+  expect(Object.keys(domElement).sort()).toEqual(["RendererError", "defineSurfaceElement"]);
+  expect(domElement.RendererError).toBe(dom.RendererError);
 });
 
 test("renderer_error_is_a_value_export", () => {

@@ -309,7 +309,9 @@ page, under the same names, before the browser cases. There is no hydration case
 
 The page entry calls `domConformancePage()` with `{ catalog, capabilities, manifest, implementations, themes,
 designSystems, fallback }`, where `implementations` are your `/dom` bindings and `fallback` returns a new element
-each call:
+each call. Pass `element: true` to mount through `<lf-surface>` in shadow mode instead of `mount` in the light DOM:
+the page adopts the projected sheets into the element's shadow root and adds none to `document.head`, and every shared
+browser case pierces the open shadow root:
 
 ```ts
 import { domConformancePage } from "@arnilo/liveframe/conformance/dom";

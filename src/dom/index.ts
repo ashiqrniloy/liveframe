@@ -24,4 +24,4 @@ export {
 export { applePlatform, chordOf } from "./keys.ts";
 export { disposeOverlays, type OverlayHandle, type OverlayOptions, openOverlay } from "./overlay.ts";
 export { place } from "./place.ts";
-export { createDomRenderer, type DomSurface, type MountOptions } from "./renderer.ts";
+export { createDomRenderer, type DomRenderer, type DomSurface, type MountOptions } from "./renderer.ts";

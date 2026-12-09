@@ -1646,8 +1646,72 @@
     "subpath": "./dom",
     "name": "DomSurface",
     "change": "widened",
-    "reason": "`set(partial)` takes every `MountOptions` field but `validator` and the new `isolation`, which is fixed at mount; so it accepts the new `sheets`, which a shadow-mode surface adopts (LF-40).",
+    "reason": "`set(partial)` takes every `MountOptions` field but `validator` and the new `isolation`, which is fixed at mount; so it accepts the new `sheets`, which a shadow-mode surface adopts. Also adds `snapshot()` and `shortcut(key, focusedNodeId?)` so `/dom` callers and `<lf-surface>` can read shortcuts on screen and forward chords (LF-40, LF-46).",
     "hostAction": "None.",
-    "task": "052 T6"
+    "task": "052 T6, 052 T7"
+  },
+  {
+    "subpath": "./dom",
+    "name": "DomRenderer",
+    "change": "added",
+    "reason": "The named return type of `createDomRenderer()` (`{ mount(container, options): DomSurface }`), passed to `defineSurfaceElement()` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T7"
+  },
+  {
+    "subpath": "./dom/element",
+    "name": "defineSurfaceElement",
+    "change": "added",
+    "reason": "Registers `<lf-surface>` (or a custom tag) over a `/dom` renderer in its own subpath; importing the module registers nothing (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T7"
+  },
+  {
+    "subpath": "./dom/element",
+    "name": "RendererError",
+    "change": "added",
+    "reason": "Re-exported from `/dom/element` for catching taken or invalid tag errors thrown by `defineSurfaceElement()` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T7"
+  },
+  {
+    "subpath": "./dom/element",
+    "name": "SurfaceElement",
+    "change": "added",
+    "reason": "The `<lf-surface>` custom element interface (`options`, `tree`, `snapshot()`, `shortcut()`) (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T7"
+  },
+  {
+    "subpath": "./dom/element",
+    "name": "SurfaceElementConstructor",
+    "change": "added",
+    "reason": "Constructor type returned by `defineSurfaceElement()` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T7"
+  },
+  {
+    "subpath": "./dom/element",
+    "name": "SurfaceElementDefaults",
+    "change": "added",
+    "reason": "Optional defaults (`tag`, `isolation`) passed to `defineSurfaceElement()` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T7"
+  },
+  {
+    "subpath": "./dom/element",
+    "name": "SurfaceElementOptions",
+    "change": "added",
+    "reason": "Options for `<lf-surface>.options`: `MountOptions` plus optional `themes` and `designSystems` lists for the string attributes (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T7"
+  },
+  {
+    "subpath": "./conformance/dom",
+    "name": "DomPageOptions",
+    "change": "widened",
+    "reason": "Adds optional `element?: boolean` so `domConformancePage({ element: true })` mounts through `<lf-surface>` in shadow mode (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T7"
   }
 ]

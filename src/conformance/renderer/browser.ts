@@ -16,6 +16,7 @@ import { type IntentFixtures, type Interaction, intentCases } from "./intents.ts
 import { type LifecycleFixtures, lifecycleCases } from "./overlays.ts";
 import type { PageSettings, Styles, SuiteOptions } from "./page.ts";
 import { type ResourceFixtures, resourceCases } from "./resources.ts";
+import { conformanceHtml } from "./shadow.ts";
 import { type ShortcutFixtures, shortcutCases } from "./shortcuts.ts";
 import { type StateFixtures, styledStates } from "./states.ts";
 import { type UploadFixtures, uploadCases } from "./upload.ts";
@@ -135,7 +136,11 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       let kind = "conformanceUnknownKind";
       while (catalog.value.definitions.some((definition) => definition.kind === kind)) kind += "X";
       await mount(page, { ...tree, root: { ...tree.root, kind } }, styles);
-      const fallback = await page.locator("[data-lf-conformance] > .lf_surface").first().innerHTML();
+      const fallback = await page.evaluate(() => {
+        const host = document.querySelector("[data-lf-conformance]");
+        const root = host?.shadowRoot ?? host;
+        return [...(root?.children ?? [])].find((child) => child.classList.contains("lf_surface"))?.innerHTML ?? "";
+      });
       const expected = await adapter.fallbackMarkup(page);
       check(fallback === expected, rule, "§11", ["Invalid arrival must show only the fallback"]);
       check((await page.evaluate(() => window.liveframeConformance.renders())) === before, rule, "§11", [
@@ -150,13 +155,17 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       const tree = options.fixtures.survival.tree;
       await mount(page, tree, styles, "keep-last");
       const before = await page.evaluate(() => {
-        const wrapper = document.querySelector("[data-lf-conformance] > .lf_surface");
+        const host = document.querySelector("[data-lf-conformance]");
+        const root = host?.shadowRoot ?? host;
+        const wrapper = [...(root?.children ?? [])].find((child) => child.classList.contains("lf_surface"));
         (window as { keptNodes?: Element[] }).keptNodes = [...(wrapper?.querySelectorAll("*") ?? [])];
         return window.liveframeConformance.renders();
       });
       await mount(page, { ...tree, revision: tree.revision + 1, catalogId: `${tree.catalogId}X` }, styles, "keep-last");
       const kept = await page.evaluate(() => {
-        const wrapper = document.querySelector("[data-lf-conformance] > .lf_surface");
+        const host = document.querySelector("[data-lf-conformance]");
+        const root = host?.shadowRoot ?? host;
+        const wrapper = [...(root?.children ?? [])].find((child) => child.classList.contains("lf_surface"));
         const nodes = (window as { keptNodes?: Element[] }).keptNodes ?? [];
         return {
           nodes: nodes.length > 0 && nodes.every((node) => node.isConnected),
@@ -170,7 +179,13 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
         "Rejected arrival called an implementation",
       ]);
       await mount(page, { ...tree, revision: tree.revision + 2 }, styles, "keep-last");
-      const cleared = await page.locator("[data-lf-conformance] > .lf_surface[data-lf-stale]").count();
+      const cleared = await page.evaluate(() => {
+        const host = document.querySelector("[data-lf-conformance]");
+        const root = host?.shadowRoot ?? host;
+        return [...(root?.children ?? [])].filter(
+          (child) => child.classList.contains("lf_surface") && child.hasAttribute("data-lf-stale"),
+        ).length;
+      });
       check(cleared === 0, rule, "§11", ["Accepted arrival did not clear the stale mark"]);
     },
     async interactions_raise_one_complete_intent(page: Page, styles: Styles, rule: string) {
@@ -240,8 +255,16 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
         "§13",
         ["The focus fixture's next must be a later revision of tree with a different `focus`"],
       );
-      const blur = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      const focused = () => f.target(page).evaluate((element) => element.contains(document.activeElement));
+      const blur = () =>
+        page.evaluate(() => {
+          let active: Element | null = document.activeElement;
+          while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+          (active as HTMLElement | null)?.blur();
+        });
+      const focused = () =>
+        f
+          .target(page)
+          .evaluate((element) => element.contains((element.getRootNode() as Document | ShadowRoot).activeElement));
       await mount(page, f.tree, styles);
       await blur();
       await mount(page, f.next, styles);
@@ -276,14 +299,18 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       let acceptedMarkup: string | undefined;
       for (const tree of [f.next, f.tree]) {
         await mount(page, tree, styles);
-        const markup = await page.locator("[data-lf-conformance]").innerHTML();
+        const markup = await conformanceHtml(page);
         if (acceptedMarkup !== undefined)
           check(markup === acceptedMarkup, rule, "§11", ["Stale arrival changed the accepted DOM"]);
         acceptedMarkup = markup;
         check(
           await f
             .focus(page)
-            .evaluate((element, previous) => element === previous && element === document.activeElement, focused),
+            .evaluate(
+              (element, previous) =>
+                element === previous && element === (element.getRootNode() as Document | ShadowRoot).activeElement,
+              focused,
+            ),
           rule,
           "§11",
           ["Focus or node identity lost across revision/reorder"],
@@ -308,11 +335,17 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       );
       await mount(page, options.fixtures.survival.tree, styles);
       await options.fixtures.survival.focus(page).focus();
-      const snapshot = await page.evaluateHandle(() => ({
-        nodes: [...document.querySelectorAll("[data-lf-conformance] *")],
-        focus: document.activeElement,
-        renders: window.liveframeConformance.renders(),
-      }));
+      const snapshot = await page.evaluateHandle(() => {
+        const host = document.querySelector("[data-lf-conformance]");
+        const root = host?.shadowRoot ?? host;
+        let focus: Element | null = document.activeElement;
+        while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
+        return {
+          nodes: [...(root?.querySelectorAll("*") ?? [])],
+          focus,
+          renders: window.liveframeConformance.renders(),
+        };
+      });
       for (const theme of options.themes)
         for (const designSystem of options.designSystems) {
           await page.evaluate((styles) => window.liveframeConformance.switch(styles), {
@@ -321,30 +354,36 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
           });
           await settle(page);
           check(
-            await page
-              .locator("[data-lf-conformance] > .lf_surface")
-              .evaluateAll(
-                (scopes, styles) =>
+            await page.evaluate(
+              (styles) => {
+                const host = document.querySelector("[data-lf-conformance]");
+                const root = host?.shadowRoot ?? host;
+                const scopes = [...(root?.children ?? [])].filter((child) => child.classList.contains("lf_surface"));
+                return (
                   scopes.length === 2 &&
                   scopes.every(
                     (scope) =>
                       scope.getAttribute("data-lf-theme") === `${styles.theme.id}@${styles.theme.version}` &&
                       scope.getAttribute("data-lf-ds") === `${styles.designSystem.id}@${styles.designSystem.version}`,
-                  ),
-                { theme, designSystem },
-              ),
+                  )
+                );
+              },
+              { theme, designSystem },
+            ),
             rule,
             "§6.4",
             ["Switch did not apply both scope identities"],
           );
           check(
-            await page.evaluate(
-              (previous) =>
+            await page.evaluate((previous) => {
+              let focus: Element | null = document.activeElement;
+              while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
+              return (
                 previous.nodes.every((node) => node.isConnected) &&
-                previous.focus === document.activeElement &&
-                previous.renders === window.liveframeConformance.renders(),
-              snapshot,
-            ),
+                previous.focus === focus &&
+                previous.renders === window.liveframeConformance.renders()
+              );
+            }, snapshot),
             rule,
             "§6.4",
             ["Switch replaced nodes, lost focus or rendered an implementation"],

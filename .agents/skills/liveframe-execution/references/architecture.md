@@ -33,6 +33,7 @@ One npm package with subpath exports:
 | `/surface` | `createSurfaceCore()`: arrival validation, revision rules, node contexts, intent completion, confirmation, local state, `when`/`bind`; validated page reads of handle props, view state, uploads through the app; `SurfaceFrame` and `createTransport()`, the client half of a host session | No |
 | `/react` | `createRenderer()`, `<Surface>`, `implement()`, error boundaries, portals, focus continuity: an adapter over `/surface` | Yes (React, DOM) |
 | `/dom` | `createDomRenderer()`, `implement()`, `place()`: the plain DOM adapter over `/surface`; client-only | Yes (DOM; no framework) |
+| `/dom/element` | `defineSurfaceElement()`: packaged `<lf-surface>` custom element over `/dom`; importing registers nothing; client-only | Yes (DOM; no framework) |
 | `/conformance` | `catalogSuite()`, `designSystemSuite()`, `storeSuite()`, `servedSuite()`, `ConformanceCase`, `ConformanceFailure` | No |
 | `/conformance/react` | `rendererSuite()`, `rendererBrowserSuite()`, `conformancePage()` | Yes (React, DOM) |
 | `/conformance/dom` | `domRendererBrowserSuite()`, `domConformancePage()` | Yes (DOM, no framework) |

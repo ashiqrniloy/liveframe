@@ -499,7 +499,8 @@ export const overlayFixtures = [
     open: async (p: Page) => {
       await p.evaluate((serialized) => {
         const tree = JSON.parse(serialized) as UiTree;
-        const scope = document.querySelector("[data-lf-conformance] > .lf_surface");
+        const host = document.querySelector("[data-lf-conformance]");
+        const scope = (host?.shadowRoot ?? host)?.querySelector(".lf_surface");
         const [theme, tv] = (scope?.getAttribute("data-lf-theme") ?? "").split("@");
         const [system, sv] = (scope?.getAttribute("data-lf-ds") ?? "").split("@");
         if (!theme || !tv || !system || !sv) throw new Error("Missing fixture scope");

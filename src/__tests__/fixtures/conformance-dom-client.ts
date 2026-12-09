@@ -5,12 +5,15 @@ import { archiveAction, attachAction, conformanceCatalog, removeAction } from ".
 
 const compoundAction = "tasks.claim";
 const fromLocalAction = "tasks.escalate";
-const mode = new URL(location.href).searchParams.get("mutant") ?? "";
+const params = new URL(location.href).searchParams;
+const mode = params.get("mutant") ?? "";
+const element = params.get("element") === "1";
 // `no-rate`: a renderer that ignores `debounceMs`, as one built from the catalog without it would.
 const page = domConformancePage({
   ...domPageOptions,
   catalog: conformanceCatalog(mode !== "no-rate"),
   implementations: domImplementations(mode),
+  ...(element ? { element: true } : {}),
 });
 const emissions = page.emissions;
 // Resource subjects: one that hides a rejected page from `onEvent`, and one that sends an intent per page read.

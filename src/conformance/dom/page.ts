@@ -1,4 +1,5 @@
 import { baseCss, designSystemCss, surfaceAttributes, themeCss } from "../../css/index.ts";
+import { defineSurfaceElement, type SurfaceElement, type SurfaceElementOptions } from "../../dom/element.ts";
 import { domBinding } from "../../dom/implement.ts";
 import {
   createDomRenderer,
@@ -32,6 +33,8 @@ export type DomPageOptions = SuiteOptions & {
   implementations: readonly DomImplementation[];
   /** A new element each call, as `mount`'s `fallback` takes it. */
   fallback: () => Element;
+  /** Mounts through `<lf-surface>` in shadow mode instead of `mount` in the light DOM. */
+  element?: boolean;
 };
 
 function value<T>(result: Result<T>): T {
@@ -76,7 +79,7 @@ export function domConformancePage(options: DomPageOptions) {
   let calls: DrawCall[] = [];
   /** Any drawn node's `announce`: every node speaks through the surface's one queue. */
   let announce: DomNode["announce"] | undefined;
-  const { mount: mountSurface } = createDomRenderer({
+  const renderer = createDomRenderer({
     catalog,
     implementations: options.implementations.map((implementation) => {
       const { definition, draw, hooks } = implementation[domBinding];
@@ -95,18 +98,29 @@ export function domConformancePage(options: DomPageOptions) {
   const registry = Object.fromEntries(
     options.designSystems.map((system) => [`${system.id}@${system.version}`, system]),
   );
-  const sheet = document.createElement("style");
-  sheet.textContent = [
+  const sheets = [
     value(baseCss(catalog)),
     ...options.themes.map((theme) => value(themeCss(theme, catalog))),
     ...options.designSystems.map((system) => value(designSystemCss(system, { catalog, registry }))),
-  ].join("\n");
-  document.head.append(sheet);
-  const container = document.createElement("div");
-  container.setAttribute("data-lf-conformance", "");
-  document.body.append(container);
+  ];
+  let host: SurfaceElement | undefined;
+  let container: Element;
+  if (options.element) {
+    defineSurfaceElement(renderer);
+    host = document.createElement("lf-surface") as SurfaceElement;
+    host.setAttribute("data-lf-conformance", "");
+    container = host;
+  } else {
+    const sheet = document.createElement("style");
+    sheet.textContent = sheets.join("\n");
+    document.head.append(sheet);
+    container = document.createElement("div");
+    container.setAttribute("data-lf-conformance", "");
+    document.body.append(container);
+  }
 
   let surface: DomSurface | undefined;
+  let mounted = false;
   let tree: unknown;
   let styles: Styles;
   let invalid: "fallback" | "keep-last" = "fallback";
@@ -153,12 +167,12 @@ export function domConformancePage(options: DomPageOptions) {
     tree = input;
     styles = nextStyles;
   }
-  function fresh(): DomSurface {
-    surface?.dispose();
-    surface = mountSurface(container, {
+  function mountOptions(): SurfaceElementOptions {
+    return {
       validator,
       theme: styles.theme,
       designSystem: styles.designSystem,
+      ...(host ? { themes: options.themes, designSystems: options.designSystems, sheets } : {}),
       fallback: options.fallback,
       invalid,
       onIntent: (intent, origin) => {
@@ -176,30 +190,55 @@ export function domConformancePage(options: DomPageOptions) {
       onEvent: (event) => {
         events.push(event);
       },
-    });
-    return surface;
+    };
   }
-  /** Applies the current styles and mode to the mounted surface: a changed scope runs the switching sequence. */
-  function restyle(current: DomSurface, before: Styles | undefined) {
-    if (!before || !sameIdentity(before.theme, styles.theme) || !sameIdentity(before.designSystem, styles.designSystem))
-      current.set({ theme: styles.theme, designSystem: styles.designSystem });
+  function fresh(): void {
+    if (host) {
+      host.remove();
+      host.removeAttribute("theme");
+      host.removeAttribute("design-system");
+      host.options = mountOptions();
+      document.body.append(host);
+      mounted = true;
+      return;
+    }
+    surface?.dispose();
+    surface = renderer.mount(container, mountOptions());
+    mounted = true;
+  }
+  /** Applies the current styles to the mounted surface: a changed scope runs the switching sequence. */
+  function restyle(before: Styles | undefined) {
+    if (before && sameIdentity(before.theme, styles.theme) && sameIdentity(before.designSystem, styles.designSystem))
+      return;
+    if (host) {
+      host.setAttribute("theme", `${styles.theme.id}@${styles.theme.version}`);
+      host.setAttribute("design-system", `${styles.designSystem.id}@${styles.designSystem.version}`);
+    } else {
+      surface?.set({ theme: styles.theme, designSystem: styles.designSystem });
+    }
   }
   const api = {
     mount(input: unknown, nextStyles: Styles, mode: "fallback" | "keep-last" = "fallback") {
-      const before = surface ? styles : undefined;
+      const before = mounted ? styles : undefined;
       accept(input, nextStyles);
-      const current = surface ?? fresh();
-      restyle(current, before);
-      if (mode !== invalid) {
+      if (!mounted) {
         invalid = mode;
-        current.set({ invalid });
+        fresh();
+      } else {
+        restyle(before);
+        if (mode !== invalid) {
+          invalid = mode;
+          if (host?.options) host.options = { ...host.options, invalid };
+          else surface?.set({ invalid });
+        }
       }
-      current.update(tree);
+      if (host) host.tree = tree;
+      else surface?.update(tree);
     },
     switch(nextStyles: Styles) {
       const before = styles;
       accept(tree, nextStyles);
-      if (surface) restyle(surface, before);
+      if (mounted) restyle(before);
     },
     configure(next: PageSettings) {
       // `confirm` is a mount option: the next mount starts a fresh surface that reads it.
@@ -207,8 +246,12 @@ export function domConformancePage(options: DomPageOptions) {
       requested = [];
       saved = [];
       asked.length = 0;
-      surface?.dispose();
-      surface = undefined;
+      if (host) host.remove();
+      else {
+        surface?.dispose();
+        surface = undefined;
+      }
+      mounted = false;
     },
     requests: () => structuredClone(requested),
     views: () => structuredClone(saved),
@@ -223,9 +266,13 @@ export function domConformancePage(options: DomPageOptions) {
       invalid = "fallback";
       calls = [];
       events = [];
-      fresh().update(input);
+      fresh();
+      if (host) host.tree = input;
+      else surface?.update(input);
       // The live regions are the library's, drawn at mount for every surface; the structure is the tree's.
-      const drawn = container.cloneNode(true) as Element;
+      const source = host?.shadowRoot ?? container;
+      const drawn = document.createElement("div");
+      for (const child of source.children) drawn.append(child.cloneNode(true));
       for (const region of drawn.querySelectorAll("[data-lf-live]")) region.remove();
       return { html: canonical(drawn.innerHTML), calls: structuredClone(calls), events: structuredClone(events) };
     },

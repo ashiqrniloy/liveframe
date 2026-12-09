@@ -59,6 +59,11 @@
       "types": "./dist/dom/index.d.ts",
       "default": "./dist/dom/index.js"
     },
+    "./dom/element": {
+      "liveframe:source": "./src/dom/element.ts",
+      "types": "./dist/dom/element.d.ts",
+      "default": "./dist/dom/element.js"
+    },
     "./host": {
       "liveframe:source": "./src/host/index.ts",
       "types": "./dist/host/index.d.ts",

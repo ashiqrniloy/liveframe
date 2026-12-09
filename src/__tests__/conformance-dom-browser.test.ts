@@ -42,14 +42,14 @@ const allFixtures: DomSuiteOptions["fixtures"] = {
   textInputKinds: ["textField"],
   textInputs: textFixtures,
 };
-const suite = (mode = "", implementations = domImplementations()) =>
+const suite = (mode = "", implementations = domImplementations(), element = false) =>
   domRendererBrowserSuite({
     ...shared,
     implementations,
     examples: [current, refs],
     fixtures: allFixtures,
     page: () => browser.newPage(),
-    url: `${server.url.href}?mutant=${mode}`,
+    url: `${server.url.href}?mutant=${mode}${element ? "&element=1" : ""}`,
   });
 const stateRule = "every_styled_state_is_reachable";
 
@@ -110,6 +110,11 @@ test("dom_suite_runs_the_shared_cases", () => {
 test("dom_fixture_registry_passes_every_shared_case", async () => {
   // The styled-state case needs a fixture per projected state; `conformance-states.test.ts` covers it for both.
   for (const c of suite().filter((c) => c.name !== stateRule)) await c.run();
+}, 600000);
+
+test("dom_renderer_browser_suite_passes_inside_the_element", async () => {
+  // Runs every shared case inside `<lf-surface>` in shadow mode (`domConformancePage({ element: true })`).
+  for (const c of suite("", domImplementations(), true).filter((c) => c.name !== stateRule)) await c.run();
 }, 600000);
 
 test("both_adapters_pass_the_intent_cases: dom", async () => {

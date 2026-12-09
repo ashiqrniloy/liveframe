@@ -7,6 +7,7 @@ import type { SurfaceEvent } from "../../surface/index.ts";
 import { check } from "../case.ts";
 import type { PageSettings, Styles, SuiteOptions } from "./page.ts";
 import type { ResourceHarness } from "./resources.ts";
+import { conformanceHtml } from "./shadow.ts";
 
 export type ViewFixtures = {
   /**
@@ -44,7 +45,7 @@ const configure = (page: Page, settings: PageSettings) =>
 const events = (page: Page): Promise<SurfaceEvent[]> => page.evaluate(() => window.liveframeConformance.events());
 const saved = (page: Page) => page.evaluate(() => window.liveframeConformance.views());
 const emissions = (page: Page) => page.evaluate(() => window.liveframeConformance.emissions());
-const wrapperHtml = (page: Page) => page.locator("[data-lf-conformance]").innerHTML();
+const wrapperHtml = conformanceHtml;
 const dropped = (all: readonly SurfaceEvent[], nodeId: string) =>
   all.filter((event) => event.type === "view-dropped" && event.nodeId === nodeId);
 

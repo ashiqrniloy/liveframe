@@ -91,6 +91,12 @@ function usable(element: Element | null, scope: readonly Element[]): boolean {
   return !element.closest("[inert]");
 }
 
+/** Whether `nodeId`'s element in `scope`'s root is present and usable as a shortcut target. */
+export function usableShortcutTarget(nodeId: string, scope: readonly Element[], prefix: string): boolean {
+  const root = scope[0]?.getRootNode() as Document | ShadowRoot | undefined;
+  return usable(root?.getElementById(`${prefix}:${nodeId}`) ?? null, scope);
+}
+
 /** The innermost node whose element holds `target`, by its `domId` (`<prefix>:<node id>`). */
 function focusedNode(target: Element | null, prefix: string): string | undefined {
   const element = target?.closest(`[id^="${prefix}:"]`);
@@ -113,8 +119,7 @@ export function listenShortcuts(core: SurfaceCore, scope: readonly Element[], pr
     const target = keyboard.target instanceof Element ? keyboard.target : null;
     const chord = parseChord(key);
     if (chord && !chord.mod && !chord.ctrl && !chord.alt && typesText(target)) return;
-    const root = scope[0]?.getRootNode() as Document | ShadowRoot | undefined;
-    const allow = (nodeId: string) => usable(root?.getElementById(`${prefix}:${nodeId}`) ?? null, scope);
+    const allow = (nodeId: string) => usableShortcutTarget(nodeId, scope, prefix);
     const focused = focusedNode(target, prefix);
     // Control is both `mod` and `ctrl` off Apple platforms, so a `ctrl+` chord answers to it too (spec §10).
     const raised =
