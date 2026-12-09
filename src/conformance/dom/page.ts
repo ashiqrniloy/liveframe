@@ -35,6 +35,8 @@ export type DomPageOptions = SuiteOptions & {
   fallback: () => Element;
   /** Mounts through `<lf-surface>` in shadow mode instead of `mount` in the light DOM. */
   element?: boolean;
+  /** Optional extra stylesheets (such as primitive structural CSS), adopted after the base sheet. */
+  sheets?: readonly string[];
 };
 
 function value<T>(result: Result<T>): T {
@@ -100,6 +102,7 @@ export function domConformancePage(options: DomPageOptions) {
   );
   const sheets = [
     value(baseCss(catalog)),
+    ...(options.sheets ?? []),
     ...options.themes.map((theme) => value(themeCss(theme, catalog))),
     ...options.designSystems.map((system) => value(designSystemCss(system, { catalog, registry }))),
   ];

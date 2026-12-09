@@ -2,94 +2,29 @@ import type { Json } from "@arnilo/liveframe";
 import { type ImplementationProps, implement } from "@arnilo/liveframe/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as Aria from "react-aria-components";
+import {
+  cellText,
+  columnPixels as pixels,
+  DATA_TABLE_CHECK_WIDTH as CHECK_WIDTH,
+  DATA_TABLE_OVERSCAN as OVERSCAN,
+  DATA_TABLE_PAGE as PAGE,
+  type DataTableSelection as Selection,
+  type DataTableSort as Sort,
+  drawnSelection as ariaSelection,
+  emptySelection as none,
+  nextSelection,
+  rowKeyOf,
+  windowOf,
+} from "./shared.ts";
 import { DataTable } from "./ui.definitions.gen.ts";
 import { useValue } from "./use-value.ts";
 
-/** Rows asked for per read. */
-const PAGE = 100;
-/** Rows drawn beyond each edge of the viewport, and the first draw before any row is measured. */
-const OVERSCAN = 20;
-/** The width the selection column takes, in pixels. */
-const CHECK_WIDTH = 44;
-/** The longest key a selection carries (the `onSelection` items bound). */
-const MAX_KEY = 128;
-/** At most this many keys fit a selection carry. */
-const MAX_KEYS = 256;
+export { cellText, nextSelection, rowKeyOf, windowOf };
 
-type Selection = { readonly mode: "include" | "exclude"; readonly keys: readonly string[] };
-type Sort = { readonly column: string; readonly direction: "ascending" | "descending" };
 /** The rows read so far, in order, and where reading stands. */
 type Loaded = { rows: Json[]; next: string | undefined; done: boolean; failed: boolean };
 /** The drawn slice `[start, end)` of the loaded rows, and the measured row height in pixels (0 before a row is drawn). */
 type Range = { readonly start: number; readonly end: number; readonly row: number };
-
-const none: Selection = { mode: "include", keys: [] };
-
-/** A row's own member `key`; a validated row is an object, but a cell never trusts more than it must. */
-const member = (row: Json, key: string): Json | undefined =>
-  row !== null && typeof row === "object" && !Array.isArray(row) && Object.hasOwn(row, key)
-    ? (row as { readonly [key: string]: Json })[key]
-    : undefined;
-
-/**
- * A row's selection key: its `rowKey` member as text, when that is a string or an integer short enough to carry.
- * Any other row cannot be selected.
- */
-export function rowKeyOf(row: Json, rowKey: string): string | undefined {
-  const value = member(row, rowKey);
-  const key = typeof value === "string" || Number.isInteger(value) ? String(value) : undefined;
-  return key !== undefined && [...key].length <= MAX_KEY ? key : undefined;
-}
-
-/** What a cell draws: the row's scalar member at `key` as text; an absent, null or structured member draws nothing. */
-export function cellText(row: Json, key: string): string {
-  const value = member(row, key);
-  return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "";
-}
-
-/**
- * The drawn slice for a scroll position: the visible rows and `OVERSCAN` more each side. It starts at an even index, so
- * the design system's `alternate` (`:nth-child(even)`) stripes the same rows wherever the window is.
- */
-export function windowOf(scrollTop: number, height: number, row: number, loaded: number) {
-  const first = Math.floor(Math.max(0, scrollTop) / row);
-  const last = Math.ceil((Math.max(0, scrollTop) + height) / row);
-  const start = Math.max(0, first - OVERSCAN) & ~1;
-  return { start: Math.min(start, loaded & ~1), end: Math.min(loaded, last + OVERSCAN), last };
-}
-
-/** The keys React Aria marks selected among the drawn rows; it sees no other row. */
-function ariaSelection(selection: Selection, drawnKeys: readonly string[]): Set<string> {
-  if (selection.mode === "include") return new Set(selection.keys);
-  const excluded = new Set(selection.keys);
-  return new Set(drawnKeys.filter((key) => !excluded.has(key)));
-}
-
-/**
- * The selection after React Aria's change to the drawn rows. "All" stays "all except these" over rows not drawn or not
- * read yet: a drawn row the user clears joins the exclusions, one they select leaves them. Clearing every box is "none".
- * `undefined` when the result would not fit the carry.
- */
-export function nextSelection(
-  change: "all" | ReadonlySet<unknown>,
-  current: Selection,
-  drawnKeys: readonly string[],
-): Selection | undefined {
-  if (change === "all") return { mode: "exclude", keys: [] };
-  let next: Selection = { mode: "include", keys: [...change].map(String) };
-  if (current.mode === "exclude" && change.size > 0) {
-    const drawn = new Set(drawnKeys);
-    const kept = current.keys.filter((key) => !drawn.has(key));
-    next = { mode: "exclude", keys: [...kept, ...drawnKeys.filter((key) => !change.has(key))] };
-  }
-  return next.keys.length <= MAX_KEYS ? next : undefined;
-}
-
-/** A resized column's width as the view state holds it, or undefined when React Aria gave no pixel width. */
-function pixels(width: unknown): number | undefined {
-  const value = typeof width === "number" ? width : Number.NaN;
-  return Number.isFinite(value) ? Math.min(2000, Math.max(40, Math.round(value))) : undefined;
-}
 
 /**
  * A grid over a collection handle (spec §13): it reads pages through `resource("rows")` in an effect, so the server

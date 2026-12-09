@@ -179,6 +179,13 @@ async function main() {
       // <Preview> draws the draft's scenarios.
       await page.goto(`${origin}/preview`);
       await page.getByText("Hello, Ada").first().waitFor();
+
+      // The framework-free `/dom` variant draws the same placement inside `<lf-surface>` without React.
+      await page.goto(`${origin}/dom`);
+      await page.getByText("Hello, Ada").waitFor();
+      await page.getByText("Pressed 1 times").waitFor();
+      await page.getByRole("button", { name: "Press", exact: true }).click();
+      await page.getByText("Pressed 2 times").waitFor();
       if (failures.length > 0) throw new Error(`The page threw:\n${failures.join("\n")}`);
     } finally {
       await browser.close();

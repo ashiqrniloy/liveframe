@@ -514,3 +514,8 @@ These are not registered breaks, but code that relied on the old behaviour notic
   after `rest`. A catalog whose `vocabulary.states` lists its own `alternate` is now `invalid-document`: rename
   that state, and the recipe keys that name it, before upgrading, then run `liveframe check` on the stored catalogs
   and design systems ([styling](styling.md)).
+- **`@arnilo/liveframe-starter`'s React peers are now optional.** Because `@arnilo/liveframe-starter/dom` runs without
+  React, `react`, `react-dom`, `react-aria-components` and `@internationalized/date` are marked optional in
+  `peerDependenciesMeta`. The root `@arnilo/liveframe-starter` entry still needs all four: a host that imports the
+  root React implementations and relied on its package manager to auto-install required peer dependencies now lists
+  `react`, `react-dom`, `react-aria-components` and `@internationalized/date` in its own dependencies.

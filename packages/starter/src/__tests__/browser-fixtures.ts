@@ -284,7 +284,8 @@ const numberedPage = (n: number): Json => ({
 async function withRows(page: Page, input: UiTree, pages: readonly Json[] = [rowsPage]) {
   await page.evaluate(
     ({ serialized, placeholder, answers }) => {
-      const scope = document.querySelector("[data-lf-conformance] > .lf_surface");
+      const host = document.querySelector("[data-lf-conformance]");
+      const scope = (host?.shadowRoot ?? host)?.querySelector(".lf_surface");
       const [theme, themeVersion] = (scope?.getAttribute("data-lf-theme") ?? "").split("@");
       const [system, systemVersion] = (scope?.getAttribute("data-lf-ds") ?? "").split("@");
       if (!theme || !themeVersion || !system || !systemVersion) throw new Error("Missing fixture scope");
@@ -596,7 +597,8 @@ export const fixtures = {
       async open(page: Page) {
         await page.evaluate(
           (serialized) => {
-            const scope = document.querySelector("[data-lf-conformance] > .lf_surface");
+            const host = document.querySelector("[data-lf-conformance]");
+            const scope = (host?.shadowRoot ?? host)?.querySelector(".lf_surface");
             const [theme, themeVersion] = (scope?.getAttribute("data-lf-theme") ?? "").split("@");
             const [system, systemVersion] = (scope?.getAttribute("data-lf-ds") ?? "").split("@");
             if (!theme || !themeVersion || !system || !systemVersion) throw new Error("Missing fixture scope");

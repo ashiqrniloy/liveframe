@@ -1,13 +1,17 @@
 # @arnilo/liveframe-starter
 
-A starting point for a [Liveframe](https://github.com/ashiqrniloy/liveframe) host: a reference catalog, React implementations, three themes and a design system that pass every conformance suite. **Copy it or extend it; it is not part of the core contract.** The core package ships no components (spec §3) — this one is an app's worth of them, so you can see the pieces working before you write your own.
+A starting point for a [Liveframe](https://github.com/ashiqrniloy/liveframe) host: a reference catalog, React and framework-free DOM implementations, three themes and a design system that pass every conformance suite. **Copy it or extend it; it is not part of the core contract.** The core package ships no components (spec §3) — this one is an app's worth of them, so you can see the pieces working before you write your own.
 
-Requires Bun ≥ 1.4.2, `@arnilo/liveframe` `~0.4.1`, React 19, `react-aria-components` and `@internationalized/date` (for `dateField`).
+Requires Bun ≥ 1.4.2 and `@arnilo/liveframe` `~0.4.1`. React 19 (`react`, `react-dom`), `react-aria-components` and `@internationalized/date` are optional peers: install them for the root React entry, or skip all four when using only `@arnilo/liveframe-starter/dom`.
 
-Tested on Linux, macOS and Windows: CI runs the package's tests (the browser suites in Chromium) and its installed-archive gate on all three with Bun 1.4.2, first green on macOS and Windows in [run 47104284949](https://github.com/ashiqrniloy/liveframe/actions/runs/47104284949). WebKit and Firefox run on Linux only.
+Tested on Linux, macOS and Windows: CI runs the package's tests (the browser suites in Chromium) and its installed-archive gate (including a no-React install of `./dom`) on all three with Bun 1.4.2, first green on macOS and Windows in [run 47104284949](https://github.com/ashiqrniloy/liveframe/actions/runs/47104284949). WebKit and Firefox run on Linux only.
 
 ```sh
+# With React (root entry):
 bun add @arnilo/liveframe @arnilo/liveframe-starter react react-dom react-aria-components @internationalized/date
+
+# Without React (/dom entry only):
+bun add @arnilo/liveframe @arnilo/liveframe-starter
 ```
 
 ```tsx
@@ -15,11 +19,18 @@ import { Surface } from "./surface"; // createRenderer({ catalog, implementation
 import { catalog, implementations, themes, designSystem, styles } from "@arnilo/liveframe-starter";
 ```
 
+```ts
+import { createDomRenderer } from "@arnilo/liveframe/dom";
+import { catalog, domImplementations, themes, designSystem, styles } from "@arnilo/liveframe-starter/dom";
+const { mount } = createDomRenderer({ catalog, implementations: domImplementations });
+```
+
 | Export | What it is |
 | --- | --- |
-| `catalog` | `starter.ui@1`: 30 generic primitives (below), validated. Its source of truth is `catalog.json` (`@arnilo/liveframe-starter/catalog.json`), which `liveframe gen` and the MCP config read |
+| `catalog` | `starter.ui@1`: 39 generic primitives (below), validated. Its source of truth is `catalog.json` (`@arnilo/liveframe-starter/catalog.json`), which `liveframe gen` and the MCP config read |
 | `implementations` | One React implementation per kind, built on React Aria Components. Pass them to `createRenderer({ catalog, implementations })` |
 | `catalogV2`, `implementationsV2` | `starter.ui@2`: the same kinds with `image.src` relative-only, so images load only from the host's own origin. `radio`, `tableRow` and `tableCell` declare their parent kinds, so a stray one is `invalid-children`, and `icon.name`, `button.icon` and `menuItem.icon` take only the eleven icon names its glyphs draw (`vocabulary.icons`). Use the pair together; the themes, design system and styles serve both. Its documents are `catalog.v2.json`, `catalog.v2.digest.md`, `…/v2/ui` and `…/v2/definitions`. `starter.ui@1` keeps every prop type (0.5.0 only adds the pinned-column props), so trees already stored against it stay valid |
+| `@arnilo/liveframe-starter/dom` | Framework-free DOM implementations for every kind (`domImplementations` for `starter.ui@1`, `domImplementationsV2` for `starter.ui@2`), with overlays built on `@arnilo/liveframe/dom`'s `openOverlay`, plus React-free re-exports of `catalog`, `catalogV2`, `themes`, `designSystem`, `styles` and `primitiveCss`. Imports no React |
 | `themes` | `starter-light`, `starter-dark`, `starter-high-contrast`. Colours live only here (law 3) |
 | `designSystem` | `starter@1.0.0`: values and recipes for every kind. A `tone` axis on `button` (`neutral`, `critical`) is two role aliases, not product variants; the `sheen` extension property shows how an app adds a look the library does not name |
 | `styles()` | `{ base, primitives, themes, designSystem }`: the four sheets to serve, in that order. Each theme and design system scopes itself to the surface that names it, so all three themes load at once and a switch is an attribute change |
@@ -73,7 +84,7 @@ It uses the 0.3.0 features worth copying: node references (`textField.describedB
 
 ## Conformance
 
-`catalogSuite`, `designSystemSuite({ contrast: true })` for all three themes, `rendererSuite` and `rendererBrowserSuite` run against it in Chromium, Firefox and WebKit in this repository's CI (`packages/starter/src/__tests__`). Use those tests as the template for your own host.
+`catalogSuite`, `designSystemSuite({ contrast: true })` for all three themes, `rendererSuite`, `rendererBrowserSuite` and `domRendererBrowserSuite` (on a plain page and inside `<lf-surface>` in shadow mode) run against it in Chromium, Firefox and WebKit in this repository's CI (`packages/starter/src/__tests__`). Use those tests as the template for your own host.
 
 ## Extending it
 

@@ -206,6 +206,7 @@ const bundle = (entry: string) => {
     }));
 };
 const clientJs = bundle("./client.tsx");
+const domClientJs = bundle("./dom-client.ts");
 const previewJs = bundle("./preview-client.tsx");
 const css = Object.values(styles()).join("\n"); // base, primitives, themes, design system: in that order
 const page = (script: string) =>
@@ -291,8 +292,10 @@ const server = Bun.serve({
   maxRequestBodySize: 1 << 20,
   routes: {
     "/": () => html(page("/client.js")),
+    "/dom": () => html(page("/dom-client.js")),
     "/preview": () => html(page("/preview-client.js")),
     "/client.js": () => script(clientJs),
+    "/dom-client.js": () => script(domClientJs),
     "/preview-client.js": () => script(previewJs),
     "/styles.css": () => new Response(css, { headers: { "Content-Type": "text/css" } }),
 
@@ -699,6 +702,88 @@ Everything else (`renderPlacement`, `handleIntent`, preview) takes any `Runner`.
 protect against, its limits (`memoryBytes`, `stackBytes`, `timeoutMs`) and the cost of a render are in
 [the runner README](https://github.com/ashiqrniloy/liveframe/blob/main/packages/runner-quickjs/README.md) and
 [choosing a runner](packages.md#choosing-a-runner).
+
+## 10. Draw the same tree without React
+
+The server above is already framework-free. If the page does not use React either, skip `react`, `react-dom`,
+`react-aria-components` and `@internationalized/date` in step 1 (`bun add @arnilo/liveframe @arnilo/liveframe-starter`),
+import the starter's React-free `/dom` entry, and embed the surface through `<lf-surface>` in shadow mode:
+
+```ts file=dom-client.ts
+import {
+  compileValidator,
+  type Intent,
+  type IntentOrigin,
+  type Manifest,
+  type UiTree,
+  validateCapabilities,
+} from "@arnilo/liveframe";
+import { createDomRenderer } from "@arnilo/liveframe/dom";
+import { defineSurfaceElement, type SurfaceElement } from "@arnilo/liveframe/dom/element";
+import { catalog, designSystem, domImplementations, styles, themes } from "@arnilo/liveframe-starter/dom";
+import capabilitiesDoc from "./capabilities.json" with { type: "json" };
+
+type Frame = { tree: UiTree; manifest: Manifest };
+
+const checked = validateCapabilities(capabilitiesDoc);
+if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+const capabilities = checked.value;
+
+defineSurfaceElement(createDomRenderer({ catalog, implementations: domImplementations }));
+const container = document.getElementById("app");
+const status = document.getElementById("status");
+if (!container) throw new Error("Missing #app");
+const surface = document.createElement("lf-surface") as SurfaceElement;
+container.append(surface);
+
+const sheets = Object.values(styles());
+const say = (message: string) => {
+  if (status) status.textContent = message;
+};
+const placement = new URLSearchParams(location.search).get("placement") ?? "hello";
+const validators = new Map<string, ReturnType<typeof compileValidator>>();
+
+function validatorFor(manifest: Manifest) {
+  const key = `${manifest.id}@${manifest.version}`;
+  const known = validators.get(key);
+  if (known) return known;
+  const compiled = compileValidator({ catalog, capabilities, manifest });
+  validators.set(key, compiled);
+  return compiled;
+}
+
+function draw({ tree, manifest }: Frame) {
+  surface.options = {
+    validator: validatorFor(manifest),
+    theme: themes[0],
+    designSystem,
+    sheets,
+    onIntent: send,
+    fallback: () => Object.assign(document.createElement("p"), { textContent: "Widget unavailable" }),
+  };
+  surface.tree = tree;
+  say("");
+}
+
+async function show(response: Response) {
+  const body = (await response.json()) as Frame & { error?: string };
+  if (response.ok) draw(body);
+  else say(body.error ?? "The host refused that");
+}
+
+function send(intent: Intent, origin: IntentOrigin) {
+  return fetch(`/placements/${encodeURIComponent(placement)}/intents`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ intent, origin }),
+  }).then(show);
+}
+
+await show(await fetch(`/surfaces/${encodeURIComponent(placement)}`));
+```
+
+Open <http://127.0.0.1:3410/dom>: the same installed widget draws inside `<lf-surface>` with shadow-DOM style
+isolation and zero React in the bundle.
 
 ## Where to go next
 

@@ -1,6 +1,7 @@
 // Run by `bun scripts/release/archive-gate.ts --dir packages/starter` in the install directory, outside the checkout:
 // the installed package must resolve its catalog document and digest, its generated modules and its peers on its own,
 // and pass the design-system conformance suite (three themes, contrast audit on) the repository's tests run.
+import { createDomRenderer } from "@arnilo/liveframe/dom";
 import { designSystemSuite } from "@arnilo/liveframe/conformance";
 import {
   catalog,
@@ -12,6 +13,16 @@ import {
   styles,
   themes,
 } from "@arnilo/liveframe-starter";
+import {
+  catalog as domCatalog,
+  catalogV2 as domCatalogV2,
+  designSystem as domDesignSystem,
+  domImplementations,
+  domImplementationsV2,
+  primitiveCss as domPrimitiveCss,
+  styles as domStyles,
+  themes as domThemes,
+} from "@arnilo/liveframe-starter/dom";
 import catalogDocument from "@arnilo/liveframe-starter/catalog.json" with { type: "json" };
 import catalogV2Document from "@arnilo/liveframe-starter/catalog.v2.json" with { type: "json" };
 import { Button } from "@arnilo/liveframe-starter/definitions";
@@ -31,6 +42,22 @@ if (ImageV2.kind !== "image" || typeof StackV2 !== "function") throw new Error("
 if (implementationsV2.length !== catalogV2.definitions.length) throw new Error("Incomplete starter.ui@2");
 if (themes.length !== 3 || implementations.length !== catalog.definitions.length) throw new Error("Incomplete starter");
 if (Object.values(styles()).some((sheet) => sheet.length === 0)) throw new Error("Empty sheet");
+if (
+  domCatalog.catalogId !== catalog.catalogId ||
+  domCatalogV2.catalogId !== catalogV2.catalogId ||
+  domDesignSystem.id !== designSystem.id ||
+  domThemes.length !== 3 ||
+  domPrimitiveCss !== primitiveCss ||
+  domStyles().base !== styles().base
+)
+  throw new Error("@arnilo/liveframe-starter/dom re-exports do not match the root");
+if (
+  domImplementations.length !== catalog.definitions.length ||
+  domImplementationsV2.length !== catalogV2.definitions.length
+)
+  throw new Error("Incomplete DOM registry");
+createDomRenderer({ catalog: domCatalog, implementations: domImplementations });
+createDomRenderer({ catalog: domCatalogV2, implementations: domImplementationsV2 });
 
 const cases = designSystemSuite({
   catalog,

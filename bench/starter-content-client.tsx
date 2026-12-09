@@ -1,68 +1,18 @@
-// Browser half of `starter-content.bench.ts`: mounts the starter's largest fixture through `/react` and `/dom`
-// (Task 8 kinds) so DOM mount cost is recorded beside React in a real engine.
-import { type Catalog, compileValidator, type UiTree, validateCatalog } from "@arnilo/liveframe";
+// Browser half of `starter-content.bench.ts`: mounts the starter's largest fixtures through `/react` and `/dom`
+// (full starter registry) so DOM mount cost is recorded beside React in a real engine.
+import { compileValidator, type UiTree } from "@arnilo/liveframe";
 import { createDomRenderer } from "@arnilo/liveframe/dom";
 import { createRenderer } from "@arnilo/liveframe/react";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { catalog } from "../packages/starter/src/catalog.ts";
-import { designSystem } from "../packages/starter/src/design-system.ts";
-import { domContent } from "../packages/starter/src/dom/content.ts";
-import { domControls } from "../packages/starter/src/dom/controls.ts";
-import { domLayout } from "../packages/starter/src/dom/layout.ts";
+import { catalog, designSystem, domImplementations, themes } from "../packages/starter/src/dom/index.ts";
 import { implementations } from "../packages/starter/src/implementations.tsx";
-import { themes } from "../packages/starter/src/themes.ts";
 import { capabilities, manifest } from "../packages/starter/src/__tests__/host.ts";
 
-const task8Kinds = new Set([
-  "box",
-  "stack",
-  "inline",
-  "grid",
-  "scroll",
-  "separator",
-  "text",
-  "hint",
-  "heading",
-  "icon",
-  "image",
-  "link",
-  "button",
-  "textField",
-  "checkbox",
-  "switch",
-  "radioGroup",
-  "radio",
-  "slider",
-  "progress",
-  "dateField",
-  "richText",
-  "chart",
-  "table",
-  "tableRow",
-  "tableCell",
-  "meter",
-  "upload",
-]);
-
-function filterCatalog(source: Catalog): Catalog {
-  const checked = validateCatalog({
-    ...source,
-    definitions: source.definitions.filter((def) => task8Kinds.has(def.kind)),
-  });
-  if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
-  return checked.value;
-}
-
-const filtered = filterCatalog(catalog);
-const domValidator = compileValidator({ catalog: filtered, capabilities, manifest });
-const reactValidator = compileValidator({ catalog, capabilities, manifest });
+const validator = compileValidator({ catalog, capabilities, manifest });
 const { Surface } = createRenderer({ catalog, implementations });
-const { mount } = createDomRenderer({
-  catalog: filtered,
-  implementations: [...domLayout, ...domContent, ...domControls],
-});
+const { mount } = createDomRenderer({ catalog, implementations: domImplementations });
 const [theme] = themes;
 if (!theme) throw new Error("Missing theme");
 
@@ -79,7 +29,7 @@ function measure(adapter: "react" | "dom", serialized: string, runs: number): nu
         root.render(
           createElement(Surface, {
             tree,
-            validator: reactValidator,
+            validator,
             theme,
             designSystem,
             fallback: createElement("p", null, "Unavailable"),
@@ -92,7 +42,7 @@ function measure(adapter: "react" | "dom", serialized: string, runs: number): nu
     } else {
       const started = performance.now();
       const surface = mount(host, {
-        validator: domValidator,
+        validator,
         theme,
         designSystem,
         fallback: () => Object.assign(document.createElement("p"), { textContent: "Unavailable" }),

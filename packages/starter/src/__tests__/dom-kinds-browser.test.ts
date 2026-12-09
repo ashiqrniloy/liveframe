@@ -60,7 +60,7 @@ const srcDir = fileURLToPath(new URL("..", import.meta.url));
 
 test("starter_dom_files_import_no_react", () => {
   const files = readdirSync(domDir).filter((name) => name.endsWith(".ts") || name.endsWith(".tsx"));
-  expect(files.sort()).toEqual(["content.ts", "controls.ts", "layout.ts"]);
+  expect(files.sort()).toEqual(["collections.ts", "content.ts", "controls.ts", "index.ts", "layout.ts", "overlays.ts"]);
   const forbidden = [
     /from\s+["']react["']/,
     /from\s+["']react-dom/,
@@ -76,7 +76,7 @@ test("starter_dom_files_import_no_react", () => {
       expect(pattern.test(source), `${name} must not match ${pattern}`).toBe(false);
     }
   }
-  // Nothing is exported from the package yet (Task 9 owns the public `/dom` export).
+  // Root package entry keeps React separate from the DOM entry.
   const rootIndex = readFileSync(join(srcDir, "index.ts"), "utf8");
   expect(rootIndex).not.toContain("./dom/");
   // Startup registry check passes for both filtered v1 and v2 starter catalogs.

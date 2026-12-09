@@ -121,6 +121,7 @@ try {
   const peers = Object.keys(pkg.peerDependencies ?? {})
     .filter((name) => isRoot || name !== "@arnilo/liveframe")
     .map(peerSpec);
+  let coreTarget = "";
   if (isRoot) {
     const types = ["@types/react", "@types/react-dom", "@types/node"].map((name) =>
       pkg.devDependencies?.[name] ? `${name}@${pkg.devDependencies[name]}` : name,
@@ -131,8 +132,8 @@ try {
     // A package peers on the core, which is not published at this version yet unless `--package` names a release.
     // Releases are lockstep, so a registry spec takes the core at the same version or tag, not the peer range.
     const release = spec.lastIndexOf("@") > 0 ? spec.slice(spec.lastIndexOf("@") + 1) : "latest";
-    const core = spec ? `@arnilo/liveframe@${release}` : await pack("core");
-    run(["bun", "add", core, spec || target, ...peers], dir);
+    coreTarget = spec ? `@arnilo/liveframe@${release}` : await pack("core");
+    run(["bun", "add", coreTarget, spec || target, ...peers], dir);
   }
 
   const fixtures = join(dir, "fixtures");
@@ -203,6 +204,27 @@ try {
   if (existsSync(smoke)) {
     await cp(smoke, join(dir, "archive-smoke.ts"));
     packageSteps.push(["installed package smoke", () => run(["bun", join(dir, "archive-smoke.ts")], dir)]);
+  }
+  const domSmoke = join(root, packageDir, "archive-dom-smoke.ts");
+  if (!isRoot && existsSync(domSmoke)) {
+    const domDir = join(dir, "dom-only");
+    await mkdir(domDir, { recursive: true });
+    await writeFile(
+      join(domDir, "package.json"),
+      `${JSON.stringify({ name: "liveframe-archive-dom-only", private: true, type: "module" }, null, 2)}\n`,
+    );
+    await cp(domSmoke, join(domDir, "archive-dom-smoke.ts"));
+    const meta = (pkg.peerDependenciesMeta ?? {}) as Record<string, { optional?: boolean }>;
+    const requiredPeers = Object.keys(pkg.peerDependencies ?? {})
+      .filter((name) => name !== "@arnilo/liveframe" && !meta[name]?.optional)
+      .map(peerSpec);
+    packageSteps.push([
+      "installed package DOM entry resolves without optional peers",
+      () => {
+        run(["bun", "add", coreTarget, spec || target, ...requiredPeers], domDir);
+        run(["bun", join(domDir, "archive-dom-smoke.ts")], domDir);
+      },
+    ]);
   }
 
   const rootSteps: Array<[string, () => void]> = [

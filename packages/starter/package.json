@@ -34,6 +34,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./dom": {
+      "liveframe:source": "./src/dom/index.ts",
+      "types": "./dist/dom/index.d.ts",
+      "default": "./dist/dom/index.js"
+    },
     "./ui": {
       "liveframe:source": "./src/ui.gen.ts",
       "types": "./dist/ui.gen.d.ts",
@@ -69,6 +74,20 @@
     "react": "^19.0.0",
     "react-aria-components": "^1.22.0",
     "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@internationalized/date": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-aria-components": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@arnilo/liveframe": "workspace:*",

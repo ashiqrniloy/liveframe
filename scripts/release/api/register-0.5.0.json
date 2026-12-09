@@ -1710,8 +1710,8 @@
     "subpath": "./conformance/dom",
     "name": "DomPageOptions",
     "change": "widened",
-    "reason": "Adds optional `element?: boolean` so `domConformancePage({ element: true })` mounts through `<lf-surface>` in shadow mode (LF-40).",
+    "reason": "Adds optional `element?: boolean` so `domConformancePage({ element: true })` mounts through `<lf-surface>` in shadow mode, and optional `sheets?: readonly string[]` for primitive structural CSS adopted into the shadow root (LF-40).",
     "hostAction": "None.",
-    "task": "052 T7"
+    "task": "052 T7, 052 T9"
   }
 ]

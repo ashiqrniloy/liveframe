@@ -982,5 +982,69 @@
     "reason": "Gains the optional `onReorder` event (role `reorder`, carries `{ moved, before }`) and `draggable: true`, so a stack's children reorder and a stack is a drag source; a minor catalog change (LF-47).",
     "hostAction": "None.",
     "task": "052 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "catalog",
+    "change": "added",
+    "reason": "React-free re-export of `starter.ui@1` from `@arnilo/liveframe-starter/dom`, so a DOM-only app never imports the React root (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T9"
+  },
+  {
+    "subpath": "./dom",
+    "name": "catalogV2",
+    "change": "added",
+    "reason": "React-free re-export of `starter.ui@2` from `@arnilo/liveframe-starter/dom`, so a DOM-only app never imports the React root (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T9"
+  },
+  {
+    "subpath": "./dom",
+    "name": "designSystem",
+    "change": "added",
+    "reason": "React-free re-export of the starter design system from `@arnilo/liveframe-starter/dom` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T9"
+  },
+  {
+    "subpath": "./dom",
+    "name": "domImplementations",
+    "change": "added",
+    "reason": "Framework-free `/dom` implementations for every kind of `starter.ui@1`, with overlays built on `openOverlay` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T9"
+  },
+  {
+    "subpath": "./dom",
+    "name": "domImplementationsV2",
+    "change": "added",
+    "reason": "Framework-free `/dom` implementations for every kind of `starter.ui@2` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T9"
+  },
+  {
+    "subpath": "./dom",
+    "name": "primitiveCss",
+    "change": "added",
+    "reason": "React-free re-export of the starter's structural CSS from `@arnilo/liveframe-starter/dom` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T9"
+  },
+  {
+    "subpath": "./dom",
+    "name": "styles",
+    "change": "added",
+    "reason": "React-free re-export of the starter's four sheets from `@arnilo/liveframe-starter/dom` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T9"
+  },
+  {
+    "subpath": "./dom",
+    "name": "themes",
+    "change": "added",
+    "reason": "React-free re-export of the starter's three themes from `@arnilo/liveframe-starter/dom` (LF-40).",
+    "hostAction": "None.",
+    "task": "052 T9"
   }
 ]

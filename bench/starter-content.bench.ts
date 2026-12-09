@@ -102,24 +102,28 @@ try {
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.goto(server.url.href);
   await page.waitForFunction(() => !!window.starterContentBench);
-  const serialized = JSON.stringify(largest);
-  const samples = { react: [] as number[], dom: [] as number[] };
-  for (let round = 0; round < 3; round++)
-    for (const adapter of ["react", "dom"] as const) {
-      const result = await page.evaluate(([which, json]) => window.starterContentBench.measure(which, json, 10), [
-        adapter,
-        serialized,
-      ] as const);
-      if (round > 0) samples[adapter].push(...result);
-    }
-  assert.equal(errors.length, 0, errors.join("\n"));
-  const reactMount = median(samples.react);
-  const domMount = median(samples.dom);
-  metric("starter.mount.reactMs", reactMount);
-  metric("starter.mount.domMs", domMount);
-  console.log(
-    `largest fixture mount (chromium production): react ${reactMount.toFixed(3)} ms → dom ${domMount.toFixed(3)} ms (×${(domMount / reactMount).toFixed(2)})`,
-  );
+  const measureFixture = async (label: string, key: string, input: typeof largest) => {
+    const serialized = JSON.stringify(input);
+    const samples = { react: [] as number[], dom: [] as number[] };
+    for (let round = 0; round < 3; round++)
+      for (const adapter of ["react", "dom"] as const) {
+        const result = await page.evaluate(([which, json]) => window.starterContentBench.measure(which, json, 10), [
+          adapter,
+          serialized,
+        ] as const);
+        if (round > 0) samples[adapter].push(...result);
+      }
+    assert.equal(errors.length, 0, errors.join("\n"));
+    const reactMount = median(samples.react);
+    const domMount = median(samples.dom);
+    metric(`starter.${key}.reactMs`, reactMount);
+    metric(`starter.${key}.domMs`, domMount);
+    console.log(
+      `${label} (chromium production): react ${reactMount.toFixed(3)} ms → dom ${domMount.toFixed(3)} ms (×${(domMount / reactMount).toFixed(2)})`,
+    );
+  };
+  await measureFixture("largest fixture mount", "mount", largest);
+  await measureFixture("dataTable 64-column mount", "dataTable64Mount", table);
 } finally {
   await browser.close();
   await server.stop(true);
