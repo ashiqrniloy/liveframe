@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/slot-kind-second.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/2/slot"
+      }
+    ]
+  }
+}

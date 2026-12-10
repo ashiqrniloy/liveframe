@@ -374,6 +374,26 @@ in a `stack` with `children: "any"`:
 { "kind": "tableCell", "parents": ["tableRow"], "children": "any" }
 ```
 
+Optional `slot: true` makes the kind the catalog's slot kind: a node of it names
+a place the host fills with other surfaces, so a page layout can be a widget. It
+holds a name and nothing else: `children: "none"`, `events: {}`, and `props`
+exactly a required, non-nullable string `name` with `minLength` at least 1 and
+`maxLength` at most 128 (an `enum` is allowed; `icon` and `url` are not). It sets
+no `refProps`, `viewState` or `draggable`. Each violation is `invalid-document`
+at the definition's field; a second slot kind is `invalid-document` at
+`/definitions/<i>/slot`. The kind's name is yours:
+
+```json
+{ "kind": "region", "slot": true, "children": "none", "events": {}, "props": { "type": "object", "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 64 } }, "required": ["name"], "additionalProperties": false } }
+```
+
+In a tree, two slot nodes with the same `name` are `invalid-prop` at the later
+node's `/…/props/name`, and a 33rd slot node is `limit-exceeded`; a node under a
+`when` counts. The arrival walk, `render()`, templates and `validatePatched` all
+apply the rule. Element JSON may not name the slot kind (`unknown-component`):
+an ephemeral surface has no placements to fill it with. `slotNames(tree,
+catalog)` (root export) lists a validated tree's slot names in document order.
+
 An event map has at most 256 entries. Names match `^on[A-Z][A-Za-z]*$` and have
 at most 64 characters. Each event requires `carries` (`none`, `string`,
 `boolean`, `number`, `integer`, `{ object: ObjectSchema }`,
@@ -431,7 +451,8 @@ parts: adding the rule, removing a scheme or dropping `relative` is major;
 removing the rule, adding a scheme or enabling `relative` is minor. Adding
 `hosts` or removing a host is major; removing `hosts` or adding a host is minor.
 Adding `parents` to a kind or removing a parent is major; removing `parents` or
-adding a parent is minor.
+adding a parent is minor. Adding a slot kind is minor; removing one, or flipping
+`slot` on a kind, is major.
 Changing only the catalog id produces `none`.
 
 `@arnilo/liveframe/schemas/catalog.json` embeds the vocabulary and schema
@@ -676,6 +697,8 @@ before the wire format. Each element is
 `Intent` shape above. `renderElements()` applies the same ids, limits and checks
 as `render()`, and reports errors with pointers into the JSON. A
 `{ kind: "fragment", key?, children }` element scopes ids without adding a node.
+An element of the catalog's slot kind is `unknown-component`, and the generated
+schema and digest leave that kind out.
 
 The per-catalog schema for this input is generated, not published for all
 catalogs: `liveframe gen <catalog> --elements-schema --out <file>` writes JSON

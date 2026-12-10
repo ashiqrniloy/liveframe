@@ -48,6 +48,8 @@ export type KindFacts = {
   readonly refProps: ReadonlySet<string> | undefined;
   /** The kind's drop events and the scalar each carries; undefined when it has none. */
   readonly drops: ReadonlyMap<string, DropCarries> | undefined;
+  /** A slot kind: its nodes are checked for unique names, and element JSON may not name it (spec §5). */
+  readonly slot: boolean;
 };
 /** @internal The per-kind facts `render()` and template validation read from a catalog definition. */
 export function kindFacts(definition: Definition, structure: CompiledStructure): KindFacts {
@@ -59,6 +61,7 @@ export function kindFacts(definition: Definition, structure: CompiledStructure):
     events: new Set(Object.keys(definition.events)),
     children: structure.children.get(definition.kind),
     drops: drops.size ? drops : undefined,
+    slot: definition.slot === true,
   };
 }
 

@@ -11,6 +11,7 @@ import {
   type RecordedDrag,
   type RecordedDrop,
   type RecordedShortcut,
+  type RecordedSlot,
   recordAccepted,
   recordOf,
 } from "./accepted.ts";
@@ -20,6 +21,7 @@ import { closed, field } from "./checks.ts";
 import { checkPayloads as checkTreePayloads, type DropCarries, dragEntry, dropEntry, dropEvents } from "./drag.ts";
 import { checkShortcuts as checkTreeShortcuts, shortcutEntries } from "./keys.ts";
 import { compileSchema, type SchemaCheck, type SchemaSink } from "./schema.ts";
+import { checkSlots as checkTreeSlots, slotKindOf } from "./slots.ts";
 import {
   type CompiledStructure,
   compileStructure,
@@ -71,6 +73,10 @@ export type TreeContext = {
   /** Drag sources and drop targets of valid nodes, checked after the walk for the budget and payload fit (spec §10). */
   readonly drags: RecordedDrag[];
   readonly drops: RecordedDrop[];
+  /** Slot nodes of valid nodes, checked after the walk for unique names and the count (spec §10). */
+  readonly slots: RecordedSlot[];
+  /** The catalog's slot kind; unset when it declares none, and then no node is collected. */
+  readonly slotKind: string | undefined;
   /** Each kind's drop events and the scalar each carries. */
   readonly dropCarries: ReadonlyMap<string, ReadonlyMap<string, DropCarries>>;
   readonly ancestors: Set<object>;
@@ -94,6 +100,7 @@ type Parts = {
   readonly metadata: ReadonlyMap<string, SchemaCheck>;
   readonly refProps: ReadonlyMap<string, readonly string[]>;
   readonly dropCarries: ReadonlyMap<string, ReadonlyMap<string, DropCarries>>;
+  readonly slotKind: string | undefined;
 };
 const compiled = new WeakMap<object, Parts>();
 
@@ -120,7 +127,7 @@ export function compileTree(
   const dropCarries = new Map(
     catalog.definitions.map((d) => [d.kind, dropEvents(d)] as const).filter(([, events]) => events.size),
   );
-  const parts: Parts = { checkNode, structure, metadata, refProps, dropCarries };
+  const parts: Parts = { checkNode, structure, metadata, refProps, dropCarries, slotKind: slotKindOf(catalog) };
   if (key) compiled.set(key, parts);
   return (tree, options = {}) => {
     const ctx = createContext(parts, options);
@@ -157,6 +164,7 @@ export function compileTree(
     checkFocus(ctx);
     checkShortcuts(ctx);
     checkPayloads(ctx);
+    checkSlots(ctx);
     if (ctx.bounded) addBoundMarker(errors, ctx.lastNodeId);
     if (errors.length) return { ok: false, errors };
     if (key) recordAccepted(tree as UiTree, key, totals(ctx));
@@ -166,7 +174,7 @@ export function compileTree(
 
 /** @internal The totals a walk counted, as its record (spec §10). */
 export function totals(ctx: TreeContext): Accepted {
-  const { nodes, bytes, depth, ids, gated, references, focus, shortcuts, drags, drops } = ctx;
+  const { nodes, bytes, depth, ids, gated, references, focus, shortcuts, drags, drops, slots } = ctx;
   return Object.freeze({
     nodes,
     bytes,
@@ -179,6 +187,7 @@ export function totals(ctx: TreeContext): Accepted {
     shortcuts,
     drags,
     drops,
+    slots,
   });
 }
 
@@ -218,6 +227,7 @@ function rewalk(tree: unknown, key: object, limits: ValidateTreeOptions["limits"
   checkFocus(ctx);
   checkShortcuts(ctx);
   checkPayloads(ctx);
+  checkSlots(ctx);
   if (ctx.errors.length) return undefined;
   const accepted = totals(ctx);
   recordAccepted(tree as UiTree, key, accepted);
@@ -297,6 +307,19 @@ export function checkPayloads(ctx: TreeContext): void {
   });
 }
 
+/** @internal The tree's slot rules, over the slot nodes the walk collected (spec §10). */
+export function checkSlots(ctx: TreeContext): void {
+  if (ctx.stopped || !ctx.slots.length) return;
+  checkTreeSlots(ctx.slots, (entry, kind, expected) => {
+    ctx.path.length = 0;
+    ctx.path.push(...entry.path);
+    if (kind === "limit-exceeded") limit(ctx, expected, entry.nodeId);
+    else fail(ctx, expected, entry.nodeId, kind, "/props/name");
+    ctx.path.length = 0;
+    return ctx.stopped;
+  });
+}
+
 /** A node id: `root`, or an encoded key path under it. */
 export function isNodeId(value: unknown): value is string {
   return typeof value === "string" && (value === "root" || (value.startsWith("root/") && keyPath.test(value.slice(5))));
@@ -314,6 +337,7 @@ export type Seed = {
   readonly shortcuts: RecordedShortcut[];
   readonly drags: RecordedDrag[];
   readonly drops: RecordedDrop[];
+  readonly slots: RecordedSlot[];
 };
 
 /**
@@ -339,7 +363,7 @@ export function seededWalk(
 }
 
 function createContext(parts: Parts, options: ValidateTreeOptions, skip?: Skip, seed?: Seed): TreeContext {
-  const { checkNode, structure, metadata, refProps, dropCarries } = parts;
+  const { checkNode, structure, metadata, refProps, dropCarries, slotKind } = parts;
   const errors: LiveframeError[] = [];
   const budget = { ...DEFAULT_LIMITS, ...options.limits };
   const maxErrors = options.maxErrors ?? DEFAULT_MAX_ERRORS;
@@ -362,6 +386,8 @@ function createContext(parts: Parts, options: ValidateTreeOptions, skip?: Skip, 
     shortcuts: seed?.shortcuts ?? [],
     drags: seed?.drags ?? [],
     drops: seed?.drops ?? [],
+    slots: seed?.slots ?? [],
+    slotKind,
     dropCarries,
     ancestors,
     jsonSink: {
@@ -536,6 +562,8 @@ function enterNode(
     shortcutEntries(value.keys, nodeId, (entry) => ({ ...entry, path }), ctx.shortcuts);
   }
   if (valid && (Object.hasOwn(value, "drag") || Object.hasOwn(value, "drop"))) collectPayloads(ctx, value, nodeId);
+  if (valid && value.kind === ctx.slotKind && ctx.slotKind !== undefined)
+    ctx.slots.push({ name: (value.props as { name: string }).name, nodeId, path: ctx.path.slice() });
   ctx.structureSink.nodeId = nodeId;
   ctx.jsonSink.nodeId = nodeId;
   ctx.structure.node(

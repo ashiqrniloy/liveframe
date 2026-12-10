@@ -1,0 +1,244 @@
+{
+  "format": "liveframe/1",
+  "catalogId": "proof.ui@1",
+  "surfaceId": "corpus",
+  "revision": 1,
+  "root": {
+    "id": "root",
+    "kind": "stack",
+    "props": {},
+    "children": [
+      {
+        "id": "root/s0",
+        "kind": "region",
+        "props": {
+          "name": "s0"
+        }
+      },
+      {
+        "id": "root/s1",
+        "kind": "region",
+        "props": {
+          "name": "s1"
+        }
+      },
+      {
+        "id": "root/s2",
+        "kind": "region",
+        "props": {
+          "name": "s2"
+        }
+      },
+      {
+        "id": "root/s3",
+        "kind": "region",
+        "props": {
+          "name": "s3"
+        }
+      },
+      {
+        "id": "root/s4",
+        "kind": "region",
+        "props": {
+          "name": "s4"
+        }
+      },
+      {
+        "id": "root/s5",
+        "kind": "region",
+        "props": {
+          "name": "s5"
+        }
+      },
+      {
+        "id": "root/s6",
+        "kind": "region",
+        "props": {
+          "name": "s6"
+        }
+      },
+      {
+        "id": "root/s7",
+        "kind": "region",
+        "props": {
+          "name": "s7"
+        }
+      },
+      {
+        "id": "root/s8",
+        "kind": "region",
+        "props": {
+          "name": "s8"
+        }
+      },
+      {
+        "id": "root/s9",
+        "kind": "region",
+        "props": {
+          "name": "s9"
+        }
+      },
+      {
+        "id": "root/s10",
+        "kind": "region",
+        "props": {
+          "name": "s10"
+        }
+      },
+      {
+        "id": "root/s11",
+        "kind": "region",
+        "props": {
+          "name": "s11"
+        }
+      },
+      {
+        "id": "root/s12",
+        "kind": "region",
+        "props": {
+          "name": "s12"
+        }
+      },
+      {
+        "id": "root/s13",
+        "kind": "region",
+        "props": {
+          "name": "s13"
+        }
+      },
+      {
+        "id": "root/s14",
+        "kind": "region",
+        "props": {
+          "name": "s14"
+        }
+      },
+      {
+        "id": "root/s15",
+        "kind": "region",
+        "props": {
+          "name": "s15"
+        }
+      },
+      {
+        "id": "root/s16",
+        "kind": "region",
+        "props": {
+          "name": "s16"
+        }
+      },
+      {
+        "id": "root/s17",
+        "kind": "region",
+        "props": {
+          "name": "s17"
+        }
+      },
+      {
+        "id": "root/s18",
+        "kind": "region",
+        "props": {
+          "name": "s18"
+        }
+      },
+      {
+        "id": "root/s19",
+        "kind": "region",
+        "props": {
+          "name": "s19"
+        }
+      },
+      {
+        "id": "root/s20",
+        "kind": "region",
+        "props": {
+          "name": "s20"
+        }
+      },
+      {
+        "id": "root/s21",
+        "kind": "region",
+        "props": {
+          "name": "s21"
+        }
+      },
+      {
+        "id": "root/s22",
+        "kind": "region",
+        "props": {
+          "name": "s22"
+        }
+      },
+      {
+        "id": "root/s23",
+        "kind": "region",
+        "props": {
+          "name": "s23"
+        }
+      },
+      {
+        "id": "root/s24",
+        "kind": "region",
+        "props": {
+          "name": "s24"
+        }
+      },
+      {
+        "id": "root/s25",
+        "kind": "region",
+        "props": {
+          "name": "s25"
+        }
+      },
+      {
+        "id": "root/s26",
+        "kind": "region",
+        "props": {
+          "name": "s26"
+        }
+      },
+      {
+        "id": "root/s27",
+        "kind": "region",
+        "props": {
+          "name": "s27"
+        }
+      },
+      {
+        "id": "root/s28",
+        "kind": "region",
+        "props": {
+          "name": "s28"
+        }
+      },
+      {
+        "id": "root/s29",
+        "kind": "region",
+        "props": {
+          "name": "s29"
+        }
+      },
+      {
+        "id": "root/s30",
+        "kind": "region",
+        "props": {
+          "name": "s30"
+        }
+      },
+      {
+        "id": "root/s31",
+        "kind": "region",
+        "props": {
+          "name": "s31"
+        }
+      },
+      {
+        "id": "root/s32",
+        "kind": "region",
+        "props": {
+          "name": "s32"
+        }
+      }
+    ]
+  }
+}

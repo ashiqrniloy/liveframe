@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/slot-kind-valid.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

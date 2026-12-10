@@ -66,6 +66,8 @@ const definitionFields = obj(
     viewState: bool(),
     /** A node of this kind may carry `drag`, offering a payload to drop targets (spec §5). */
     draggable: bool(),
+    /** A slot kind: a node of it names a place the host fills with other surfaces, and nothing else (spec §5). */
+    slot: bool(),
   },
 );
 const axis = obj({ default: str({ maxLength: 64 }) });
@@ -384,6 +386,49 @@ function checkParents(d: Definition, i: number, value: Catalog, kinds: Set<strin
   }
 }
 
+/** Most slot names one catalog's slot kind may allow (spec §5). */
+export const MAX_SLOT_NAME = 128;
+
+/**
+ * A slot kind holds a name and nothing else: no children, no events, props exactly a required string `name` of 1 to
+ * 128 characters, and none of `refProps`, `viewState` or `draggable`. At most one kind per catalog (spec §5).
+ */
+function checkSlotKinds(value: Catalog, c: Checks): void {
+  let first: number | undefined;
+  for (const [i, d] of value.definitions.entries()) {
+    if (d.slot !== true) continue;
+    const pointer = `/definitions/${i}`;
+    if (first !== undefined)
+      c.reject(`${pointer}/slot`, `A catalog has one slot kind; ${value.definitions[first]?.kind} is one`);
+    first ??= i;
+    if (d.children !== "none") c.reject(`${pointer}/children`, "A slot kind has no children");
+    if (Object.keys(d.events).length) c.reject(`${pointer}/events`, "A slot kind has no events");
+    for (const key of ["refProps", "viewState", "draggable"] as const)
+      if (d[key] !== undefined) c.reject(`${pointer}/${key}`, `A slot kind sets no ${key}`);
+    const { props } = d;
+    const name = props.properties.name;
+    if (
+      Object.keys(props.properties).length !== 1 ||
+      name?.type !== "string" ||
+      props.required.length !== 1 ||
+      props.required[0] !== "name" ||
+      props.nullable === true
+    )
+      c.reject(`${pointer}/props`, "A slot kind's props are exactly a required string name");
+    else if (
+      name.nullable === true ||
+      (name.minLength ?? 0) < 1 ||
+      name.maxLength > MAX_SLOT_NAME ||
+      name.icon !== undefined ||
+      name.url !== undefined
+    )
+      c.reject(
+        `${pointer}/props/properties/name`,
+        `A slot name is a non-nullable string with minLength at least 1 and maxLength at most ${MAX_SLOT_NAME}`,
+      );
+  }
+}
+
 /** An event's carried schema, and its rate: one at most, on an event with a value to keep (spec §5). */
 function checkEvents(definition: Definition, i: number, c: Checks): void {
   for (const [name, event] of Object.entries(definition.events)) {
@@ -483,6 +528,7 @@ export function validateCatalog(doc: unknown): Result<Catalog> {
   if (c.errors.length) return { ok: false, errors: c.errors };
   const value = doc as Catalog;
   checkDefinitionReferences(value, c);
+  checkSlotKinds(value, c);
   if (!c.errors.length) checkAxisBudget(value, c);
   return c.errors.length ? { ok: false, errors: c.errors } : { ok: true, value };
 }
@@ -663,6 +709,9 @@ function compareDefinition(before: Definition, after: Definition, change: Change
     else if (event.carries !== next.carries) changed();
   }
   compareDragDrop(before, after, path, change);
+  // A slot node's place in a layout is the host's contract, so flipping the flag either way is major (spec §5).
+  if ((before.slot === true) !== (after.slot === true))
+    change(true, `${path} slot ${after.slot === true ? "added" : "removed"}`);
   if (before.defaultVariant !== after.defaultVariant) change(true, `${path} defaultVariant changed`);
   if (before.a11y.role !== after.a11y.role || before.a11y.name !== after.a11y.name)
     change(true, `${path} a11y changed`);

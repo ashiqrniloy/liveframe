@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "doc": "docs/slot-kind-rejected.json",
+    "catalog": "../common/slot-catalog.json",
+    "capabilities": "../common/capabilities.json",
+    "manifest": "../common/manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "unknown-component",
+        "pointer": "/children/0"
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "stack",
+  "children": [
+    {
+      "kind": "region",
+      "key": "main",
+      "props": {
+        "name": "main"
+      }
+    }
+  ]
+}

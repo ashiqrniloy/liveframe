@@ -74,4 +74,5 @@ export { type CompiledValidator, type CompileValidatorOptions, compileValidator 
 export { checkOffered } from "./validate/offered.ts";
 export { applyPatch, diffTrees } from "./validate/patch.ts";
 export { validatePatched } from "./validate/patched.ts";
+export { slotNames } from "./validate/slots.ts";
 export type { ValidateTreeOptions } from "./validate/tree.ts";

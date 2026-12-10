@@ -38,6 +38,7 @@ export function reframe(
     shortcuts: known.shortcuts as Seed["shortcuts"],
     drags: known.drags as Seed["drags"],
     drops: known.drops as Seed["drops"],
+    slots: known.slots as Seed["slots"],
   };
   const after = seededWalk(key, limits, skipNodes, seed);
   if (!after || before.errors.length) return tree;

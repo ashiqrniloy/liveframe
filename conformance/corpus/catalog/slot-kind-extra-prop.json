@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/slot-kind-extra-prop.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/definitions/1/props"
+      }
+    ]
+  }
+}

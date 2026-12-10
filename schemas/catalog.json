@@ -82,6 +82,9 @@
           "draggable": {
             "type": "boolean"
           },
+          "slot": {
+            "type": "boolean"
+          },
           "kind": {
             "maxLength": 64,
             "pattern": "^[a-z][A-Za-z0-9-]*$",

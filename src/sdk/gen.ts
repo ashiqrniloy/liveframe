@@ -722,12 +722,20 @@ function expressionMembers(definition: Catalog["definitions"][number]): Record<s
   };
 }
 
+/** The kinds element JSON may name: all but a slot kind, since an ephemeral surface has no placements (spec §7.2). */
+function ephemeralKinds(catalog: Catalog): Catalog {
+  return catalog.definitions.some((d) => d.slot === true)
+    ? { ...catalog, definitions: catalog.definitions.filter((d) => d.slot !== true) }
+    : catalog;
+}
+
 /**
  * Deterministic agent-facing element JSON Schema for one catalog (LF-16). With `local`, it also
  * describes `when`, `bind`, the tree expression grammar and the local intents (spec §7.2).
  */
-export function generateElementsSchema(catalog: Catalog, options: ElementsSchemaOptions = {}): string {
+export function generateElementsSchema(all: Catalog, options: ElementsSchemaOptions = {}): string {
   const { local, navigation } = options;
+  const catalog = ephemeralKinds(all);
   const fragment = {
     type: "object",
     description: "A keyed group with no node of its own.",
@@ -1738,8 +1746,9 @@ const digestIconsShort = 16;
  * it throws `LiveframeFailure` (`limit-exceeded` at `/digest`) and never truncates, except that a declared icon set
  * shrinks to its count and first names before the budget fails.
  */
-export function generateDigest(catalog: Catalog, options: DigestOptions = {}): string {
+export function generateDigest(all: Catalog, options: DigestOptions = {}): string {
   const { capabilities, local, budget } = options;
+  const catalog = ephemeralKinds(all);
   const build = (icons: number) =>
     [
       `# ${catalog.catalogId}`,

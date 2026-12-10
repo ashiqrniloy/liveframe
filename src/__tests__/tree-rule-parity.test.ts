@@ -183,7 +183,15 @@ function knownDifference(validator: CompiledValidator, tree: UiTree, limits?: Li
  * Corpus trees whose `focus` names no node: element JSON marks an element, so it cannot state a mark
  * without a target or with a malformed id. Only the walk sees them.
  */
-const CORPUS_WALK_ONLY: ReadonlySet<string> = new Set(["focus-missing.json", "focus-malformed.json"]);
+// Element JSON refuses a slot kind (an ephemeral surface has no placements), so slot trees have no build or stream
+// to compare; `slot-kinds.test.tsx` checks `render()` and templates against the same rule.
+const CORPUS_WALK_ONLY: ReadonlySet<string> = new Set([
+  "focus-missing.json",
+  "focus-malformed.json",
+  "slot-names-valid.json",
+  "slot-name-duplicate.json",
+  "slot-nodes-too-many.json",
+]);
 
 function framed(root: unknown): UiTree {
   return { format: "liveframe/1", catalogId: "proof.ui@1", surfaceId: "parity", revision: 1, root } as UiTree;

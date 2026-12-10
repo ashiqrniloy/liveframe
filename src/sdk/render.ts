@@ -13,6 +13,7 @@ import { type Accepted, markSealed, recordAccepted } from "../validate/accepted.
 import { isGated, MAX_TREE_EXPRESSION_NODES } from "../validate/bindings.ts";
 import { checkPayloads, type DragEntry, type DropEntry, dragEntry, dropEntry, payloadsHold } from "../validate/drag.ts";
 import { checkShortcuts, type ShortcutEntry, shortcutEntries, shortcutsHold } from "../validate/keys.ts";
+import { checkSlots, type SlotEntry, slotsHold } from "../validate/slots.ts";
 import {
   BIND_MEMBER_BYTES,
   BRACKET_BYTES,
@@ -103,7 +104,7 @@ export function renderPrepared(
   options: RenderOptions,
   sourcePointers: WeakMap<Element, string>,
 ): Result<UiTree> {
-  return renderValue(() => root, {}, options, false, sourcePointers);
+  return renderValue(() => root, {}, options, false, sourcePointers, true);
 }
 
 /**
@@ -184,7 +185,7 @@ export function streamBuild(
   options: RenderOptions,
   sourcePointers: WeakMap<Element, string>,
 ): StreamBuild | LiveframeError[] {
-  const ctx = createContext(options, sourcePointers);
+  const ctx = createContext(options, sourcePointers, true);
   const { catalogId } = ctx.build;
   if (!checkOptions(ctx, options)) return ctx.errors;
   addFraming(ctx, options, catalogId);
@@ -291,6 +292,7 @@ export function streamBuild(
       // A stream only appends, so shortcuts that break the tree's rules now break the final tree too.
       if (ctx.shortcuts.length && !shortcutsHold(ctx.shortcuts, ctx.gated)) return undefined;
       if (ctx.drags.length && !payloadsHold(ctx.drags, ctx.drops)) return undefined;
+      if (ctx.slots.length && !slotsHold(ctx.slots)) return undefined;
       return { format: FORMAT, catalogId, surfaceId: options.surfaceId, revision, root } as UiTree;
     },
     finish(revision) {
@@ -331,6 +333,10 @@ type RenderContext = {
   /** Every drag source and drop target in emit order, and where its field is; checked once the tree is built. */
   readonly drags: (DragEntry & { readonly pointer: string })[];
   readonly drops: DropEntry[];
+  /** Every slot node in close order, and where its name is; checked once the tree is built (spec §10). */
+  readonly slots: (SlotEntry & { readonly pointer: string })[];
+  /** Element JSON builds an ephemeral surface, which has no placements and so no slot kind (spec §7.2). */
+  readonly ephemeral: boolean;
   readonly idPointers: Map<string, string>;
   readonly path: (string | number)[];
   readonly ancestors: Set<object>;
@@ -371,7 +377,11 @@ function rootParent(roots: UiNode[]): Parent {
   return { id: null, kind: "", depth: 0, siblings: new Set<string>(), out: roots };
 }
 
-function createContext(options: RenderOptions, sourcePointers: WeakMap<Element, string> | undefined): RenderContext {
+function createContext(
+  options: RenderOptions,
+  sourcePointers: WeakMap<Element, string> | undefined,
+  ephemeral = false,
+): RenderContext {
   const facts = knownFacts(options.validator);
   const { build } = facts;
   const { kinds, structure } = build;
@@ -399,6 +409,8 @@ function createContext(options: RenderOptions, sourcePointers: WeakMap<Element, 
     shortcuts: [],
     drags: [],
     drops: [],
+    slots: [],
+    ephemeral,
     idPointers: new Map<string, string>(),
     path,
     ancestors,
@@ -495,6 +507,12 @@ function conclude(
       else fail(ctx, kind, `${entry.pointer}/value`, expected, entry.nodeId);
       return ctx.stopped;
     });
+  if (!ctx.stopped && ctx.slots.length)
+    checkSlots(ctx.slots, (entry, kind, expected) => {
+      if (kind === "limit-exceeded") limit(ctx, expected, entry.nodeId, entry.pointer);
+      else fail(ctx, kind, entry.pointer, expected, entry.nodeId);
+      return ctx.stopped;
+    });
 
   if (ctx.errors.length) return { ok: false, errors: finish(ctx) };
   const { surfaceId, revision } = options;
@@ -514,7 +532,7 @@ function conclude(
  * record safe: a widget that kept a prop container cannot change the tree after it was checked.
  */
 function seal(ctx: RenderContext, tree: UiTree): void {
-  const entries: Entries = { references: [], shortcuts: [], drags: [], drops: [] };
+  const entries: Entries = { references: [], shortcuts: [], drags: [], drops: [], slots: [] };
   // Only a node that took a reference prop can hold one; most trees have none, so no node looks up its kind.
   const referring = ctx.references.length ? new Set(ctx.references.map((reference) => reference.id)) : undefined;
   const path: (string | number)[] = ["root"];
@@ -556,9 +574,9 @@ function seal(ctx: RenderContext, tree: UiTree): void {
 }
 
 /** What the record keeps per node, as the walk collects it (spec §10). */
-type Entries = { readonly [K in "references" | "shortcuts" | "drags" | "drops"]: Accepted[K][number][] };
+type Entries = { readonly [K in "references" | "shortcuts" | "drags" | "drops" | "slots"]: Accepted[K][number][] };
 
-/** One sealed node's record entries: its references, shortcuts, drag source and drop target, with its path. */
+/** One sealed node's record entries: its references, shortcuts, drag source, drop target and slot, with its path. */
 function recordEntries(
   ctx: RenderContext,
   node: UiNode,
@@ -576,6 +594,8 @@ function recordEntries(
     }
   if (ctx.shortcuts.length) recordShortcuts(record, path, entries.shortcuts);
   if (ctx.drags.length || ctx.drops.length) recordPayloads(ctx, record, path, entries.drags, entries.drops);
+  if (ctx.slots.length && ctx.kinds.get(node.kind)?.slot)
+    entries.slots.push({ name: (node.props as { name: string }).name, nodeId: node.id, path: path.slice() });
 }
 
 /** The walk's drag and drop entries for one sealed node, with the node's path (spec §10). */
@@ -622,8 +642,9 @@ function renderValue(
   options: RenderOptions,
   validateInputs: boolean,
   sourcePointers?: WeakMap<Element, string>,
+  ephemeral = false,
 ): Result<UiTree> {
-  const ctx = createContext(options, sourcePointers);
+  const ctx = createContext(options, sourcePointers, ephemeral);
   const { catalogId } = ctx.build;
   const { errors } = ctx;
 
@@ -1040,6 +1061,8 @@ function closeNode(ctx: RenderContext, open: OpenNode): UiNode | undefined {
   if (childrenOut.length) record.children = childrenOut;
   const node = record as unknown as UiNode;
   checkNode(ctx, node, id, pointer, open.hasReferences);
+  const name = ctx.kinds.get(kind)?.slot ? (record.props as Record<string, unknown>).name : undefined;
+  if (typeof name === "string") ctx.slots.push({ name, nodeId: id, pointer: `${pointer}/props/name` });
   countNode(ctx, open);
   open.into.push(node);
   return node;
@@ -1148,6 +1171,11 @@ function kindOf(ctx: RenderContext, element: Element, at: string, parentId: stri
   const kind = isRecord(element.type) ? element.type.kind : undefined;
   if (typeof kind !== "string" || !ctx.kinds.has(kind)) {
     fail(ctx, UNKNOWN_COMPONENT, at, `a catalog kind: ${[...ctx.kinds.keys()].join(", ")}`, parentId ?? "root");
+    return;
+  }
+  // An ephemeral surface has no placements to fill a slot with (spec §7.2).
+  if (ctx.ephemeral && ctx.kinds.get(kind)?.slot) {
+    fail(ctx, UNKNOWN_COMPONENT, at, `a catalog kind that is not a slot kind: ${kind}`, parentId ?? "root");
     return;
   }
   return kind;

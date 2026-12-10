@@ -10,6 +10,7 @@ import {
   checkReferences,
   checkPayloads,
   checkShortcuts,
+  checkSlots,
   frameChildren,
   type Seed,
   seededWalk,
@@ -177,6 +178,7 @@ function acceptTouched(
     checkFocus(ctx);
     checkShortcuts(ctx);
     checkPayloads(ctx);
+    checkSlots(ctx);
     if (ctx.errors.length) return undefined;
     // Accepted: the changes reach the base's id sets, which the result takes when no other record holds them.
     const own = ownsSets(known);
@@ -279,6 +281,7 @@ function seedFrom(known: Accepted, gone: TreeContext): Seed {
     shortcuts: known.shortcuts.filter((shortcut) => !gone.ids.has(shortcut.nodeId)),
     drags: known.drags.filter((drag) => !gone.ids.has(drag.nodeId)),
     drops: known.drops.filter((drop) => !gone.ids.has(drop.nodeId)),
+    slots: known.slots.filter((slot) => !gone.ids.has(slot.nodeId)),
   };
 }
 
