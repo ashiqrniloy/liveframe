@@ -55,11 +55,14 @@ function measure(name: string, project: () => Result<string>): void {
 }
 
 measure("base", () => baseCss(catalog));
+// Plan 053 T3: the nested projection (spec §6.4); its byte count beside the default row is the sheet growth.
+measure("base nested", () => baseCss(catalog, { nested: true }));
 for (const name of ["certified", "rack"]) {
   const theme: Theme = await read(`${name}.theme`);
   measure(`${name} theme`, () => themeCss(theme, catalog));
   const system: DesignSystem = await read(`${name}.design-system`);
   measure(`${name} design system`, () => designSystemCss(system, { catalog, registry: {} }));
+  measure(`${name} design system nested`, () => designSystemCss(system, { catalog, registry: {}, nested: true }));
 }
 
 // `src/__tests__/bench-json.test.ts` asserts exact metric keys when `--runs <n>` is passed.
@@ -133,11 +136,13 @@ if (runsFlag < 0) {
   const scopeOut = await runSwitchTest([
     "src/__tests__/css-scope-browser.test.ts",
     "--test-name-pattern",
-    "^(switch_under_budget_with_blur|switch_under_budget_with_a_two_axis_kind_installed)$",
+    "^(switch_under_budget_with_blur|switch_under_budget_with_a_two_axis_kind_installed|switch_under_budget_with_three_nested_surfaces)$",
   ]);
   for (const [label, key] of [
     ["Two-surface CSS switch with blur", "twoSurfaceBlur"],
     ["Two-surface CSS switch with a two-axis kind", "twoSurfaceTwoAxis"],
+    // Against the sibling baseline above: the switched surface holds three nested ones it must not restyle.
+    ["Nested CSS switch with three surfaces", "threeNested"],
   ] as const) {
     const match = scopeOut.match(new RegExp(`${label}: (\\{[^\\n]*\\})`));
     assert(match?.[1], scopeOut);

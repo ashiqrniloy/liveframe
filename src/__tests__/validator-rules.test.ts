@@ -44,6 +44,7 @@ import catalog from "./fixtures/proof/catalog.json" with { type: "json" };
 import handleCapabilities from "../../conformance/corpus/common/handle-capabilities.json" with { type: "json" };
 import handleCatalog from "../../conformance/corpus/common/handle-catalog.json" with { type: "json" };
 import handleManifest from "../../conformance/corpus/common/handle-manifest.json" with { type: "json" };
+import slotCatalog from "../../conformance/corpus/common/slot-catalog.json" with { type: "json" };
 
 // Exact bullets make additions AND edits to §10 require an explicit coverage review.
 const rules = {
@@ -65,6 +66,7 @@ const rules = {
   focus: "a tree's `focus` names a node of the tree that is always rendered, with no `when` on it or an ancestor (§9)",
   keys: 'a node\'s `keys` holds 1 to 8 entries; each chord is in the grammar (§9) and each entry is closed, else `invalid-prop` at `/…/keys/<chord>` or below; `event` is in the node\'s own `events` (`undeclared-event`) and its definition carries `"none"` (`invalid-prop`: a key supplies no value). A tree holds at most 64 shortcuts (`limit-exceeded` at the 65th). Two nodes that both always render (no `when` on either or an ancestor) may not hold the same chord at scope `"surface"`: `invalid-prop` at the later entry, with `mod+x` and `ctrl+x` counted as one chord, since off Apple platforms both are Control. A gated node\'s chord is not a certain conflict; the surface settles any that remain on screen (§11)',
   drag: "a node's `drag` is on a `draggable` kind and is closed, with a payload as §9 says, else `invalid-prop` at `/…/drag`; a node's `drop` is closed, with `accepts` 1 to 8 distinct types, and its `event` is one of the node's own events with the drop role, else `invalid-prop` at `/…/drop` or below. A tree holds at most 512 drag sources (`limit-exceeded` at the 513th). Every source whose type some drop target accepts offers a value that fits that drop event's `carries`, else `invalid-prop` at the source's `/…/drag/value`: a payload no drop could carry is a dead pairing",
+  slot: "slot nodes (§9) have distinct names, else `invalid-prop` at the later node's `/…/props/name`, and a tree holds at most 32 of them (`limit-exceeded` at the 33rd node). The rule runs only for a catalog with a slot kind",
   limits:
     "limits hold: node count (default 5,000), depth (default 64), and tree size in bytes (default 1 MiB), all configurable. Tree size is the UTF-8 length of the tree's `JSON.stringify` output, counted during the walk without serialising. String bounds count code points. The runner adds a time limit (§7.5)",
   urlHosts:
@@ -91,6 +93,16 @@ const dragging = compileValidator({
   capabilities,
   manifest,
 });
+/** The proof catalog with the corpus slot kind `region`. */
+const slotted = compileValidator({
+  catalog: {
+    ...catalog,
+    definitions: [...catalog.definitions, ...slotCatalog.definitions.filter((definition) => definition.slot)],
+  },
+  capabilities,
+  manifest,
+});
+const region = (id: string, name: string) => node("region", { name }, { id });
 const node = (kind = "stack", props: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({
   id: "root",
   kind,
@@ -835,6 +847,30 @@ const rows: readonly Row[] = [
     nodeId: "root",
     pointer: "/root/when/$path",
     expected: ["one of:", "local", "self"],
+  },
+  {
+    rule: "slot",
+    name: "two slot nodes with one name",
+    source: "docs/spec.md:1607",
+    input: tree(node("stack", {}, { children: [region("root/a", "main"), region("root/b", "main")] })),
+    kind: "invalid-prop",
+    nodeId: "root/b",
+    pointer: "/root/children/1/props/name",
+    expected: ["a slot name used once in the tree"],
+    validator: slotted,
+  },
+  {
+    rule: "slot",
+    name: "33 slot nodes",
+    source: "docs/spec.md:1607",
+    input: tree(
+      node("stack", {}, { children: Array.from({ length: 33 }, (_, index) => region(`root/s${index}`, `s${index}`)) }),
+    ),
+    kind: "limit-exceeded",
+    nodeId: "root/s32",
+    pointer: "/root/children/32",
+    expected: ["at most 32 slot nodes"],
+    validator: slotted,
   },
   {
     rule: "limits",

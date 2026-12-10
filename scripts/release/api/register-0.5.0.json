@@ -1167,11 +1167,19 @@
   },
   {
     "subpath": "./css",
+    "name": "baseCss",
+    "change": "widened",
+    "reason": "Accepts optional `{ nested: true }`, which wraps each descendant rule in `@scope (<root>) to ([data-lf-ds])` so it stops at a surface nested in a slot; root rules stay unscoped, and without the option the output is unchanged (LF-52).",
+    "hostAction": "None.",
+    "task": "053 T3"
+  },
+  {
+    "subpath": "./css",
     "name": "designSystemCss",
     "change": "changed",
-    "reason": "Behavior: responsive values inside the portal follow the surface wrapper's width, not the viewport's. The sheet declares each breakpoint width as `--lf-v-<name>` and repeats the non-base responsive blocks for portal content keyed by the portal's `data-lf-bp`, which `/react` and `/dom` write from one `ResizeObserver` on the wrapper; the portal no longer takes `lf_container`. A descendant of a nested `container` keeps `@container` resolution (LF-50).",
+    "reason": "Behavior: responsive values inside the portal follow the surface wrapper's width, not the viewport's. The sheet declares each breakpoint width as `--lf-v-<name>` and repeats the non-base responsive blocks for portal content keyed by the portal's `data-lf-bp`, which `/react` and `/dom` write from one `ResizeObserver` on the wrapper; the portal no longer takes `lf_container`. A descendant of a nested `container` keeps `@container` resolution (LF-50). The context accepts optional `nested: true`, which wraps each descendant rule in `@scope (<root>) to ([data-lf-ds])` so it stops at a surface nested in a slot; without it the output is unchanged (LF-52).",
     "hostAction": "Check overlays whose responsive values were tuned to the window width; a hand-built portal drops `lf_container` and writes `data-lf-bp`.",
-    "task": "048 T11",
+    "task": "048 T11, 053 T3",
     "migration": "Overlay responsive values follow the surface",
     "behavior": {
       "file": "src/__tests__/surface-live-browser.test.ts",

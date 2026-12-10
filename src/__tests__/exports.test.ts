@@ -356,6 +356,7 @@ test("root_export_surface", () => {
       "recipeProperties",
       "resolveRecipes",
       "selectionSchema",
+      "slotNames",
       "semantics",
       "states",
       "str",

@@ -1,4 +1,5 @@
 import { baseCss, designSystemCss, extensionVar, slotClass, themeCss } from "../css/index.ts";
+import { nestedRules } from "../css/scope.ts";
 import { variantKeys } from "../formats/axes.ts";
 import { prepareDesignSystem } from "../formats/design-system.ts";
 import {
@@ -206,6 +207,35 @@ export function designSystemSuite({
             check(!audit.value.length, rule, "§6.5", audit.value.map(finding));
           }
         }
+      },
+    });
+  const installed = validateCatalog(catalog);
+  if (installed.ok && installed.value.definitions.some((definition) => definition.slot))
+    cases.push({
+      // A catalog with a slot kind nests surfaces, so its host projects the nested sheets (§6.4 rule 3).
+      name: "nested_projection_isolates",
+      async run() {
+        const rule = "nested_projection_isolates";
+        const options = context(rule);
+        const projected = [
+          value(baseCss(options.catalog, { nested: true }), rule, "§6.4"),
+          ...designSystems.map((system) =>
+            value(
+              designSystemCss(value(validateDesignSystem(system, options), rule, "§6.2"), { ...options, nested: true }),
+              rule,
+              "§6.4",
+            ),
+          ),
+        ];
+        // No descendant rule is left for the scope builder: every one stops at a nested surface's root.
+        check(
+          projected.every((sheet) => nestedRules(sheet) === sheet),
+          rule,
+          "§6.4",
+          projected.flatMap((sheet, index) =>
+            nestedRules(sheet) === sheet ? [] : [`sheet ${index} has a descendant rule outside @scope`],
+          ),
+        );
       },
     });
   if (sheets !== undefined)

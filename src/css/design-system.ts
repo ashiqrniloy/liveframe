@@ -31,6 +31,7 @@ import {
 } from "./forced-colours.ts";
 import { cssString, slotClass, valueVar } from "./names.ts";
 import { placeholderDeclarations, recipeDeclarations } from "./recipe.ts";
+import { nestedRules } from "./scope.ts";
 import { responsiveRules } from "./style-props.ts";
 
 /**
@@ -596,8 +597,14 @@ function breakpoints(
     .sort((a, b) => a.width - b.width || a.name.localeCompare(b.name));
 }
 
-/** Projects installed values and resolved recipes without depending on a theme or host API. */
-export function designSystemCss(system: DesignSystem, context: DesignSystemContext): Result<string> {
+/**
+ * Projects installed values and resolved recipes without depending on a theme or host API. `nested` scopes each
+ * descendant rule so it stops at a surface nested in a slot (spec §6.4); without it the sheet is unchanged.
+ */
+export function designSystemCss(
+  system: DesignSystem,
+  context: DesignSystemContext & { readonly nested?: boolean },
+): Result<string> {
   const catalog = validateCatalog(context.catalog);
   if (!catalog.ok) return catalog;
   const prepared = prepareDesignSystem(system, context);
@@ -669,5 +676,6 @@ export function designSystemCss(system: DesignSystem, context: DesignSystemConte
   }
   rules.push(responsiveRules(dsAttr, breakpoints(prepared.value, vocabulary)));
   rules.push(`@media (forced-colors:active){${forced.join("")}}`);
-  return { ok: true, value: rules.join("\n") };
+  const sheet = rules.join("\n");
+  return { ok: true, value: context.nested ? nestedRules(sheet) : sheet };
 }

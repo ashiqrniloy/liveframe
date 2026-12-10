@@ -16,14 +16,15 @@ function css(result: Result<string>) {
   return result.value;
 }
 // Hosts ship trusted primitive CSS before the projected sheets; without it the page is not one a host renders.
-const sheetsFor = (installed: Catalog, designSystems: DesignSystem[]) =>
+const sheetsFor = (installed: Catalog, designSystems: DesignSystem[], nested = false) =>
   [
     primitiveCss,
-    css(baseCss(installed)),
+    css(baseCss(installed, { nested })),
     ...themes.map((theme) => css(themeCss(theme, installed))),
-    ...designSystems.map((system) => css(designSystemCss(system, { catalog: installed, registry: {} }))),
+    ...designSystems.map((system) => css(designSystemCss(system, { catalog: installed, registry: {}, nested }))),
   ].join("\n");
 const sheets = sheetsFor(catalog, systems);
+const nestedSheets = sheetsFor(catalog, systems, true);
 const scope = (name: string) => `data-lf-theme="${name}@1.0.0" data-lf-ds="${name}@1.0.0"`;
 const responsive = styleDeclarations({ position: { base: "static", "bp.md": "sticky" } }, catalog);
 let browser: Browser;
@@ -218,16 +219,175 @@ test("overlays_keep_scope", async () => {
   }
 });
 
-test("nested_surfaces_are_a_recorded_limitation", async () => {
+// A surface nested in a slot of another, each with its portal, beside one standalone surface of each system.
+const probe = (id: string) => `<div id="${id}">
+  <button class="lf_button_primary_root">Probe</button>
+  <div class="lf_dialog_default_root" data-open><div class="lf_dialog_default_backdrop"></div>
+    <div role="dialog" aria-label="Nested proof" class="lf_dialog_default_content">Dialog</div></div>
+</div>`;
+const overlay = (id: string) =>
+  `<div id="${id}" class="lf_popover_default_root" data-open><div popover="manual" class="lf_popover_default_content">Popover</div></div>`;
+async function nest(page: Page, outer: string, inner: string, installed = nestedSheets, attributes = "") {
+  page.setDefaultTimeout(5000);
+  await page.setContent(`<style>${installed}</style>
+    <section id="outer" class="lf_surface" ${scope(outer)} ${attributes}>${probe("outer-probe")}<div class="slot">
+      <section id="inner" class="lf_surface" ${scope(inner)}>${probe("inner-probe")}</section>
+      <div id="inner-portal" class="lf_surface" ${scope(inner)} data-lf-portal="">${overlay("inner-overlay")}</div>
+    </div></section>
+    <section id="alone-outer" class="lf_surface" ${scope(outer)} ${attributes}>${probe("alone-outer-probe")}</section>
+    <section id="alone-inner" class="lf_surface" ${scope(inner)}>${probe("alone-inner-probe")}</section>
+    <div id="alone-portal" class="lf_surface" ${scope(inner)} data-lf-portal="">${overlay("alone-overlay")}</div>`);
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement>("[popover]")) el.showPopover();
+  });
+}
+const backdrop = (page: Page, id: string) =>
+  page.locator(`#${id} .lf_dialog_default_backdrop`).evaluate((el) => getComputedStyle(el).backdropFilter);
+
+test("nested_surface_takes_no_rule_from_the_outer_design_system", async () => {
   const page = await browser.newPage();
   try {
-    // Unsupported by contract: Certified leaves backdrop-filter unset, so Rack leaks through.
-    await page.setContent(`<style>${sheets}</style><section ${scope("rack")}>
-      <section ${scope("certified")}><div id="nested" class="lf_dialog_default_backdrop"></div></section>
-      </section><section ${scope("certified")}><div id="alone" class="lf_dialog_default_backdrop"></div></section>`);
-    const filter = (id: string) => page.locator(`#${id}`).evaluate((el) => getComputedStyle(el).backdropFilter);
-    expect(await filter("nested")).toBe("blur(2px) saturate(1)");
-    expect(await filter("alone")).toBe("none");
+    for (const [outer, inner] of [
+      ["rack", "certified"],
+      ["certified", "rack"],
+    ] as const) {
+      await nest(page, outer, inner);
+      // Certified leaves backdrop-filter unset: nested in Rack it reads `none`, as it does alone.
+      expect(await backdrop(page, "inner-probe")).toBe(await backdrop(page, "alone-inner-probe"));
+      expect(await snapshot(page, "#inner")).toEqual(await snapshot(page, "#alone-inner"));
+      expect(await snapshot(page, "#outer-probe")).toEqual(await snapshot(page, "#alone-outer-probe"));
+    }
+    expect(await backdrop(page, "inner-probe")).toBe("blur(2px) saturate(1)");
+    await nest(page, "rack", "certified");
+    expect(await backdrop(page, "inner-probe")).toBe("none");
+    // The same markup on the default projection still leaks: the opt-in is what isolates.
+    await nest(page, "rack", "certified", sheets);
+    expect(await backdrop(page, "inner-probe")).toBe("blur(2px) saturate(1)");
+  } finally {
+    await page.close();
+  }
+});
+
+test("nested_surface_with_the_same_design_system_is_still_styled", async () => {
+  const page = await browser.newPage();
+  try {
+    for (const name of ["rack", "certified"]) {
+      await nest(page, name, name);
+      expect(await snapshot(page, "#inner")).toEqual(await snapshot(page, "#alone-inner"));
+      expect(await snapshot(page, "#inner-overlay")).toEqual(await snapshot(page, "#alone-overlay"));
+    }
+    expect(await backdrop(page, "inner-probe")).toBe("none");
+    await nest(page, "rack", "rack");
+    expect(await backdrop(page, "inner-probe")).toBe("blur(2px) saturate(1)");
+  } finally {
+    await page.close();
+  }
+});
+
+test("nested_surface_does_not_inherit_an_unset_variable", async () => {
+  const page = await browser.newPage();
+  try {
+    // A page or an outer system setting `--lf-*` on the outer root never reaches the nested surface.
+    // Responsive per-node values (`--lf-r-*`) are left out: every `.lf_r_<prop>` element resets them itself.
+    const names = [...new Set(nestedSheets.match(/--lf-[\w-]+/g) ?? [])].filter((name) => !name.startsWith("--lf-r-"));
+    expect(names.length).toBeGreaterThan(50);
+    const set = names.map((name) => `${name}:7px`).join(";");
+    await nest(page, "rack", "certified", nestedSheets, `style="${set}"`);
+    const read = (id: string) =>
+      page.locator(`#${id}`).evaluate((el, names) => {
+        const style = getComputedStyle(el);
+        return names.map((name) => `${name}=${style.getPropertyValue(name)}`);
+      }, names);
+    const [nested, portal] = await Promise.all([read("inner"), read("inner-portal")]);
+    expect(nested).toEqual(await read("alone-inner"));
+    expect(portal).toEqual(await read("alone-portal"));
+  } finally {
+    await page.close();
+  }
+});
+
+test("outer_reduced_transparency_does_not_reach_a_nested_surface", async () => {
+  const page = await browser.newPage();
+  try {
+    await nest(page, "certified", "rack", nestedSheets, 'data-lf-transparency="reduced"');
+    expect(await backdrop(page, "outer-probe")).toBe("none");
+    expect(await backdrop(page, "inner-probe")).toBe("blur(2px) saturate(1)");
+    expect(await snapshot(page, "#inner")).toEqual(await snapshot(page, "#alone-inner"));
+    expect(await page.locator("#inner").evaluate((el) => getComputedStyle(el).getPropertyValue("--lf-alpha"))).toBe(
+      await page.locator("#alone-inner").evaluate((el) => getComputedStyle(el).getPropertyValue("--lf-alpha")),
+    );
+  } finally {
+    await page.close();
+  }
+});
+
+test("nested_overlay_keeps_the_nested_scope", async () => {
+  const page = await browser.newPage();
+  try {
+    for (const [outer, inner] of [
+      ["rack", "certified"],
+      ["certified", "rack"],
+    ] as const) {
+      await nest(page, outer, inner);
+      expect(await page.locator("#inner-overlay [popover]").evaluate((el) => el.matches(":popover-open"))).toBe(true);
+      expect(await snapshot(page, "#inner-overlay")).toEqual(await snapshot(page, "#alone-overlay"));
+    }
+    // The popover is in the top layer, so the outer surface's containment cannot clip it.
+    const box = await page.locator("#inner-overlay [popover]").boundingBox();
+    expect(box?.width).toBeGreaterThan(0);
+  } finally {
+    await page.close();
+  }
+});
+
+test("switching_one_surface_leaves_the_other_unchanged", async () => {
+  const page = await browser.newPage();
+  try {
+    await nest(page, "rack", "certified");
+    const inner = await snapshot(page, "#inner");
+    const outer = await snapshot(page, "#outer-probe");
+    const swap = (id: string, name: string) =>
+      page.locator(`#${id}`).evaluate((el, name) => {
+        // As a renderer switches: no transition runs, so the snapshot reads the end state.
+        el.setAttribute("data-lf-switching", "");
+        el.setAttribute("data-lf-theme", `${name}@1.0.0`);
+        el.setAttribute("data-lf-ds", `${name}@1.0.0`);
+      }, name);
+    await swap("outer", "certified");
+    expect(await snapshot(page, "#inner")).toEqual(inner);
+    expect(await snapshot(page, "#outer-probe")).not.toEqual(outer);
+    await swap("outer", "rack");
+    await swap("inner", "rack");
+    expect(await snapshot(page, "#outer-probe")).toEqual(outer);
+    expect(await snapshot(page, "#inner")).not.toEqual(inner);
+  } finally {
+    await page.close();
+  }
+});
+
+test("sibling_surfaces_are_styled_the_same_with_isolation", async () => {
+  const page = await browser.newPage();
+  try {
+    await mount(page);
+    const before = await Promise.all([snapshot(page, "#a"), snapshot(page, "#b")]);
+    await mount(page, { sheets: nestedSheets, markup });
+    expect(await Promise.all([snapshot(page, "#a"), snapshot(page, "#b")])).toEqual(before);
+  } finally {
+    await page.close();
+  }
+});
+
+test("nested_scoped_rule_beats_an_unscoped_host_rule_of_equal_specificity", async () => {
+  const page = await browser.newPage();
+  try {
+    // The one cascade change of the opt-in (spec §6.4): scope proximity ranks before order of appearance.
+    const host = "<style>.lf_button_primary_root{background-color:rgb(1, 2, 3)}</style>";
+    const fill = () =>
+      page.locator("#alone-outer-probe .lf_button_primary_root").evaluate((el) => getComputedStyle(el).backgroundColor);
+    await nest(page, "rack", "certified", `${sheets}</style>${host}<style>`);
+    expect(await fill()).toBe("rgb(1, 2, 3)");
+    await nest(page, "rack", "certified", `${nestedSheets}</style>${host}<style>`);
+    expect(await fill()).not.toBe("rgb(1, 2, 3)");
   } finally {
     await page.close();
   }
@@ -296,6 +456,25 @@ test("switch_under_budget_with_blur", async () => {
     await page.close();
   }
 }, 20000);
+
+test("switch_under_budget_with_three_nested_surfaces", async () => {
+  const page = await browser.newPage({ viewport: { width: 1700, height: 1000 } });
+  try {
+    // Surface #b is a layout whose three slots hold nested surfaces: the captured markup and two probes, so
+    // the switched subtree is the size of the sibling baseline's. The switch restyles #b alone.
+    const nested = [markup, probe("second"), probe("third")]
+      .map((content, i) => `<section class="lf_surface" ${scope(i === 1 ? "rack" : "certified")}>${content}</section>`)
+      .join("");
+    await mount(page, { sheets: nestedSheets, markup: `<div class="slot">${nested}</div>` });
+    const inner = await snapshot(page, "#b > .slot > section:nth-child(2)");
+    const result = await measureSwitching(page, "css");
+    console.log(`Nested CSS switch with three surfaces: ${JSON.stringify(result)}`);
+    expect(result.nodes).toBeGreaterThan(900);
+    expect(await snapshot(page, "#b > .slot > section:nth-child(2)")).toEqual(inner);
+  } finally {
+    await page.close();
+  }
+}, 30000);
 
 test("switch_under_budget_with_a_two_axis_kind_installed", async () => {
   const page = await browser.newPage({ viewport: { width: 1700, height: 1000 } });

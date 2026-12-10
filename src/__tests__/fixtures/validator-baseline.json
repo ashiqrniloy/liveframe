@@ -746,6 +746,30 @@
     ]
   },
   {
+    "name": "two slot nodes with one name",
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "nodeId": "root/b",
+        "pointer": "/root/children/1/props/name",
+        "expected": "a slot name used once in the tree: main",
+        "message": "Expected a slot name used once in the tree: main"
+      }
+    ]
+  },
+  {
+    "name": "33 slot nodes",
+    "errors": [
+      {
+        "kind": "limit-exceeded",
+        "nodeId": "root/s32",
+        "pointer": "/root/children/32",
+        "expected": "at most 32 slot nodes",
+        "message": "Expected at most 32 slot nodes"
+      }
+    ]
+  },
+  {
     "name": "node count",
     "errors": [
       {

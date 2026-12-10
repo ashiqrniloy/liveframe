@@ -172,10 +172,11 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Conditional projection extension (spec §6.4, §11)
 - Priority: P1
-- Status: scheduled in [plan 053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md).
+- Status: closed 2026-12-10 by `decision-logs/2026-12-10-1312-layouts-as-widgets-and-customization-records.md` (design I.1–I.11), implemented in plan 053 Task 3.
 - Source: plans/007-Phase-3-CSS-Projection.md (F7)
 - What: if host composition needs nested surfaces, evaluate `@scope` boundaries and the platform floor, including resets, custom-property inheritance, state propagation, containers and portals. Replace the documented negative nesting test with positive isolation tests only after approving and specifying a new contract.
 - Why: current attribute selectors support sibling surfaces; nesting leaks unset properties by design. `src/__tests__/css-scope-browser.test.ts` pins this unsupported case. `@scope` is a candidate, not an existing capability.
+- Resolution: `baseCss` and `designSystemCss` take an opt-in `nested: true` that wraps each descendant rule in `@scope (<root>) to ([data-lf-ds])` (spec §6.4 rule 3 and "Nested projection"; `docs/styling.md`). Root rules stay unscoped, no variable reset is added, and the default output is byte-identical. The nested output needs Baseline 2025; a host on the 2024 floor uses `/dom`'s shadow mode in the slot. The positive suite in `src/__tests__/css-scope-browser.test.ts` replaces the pinned limitation.
 
 ## Revisit mixed-unit breakpoint ordering for non-16px roots
 

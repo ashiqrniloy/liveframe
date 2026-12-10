@@ -123,8 +123,37 @@ and responsive rules set the other families where they are read. The limits are 
 - `@property` is ignored inside a shadow tree, so shadow mode registers `registeredProperties` from `/css`
   (`--lf-m`) for the whole document with `CSS.registerProperty`.
 
-There is no `@scope` mode: `@scope` is outside the Baseline 2024 floor, and a light-DOM reset cannot stop a page
-rule marked `!important`. Inline style attributes and the CSP rules above are unchanged by isolation.
+A light-DOM reset cannot stop a page rule marked `!important`; only shadow mode does. Inline style attributes and
+the CSP rules above are unchanged by isolation.
+
+## Nest a surface in a slot
+
+A layout widget's slot nodes (spec §5) are places the host fills with other surfaces. By default a nested
+surface is not isolated: the outer design system's descendant rules reach it, and every property its own
+system leaves unset leaks in. A host that nests surfaces projects the nested sheets instead:
+
+```ts
+const base = value(baseCss(catalog, { nested: true }));
+const system = value(designSystemCss(rack, { catalog, registry, nested: true }));
+const theme = value(themeCss(rackTheme, catalog)); // no option: its rules match only the root
+```
+
+Each descendant rule then sits in `@scope (<root>) to ([data-lf-ds])`, so it stops at any element that
+carries `data-lf-ds`: a nested surface's root and its portal. Nothing else changes for the host: the same
+scope attributes, the same switching sequence, and each surface keeps its own theme, design system,
+transparency and density whatever surrounds it. Inherited `--lf-*` variables need no reset, because each
+surface's own sheets set every one its rules read.
+
+Two things to know before turning it on:
+
+- **The floor rises for the nested output.** `@scope` is Baseline 2025 (Firefox 146). A host that must stay on
+  the 2024 floor leaves `nested` off and mounts each nested surface with `/dom`'s shadow mode in the slot.
+- **One cascade change.** Scope proximity ranks before order of appearance, so a scoped surface rule now wins
+  over an unscoped host rule of equal specificity, even one that comes later. A host rule that must win over
+  a surface needs higher specificity, or the host imports the surface sheets into a cascade layer below its
+  own rules (layers rank before specificity and proximity).
+
+Sibling surfaces draw the same with or without `nested`. The sheets grow by about 3% for the proof systems.
 
 ## Two catalog majors on one page
 
@@ -457,7 +486,8 @@ a `GrayText` placeholder, leaving both to the OS.
 The platform floor is Baseline 2024: custom properties, `:is`/`:where`/`:has`,
 `color-mix()`, `oklch()` and `color()`, container queries, `:user-invalid`,
 `:popover-open`, `@starting-style`, CSS nesting, unprefixed `backdrop-filter`, `font-size-adjust`
-and `text-wrap: balance`. Shadow-DOM isolation, nested surfaces and vertical
+and `text-wrap: balance`. The nested projection alone needs Baseline 2025 (`@scope`;
+see [Nest a surface in a slot](#nest-a-surface-in-a-slot)). Shadow-DOM isolation and vertical
 writing modes are outside this contract.
 
 ## Variant axes
