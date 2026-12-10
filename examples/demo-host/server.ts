@@ -16,6 +16,7 @@ import {
   dependents,
   type HostEvent,
   type IntentContext,
+  linked,
   type SourceCall,
   type SourceResult,
 } from "@arnilo/liveframe/host";
@@ -510,6 +511,11 @@ export async function startHost({
         stale.delete(id);
         for (const other of stale) emitDrawn(emit, other, accepted)(await surface(other, accepted));
       }
+      // A state write may change what other placements bind (spec §7.4): `linked` names them, and each renders again.
+      // The two surfaces share nothing in the browser; the host reads the state and checks it against their params.
+      if (intent.type === "setState")
+        for (const other of linked((await store.listPlacements()).items, { placementId: id }))
+          emitDrawn(emit, other, accepted)(await surface(other, accepted));
       await settle(emit, accepted);
       return undefined;
     });
@@ -591,8 +597,9 @@ export async function startHost({
           const { widget, params } = placement.value;
           const pkg = await store.getPackage(widget.id, widget.version);
           if (!pkg) return error("Install that widget version first", 404);
-          const checked = checkValue(pkg.manifest.params, params);
-          if (!checked.ok) return Response.json({ errors: checked.errors }, { status: 422 });
+          // Bound keys are read at each load, which checks the merged params then; without `bind`, check them now.
+          const checked = placement.value.bind ? undefined : checkValue(pkg.manifest.params, params);
+          if (checked && !checked.ok) return Response.json({ errors: checked.errors }, { status: 422 });
           await store.putPlacement(placement.value);
           // The next tree is a different widget's: forget the old frame, but keep counting revisions from it.
           const { id } = placement.value;

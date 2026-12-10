@@ -97,7 +97,6 @@ type _ExplicitIntent =
       readonly bind?: never;
       readonly bindAll?: never;
     };
-
 import type { Handle as _Handle, NodeRef as _NodeRef } from "@arnilo/liveframe";
 
 /**

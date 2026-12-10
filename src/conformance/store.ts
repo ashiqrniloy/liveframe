@@ -1,7 +1,7 @@
 import { LiveframeFailure } from "../errors.ts";
 import { loadPlacement, type Store } from "../store/index.ts";
 import { type ConformanceCase, ConformanceFailure, check } from "./case.ts";
-import { libraryFixture, storeFixture } from "./fixture.ts";
+import { boundFixture, libraryFixture, storeFixture } from "./fixture.ts";
 
 // Compare JSON records independent of the backend's object-key order.
 function json(value: unknown): string | undefined {
@@ -244,6 +244,19 @@ export function storeSuite({
     ]);
     equal(loaded.value.libraries, [library], "loadPlacement must return the pinned library packages");
     equal(loaded.value.package.hash, dependent.hash, "loadPlacement must return the dependent package");
+  });
+  add("loads_a_bound_param_from_the_source_state_in_scope", async (store, equal) => {
+    const { options, pkg, source, reader } = boundFixture();
+    await store.putPackage(pkg);
+    await store.putPlacement(reader);
+    equal(await store.getPlacement(reader.id), reader, "A placement's bind must round trip");
+    await store.putState(source.id, "viewer:42", { count: 5 });
+    const params = async (scope: string) => {
+      const loaded = await loadPlacement(store, reader.id, options, { scope });
+      return loaded.ok ? loaded.value.params : loaded.errors[0]?.kind;
+    };
+    equal(await params("viewer:42"), { count: 5 }, "A bound param must read the source's state in the reader's scope");
+    equal(await params(""), { count: 0 }, "A bound param must take its default when the source has no state");
   });
   add("reports_a_missing_library_as_not_found", async (store, equal) => {
     const { options, dependent, placement } = libraryFixture();

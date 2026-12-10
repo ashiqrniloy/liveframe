@@ -19,17 +19,17 @@
     "subpath": "./store",
     "name": "Placement",
     "change": "widened",
-    "reason": "`widget` accepts an optional `hash` that pins the package content; `loadPlacement` refuses a stored package whose `hash` differs as `hash-mismatch` at `/widget/hash` (LF-19). Optional `order`, an integer from 0 to 2,147,483,647: a host draws one slot's placements by `(order ?? 0, id)`, and `listPlacements` still sorts by id (LF-52).",
+    "reason": "`widget` accepts an optional `hash` that pins the package content; `loadPlacement` refuses a stored package whose `hash` differs as `hash-mismatch` at `/widget/hash` (LF-19). Optional `order`, an integer from 0 to 2,147,483,647: a host draws one slot's placements by `(order ?? 0, id)`, and `listPlacements` still sorts by id (LF-52). Optional `bind`, 1 to 16 params keys each read from another placement's state (`{ placement, state, default? }`, `state` a binding path); with `bind`, `params` must be an object, a key in both is `invalid-document` at `/bind/<key>`, and a binding to the placement itself at `/bind/<key>/placement`. `loadPlacement` reads each source's state in the reader's scope, takes `default` (or leaves the key out) when there is none, and checks the merged params against the params schema (LF-52).",
     "hostAction": "To pin, set `widget.hash` to the approved package's `hash`; a custom store must keep the field (`storeSuite`).",
-    "task": "043 T5, 053 T4"
+    "task": "043 T5, 053 T4, 053 T5"
   },
   {
     "subpath": "./schemas/*",
     "name": "placement.json",
     "change": "widened",
-    "reason": "`widget` accepts an optional `hash` in the package hash form (LF-19). Optional `order`, an integer from 0 to 2,147,483,647 (LF-52).",
+    "reason": "`widget` accepts an optional `hash` in the package hash form (LF-19). Optional `order`, an integer from 0 to 2,147,483,647 (LF-52). Optional `bind`: 1 to 16 entries `{ placement, state, default? }` keyed by a params key (LF-52).",
     "hostAction": "None.",
-    "task": "043 T5, 053 T4"
+    "task": "043 T5, 053 T4, 053 T5"
   },
   {
     "subpath": "./host",
@@ -78,6 +78,22 @@
     "reason": "An event accepts optional `debounceMs` or `throttleMs`, an integer from 16 to 5,000: the rate at which the renderer sends the event's host intent. Both together, a value out of bounds, or a rate on a `carries: \"none\"` event is `invalid-document` (LF-42). An event's `carries` gains the `{ selection: { items, maxItems } }` form, whose value is `{ mode: \"include\" | \"exclude\", keys }` (LF-43). Optional `parents`: the kinds a node of the kind may be a direct child of; a node under any other kind, or at the root, is `invalid-children` (backlog \"Let definitions declare their parent kinds\"). Optional `viewState`, the object schema of what one node of the kind remembers for the viewer: the `local` form, whose arrays may repeat members (LF-44). An event's `carries` gains `{ handle: \"file\" }`: a handle of a kept file resource, which fills only a `file` handle form through `bind` (LF-49). Adds optional `draggable?: boolean`, and an event's optional `role?: \"drop\"`: a drop target raises a drop event with a drag source's payload, so it must carry a scalar (LF-47). An event's `role` also accepts `\"reorder\"`: the node's children move, and the event carries `{ moved, before }`, child keys, `before` empty for the end; any other `carries` is `invalid-document` (LF-47). Optional `slot?: boolean`: a slot kind, whose nodes name a place the host fills; it holds exactly a required string `name` and nothing else, at most one per catalog, and a tree holds at most 32 slot nodes with distinct names (LF-52).",
     "hostAction": "None.",
     "task": "044 T9, 047 T5, 047 T8, 051 T5, 051 T6, 052 T4, 052 T5, 053 T2"
+  },
+  {
+    "subpath": "./host",
+    "name": "linked",
+    "change": "added",
+    "reason": "`linked(placements, { placementId })`: the ids of the placements whose `bind` reads that placement's state, in input order, each once. A pure scan beside `dependents` (LF-52).",
+    "hostAction": "None.",
+    "task": "053 T5"
+  },
+  {
+    "subpath": "./host",
+    "name": "Linked",
+    "change": "added",
+    "reason": "What `linked` reads from a placement: `{ id, bind? }` (LF-52).",
+    "hostAction": "None.",
+    "task": "053 T5"
   },
   {
     "subpath": ".",

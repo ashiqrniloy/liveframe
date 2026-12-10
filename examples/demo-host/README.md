@@ -92,6 +92,15 @@ curl -X PUT http://127.0.0.1:3300/placements/hello -H 'content-type: application
 Open <http://127.0.0.1:3300/?layout=page>. Put `layout-columns` in `page` the same way and reload: the page
 rearranges with no restart and no rebuild, and `hello` keeps its count.
 
+One placement can drive another through the host. Bind a `summary`'s `open` to `hello`'s count (install
+`widgets/cards` and `widgets/summary` first), then press in `hello`: the intent's answer carries the summary's new
+frame too, because the server renders the placements `linked` names after each `setState`:
+
+```sh
+curl -X PUT http://127.0.0.1:3300/placements/tally -H 'content-type: application/json' \
+  -d '{"slot":"home.side","widget":{"id":"summary","version":"1.0.0"},"params":{},"bind":{"open":{"placement":"hello","state":"count","default":0}}}'
+```
+
 ## What it does
 
 `server.ts` keeps only transport and what is the app's: the viewer, the data behind each source (`reads`), the

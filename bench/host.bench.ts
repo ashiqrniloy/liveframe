@@ -159,6 +159,32 @@ const diff = await time(() => diffTrees(first.tree, next));
 
 // The split of the budgeted part, so a miss says where the time goes.
 const load = await time(() => loadPlacement(store, "p", install, { verified: wiring.verified }));
+// Plan 053 Task 5: a load whose two params keys are bound to two other placements' state (two more `getState`).
+const boundPkg = value(
+  pack(
+    {
+      template,
+      manifest: {
+        ...manifest,
+        id: "bench.bound",
+        params: obj({}, { a: str({ maxLength: 8 }), b: str({ maxLength: 8 }) }),
+      },
+      scenarios: [{ name: "default", params: {}, state: { label }, context: {}, data: { note: "n" } }],
+    } as never,
+    install,
+  ),
+);
+await store.putPackage(boundPkg);
+await store.putPlacement({
+  id: "bound",
+  slot: "main",
+  widget: { id: "bench.bound", version: "1" },
+  params: {},
+  bind: { a: { placement: "src.a", state: "id" }, b: { placement: "src.b", state: "id" } },
+});
+await store.putState("src.a", "", { id: "a1" });
+await store.putState("src.b", "", { id: "b1" });
+const boundLoad = await time(() => loadPlacement(store, "bound", install, { verified: wiring.verified }));
 const bind = await time(() => bindSources(pkg.manifest, capabilities, { params: {}, state: { label }, context: {} }));
 // Overhead is what the pipeline adds beyond `loadPlacement` (reported on its own: it re-hashes the package and
 // re-canonicalises the catalog on every verified-cache hit), the runner, the resolver, `validateTree` and `diffTrees`.
@@ -285,12 +311,14 @@ console.log(
     diffTreesMs: diff,
     pipelineMs: overhead,
     split: { loadMs: load, bindMs: bind, renderKeyMs: key },
+    boundLoadMs: boundLoad,
   }),
 );
 metric("host_render_ms", full);
 metric("host_skipped_ms", skipped);
 metric("host_pipeline_ms", overhead);
 metric("host_load_ms", load);
+metric("host_load_two_bindings_ms", boundLoad);
 metric("host_intent_ms", handled);
 metric("host_dependents_1000_ms", scanned);
 metric("host_page_of_twelve_ms", pageMs);

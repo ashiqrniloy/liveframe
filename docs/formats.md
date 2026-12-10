@@ -1369,7 +1369,11 @@ A package has `format: "liveframe-package/1"`, a manifest, code, 1–64 scenario
 at most 128 code points. A scenario contains `name`, `params`, `context`,
 `data` (a map of source names to JSON values), and optional `state` and `actions` (action statuses to render with, checked against the manifest by `pack()`).
 
-A placement contains `id`, `slot`, `widget: { id, version }` and JSON `params`.
+A placement contains `id`, `slot`, `widget: { id, version, hash? }` and JSON `params`, with optional `order`
+(an integer from 0 to 2,147,483,647) and optional `bind`: 1 to 16 entries `{ placement, state, default? }`, keyed
+by a top-level params key, that read that key from another placement's state at load (spec §7.4,
+[link placements](host.md#link-placements)). With `bind`, `params` must be an object, a key may not be in both,
+and a placement may not bind to itself; each is `invalid-document`.
 A style record contains `kind: "theme" | "designSystem"`, `id`, `version` and
 JSON `body`. State is any JSON value, stored separately under the placement id.
 Record names and versions are non-empty strings of at most 128 code points;

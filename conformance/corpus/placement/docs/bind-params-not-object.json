@@ -1,0 +1,15 @@
+{
+  "id": "inspector",
+  "slot": "home.side",
+  "widget": {
+    "id": "task-inspector",
+    "version": "1.0.0"
+  },
+  "params": [],
+  "bind": {
+    "taskId": {
+      "placement": "queue",
+      "state": "selectedId"
+    }
+  }
+}

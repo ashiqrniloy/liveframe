@@ -1,0 +1,79 @@
+{
+  "id": "inspector",
+  "slot": "home.side",
+  "widget": {
+    "id": "task-inspector",
+    "version": "1.0.0"
+  },
+  "params": {},
+  "bind": {
+    "k0": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k1": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k2": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k3": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k4": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k5": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k6": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k7": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k8": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k9": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k10": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k11": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k12": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k13": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k14": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k15": {
+      "placement": "queue",
+      "state": "selectedId"
+    },
+    "k16": {
+      "placement": "queue",
+      "state": "selectedId"
+    }
+  }
+}

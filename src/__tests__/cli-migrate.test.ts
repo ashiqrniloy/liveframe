@@ -152,6 +152,21 @@ test("migrate_reports_nothing_to_do_for_placements_with_and_without_order", asyn
   expect(await snapshot(dir)).toEqual(before);
 });
 
+test("store_of_0_4_1_placements_checks_and_migrates_with_nothing_to_do", async () => {
+  // `bind` is optional (plan 053 Task 5): a 0.4.1 placement and a bound one both stay as they are.
+  const dir = await store();
+  await fileStore(dir).putPlacement({
+    id: "side",
+    slot: "main",
+    widget: { id: "w", version: "1.0.0" },
+    params: {},
+    bind: { taskId: { placement: "home", state: "selection.id", default: null } },
+  });
+  const before = await snapshot(dir);
+  expect(await cli(dir, "--to", "0.5.0", "--write")).toEqual({ out: "nothing to migrate\n", code: 0 });
+  expect(await snapshot(dir)).toEqual(before);
+});
+
 test("migrate_usage_errors_exit_2", async () => {
   const dir = await store();
   for (const args of [

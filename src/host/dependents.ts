@@ -1,3 +1,4 @@
+import type { Placement } from "../formats/records.ts";
 import type { Json } from "../formats/tree.ts";
 import { canonicalJson } from "../pack/hash.ts";
 import type { Served } from "./types.ts";
@@ -24,5 +25,20 @@ export function dependents(
       }
     }
   }
+  return ids;
+}
+
+/** What `linked` reads from a placement: its id and its `bind` (spec §7.4). */
+export type Linked = { readonly id: string; readonly bind?: Placement["bind"] };
+
+/**
+ * The ids of the placements whose `bind` reads `placementId`'s state, in input order, each once: after a state
+ * write to that placement, the host renders these again. A pure scan, like `dependents`.
+ */
+export function linked(placements: readonly Linked[], { placementId }: { readonly placementId: string }): string[] {
+  const ids: string[] = [];
+  for (const { id, bind } of placements)
+    if (bind && Object.values(bind).some((binding) => binding.placement === placementId) && !ids.includes(id))
+      ids.push(id);
   return ids;
 }

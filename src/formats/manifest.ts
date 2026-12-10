@@ -29,11 +29,12 @@ import { checkFormat } from "./check.ts";
 import { validateJson } from "./json.ts";
 import { jsonSchema, languageForms, objectSchema } from "./language.ts";
 import { checkScalarForm, LOCAL_FORM } from "./local.ts";
+import { bindingPath, boundValue } from "./records.ts";
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 const binding = obj({
   from: str({ maxLength: 7, enum: ["params", "state", "context"] }),
-  path: str({ maxLength: 512, pattern: "^[a-zA-Z_$][a-zA-Z0-9_$]*(\\.[a-zA-Z_$][a-zA-Z0-9_$]*){0,7}$" }),
+  path: bindingPath,
 });
 /** A pinned library package (spec §7.3): the exact `(id, version)` and the hash `pack()` recorded. */
 const dependency = obj({
@@ -386,16 +387,6 @@ export function validateManifestShape(doc: unknown): Result<Manifest> {
   if (!c.errors.length) checkUrlState(value, c);
   checkLibraryFields(value, c);
   return c.errors.length ? { ok: false, errors: c.errors } : { ok: true, value };
-}
-
-/** Walks a dotted binding path through one input; anything absent answers undefined. */
-function boundValue(input: unknown, path: string): unknown {
-  let value = input;
-  for (const segment of path.split(".")) {
-    if (!isRecord(value) || !Object.hasOwn(value, segment)) return undefined;
-    value = value[segment];
-  }
-  return value;
 }
 
 /** One source entry's resolved parameters, or undefined when a required binding is absent. */

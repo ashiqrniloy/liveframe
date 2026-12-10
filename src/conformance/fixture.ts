@@ -63,6 +63,25 @@ export function storeFixture() {
 }
 
 /**
+ * A widget with one optional `count` param, placed as `reader` with `count` bound to the state of the
+ * `storeFixture` placement (spec §7.4). Its code is never executed.
+ */
+export function boundFixture() {
+  const { options, pkg: base, placement: source } = storeFixture();
+  const manifest = { ...base.manifest, id: "conformance.reader", params: obj({}, { count: int() }) };
+  const files = { "entry.ts": 'throw new Error("Store fixtures must never execute"); export default () => null;' };
+  const pkg = value(pack({ files, entry: "entry.ts", manifest, scenarios: base.scenarios }, options));
+  const reader = {
+    id: "reader",
+    slot: "side",
+    widget: { id: manifest.id, version: manifest.version },
+    params: {},
+    bind: { count: { placement: source.id, state: "count", default: 0 } },
+  };
+  return { options, pkg, source, reader };
+}
+
+/**
  * A library package and a widget that pins it (spec §7.3). Like the other fixtures their code is
  * never executed; `loadPlacement` only verifies the pins.
  */

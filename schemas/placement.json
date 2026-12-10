@@ -45,6 +45,42 @@
     },
     "params": {
       "$ref": "#/$defs/json"
+    },
+    "bind": {
+      "type": "object",
+      "patternProperties": {
+        "^.+$": {
+          "type": "object",
+          "properties": {
+            "default": {
+              "$ref": "#/$defs/json"
+            },
+            "placement": {
+              "maxLength": 128,
+              "pattern": "^.+$",
+              "type": "string"
+            },
+            "state": {
+              "maxLength": 512,
+              "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*(\\.[a-zA-Z_$][a-zA-Z0-9_$]*){0,7}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "placement",
+            "state"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "maxProperties": 16,
+      "additionalProperties": false,
+      "minProperties": 1,
+      "propertyNames": {
+        "maxLength": 128,
+        "pattern": "^.+$",
+        "type": "string"
+      }
     }
   },
   "required": [

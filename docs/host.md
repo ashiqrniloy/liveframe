@@ -584,6 +584,40 @@ by `(order ?? 0, id)`: a placement's optional `order` is an integer from 0 to 2,
 render draws the new arrangement with no deployment, and each slotted placement keeps its stored state. See
 [fill a layout's slots](renderer.md#fill-a-layouts-slots) and `examples/demo-host` (`?layout=page`).
 
+### Link placements
+
+One surface can drive another through the host: a selection in a queue opens a task in an inspector. Put `bind` on
+the reader's placement, beside `params` (spec §7.4):
+
+```ts
+import { linked, renderPlacement } from "@arnilo/liveframe/host";
+
+await store.putPlacement({
+  id: "inspector",
+  slot: "home.side",
+  widget,
+  params: {},
+  bind: { taskId: { placement: "queue", state: "selectedId", default: null } },
+});
+
+// After a state write to "queue" (an accepted `setState`), render again the placements that read it.
+for (const id of linked(placements, { placementId: "queue" }))
+  await renderPlacement({ ...host, placementId: id, scope, viewer });
+```
+
+- **The host reads, the reader's schema decides.** `loadPlacement` reads the source's stored state in the reader's
+  scope (one `getState` per distinct source, started with the package read), walks `state` through object
+  members, and checks the merged params against the reader's params schema. A value that does not fit fails the
+  load as `invalid-prop` at `/params/<key>`, like any params value.
+- **No state is not an error.** A missing source placement, no stored state, or a path that yields nothing takes
+  `default`; without one the key is left out and the schema decides whether that is allowed.
+- **Up to 16 keys, never the placement's own state.** A key set in both `params` and `bind` is `invalid-document`
+  at `/bind/<key>`; a binding to the placement itself is `invalid-document` at `/bind/<key>/placement`.
+- **`linked` is a pure scan, like `dependents`.** It returns the ids of the placements whose `bind` reads a
+  placement, in input order, each once. `renderKey` covers the resolved params, so a reader whose source value is
+  unchanged is skipped. The browser holds no link between the two surfaces, and the reader gets no way to write
+  the source's state. `examples/demo-host` binds a summary's `open` to the hello widget's `count`.
+
 ## Share a render across viewers
 
 Many viewers of one placement often see the same thing: an operator board, a shared dashboard. Put a

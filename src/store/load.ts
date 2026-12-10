@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_ERRORS, type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
 import type { WidgetPackage } from "../formats/package.ts";
-import { type Placement, validatePlacement, validateState } from "../formats/records.ts";
+import { boundValue, type Placement, validatePlacement, validateState } from "../formats/records.ts";
 import type { Json } from "../formats/tree.ts";
 import { libraryKey, MAX_GRAPH_DEPTH, MAX_GRAPH_PACKAGES } from "../pack/libraries.ts";
 import type { verifyPackage } from "../pack/verify.ts";
@@ -163,6 +163,33 @@ async function loadLibraries(
   return walked.ok ? { ok: true, value: [...ordered.values()] } : walked;
 }
 
+/**
+ * Start one state read per distinct source of `bind`, in the reader's scope (spec §7.4). A missing source
+ * placement has no state, so it reads as `undefined` like any absent state.
+ */
+function startBound(bind: Placement["bind"], read: (placementId: string) => Promise<unknown>) {
+  const reads = new Map<string, Promise<unknown>>();
+  for (const { placement } of Object.values(bind ?? {}))
+    if (!reads.has(placement)) reads.set(placement, started(read(placement)));
+  return reads;
+}
+
+/**
+ * The stored params with each bound key read from its source's state. A stored state that is not JSON, or a path
+ * that yields nothing, takes `default`; without one, the key is left out. The params schema then checks the result.
+ */
+async function resolveBound(placement: Placement, reads: ReadonlyMap<string, Promise<unknown>>): Promise<Json> {
+  if (!placement.bind) return placement.params;
+  const params: Record<string, Json> = { ...(placement.params as Record<string, Json>) };
+  for (const [key, binding] of Object.entries(placement.bind)) {
+    const stored = validateState(await reads.get(binding.placement));
+    const value = stored.ok ? (boundValue(stored.value, binding.state) as Json | undefined) : undefined;
+    if (value !== undefined) params[key] = value;
+    else if (binding.default !== undefined) params[key] = binding.default;
+  }
+  return params;
+}
+
 /** Check host inputs against a verified package without reading or writing a store. */
 export function verifyPlacementInputs(
   pkg: WidgetPackage,
@@ -262,7 +289,8 @@ export async function loadPlacements(
           answers && at >= 0
             ? ((await answers)[at] as Result<Records>)
             : await separate(store, request.id, scope, !Object.hasOwn(request, "state"));
-        return records.ok ? await check(records.value, request, verified) : records;
+        const read = (source: string) => store.getState(source, scope);
+        return records.ok ? await check(records.value, request, read, verified) : records;
       } catch (error) {
         return contained(error);
       }
@@ -282,7 +310,12 @@ export async function loadPlacement(
 }
 
 /** Every check of one placement's records, in the order that decides which error wins. */
-async function check(records: Records, request: LoadRequest, cache?: Verified): Promise<Result<Loaded>> {
+async function check(
+  records: Records,
+  request: LoadRequest,
+  readState: (placementId: string) => Promise<unknown>,
+  cache?: Verified,
+): Promise<Result<Loaded>> {
   const { id, options } = request;
   const stored = records.placement;
   if (stored === undefined)
@@ -296,6 +329,8 @@ async function check(records: Records, request: LoadRequest, cache?: Verified): 
       errors: [{ kind: "invalid-document", pointer: "/id", message: "Stored placement id does not match its key" }],
     };
   const reads = records.rest(placement.widget);
+  // Bound sources are always separate state reads, started with the package read (spec §7.4).
+  const bound = startBound(placement.bind, readState);
   const doc = await reads.package;
   if (doc === undefined)
     return {
@@ -341,7 +376,7 @@ async function check(records: Records, request: LoadRequest, cache?: Verified): 
     : undefined;
   if (libraries && !libraries.ok) return libraries;
   const state = Object.hasOwn(request, "state") ? request.state : await reads.state;
-  const loaded = verifyPlacementInputs(pkg, { params: placement.params, state });
+  const loaded = verifyPlacementInputs(pkg, { params: await resolveBound(placement, bound), state });
   return loaded.ok
     ? { ok: true, value: { package: pkg, ...loaded.value, ...(libraries ? { libraries: libraries.value } : {}) } }
     : loaded;

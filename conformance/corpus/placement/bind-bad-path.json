@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/bind-bad-path.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/bind/taskId/state"
+      }
+    ]
+  }
+}

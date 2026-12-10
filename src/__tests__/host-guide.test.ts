@@ -190,8 +190,10 @@ test("host_guide_examples_send_nothing_for_a_skipped_render", async () => {
   );
 
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
-  expect(blocks).toHaveLength(12);
-  const [renderBlock, resolveBlock, , , , , , , intentBlock, coordinateBlock, pageBlock, shareBlock] = blocks as [
+  expect(blocks).toHaveLength(13);
+  // The twelfth block is "Link placements".
+  const [renderBlock, resolveBlock, , , , , , , intentBlock, coordinateBlock, pageBlock, , shareBlock] = blocks as [
+    string,
     string,
     string,
     string,

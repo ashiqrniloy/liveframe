@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/bind-too-many.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/bind"
+      }
+    ]
+  }
+}

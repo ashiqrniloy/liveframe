@@ -1,5 +1,5 @@
 export { type ServedRecord, type SessionRecord, validateServedRecord } from "../formats/served.ts";
-export { type Dependent, dependents } from "./dependents.ts";
+export { type Dependent, dependents, type Linked, linked } from "./dependents.ts";
 export {
   type DispatchResult,
   type Handled,

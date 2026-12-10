@@ -90,6 +90,7 @@ test("host_export_surface", () => {
     "createSession",
     "dependents",
     "handleIntent",
+    "linked",
     "memoryServedStore",
     "renderCache",
     "renderPlacement",
@@ -423,7 +424,7 @@ test("subpath_export_surfaces", () => {
     "storeSuite",
   ]);
   const cases: ConformanceCase[] = conformance.storeSuite({ create: store.memoryStore });
-  expect(cases).toHaveLength(30);
+  expect(cases).toHaveLength(31);
   expect(Object.keys(previewReact).sort()).toEqual(["Preview"]);
   expect(Object.keys(fileStore).sort()).toEqual(["fileStore"]);
   expect(Object.keys(preview).sort()).toEqual(["createPreview", "inProcessRunner", "renderAll", "templateRunner"]);

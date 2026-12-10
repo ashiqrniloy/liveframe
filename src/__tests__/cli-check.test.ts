@@ -223,6 +223,24 @@ test("check_accepts_a_placement_order_and_names_a_bad_one", async () => {
   });
 });
 
+test("check_accepts_a_placement_bind_and_names_a_bad_one", async () => {
+  // `bind` is optional (plan 053 Task 5): a 0.4.1 placement and a bound one both check.
+  const placement = { id: "home", slot: "main", widget: { id: "w", version: "1.0.0" }, params: {} };
+  const bind = { taskId: { placement: "home", state: "selection.id", default: null } };
+  const dir = await directory({
+    "placements/home.json": placement,
+    "placements/bound.json": { ...placement, id: "bound", bind },
+    "placements/self.json": { ...placement, id: "self", bind: { taskId: { placement: "self", state: "x" } } },
+  });
+  const report = await checkDirectory(dir, { install });
+  expect(find(report, "placements/home.json")).toMatchObject({ ok: true });
+  expect(find(report, "placements/bound.json")).toMatchObject({ ok: true });
+  expect(find(report, "placements/self.json")).toMatchObject({
+    ok: false,
+    errors: [{ kind: "invalid-document", pointer: "/bind/taskId/placement" }],
+  });
+});
+
 /**
  * `docs/packages.md` and `docs/compatibility.md` say no 0.5.0 break reaches a stored document, so a failure names no
  * heading, and that a pin is the package's own `hash`. A register entry that lists `documents` changes those docs.
