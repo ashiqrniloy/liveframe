@@ -48,7 +48,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Tasks
 
-- [ ] Task 1: Design layouts, customization records and the package change classifier, re-check the citations, and record the decision
+- [x] Task 1: Design layouts, customization records and the package change classifier, re-check the citations, and record the decision
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/053-layout-and-customization-design.md` states, for each of Tasks 2–9: the wire or record shape, every rejection with its error kind and pointer, the limits, the spec text, and the options below with the one recommended.
@@ -91,28 +91,46 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - This plan: citation corrections and any shape amendments.
   - Test Cases to Write:
     - n/a — decision task.
+  - Notes (executed 2026-12-10):
+    - Wrote `plans/evidence/053-layout-and-customization-design.md`. It holds rules S (slot kind), F (filling), I (isolation), L (links), R (revisions and history), O (overrides and diff), C (classifier) and B (rebase), plus the spec text, limits, the four-laws table with each rejection test, the benches and the `migrate`/`check` plan. The owner approved every recommendation on 2026-12-10 and confirmed the partial lift of the §14 non-goal "layout shells" separately, with the exact wording. The decision is `decision-logs/2026-12-10-1312-layouts-as-widgets-and-customization-records.md`.
+    - Answers to the seven open points:
+      1. The flag is `slot: true`, with props exactly `{ name }` (1–128 characters), at most one slot kind per catalog and 32 slot nodes per tree.
+      2. The app fills a slot through `fill({ name })` and maps the layout-local name to its own placement `slot` strings. There is no `parent` field, and a new optional `order` sorts one slot's placements.
+      3. Isolation is an opt-in `nested: true` on `baseCss` and `designSystemCss`. It wraps descendant rules in `@scope (<root>) to ([data-lf-ds])`, the default output stays byte-identical, and the nested output needs Baseline 2025. Plan 052 answered that `@scope` is Baseline 2025, not 2024.
+      4. `bind` reads the source state in the reader's scope, one `getState` per source. A missing source placement reads as no state and takes `default`.
+      5. The caller assigns revisions. History comes only from `putPlacementIf`, `deletePlacement` removes it, and a page holds at most 100.
+      6. Overrides replace params by top-level key. The placement gains `hidden`, and an override scope must be non-empty.
+      7. The report has three parts. An escalation is an added action whose capabilities entry sets `confirm` or `irreversible`.
+    - Findings:
+      - The plan named three error kinds that do not exist: `unknown-kind`, `invalid-params` and `undeclared-source`. They become `unknown-component`, `invalid-prop` and `unknown-name`.
+      - The per-root variable reset in Task 3 is not needed: themes and design systems must set every vocabulary variable on the root (design I.6).
+      - The theme sheet's rules match only the root, so it needs no nested form.
+      - Library `exports` are contract.
+      - Whether `migrateState` "covers" a break cannot be decided statically.
+    - Citations re-checked against `74a2e2f`. Every moved citation is corrected in the task that uses it (design §11).
+    - Amendments to later tasks, made below: Task 2 (S.1 props rule, `unknown-component`); Task 3 (opt-in, no theme change, no reset); Task 4 (`order`); Task 5 (no `not-found`, `invalid-prop`); Task 6 (history rules, `fileStore` path); Task 7 (`hidden`, scope and chain bounds, the diff without `revision`); Task 8 (`unknown-name`, `migrateState` declared, `exports`); Task 9 (review bound, citations).
 
 - [ ] Task 2: Let a catalog declare a slot kind, and validate slot nodes in a tree (LF-52)
   - Acceptance Criteria:
     - Functional:
-      - A definition may set `slot: true`. Such a kind has `children: "none"`, no events, and a required string prop `name` with a `maxLength` of at most 128. Any other combination is `invalid-document` at the definition. At most one kind per catalog is a slot kind.
+      - A definition may set `slot: true`. Such a kind has `children: "none"`, no events, and props that are exactly a required string `name` with `minLength` ≥ 1 and `maxLength` ≤ 128 (`enum` allowed). It sets no `refProps`, `viewState` or `draggable`. Any other combination is `invalid-document` at the definition (design S.1). At most one kind per catalog is a slot kind.
       - In a tree, two slot nodes with the same `name` are `invalid-prop` at the second node's `/props/name`. More than 32 slot nodes is `limit-exceeded`.
       - `slotNames(tree, catalog)` returns the names in document order. It reads a validated tree only.
       - A slot node draws nothing of its own in a renderer that is given no filler: it is an empty box with the node's style props.
-      - A slot kind never appears in element JSON for an ephemeral surface: `renderElements` and `streamElements` reject it with `unknown-kind`, because an ephemeral surface has no placements.
+      - A slot kind never appears in element JSON for an ephemeral surface: `renderElements` and `streamElements` reject it with `unknown-component`, because an ephemeral surface has no placements.
       - `classifyCatalogChange` reports adding a slot kind as minor and removing one, or flipping `slot`, as major.
       - Spec §5 and §9 describe the flag and the tree rules. Spec §14 carries Task 1's sentence.
     - Performance: `bench/validator.bench.ts` stays within its 1.5 µs per node budget. The uniqueness check runs only for a catalog that has a slot kind.
-    - Code Quality: the flag lives in the definition format (`src/formats/catalog.ts:32-50`) and the tree rule in the compiled validator beside the focus-mark rule. No slot concept enters `/react` or `/dom` in this task.
+    - Code Quality: the flag lives in the definition format (`src/formats/catalog.ts:46-70`, type `:80-122`) and the tree rule in the compiled validator beside the focus-mark rule. No slot concept enters `/react` or `/dom` in this task.
     - Security: law 2 — a duplicate or over-limit slot fails validation before a renderer reads the tree. Law 4 — the definition check refuses events and children, so a slot node cannot carry an intent or content to a slotted surface. Primitives only: the library ships the flag, not a kind.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — `references/formats.md` for the definition and tree formats.
       - `typescript-advanced-types` — `Definition` gains a discriminated flag that generated props must follow.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/formats/catalog.ts:32-50`, `:182-195`, `:446-470`, `:523-547` and `src/validate/tree.ts`.
+      - none; read `src/formats/catalog.ts:46-70`, `:80-122`, `checkDefinitionReferences` `:349-371`, `validateCatalog` `:451-488`, `compareDefinition` `:637-671`, `classifyCatalogChange` `:775-799`, and `src/validate/tree.ts` (`checkFocus` call at `:157`).
     - Documentation Reviewed:
-      - Spec §5 (`docs/spec.md:116-260`), §9, §10; the shipped `parents` field (spec §5, plan 047 Task 8; a slot kind may also declare its parents there); Task 1's design.
+      - Spec §5 (`docs/spec.md:116-289`), §9, §10; the shipped `parents` field (spec §5, plan 047 Task 8; a slot kind may also declare its parents there); Task 1's design.
     - Options Considered:
       - A reserved kind name `slot` — rejected: kind names are the app's (spec §15, "the primitive set stays per app").
       - A `children: "slot"` value on any container kind — rejected: it lets a kind be both a container with content and a slot, so the "name only" rule has no single place to hold.
@@ -121,7 +139,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - API Notes and Examples:
       ```ts
       // catalog.json
-      { "kind": "region", "slot": true, "children": "none", "events": {}, "props": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 64 } }, "required": ["name"], "additionalProperties": false } }
+      { "kind": "region", "slot": true, "children": "none", "events": {}, "props": { "type": "object", "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 64 } }, "required": ["name"], "additionalProperties": false } }
       // root export
       slotNames(tree, catalog); // ["header", "main", "inspector"]
       ```
@@ -149,10 +167,10 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - A nested surface resolves every `--lf-*` variable from its own theme and design system. A variable the inner system does not set is not inherited from the outer one.
       - The outer wrapper's state attributes (`data-lf-transparency`, `data-lf-motion`) do not change a nested surface. A nested surface's overlay keeps the nested surface's scope. Switching the outer surface's design system leaves the nested one unchanged, and the reverse.
       - `nested_surfaces_are_a_recorded_limitation` is removed. A positive suite replaces it: the same markup now reads `none` for the nested backdrop.
-      - Sibling surfaces are styled as before. If Task 1 chose an opt-in projection, the default output is byte-identical to the output before this plan and a test proves it. If the projection changes for every host, the change has a `changed` register entry and a migration heading.
-      - Spec §6.4 states the isolation contract and the platform floor for it, and removes nested surfaces from the unsupported cases. `docs/styling.md` says what a host does to turn it on.
+      - Sibling surfaces are styled as before. The projection is opt-in (Task 1): `baseCss(catalog, { nested: true })` and `designSystemCss(system, { catalog, registry, nested: true })` wrap each descendant rule in `@scope (<root>) to ([data-lf-ds])`. Root rules stay unscoped, and `themeCss` is unchanged (design I.1–I.3). Without `nested` the output is byte-identical to the output before this plan, and a test proves it. The register entries are `added`.
+      - Spec §6.4 rule 3 takes design I.10's text. §6.4 states the isolation contract and its floor (Baseline 2025 for the nested output, `@scope`; the 2024 floor stays for everything else), documents the one cascade change (I.4), and removes nested surfaces from the unsupported cases. `docs/styling.md` says what a host does to turn it on.
     - Performance: a new row in `bench/css.bench.ts` measures a theme switch and a design-system switch with three nested surfaces against the 16.67 ms budget, and style recalculation against the sibling baseline. Sheet size growth is recorded.
-    - Code Quality: one scope builder in `src/css/` used by all three sheets; no per-rule special case. No new dependency.
+    - Code Quality: one scope builder in `src/css/` used by the base and design-system sheets (the theme sheet has root rules only); no per-rule special case. No new dependency.
     - Security: law 3 — a layout's design system cannot restyle a slotted surface, so look stays with the surface's own design system. The "no colour outside the theme" check runs on the isolated output.
   - Approach:
     - Skills to Use:
@@ -161,24 +179,24 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Library Documentation to Check Before Implementation:
       - CSS `@scope` (MDN `/mdn/content`): root and limit syntax and specificity, as recorded in Task 1. Confirm support in the three engines the suites run (Chromium, WebKit, Firefox) at the Playwright version in `package.json`.
     - Documentation Reviewed:
-      - Spec §6.4 (`docs/spec.md:463-560`, sheets table at `:478-480`, "Outside this projection" at `:558`); `src/css/design-system.ts:307-339`; `src/css/base.ts`, `src/css/theme.ts`, `src/css/surface.ts`; `src/__tests__/css-scope-browser.test.ts:84-234`; plan 007 finding F7.
+      - Spec §6.4 (`docs/spec.md:508-617`, rule 3 at `:514`, sheets table at `:521-525`, floor at `:606`, isolation limits at `:610`, "Outside this projection" at `:612`); `designSystemCss` `src/css/design-system.ts:600-673` and `motionRules` `:478-502`; `baseCss` `src/css/base.ts:6-56`; `src/css/surface.ts`; `src/__tests__/css-scope-browser.test.ts:84-233`; plan 007 finding F7; design note §4.
     - Options Considered:
-      - `@scope (<surface root>) to (<any surface root>)` — the candidate in the backlog entry. It needs a floor above Baseline 2024 if Task 1's check says so.
+      - `@scope (<surface root>) to (<any surface root>)`: the candidate in the backlog entry, and the choice. It needs Baseline 2025 (Firefox 146, 2025-12-09), so it is opt-in.
       - A `:not()` filter on every rule (`S C:not(:where(S [data-lf-ds] C))`) — rejected unless `@scope` is unavailable: it wrongly excludes a nested surface that uses the same design system, and it adds a selector test to every rule.
       - Shadow DOM per surface — rejected here: it is LF-40's subject in plan [052](052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md) and changes how hosts insert sheets.
     - Chosen Approach:
-      - The form Task 1 approved, with an explicit reset of inherited `--lf-*` variables at each surface root, because a scope limit does not stop inheritance.
+      - Opt-in `@scope` around descendant rules, as Task 1 approved. No new variable reset: a scope limit does not stop inheritance, but every theme and design system already sets each vocabulary variable on its own root, and `--lf-alpha`, `--lf-motion` and the extension variables are already reset there (design I.6). A host on the 2024 floor can isolate a nested surface with `/dom`'s shadow mode; the docs say so.
     - API Notes and Examples:
       ```css
       /* proposal: the design-system sheet with isolation on */
       @scope ([data-lf-ds="rack@1"]) to ([data-lf-ds]) { .lf_dialog_default_backdrop { backdrop-filter: blur(2px) saturate(1) } }
       ```
     - Files to Create/Edit:
-      - `src/css/base.ts`, `src/css/theme.ts`, `src/css/design-system.ts`, `src/css/surface.ts`, `src/css/index.ts`: the scope builder and the option.
+      - `src/css/base.ts`, `src/css/design-system.ts`, `src/css/index.ts` (and `src/css/surface.ts` only if the builder needs it): the scope builder and the option.
       - `src/__tests__/css-scope-browser.test.ts`: the positive suite.
       - `src/conformance/design-system.ts`: an isolation rule, run when the host's catalog has a slot kind.
       - `bench/css.bench.ts`: the nested rows.
-      - `docs/spec.md` §6.4; `docs/styling.md`; `plans/backlog.md` (close the entry); `scripts/release/api/register-0.5.0.json`; `CHANGELOG.md`; `docs/migration-0.5.md` (only if the default output changes).
+      - `docs/spec.md` §6.4; `docs/styling.md`; `plans/backlog.md` (close the entry); `scripts/release/api/register-0.5.0.json`; `CHANGELOG.md`; no migration heading (the default output does not change).
   - Test Cases to Write:
     - `nested_surface_takes_no_rule_from_the_outer_design_system`: fails on today's output (the nested backdrop reads Rack's filter).
     - `nested_surface_with_the_same_design_system_is_still_styled`: fails for the `:not()` form.
@@ -186,7 +204,8 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `outer_reduced_transparency_does_not_reach_a_nested_surface`.
     - `nested_overlay_keeps_the_nested_scope`.
     - `switching_one_surface_leaves_the_other_unchanged`, both directions.
-    - `sibling_output_is_byte_identical_without_isolation` (opt-in form only).
+    - `sibling_output_is_byte_identical_without_isolation`.
+    - `nested_scoped_rule_beats_an_unscoped_host_rule_of_equal_specificity` (pins the documented cascade change).
 
 - [ ] Task 4: Fill slots with independent surfaces in both adapters, and prove a layout widget on the demo host (LF-52)
   - Acceptance Criteria:
@@ -199,8 +218,9 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - On the demo host, a layout package is installed and placed, three placements fill its slots, and a second layout package with a different arrangement replaces it by a placement write alone. The page rearranges with no restart and no rebuild, and each slotted surface keeps its widget state.
       - The docs say what a move costs: a slot node whose key-path id changes remounts its surfaces, so widget state survives and renderer-local state does not.
       - A layout package is previewed like any other: `<Preview>` draws its slot nodes as labelled empty boxes.
+      - A placement may carry `order`, an integer from 0 to 2,147,483,647. A host draws one slot's placements sorted by `(order ?? 0, id)`. `listPlacements` still sorts by id (design F.3). The slot node's `name` is local to the layout, and the app maps it to its own placement `slot` strings in `fill` (design F.1–F.2).
     - Performance: a new row in `bench/dom.bench.ts` and the React mount bench records a three-slot page against three sibling surfaces; the difference is the layout's own tree. No new work for a tree without slot nodes.
-    - Code Quality: the filler is one optional prop on each adapter and one field on the implementation props (`src/react/implement.ts:12-27`). The surface core gains nothing: nesting is composition of surfaces, not a core feature.
+    - Code Quality: the filler is one optional prop on each adapter and one field on the implementation props (`src/react/implement.ts:17-59`, `src/dom/implement.ts:10-64`). The surface core gains nothing: nesting is composition of surfaces, not a core feature.
     - Security: law 2 — each slotted surface validates its own arrivals with its own validator. Law 4 — the layout's tree cannot name a placement, a widget or a param; the app chooses what fills a name. Law 1 — unchanged; only compiled primitives run in the browser.
   - Approach:
     - Skills to Use:
@@ -209,7 +229,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Library Documentation to Check Before Implementation:
       - React 19 (`/reactjs/react.dev`, look up with `find-docs` at execution): nested roots are not used; nested `<Surface>` components share one root. Check `renderToString` and `hydrateRoot` behaviour for the nested markup against plan 046's LF-39 result.
     - Documentation Reviewed:
-      - `src/react/implement.ts:1-45`; `docs/renderer.md:354`, `:848-889`; spec §11; `examples/demo-host/server.ts`, `client.tsx`, `catalog.json`; plan 035 (focus candidates scoped to the surface); Task 2 and Task 3.
+      - `src/react/implement.ts:17-59`; `docs/renderer.md` (re-locate the implementation and nesting sections at execution: plan 052 reorganised the guide); spec §11; `examples/demo-host/server.ts`, `client.tsx`, `catalog.json`; plan 035 (focus candidates scoped to the surface); Task 2 and Task 3.
     - Options Considered:
       - The app passes the filler through its own React context — rejected: `/dom` has no context, and the conformance suites could not drive it.
       - The library renders the slotted placements itself from a list of `Served` — rejected: the library would hold the app's transport and session per nested surface (spec §7.7 rule 1).
@@ -222,6 +242,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       ```
     - Files to Create/Edit:
       - `src/react/renderer.tsx`, `src/react/implement.ts`, `src/dom/` (the adapter and its implementation contract): the filler.
+      - `src/formats/records.ts`, `schemas/` (the placement schema), `conformance/corpus/placement/`, `src/cli/` (`migrate`, `check`): `order`.
       - `src/preview/react/`: slot boxes in `<Preview>`.
       - `src/conformance/renderer/structure.ts`, `src/conformance/renderer/browser.ts`, `src/conformance/react/`, `src/conformance/dom/`: the slot cases, run when the catalog has a slot kind.
       - `examples/demo-host/catalog.json`, `primitives/`, `widgets/` (two layout packages), `server.ts`, `client.tsx`, `tests/`: the layout page.
@@ -235,25 +256,26 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `server_rendered_layout_hydrates_with_its_slots`.
     - `replacing_the_layout_package_rearranges_the_page` (demo test): fails if a restart or rebuild is needed, or if a slotted surface's state is lost.
     - `renderer_suite_fails_a_renderer_that_ignores_fill` (mutant).
+    - `placement_order_is_validated_and_optional`.
 
 - [ ] Task 5: Bind a placement's params to another placement's state, resolved by the host (LF-52)
   - Acceptance Criteria:
     - Functional:
-      - A placement may carry `bind`: at most 16 entries, each `{ placement, state, default? }` keyed by a top-level params key. `state` uses the manifest binding path pattern (`src/formats/manifest.ts:23-26`). A key present in both `params` and `bind` is `invalid-document`. A placement that binds to itself is `invalid-document`.
-      - `loadPlacement` resolves each entry by reading the source placement's state in the same scope, takes `default` when the path yields nothing, and then checks the merged params against the package's params schema as it does today. A value that does not fit is `invalid-params` at `/params/<key>`. A missing source placement is `not-found` at `/bind/<key>/placement`.
-      - `linked(placements, { placementId })` returns the ids of the placements whose `bind` reads that placement, in input order, each once. It is a pure scan like `dependents` (`src/host/dependents.ts:12-29`).
+      - A placement may carry `bind`: at most 16 entries, each `{ placement, state, default? }` keyed by a top-level params key. `state` uses the manifest binding path pattern (`src/formats/manifest.ts:34-37`). With `bind`, `params` must be an object. A key present in both `params` and `bind` is `invalid-document` at `/bind/<key>`. A placement that binds to itself is `invalid-document` at `/bind/<key>/placement` (design L.1).
+      - `loadPlacement` resolves each entry by reading the source placement's state in the same scope (one `getState` per distinct source, read through `validateState`). It takes `default` when no state is stored, the path yields nothing, or the source placement does not exist; without a `default`, the key is left out. Then it checks the merged params against the package's params schema as it does today. A value that does not fit is `invalid-prop` at `/params/<key>…`, the params check's own kind (design L.2–L.3). A missing source placement is not an error (Task 1 decision): it has no state.
+      - `linked(placements, { placementId })` returns the ids of the placements whose `bind` reads that placement, in input order, each once. It is a pure scan like `dependents` (`src/host/dependents.ts:12-28`).
       - `renderKey` covers the resolved params, so a changed source value renders again and an unchanged one is skipped.
       - A selection in one surface drives another: a `setState` in placement A, then `linked`, then a render of B, shows B with the new param. The browser holds no link between the two surfaces.
       - A source value never reaches the reader's widget unless the reader's params schema accepts it. The reader gains no way to write the source's state.
       - Spec §7.4 (the placement row and the load rules) and §7.7 describe the binding. `docs/host.md` shows the loop.
     - Performance: one extra `getState` per distinct bound source per load, read in parallel (plan 045's LF-30 rule). `bench/host.bench.ts` gains a row for a load with two bindings. A placement without `bind` does no extra work.
-    - Code Quality: the field is in `src/formats/records.ts`; resolution is inside `loadPlacement` (`src/store/load.ts:125-196`) before `verifyPlacementInputs`; `linked` sits beside `dependents`. No registry, no subscription, no timer (spec §7.7 rule 1).
+    - Code Quality: the field is in `src/formats/records.ts`; resolution is inside the load (`loadPlacements` `src/store/load.ts:236-271`, `check` `:285-348`) before `verifyPlacementInputs`; `linked` sits beside `dependents`. No registry, no subscription, no timer (spec §7.7 rule 1).
     - Security: law 4 — the link is the host's record, not the widget's; a widget cannot declare or change it. Law 2 — the read value is untrusted store data, checked against the params schema. A binding cannot cycle: it reads state, and state is never derived from params.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — `references/storage.md`.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/store/load.ts:97-196` and `src/host/render.ts:188-260`.
+      - none; read `src/store/load.ts:167-348` and `src/host/render.ts` (`renderPlacement` `:323`, `renderPlacements` `:358`).
     - Documentation Reviewed:
       - `plans/liveframe-evaluation.md:176-177` (cross-surface host bindings); spec §7.4 "State scopes are host data"; plan 043's placement record with `widget.hash`; plan 045's `Store.load`.
     - Options Considered:
@@ -269,7 +291,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       ```
     - Files to Create/Edit:
       - `src/formats/records.ts`, `schemas/` (the placement schema), `conformance/corpus/placement/`: the field and cases.
-      - `src/store/load.ts`: resolution. `src/store/index.ts`: optional batch read if plan 045's `Store.load` exists.
+      - `src/store/load.ts`: resolution. `Store.load` is not extended; bound reads are separate `getState` calls (design L.4).
       - `src/host/dependents.ts`, `src/host/index.ts`: `linked`.
       - `src/conformance/store.ts`: a bound-placement load case.
       - `src/cli/` (the `migrate` and `check` commands from plan 043): the 0.5.0 placement step and fixture.
@@ -278,7 +300,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Test Cases to Write:
     - `bound_param_is_read_from_the_source_state_in_the_same_scope`.
     - `bound_value_that_misses_the_params_schema_is_invalid_params`: fails if the value skips validation.
-    - `missing_source_uses_the_default_and_missing_placement_is_not_found`.
+    - `missing_source_state_or_placement_uses_the_default`.
     - `key_in_params_and_bind_is_rejected` and `self_binding_is_rejected`.
     - `linked_lists_each_reader_once_in_input_order`.
     - `selection_in_one_surface_drives_another_through_the_host` (host test and demo test).
@@ -290,24 +312,24 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Functional:
       - A placement may carry `revision`, an integer of at least 1. A placement without one reads as revision 0.
       - Optional `Store.putPlacementIf(next, expected)`: atomically within one placement id, it writes `next` only if the stored revision equals `expected` (`undefined`: none stored), and resolves whether it wrote. `next.revision` must equal `(expected ?? 0) + 1`, else it rejects with `invalid-document` at `/revision`.
-      - Optional `Store.placementHistory(id, { cursor?, limit? })` returns earlier revisions, newest first, as whole placement records with their `widget.hash`. A store that implements it keeps every revision written through `putPlacementIf`. `limit` is bounded at 100.
+      - Optional `Store.placementHistory(id, { cursor?, limit? })` returns a `Page<Placement>` of earlier revisions, newest first, as whole placement records with their `widget.hash`. A store that implements it keeps each record a `putPlacementIf` replaced; `putPlacement` adds no history. `limit` is 1–100, default 100; cursors follow the listing rules (design R.3).
       - Two concurrent `putPlacementIf` calls with the same `expected` resolve one `true` and one `false`, and the stored record is the winner's. This holds for `memoryStore` and, within one process, `fileStore`.
       - Rollback is `putPlacementIf({ ...earlier, revision: current + 1 }, current)`. It restores the earlier content as a new revision. The state stored for the placement is byte-identical before and after, in every scope.
-      - `putPlacement` keeps its meaning and stays the unconditional write. `deletePlacement` follows Task 1's decision on history.
+      - `putPlacement` keeps its meaning and stays the unconditional write. `deletePlacement` removes the placement's history (design R.5).
       - Every record read from history is validated like any placement read (spec §7.4 rule 1).
       - `storeSuite()` checks both methods when present. A store without them is still a `Store`, and the host guide says what such a host must serialise itself.
-      - `docs/packages.md:179-184` is rewritten: rollback names a revision, and says that loading an older widget version may still reset state that no longer fits.
+      - `docs/packages.md:180-185` is rewritten: rollback names a revision, and says that loading an older widget version may still reset state that no longer fits.
     - Performance: no change to `loadPlacement`'s read count. `fileStore` writes one extra file per revision; the bench records the write cost.
-    - Code Quality: mirrors `putStateIf` in both reference stores (`src/store/memory.ts:65`, `src/store/fs/index.ts:140`). History is a directory beside `placements/` in `fileStore`, named by plan 043's layout rule.
+    - Code Quality: mirrors `putStateIf` in both reference stores (`src/store/memory.ts:104`, `src/store/fs/index.ts:277`). History lives at `history/<encoded-id>/<revision>.json` in `fileStore`, with the existing name encoding (design R.7).
     - Security: law 4 — a revision grants nothing and approval stays the app's; the methods record what the app decided. A store is not trusted: a history entry with a wrong id or a revision out of order is `invalid-document`.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — `references/storage.md`.
       - `migration` — the `fileStore` layout gains a directory; the 0.4.1 layout must load unchanged.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/store/memory.ts:40-75`, `src/store/fs/index.ts:76-150` and `src/conformance/store.ts`.
+      - none; read `src/store/memory.ts:79-115`, `src/store/fs/index.ts:138-290` and `src/conformance/store.ts`.
     - Documentation Reviewed:
-      - Spec §7.4 "Compare-and-set (`putStateIf`, optional)" (`docs/spec.md:916`); plan 037's Task 6 (the same pattern for state); `docs/compatibility.md` (the `fileStore` layout promise); plan 043's stability rule and `liveframe migrate`.
+      - Spec §7.4 "Compare-and-set (`putStateIf`, optional)" (`docs/spec.md:1013`); plan 037's Task 6 (the same pattern for state); `docs/compatibility.md` (the `fileStore` layout promise); plan 043's stability rule and `liveframe migrate`.
     - Options Considered:
       - The store assigns the next revision — rejected: the caller could not write the record it validated, and two stores could number differently.
       - Compare by canonical JSON of the whole placement, as `putStateIf` does — rejected: a revision number is what a proposal and an audit name.
@@ -332,19 +354,20 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `rollback_restores_an_earlier_revision_without_touching_state`: fails if any state scope changes.
     - `history_is_newest_first_and_bounded`.
     - `history_entry_with_a_wrong_id_is_invalid_document`.
+    - `delete_placement_removes_its_history` and `put_placement_adds_no_history`.
     - `store_without_the_methods_passes_the_suite`.
     - `file_store_of_0_4_1_loads_unchanged`.
 
 - [ ] Task 7: Add scoped overrides with one deterministic merge, and a structural placement diff (LF-55)
   - Acceptance Criteria:
     - Functional:
-      - An override record is `{ placementId, scope, revision, set }`. `set` may hold `params` (top-level keys), `widget` (`{ id, version, hash? }`), `slot`, `order` and `hidden`. Any other key is `invalid-document`. `scope` follows the state-scope rule (at most 128 code points, `invalid-document` at `/scope`).
-      - `resolvePlacement(base, overrides, chain)` returns one placement. `chain` is the app's ordered list of scopes, most general first. Overrides are applied in chain order; an override whose scope is not in the chain is ignored; a later scope wins per field, and per top-level key for `params`. The same inputs always give the same bytes of canonical JSON.
+      - An override record is `{ placementId, scope, revision, set }`. `set` may hold `params` (top-level keys), `widget` (`{ id, version, hash? }`), `slot`, `order` and `hidden`. Any other key is `invalid-document`. `scope` follows the state-scope rule (at most 128 code points) and must be non-empty, else `invalid-document` at `/scope`. The placement gains an optional `hidden: boolean`, which a host does not draw and `loadPlacement` ignores (design O.1–O.2).
+      - `resolvePlacement(base, overrides, chain)` returns one placement. `chain` is the app's ordered list of 0–16 distinct scopes, most general first (a repeat is `invalid-document` at `/chain/<i>`). `id`, `revision` and `bind` always come from the base. Overrides are applied in chain order; an override whose scope is not in the chain is ignored; a later scope wins per field, and per top-level key for `params`. The same inputs always give the same bytes of canonical JSON.
       - The merged record is validated like a stored placement, and `loadPlacement` checks its params against the resolved widget's schema. A merged result that does not fit is an error with a pointer, never a silent fall back to the base.
       - Optional `Store.putOverrideIf`, `getOverrides(placementId, scopes)` and `deleteOverride`. `deletePlacement` removes the placement's overrides. `storeSuite()` covers them when present.
       - `loadPlacement` takes an optional `chain`. With it, and a store that has `getOverrides`, it reads the overrides in one call and merges before the load checks.
       - Vectors under `conformance/override/` hold `{ base, overrides, chain, resolved }` cases, and corpus cases under `conformance/corpus/placement-override/` hold valid and invalid records, so a host in another language can implement the same merge.
-      - `diffPlacement(a, b)` returns the structural difference: `slot`, `order`, `widget` (with `hash`), `bind`, and one entry per changed params pointer with `before` and `after`, sorted by pointer. Equal placements give an empty diff. It never includes state.
+      - `diffPlacement(a, b)` returns the structural difference: `id`, `slot`, `order`, `hidden`, `widget` (one entry, with `hash`), each `bind` key, and one entry per changed params leaf (objects walked by member; an array or scalar that differs is one entry) with `before` and `after`, sorted by pointer. Equal placements give an empty diff. It never includes state or `revision` (design O.6).
       - Approval stays the app's: nothing in the record or the merge says who may write an override. Spec §7.4 says so beside the record.
     - Performance: the merge is linear in the size of the overrides. `bench/host.bench.ts` gains a row for a load with a three-scope chain.
     - Code Quality: `resolvePlacement` and `diffPlacement` are pure functions exported from `/store` beside `validatePlacement`, with no host API. One merge function is used by `loadPlacement`, the vectors test and `rebasePlacement` (Task 9).
@@ -355,7 +378,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Library Documentation to Check Before Implementation:
       - RFC 7396 (JSON Merge Patch), only if Task 1 chose it for `params`; otherwise none.
     - Documentation Reviewed:
-      - Request LF-55; spec §7.4 "State scopes are host data" (`docs/spec.md:936`); `conformance/hash/` (the vector layout to mirror); `src/pack/hash.ts` (`canonicalJson`); Task 6.
+      - Request LF-55; spec §7.4 "State scopes are host data" (`docs/spec.md:1041`); `conformance/hash/` (the vector layout to mirror); `src/pack/hash.ts` (`canonicalJson`); Task 6.
     - Options Considered:
       - One placement record per scope, with no base — rejected: a base change would have to be copied to every scope, and "what did this organisation change" has no answer.
       - Deep merge of `params` — rejected as the default: array and null handling need rules an adopter in another language must copy exactly; top-level replacement has none.
@@ -382,6 +405,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `merged_params_that_miss_the_schema_fail_the_load`: fails if the base is used silently.
     - `override_with_an_unknown_set_key_is_invalid_document`.
     - `delete_placement_removes_its_overrides`.
+    - `empty_override_scope_and_repeated_chain_scope_are_rejected`.
     - `diff_placement_is_empty_for_equal_placements_and_sorted_by_pointer`.
     - `diff_placement_reports_a_widget_hash_change`.
 
@@ -390,25 +414,25 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Functional:
       - `classifyPackageChange(prev, next, capabilities)` takes two verified packages and returns a report with three parts.
         - **Privilege:** actions added and removed, each added action with the `confirm` and `irreversible` flags the capabilities give it; sources added, removed or re-bound (a changed source name or binding under one alias); a changed `navigate` opt-in (plan 047); dependencies added, removed or re-pinned.
-        - **Contract:** for each of `params`, `state`, `context` and `local`, a level (`none`, `compatible`, `breaking`) with reasons; changed URL-bound state keys (plan 047); whether `migrateState` covers a breaking `state` change.
-        - **Content:** whether the code or template, the scenarios, `description` or `meta` changed.
+        - **Contract:** for each of `params`, `state`, `context` and `local`, a level (`none`, `compatible`, `breaking`) with reasons; changed URL-bound state keys (plan 047); added and removed library `exports`; and, beside `state`, whether `migrateState` is `declared` or `absent` (design C.2; whether it recovers a given stored state is known only by running it).
+        - **Content:** whether the code or template, the scenarios, `description`, `meta`, `initialState` or `initialLocal` changed.
       - Every action and every source that `next` lists and `prev` does not is in the report. A property test proves it over generated manifests.
-      - "Breaking" means a value valid under `prev` may be invalid under `next`, the rule `classifyCatalogChange` uses for props (`src/formats/catalog.ts:381`).
+      - "Breaking" means a value valid under `prev` may be invalid under `next`, the rule `classifyCatalogChange` uses for props (`compareSchemas`, `src/formats/catalog.ts:577-596`).
       - The report is deterministic: lists are sorted by name, and the same inputs give the same canonical JSON. It holds names, flags and reasons, never values from `meta`, scenarios or code.
-      - Packages with different `manifest.id` or `catalogId` are rejected with `invalid-document`. An action or source the capabilities do not declare is `undeclared-action` or `undeclared-source`, as at install.
+      - Packages with different `manifest.id` or `catalogId` are rejected with `invalid-document`. An action the capabilities do not declare is `undeclared-action` at `/manifest/actions/<i>`, and a source alias bound to an undeclared source is `unknown-name` at `/manifest/sources/<alias>/source`, as at install (`src/formats/manifest.ts:284`).
       - Corpus cases under `conformance/corpus/package-change/` hold `{ prev, next, capabilities, expected }`.
       - The function classifies; it approves nothing. `docs/packages.md` shows a host routing on the report, and says that a flag changed in the capabilities document itself is the host's own change and is not reported.
     - Performance: linear in the two manifests. No runner, no render, no hash. A row in `bench/host.bench.ts` records it beside `checkPackages`.
-    - Code Quality: lives in `src/pack/` beside `checkPackages` (`src/pack/check.ts:58-80`). It reuses the schema comparison in `src/formats/catalog.ts:315-400` through an internal export; no second comparer.
+    - Code Quality: lives in `src/pack/` beside `checkPackages` (`src/pack/check.ts:58-80`). It reuses the schema comparison (`compareSchemas`, `src/formats/catalog.ts:577-596`) through an internal export; no second comparer.
     - Security: law 4 — the report is what lets an app hold a privilege escalation for review, so a missed action or source is the failure the property test guards. The function runs no widget code (law 1 is untouched).
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — `references/formats.md`.
       - `safe-refactor` — sharing `compareSchemas` without changing `classifyCatalogChange` results.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/formats/catalog.ts:310-547`, `src/formats/manifest.ts:24-78`, `src/formats/capabilities.ts:20-57`.
+      - none; read `src/formats/catalog.ts:577-799`, `src/formats/manifest.ts:34-120`, `src/formats/capabilities.ts:22-60`.
     - Documentation Reviewed:
-      - `plans/liveframe-evaluation.md:152-158`; request LF-56; `docs/packages.md:186-200`; plan 047's manifest additions; plan 051's handle-answering sources (reported as sources).
+      - `plans/liveframe-evaluation.md:148-153`; request LF-56; `docs/packages.md:187-201`; plan 047's manifest additions; plan 051's handle-answering sources (reported as sources).
     - Options Considered:
       - One `level` like `classifyCatalogChange` — rejected: a host routes privilege and contract changes to different reviewers, and one level hides which it is.
       - Diff the two rendered scenario trees here — rejected: that needs a runner and is plan 055's `diff` (LF-57), which calls this function for the manifest part.
@@ -432,7 +456,8 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `added_irreversible_action_carries_its_flags`.
     - `rebound_source_alias_is_a_privilege_change`.
     - `narrowed_params_schema_is_breaking_and_widened_is_compatible`.
-    - `state_break_reports_whether_migrate_state_covers_it`.
+    - `state_break_reports_whether_migrate_state_is_declared`.
+    - `removed_export_is_a_breaking_contract_change`.
     - `navigate_opt_in_and_url_state_changes_are_reported`.
     - `copy_only_change_reports_content_and_no_privilege_or_contract_delta`.
     - `report_is_byte_identical_for_equal_inputs` and `package_change_corpus_matches`.
@@ -441,20 +466,20 @@ The sixteen plans of this family were drafted in parallel from one request docum
 - [ ] Task 9: Check a placement and its overrides against a new package version (LF-56)
   - Acceptance Criteria:
     - Functional:
-      - `rebasePlacement(placement, nextPackage, { overrides?, readers? })` returns either `{ fits: true, placement }`, where `placement.widget` is `{ id, version, hash }` of `nextPackage` and everything else is unchanged, or `{ fits: false, review }`, where `review` is a bounded list of typed errors with pointers.
+      - `rebasePlacement(placement, nextPackage, { overrides?, readers? })` returns either `{ fits: true, placement }`, where `placement.widget` is `{ id, version, hash }` of `nextPackage` and everything else is unchanged, or `{ fits: false, review }`, where `review` is a list of at most 20 typed errors with pointers. `revision` is unchanged; the caller bumps it in `putPlacementIf` (design B.1).
       - It reports: params that miss the new params schema (`/params/<pointer>`); each override whose merged result misses it (`/overrides/<scope>/set/params/<pointer>`); a `bind` key the new params schema no longer has; and, for each reader in `readers`, a bound state path the new state schema no longer has.
       - It never writes, never reads a store and never runs a runner. The caller writes the returned placement with `putPlacementIf`.
-      - A package with a different `manifest.id` is `invalid-document`.
+      - A package with a different `manifest.id` is `invalid-document` at `/widget/id`.
       - The output is deterministic, with corpus cases under `conformance/corpus/placement-rebase/`.
       - `docs/packages.md` shows the upgrade loop: `classifyPackageChange`, then `rebasePlacement` for each placement, then the app's own approval, then `putPlacementIf`.
     - Performance: one schema check per placement and per override; no I/O.
-    - Code Quality: lives in `src/store/customize.ts` beside `resolvePlacement` and reuses it and `verifyPlacementInputs` (`src/store/load.ts:97-122`). No new schema checker.
+    - Code Quality: lives in `src/store/customize.ts` beside `resolvePlacement` and reuses it and `verifyPlacementInputs` (`src/store/load.ts:167-192`). No new schema checker.
     - Security: law 2 — a placement that would fail its load after an upgrade is found before the write, with the same checks the load runs. Law 4 — "fits" is not approval; the docs say so.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — `references/storage.md`.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/store/load.ts:97-122` and Tasks 5, 7 and 8.
+      - none; read `src/store/load.ts:167-192` and Tasks 5, 7 and 8.
     - Documentation Reviewed:
       - Request LF-56 and LF-55 ("survives app upgrades, or is flagged for review with a diff"); plan 043's `widget.hash` pin.
     - Options Considered:
