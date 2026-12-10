@@ -23,6 +23,7 @@ import { compileDrag, type DragCheck, type DropCarries, dropEvents } from "./dra
 import { carriesCheck, compileIntents } from "./intent.ts";
 import { compileKeys, type KeysCheck } from "./keys.ts";
 import type { OfferedEvent } from "./offered.ts";
+import { slotKindOf } from "./slots.ts";
 import { compileSchema, type ResourceKinds, type SchemaCheck, type SchemaSink } from "./schema.ts";
 import { type ChildRules, type CompiledStructure, compileStructure } from "./structure.ts";
 import { compileStyles } from "./style.ts";
@@ -48,8 +49,6 @@ export type KindFacts = {
   readonly refProps: ReadonlySet<string> | undefined;
   /** The kind's drop events and the scalar each carries; undefined when it has none. */
   readonly drops: ReadonlyMap<string, DropCarries> | undefined;
-  /** A slot kind: its nodes are checked for unique names, and element JSON may not name it (spec §5). */
-  readonly slot: boolean;
 };
 /** @internal The per-kind facts `render()` and template validation read from a catalog definition. */
 export function kindFacts(definition: Definition, structure: CompiledStructure): KindFacts {
@@ -61,7 +60,6 @@ export function kindFacts(definition: Definition, structure: CompiledStructure):
     events: new Set(Object.keys(definition.events)),
     children: structure.children.get(definition.kind),
     drops: drops.size ? drops : undefined,
-    slot: definition.slot === true,
   };
 }
 
@@ -88,6 +86,8 @@ export function dataSchema(manifest: Manifest, capabilities: Capabilities): Obje
 export type CompiledBuild = {
   readonly catalogId: string;
   readonly kinds: ReadonlyMap<string, KindFacts>;
+  /** The catalog's slot kind: its nodes are checked for unique names, and element JSON may not name it (spec §5). */
+  readonly slotKind: string | undefined;
   readonly structure: CompiledStructure;
   /** The manifest's input schemas, plus a `data` schema built from each source's result. */
   readonly inputs: CompiledInputs;
@@ -537,6 +537,7 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
     build: {
       catalogId: catalog.catalogId,
       kinds: facts,
+      slotKind: slotKindOf(catalog),
       structure: work.structure,
       inputs: {
         params: compileSchema(manifest.params, work.urlHosts),

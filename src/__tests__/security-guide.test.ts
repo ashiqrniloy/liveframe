@@ -20,10 +20,10 @@ function citations(text: string): { path: string; name: string }[] {
   return [...text.matchAll(CITATION)].map(([, path, name]) => ({ path: path as string, name: name as string }));
 }
 
-// `test("name"` or `test.each([...])("name (%i …)"`.
+// `test("name"`, `test.each([...])("name (%i …)"` or `test(\`name (${engine})\``.
 function declaresTest(source: string, name: string): boolean {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`\\btest(?:\\.each\\([^)]*\\))?\\(\\s*"${escaped}[" ]`).test(source);
+  return new RegExp(`\\btest(?:\\.each\\([^)]*\\))?\\(\\s*(["\`])${escaped}(?:\\1| )`).test(source);
 }
 
 test("security_guide_citations_name_existing_tests", () => {

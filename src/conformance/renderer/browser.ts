@@ -449,12 +449,13 @@ export async function settle(page: Page): Promise<void> {
   );
 }
 
-/** Runs each named case on a fresh page per theme and design system. */
+/** Runs each named case on a fresh page per theme and design system, allowing 120 seconds per pair. */
 export function browserSuiteCases(options: BrowserSuiteOptions, cases: Record<string, BrowserCase>): ConformanceCase[] {
   const open = (page: Page) => openPage(page, options.url);
+  const pairs = Math.max(1, options.themes.length * options.designSystems.length);
   return Object.entries(cases).map(([name, run]) => ({
     name,
-    timeout: 120000,
+    timeout: 120000 * pairs,
     async run() {
       let page: Page | undefined;
       try {

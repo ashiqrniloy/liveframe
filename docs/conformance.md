@@ -280,8 +280,9 @@ browser in the runner's before-all hook and close them in its after-all hook;
 the callback reads `browser` when a case runs. Each browser case requests its
 own page, navigates to `url`, crosses every theme × design-system pair and
 closes the page in `finally`. Supply at least two distinct theme identities and
-two design-system identities for switching. Browser cases carry 120-second
-runner timeouts and use 10-second Playwright operation timeouts.
+two design-system identities for switching. A browser case's runner timeout is
+120 seconds per theme × design-system pair, and its Playwright operations time
+out after 10 seconds.
 
 Keep example sets explicit:
 

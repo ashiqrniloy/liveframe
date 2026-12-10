@@ -594,7 +594,7 @@ function recordEntries(
     }
   if (ctx.shortcuts.length) recordShortcuts(record, path, entries.shortcuts);
   if (ctx.drags.length || ctx.drops.length) recordPayloads(ctx, record, path, entries.drags, entries.drops);
-  if (ctx.slots.length && ctx.kinds.get(node.kind)?.slot)
+  if (ctx.slots.length && node.kind === ctx.build.slotKind)
     entries.slots.push({ name: (node.props as { name: string }).name, nodeId: node.id, path: path.slice() });
 }
 
@@ -1061,7 +1061,7 @@ function closeNode(ctx: RenderContext, open: OpenNode): UiNode | undefined {
   if (childrenOut.length) record.children = childrenOut;
   const node = record as unknown as UiNode;
   checkNode(ctx, node, id, pointer, open.hasReferences);
-  const name = ctx.kinds.get(kind)?.slot ? (record.props as Record<string, unknown>).name : undefined;
+  const name = kind === ctx.build.slotKind ? (record.props as Record<string, unknown>).name : undefined;
   if (typeof name === "string") ctx.slots.push({ name, nodeId: id, pointer: `${pointer}/props/name` });
   countNode(ctx, open);
   open.into.push(node);
@@ -1174,7 +1174,7 @@ function kindOf(ctx: RenderContext, element: Element, at: string, parentId: stri
     return;
   }
   // An ephemeral surface has no placements to fill a slot with (spec §7.2).
-  if (ctx.ephemeral && ctx.kinds.get(kind)?.slot) {
+  if (ctx.ephemeral && kind === ctx.build.slotKind) {
     fail(ctx, UNKNOWN_COMPONENT, at, `a catalog kind that is not a slot kind: ${kind}`, parentId ?? "root");
     return;
   }

@@ -2235,7 +2235,7 @@
         "docs/host.md :: [`createSession`](#several-replicas), which serialises them through your `ServedStore`'s",
         "docs/spec.md :: **`renderPlacements`.**",
         "README.md :: `renderPlacement()`, `renderPlacements()`, `handleIntent()` and `dependents()`",
-        "README.md :: and `createTransport()`, which applies a host session's",
+        "README.md :: view state, uploads and `createTransport()`",
         ".agents/skills/liveframe-execution/references/architecture.md :: `SurfaceFrame` and `createTransport()`",
         "docs/conformance.md :: when the store has `load`, one answer per request in order",
         "docs/migration-0.5.md :: ## Other changes to check",
