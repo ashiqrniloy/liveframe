@@ -604,7 +604,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - F4: added explicit `30000` test timeouts in `dom-isolation-browser.test.ts` and `dom-element-browser.test.ts`; all 20 tests across `dom-keys-browser`, `dom-isolation-browser` and `dom-element-browser` pass in Chromium, Firefox and WebKit with no `--timeout` override.
     - Check: `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `api-stability` (21/21), `migration-guide` (7/7), `portability` (20/20), `docs-links`, `docs-wording`, `docs-spec-structure`, `dom`, `demo:test` (143/143) and Firefox/WebKit browser runs all pass.
 
-- [ ] Task 10: Analyze architectural impact and dispose of every finding
+- [x] Task 10: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/052-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions. It disposes of Task 3's findings (adapters expose no live snapshot for `shortcuts`; a starter `menuItem` shortcut fails closed) and re-runs Task 3's selection and render A/Bs on a quiet host. The sweep also states, for plan 053, what the isolation mode guarantees between a layout surface and the surfaces in its slots, and what it does not.
     - Performance: the sweep lists the validator, arrival, `checkOffered` and `/dom` mount bench rows before and after.
@@ -629,6 +629,10 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/052-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-10):
+    - Swept all twelve impact areas in `plans/evidence/052-impact-analysis.md`, covering the 59 core and 11 starter register entries (`api-stability.test.ts` 21/21, `migration-guide.test.ts` 7/7), zero modified corpus files (34 added, `corpus.test.ts` pass), the four-laws rejection table, MCP (`cli-mcp.test.ts` 93/93) and demo-host coverage, before/after benchmarks (`validator.bench.ts`, `selection.bench.ts` A/B, `render.bench.ts`, `host.bench.ts` drop 0.84× ≤ 2×, `dom.bench.ts` shadow and 200-item reorder, `starter-content.bench.ts` DOM ×0.64 / ×0.07 React), and the isolation contract for plan 053.
+    - Owner approved the recommended dispositions of F1–F8 on 2026-12-10: F1–F4 executed in Task 9a (`1e876f5`: demo-host `ui.gen.ts` regeneration, `docs/security.md`/`docs/model.md`/`README.md`/`CHANGELOG.md`/`architecture.md` sync, `src/dom/keys.ts` `composedPath()[0]` text-input guard across open shadow boundaries, and explicit `30000` browser test timeouts); F5 (React `<Surface>` live `snapshot()`/`shortcut()` handle) and F6 (starter React `menuItem` shortcut) added to `plans/backlog.md` (P3); F7 (quiet-host 2% A/B and shadow-ratio proofs at host load 11–54) and F8 (starter peer floors) folded into their existing backlog entries.
+    - Whole-plan verification: `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `docs-*`, `portability`, `exports`, `api-stability`, `migration-guide`, `corpus`, `offered`, Plan 052 unit/browser suites in Chromium (86/86), WebKit (including 49/49 plain + 51/51 shadow-mode starter conformance) and Firefox (32/32 + Task 9a 20/20), `bun run demo:test` (143/143), `bun run guide:test` (6.8 s), and `bun run release:gate` (all 4 packages including React-free starter DOM install) all pass. Updated `roadmap.md` §3.
 
 ## Verification (whole plan)
 
@@ -641,8 +645,16 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **Quiet-host 2% A/B and shadow-ratio gates remain inconclusive on the loaded workstation (F7).** Host load stayed 11–54 throughout execution and the Task 10 sweep, so `validator`, `selection`, `render` 2% A/Bs and Chromium production shadow-mode mount/patch ratios (1.10× / 1.05×) are carried to plan 056 Task 6's quiet release run. All CPU/count gates and `checkOffered` drop ratio (0.84×–1.29× ≤ 2×) passed.
+- **No `@scope` isolation mode.** `@scope` reached Baseline Newly available on 2025-12-09 (outside the Baseline 2024 floor) and cannot stop hostile `!important` light-DOM rules, so only `isolation: "shadow"` ships here; plan 053 owns light-DOM nested-surface isolation.
+- **No live `snapshot()`/`shortcut()` on React `<Surface>` (F5).** `DomSurface` and `<lf-surface>` expose both since Task 7, while React `<Surface>` stays unchanged in 0.5.0 and is backlogged (P3).
+- **Starter React `menuItem` shortcut fails closed while open (F6).** React Aria owns `MenuItem`'s HTML `id`, so `usableShortcutTarget` cannot locate `node.domId` in the React starter registry (`@arnilo/liveframe-starter/dom` sets `domId` and works while open); backlogged (P3).
+- **Documented shadow-mode and drag limits.** `rem`, `@font-face`, `dir` and global `--lf-m` registration cross shadow boundaries by design; drag helpers perform no viewport-edge auto-scroll; no cross-surface drag, key sequences, SSR for `/dom` or declarative shadow DOM ship.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **Expose a live snapshot and shortcut handle on React `<Surface>` (P3 — F5):** design an additive `SurfaceHandle` ref or `onShortcuts` callback on `<Surface>` to match `DomSurface` and `<lf-surface>` (`plans/backlog.md`).
+- **Support shortcuts on starter React `menuItem` (P3 — F6):** resolve `MenuItem`'s HTML `id` or ancestor `aria-disabled` check so starter React matches starter DOM while a menu is open (`plans/backlog.md`).
+- **Re-run the full benchmark suite on a quiet host (P1 — F7, folded):** confirm Plan 052's 2% A/B non-regression gates (`validator`, `selection`, `render`) and Chromium production shadow-mode mount/patch ratios in plan 056 Task 6 (`plans/backlog.md`).
+- **Test the starter's peer floors (P3 — F8, folded):** extend `scripts/release/peer-floors.ts` to test `@arnilo/liveframe-starter` at React 19.0.0 / React Aria 1.22.0 and with zero optional peers (`plans/backlog.md`).
+- **Plan 053 (LF-52, nested surfaces):** consume the isolation contract in `plans/evidence/052-impact-analysis.md` — decide outer shortcut bubbling across shadow boundaries, exclude nested shadow hosts from outer focus continuity, and replace `nested_surfaces_are_a_recorded_limitation` in light DOM.

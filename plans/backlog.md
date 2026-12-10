@@ -566,6 +566,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Update (2026-12-03, plan 048 Task 13): [impact analysis](evidence/048-impact-analysis.md) F8. Tasks 2–4 and 9 deferred a quiet-host run of `bench/validator.bench.ts` and `bench/css.bench.ts` to Task 13, which ran three interleaved before/after rounds of the validator, CSS, motion and DOM benches against `f8226cc` at load 7–19. The validator's absolute `agent-home` (1.650 → 1.803 µs/node median) and `bindings: 50 when` gates missed on base and head alike, and `compileValidator`'s reused-catalog row missed its 0.25 ms median in two head runs and one base run. The CSS bench's `browserSwitch.*` maxima rose in two of three head runs, and `starter` read 24.2 ms (density 17.4 ms) against 16.67 ms once at load 15. The quietest head run matched the base (agent-home 6.7 ms, starter 7.1 ms), and `bun run check`'s switch test read 6.5 ms (density 5.0 ms). Plan 049 Task 10 records these rows (its handoff list names them).
 - Update (2026-12-07, plan 050 Task 10): [impact analysis](evidence/050-impact-analysis.md) F9. Plan 050's rows ran at load 7 to 46, so none of its `wall` or `ratio` budgets was proved quietly, and four were left to be set from a qualifying run: `bench/render.bench.ts`'s 3 µs/node rows and `bench/scale.bench.ts`'s cap `render()` budget (32 ms; 19.72 ms CPU after Task 9a), `bench/runner-kit.bench.ts`'s 10 ms and 25 ms, and `quickjs_throughput_scales_with_concurrency`. [Plan 056](056-Phase-7-Part-AQ-Release-0-5-0.md) Task 6 is amended to record each figure for the owner.
 - Update (2026-12-08, plan 051 Task 9): [impact analysis](evidence/051-impact-analysis.md) F5. `bench/resource-scroll.bench.ts` gates checking a 200 × 8 page at 0.5 ms CPU and records scroll latency (from a scroll to the frame that draws the page read). Both were measured only at load 18 to 32: the gate passed at 0.22 to 0.30 ms, and latency was a median of about 140 ms, mostly React Aria redrawing about 60 rows. Plan 056 Task 6's quiet run records the latency; state it from that run, not from these.
+- Update (2026-12-10, plan 052 Task 10): [impact analysis](evidence/052-impact-analysis.md) F7. Host load remained 11–54 across all Plan 052 runs, so the 2% A/B non-regression gates (`bench/validator.bench.ts`, `bench/selection.bench.ts`, `bench/render.bench.ts`) and Chromium production shadow-mode ratio budgets (`bench/dom.bench.ts`, mount ≤ 1.10× and update ≤ 1.05×; observed ×1.03 / ×0.95 at load 14 and ×1.13 / ×1.03 dev at load 35) remain inconclusive. `checkOffered` drop cost passed (`0.84×`–`1.29×` vs `≤ 2×`), and all CPU/count gates passed. Plan 056 Task 6's quiet run settles the remaining wall/ratio budgets.
 
 ## Name the realm mismatch in a compiled validator's `validateTree`
 
@@ -854,6 +855,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/031-Phase-7-Part-R-Release-0-3-0-Isolated-Runner-Conformance-And-Starter.md Task 8, plans/evidence/031-impact-analysis.md F5
 - What: `@arnilo/liveframe-starter` declares peers `react` and `react-dom` `^19.0.0` and `react-aria-components` `^1.22.0`, but `scripts/release/peer-floors.ts` installs floors only for the core's peers and runs the core's suites. Add a floor entry that installs React 19.0.0 and React Aria Components 1.22.0 and runs `packages/starter/src/__tests__/suites.test.ts` and the browser suite (about 100 s per engine).
 - Why: a peer range is a claim; the floor run is what makes it one. Raise the starter's floor to what passes if the run fails.
+- Update (2026-12-10, plan 052 Task 10): [impact analysis](evidence/052-impact-analysis.md) F8. Plan 052 Task 9 made `@arnilo/liveframe-starter`'s React peers (`react`, `react-dom`, `react-aria-components`, `@internationalized/date`) optional via `peerDependenciesMeta` and added `packages/starter/archive-dom-smoke.ts` to `scripts/release/archive-gate.ts` (verifying a zero-optional-peer install of `@arnilo/liveframe-starter/dom`). When adding the starter floor entry to `scripts/release/peer-floors.ts`, include both the React 19.0.0 + React Aria 1.22.0 floor and a no-React DOM-only check.
 
 ## Run the new packages on macOS and Windows
 
@@ -1369,3 +1371,19 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/051-Phase-7-Part-AL-Resource-Handles-View-State-And-Upload.md Task 9b, plans/evidence/051-impact-analysis.md F11
 - What: `bench/ab.ts` copies head's `bench/` into the base worktree, so only `src/` should differ, but a bench that imports `../examples/...` (such as `bench/host.bench.ts`, which reads the demo's `capabilities.json`) reads each side's own copy. Plan 051 Task 9's host A/B compared a 69-line-longer document on head and reported a 10% regression that was mostly input. Copy the documents each bench reads from head too (or every `examples/` file a bench imports), or print a warning naming any non-`bench/` file a bench reads that differs between the two refs.
 - Why: the A/B driver is the evidence behind every performance claim on this never-quiet host; a skewed input makes a code change look slower or faster than it is.
+
+## Expose a live snapshot and shortcut handle on React `<Surface>`
+
+- Section: Renderer (spec §11)
+- Priority: P3
+- Source: plans/052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md Task 3 and Task 10, plans/evidence/052-impact-analysis.md F5
+- What: `DomSurface` and `<lf-surface>` expose `snapshot()` and `shortcut(key, focusedNodeId?)`, so an app using `/dom` or `<lf-surface>` can render a live shortcut sheet and forward chords from outside the surface. `<Surface>` in `@arnilo/liveframe/react` exposes neither a `ref` handle nor an `onShortcuts` callback today, so a React app wanting a live shortcut sheet must drive `@arnilo/liveframe/surface` directly. Design and add an additive `SurfaceHandle` ref (or `onShortcuts` callback) on `<Surface>` that reflects local-state (`when`) changes without forcing extra surface re-renders.
+- Why: keeps React adopters at parity with `/dom` and `<lf-surface>` for shortcut sheets and app-level shortcut forwarding.
+
+## Support shortcuts on starter React `menuItem`
+
+- Section: Starter (spec §13)
+- Priority: P3
+- Source: plans/052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md Task 3 and Task 10, plans/evidence/052-impact-analysis.md F6
+- What: in `packages/starter/src/implementations.tsx`, `<Aria.MenuItem id={node.id}>` uses `id` as the React Aria collection `Key`, so React Aria writes its own generated HTML `id` on the `[role="menuitem"]` element and `usableShortcutTarget` fails closed (`domId` not found). By contrast, `@arnilo/liveframe-starter/dom` sets `el.id = node.domId` on each drawn `menuItem`, so shortcuts work while the menu is open. Investigate whether React Aria exposes a DOM `id` hook or whether `usableShortcutTarget` should check `closest('[aria-disabled="true"]')` so an inner element carrying `domId` still honours the parent item's disabled state.
+- Why: aligns starter React and DOM behaviour when a widget binds a keyboard shortcut to an open menu item.
