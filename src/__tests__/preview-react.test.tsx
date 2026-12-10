@@ -11,6 +11,7 @@ import { validateDesignSystem } from "../index.ts";
 import { launchBrowser } from "./fixtures/browser.ts";
 import designSystem from "./fixtures/proof/certified.design-system.json" with { type: "json" };
 import { catalog, identity, renderer, surfaceProps, tree } from "./fixtures/react-surface.tsx";
+import * as slots from "./fixtures/slot-layout.tsx";
 
 const props = {
   ...surfaceProps,
@@ -32,6 +33,23 @@ test("preview_draws_every_cell_as_sibling_surfaces", () => {
   expect(html.match(/width:768px/g)).toHaveLength(2);
   expect(html.match(/Revision 1/g)).toHaveLength(4);
   expect(html).not.toContain("data-lf-ready");
+});
+
+test("preview_draws_a_layout_widget_s_slot_nodes_as_labelled_empty_boxes", () => {
+  const html = renderToString(
+    <Preview
+      {...props}
+      renderer={{ Surface: slots.Surface }}
+      validator={slots.layoutValidator}
+      result={{ ok: true, value: slots.layoutTree() }}
+    />,
+  );
+  for (const name of slots.SLOTS)
+    expect(
+      html.match(new RegExp(`data-slot="${name}"><span data-lf-slot-label="">${name}</span></div>`, "g")),
+    ).toHaveLength(4);
+  // Only the four cells' own surfaces: a preview nests none.
+  expect(html.match(/data-lf-portal=""/g)).toHaveLength(4);
 });
 
 test("intent_log_lists_every_entry_and_initial_errors_show_fallback", () => {

@@ -187,7 +187,8 @@ const layout = styleDeclarations(tree.root.style ?? {}, catalog);
 Apply `attributes` to the surface root. Its `class` always includes `lf_surface`;
 `lf_container` appears only if the tree contains responsive style values.
 `data-lf-theme` and `data-lf-ds` select `id@version` sheets independently. Surfaces
-must never nest, including surfaces composed by the host. Put this scope
+nest only inside a slot node, through `fill`, with the nested sheets
+([below](#nest-a-surface-in-a-slot)). Put this scope
 container above the rendered tree root: a size query styles descendants, so a
 responsive tree root cannot use itself as its query container.
 

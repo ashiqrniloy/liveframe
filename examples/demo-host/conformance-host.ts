@@ -89,6 +89,8 @@ export const examples: UiTree[] = [
       pagedTable("root/log"),
       // A dialog's content mounts in a portal after the page loads, so server examples leave it empty.
       { id: "root/dialog", kind: "dialog", props: { label: "Dialog", open: false } },
+      // The slot kind: the page's filler draws one marker in it, as a host draws its slotted surfaces.
+      { id: "root/region", kind: "region", props: { name: "main" } },
     ],
   }),
 ];

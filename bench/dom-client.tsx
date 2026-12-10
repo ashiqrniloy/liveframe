@@ -1,9 +1,11 @@
 // Browser half of `dom.bench.ts`: the same trees through `/react` and `/dom`, whose implementations draw the same
 // elements (the parity fixture's generic structure), timed around each synchronous mount and update.
+import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { domImplementations, PROPS_ATTRIBUTE } from "../src/__tests__/fixtures/dom-renderer.ts";
 import { catalog } from "../src/__tests__/fixtures/react-surface.tsx";
+import * as slotted from "../src/__tests__/fixtures/slot-layout.tsx";
 import capabilities from "../src/__tests__/fixtures/widgets/capabilities.json" with { type: "json" };
 import { createDomRenderer, openOverlay, reorderable } from "../src/dom/index.ts";
 import { compileValidator, type UiTree } from "../src/index.ts";
@@ -165,9 +167,94 @@ function reorder(count: number, moves: number, runs: number): number[] {
   return perMove;
 }
 
+type SlotTimings = { readonly layoutMs: number[]; readonly siblingMs: number[] };
+
+/**
+ * Plan 053 Task 4: mounting a layout whose three slots each hold a surface, against the same three surfaces mounted as
+ * siblings. The difference is the layout's own tree; a page without slot nodes does no new work.
+ */
+function slots(adapter: "react" | "dom", runs: number): SlotTimings {
+  const trees = Object.fromEntries(slotted.SLOTS.map((name) => [name, slotted.slottedTree(name)]));
+  const fallback = () => Object.assign(document.createElement("p"), { textContent: "Unavailable" });
+  const layoutMs: number[] = [];
+  const siblingMs: number[] = [];
+  const time = (into: number[], draw: (host: HTMLElement) => () => void) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const started = performance.now();
+    const dispose = draw(host);
+    into.push(performance.now() - started);
+    dispose();
+    host.remove();
+  };
+  const reactSurface = (name: slotted.SlotName) => (
+    <slotted.Surface
+      key={name}
+      tree={trees[name]}
+      validator={slotted.slotValidators[name]}
+      theme={identity}
+      designSystem={identity}
+      fallback={null}
+      onIntent={() => {}}
+    />
+  );
+  const domSurface = (name: slotted.SlotName, host: Element) => {
+    const surface = domSlots.mount(host, {
+      validator: slotted.slotValidators[name],
+      theme: identity,
+      designSystem: identity,
+      onIntent: () => {},
+      fallback,
+    });
+    surface.update(trees[name]);
+    return surface;
+  };
+  for (let run = 0; run < runs; run++) {
+    if (adapter === "react") {
+      const draw = (page: ReactNode) => (host: HTMLElement) => {
+        const root = createRoot(host);
+        flushSync(() => root.render(page));
+        return () => root.unmount();
+      };
+      time(layoutMs, draw(<slotted.Page layout={slotted.layoutTree()} slots={trees} record={() => {}} />));
+      time(siblingMs, draw(<>{slotted.SLOTS.map(reactSurface)}</>));
+    } else {
+      time(layoutMs, (host) => {
+        const nested: { dispose(): void }[] = [];
+        const layout = domSlots.mount(host, {
+          validator: slotted.layoutValidator,
+          theme: identity,
+          designSystem: identity,
+          onIntent: () => {},
+          fallback,
+          fill: ({ name }) => {
+            const holder = document.createElement("div");
+            nested.push(domSurface(name as slotted.SlotName, holder));
+            return holder;
+          },
+        });
+        layout.update(slotted.layoutTree());
+        return () => {
+          for (const surface of nested) surface.dispose();
+          layout.dispose();
+        };
+      });
+      time(siblingMs, (host) => {
+        const surfaces = slotted.SLOTS.map((name) => domSurface(name, host));
+        return () => {
+          for (const surface of surfaces) surface.dispose();
+        };
+      });
+    }
+  }
+  return { layoutMs, siblingMs };
+}
+const domSlots = createDomRenderer({ catalog: slotted.catalog, implementations: slotted.domImplementations });
+
 declare global {
   interface Window {
     domBench: {
+      slots(adapter: "react" | "dom", runs: number): SlotTimings;
       production: boolean;
       measure(adapter: "react" | "dom" | "shadow", manifestJson: string, treesJson: string, runs: number): Timings;
       overlay(manifestJson: string, treeJson: string, runs: number, padding: number): Promise<Timings>;
@@ -183,4 +270,5 @@ window.domBench = {
   overlay: (manifestJson, treeJson, runs, padding) =>
     overlay(JSON.parse(manifestJson), JSON.parse(treeJson), runs, padding),
   reorder,
+  slots,
 };

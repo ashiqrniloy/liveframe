@@ -574,6 +574,16 @@ for (const [i, result] of page.entries()) {
   `quickjsRunner()`, gets every placement the render cache (if any) did not answer as one batch; one without it
   gets a `render` per placement, as before. The host validates each tree itself either way.
 
+### Render a layout page
+
+A page layout can be a widget (spec §5, §11): a placement of a layout package whose tree holds slot nodes. Render
+it like any placement, list its slots with `slotNames(tree, catalog)`, and render the placements you map to each
+slot beside it. The layout names slots only; which placement fills which slot is yours. Draw one slot's placements
+by `(order ?? 0, id)`: a placement's optional `order` is an integer from 0 to 2,147,483,647, and
+`listPlacements` still sorts by id. Replacing the layout is a placement write to a new layout package: the next
+render draws the new arrangement with no deployment, and each slotted placement keeps its stored state. See
+[fill a layout's slots](renderer.md#fill-a-layouts-slots) and `examples/demo-host` (`?layout=page`).
+
 ## Share a render across viewers
 
 Many viewers of one placement often see the same thing: an operator board, a shared dashboard. Put a

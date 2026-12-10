@@ -97,6 +97,7 @@ type _ExplicitIntent =
       readonly bind?: never;
       readonly bindAll?: never;
     };
+
 import type { Handle as _Handle, NodeRef as _NodeRef } from "@arnilo/liveframe";
 
 /**
@@ -527,3 +528,23 @@ export const PagedTable = primitive<{
   };
   readonly focus?: boolean;
 }>("pagedTable");
+
+/**
+ * A place in a layout widget that the host fills with other placements' surfaces.
+ */
+export const Region = primitive<{
+  readonly name: string;
+  readonly variant?: "default";
+  readonly padding?: _Responsive<_Space>;
+  readonly grow?: _Responsive<number>;
+  readonly shrink?: _Responsive<number>;
+  readonly basis?: _Responsive<_Basis>;
+  readonly minWidth?: _Responsive<_Dimension>;
+  readonly maxWidth?: _Responsive<_Dimension>;
+  readonly width?: _Responsive<_Dimension>;
+  readonly when?: _Expr;
+  readonly bind?: {
+    readonly name?: _Expr;
+  };
+  readonly focus?: boolean;
+}>("region");

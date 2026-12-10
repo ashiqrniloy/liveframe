@@ -839,6 +839,46 @@
         "role": "table"
       },
       "defaultVariant": "default"
+    },
+    {
+      "kind": "region",
+      "props": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {},
+      "slot": true,
+      "variants": [
+        "default"
+      ],
+      "slots": [
+        "root"
+      ],
+      "styleProps": [
+        "padding",
+        "grow",
+        "shrink",
+        "basis",
+        "minWidth",
+        "maxWidth",
+        "width"
+      ],
+      "a11y": {
+        "role": "generic"
+      },
+      "description": "A place in a layout widget that the host fills with other placements' surfaces.",
+      "defaultVariant": "default"
     }
   ]
 }

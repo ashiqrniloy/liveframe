@@ -77,6 +77,7 @@ The validated tree separates backend widget execution from trusted browser primi
 | `pack()`, the record formats, the `Store` interface and two reference stores (§7.3–§7.4) | Its storage backend (database, tenancy, encryption), or a reference store |
 | The preview: runners, preview sessions, `<Preview>` and `liveframe preview capture` (§7.5), plus the authoring MCP server `liveframe mcp` (§13) | A preview page that mounts `<Preview>` |
 | A conformance test kit | Approval and placement of widgets |
+| The slot kind flag (§5) and `fill` on both adapters (§11), so a page layout can be a widget | Its layouts, its routes and its shell, and which placement fills which slot |
 
 **Rationale**
 
@@ -105,6 +106,7 @@ The division of responsibilities keeps app authority and trusted implementations
 | **Design system** | Geometry, material and motion values, plus **recipes** that map each primitive's variant, slot and state to styles |
 | **Package** | An installed widget version: its manifest and either compiled code or a template, immutable and identified by a SHA-256 hash (§7.3) |
 | **Placement** | One package version placed in one host slot, with its params. Each placement has its own state |
+| **Layout widget** | A widget whose tree holds nodes of the catalog's slot kind (§5). The host fills each slot node with the surfaces of the placements it maps to the node's name (§11) |
 | **Store** | Where a host keeps packages, placements, state and installed styles across launches (§7.4) |
 | **Scenario** | A named set of fixture inputs a package carries, such as `default`, `empty` or `failed`. Every package has at least one (§7.3) |
 | **Runner** | Where widget code executes. The app's sandbox is one; preview and production use the same runner (§7.5) |
@@ -983,7 +985,7 @@ Everything that changes is a record, and keeping changes across launches means s
 | Record | Holds | Key |
 |---|---|---|
 | Package | §7.3 | `(id, version)` |
-| Placement | `{ id, slot, widget: { id, version, hash? }, params }`; `slot` is the app's own name for where the surface goes; `widget.hash` optionally pins the package content the placement was approved with (the package hash form, `sha256-` and 64 lowercase hex digits) | `id` |
+| Placement | `{ id, slot, widget: { id, version, hash? }, params, order? }`; `slot` is the app's own name for where the surface goes; `widget.hash` optionally pins the package content the placement was approved with (the package hash form, `sha256-` and 64 lowercase hex digits); `order`, an integer from 0 to 2,147,483,647, places it among one slot's placements: a host draws them by `(order ?? 0, id)`, and `listPlacements` still sorts by `id` | `id` |
 | State | The placement's widget state in a host-selected scope | `(placementId, scope)` |
 | Style | An installed theme or design system: `{ kind: "theme" \| "designSystem", id, version, body }` | `(kind, id, version)` |
 
@@ -1132,7 +1134,7 @@ interface Runner {
 
 Publishing a previewed draft stores exactly the package `update()` returned, with the same hash. A draft is not a record. An app that keeps drafts across launches stores the draft's files itself.
 
-**`<Preview>`** (`/preview/react`) is mounted by the app inside its own page, so the draft draws with the app's primitives, CSS and shell. The host passes the selected scenario's result and the session's intent log through its own transport. Draft code never reaches the browser (law 1). A cell's `navigate` goes to `<Preview onNavigate>`, which the host logs; the preview performs no navigation. `<Preview>` draws that tree in every cell of `widths × themes × designSystems`, through a renderer from `createRenderer` (§11) with the app's validator (and optional `limits`, forwarded to each cell's `<Surface>`). Cells are sibling surfaces, never nested, each in a container sized to its width. Width and style changes reuse the tree; selecting another scenario needs a host render.
+**`<Preview>`** (`/preview/react`) is mounted by the app inside its own page, so the draft draws with the app's primitives, CSS and shell. The host passes the selected scenario's result and the session's intent log through its own transport. Draft code never reaches the browser (law 1). A cell's `navigate` goes to `<Preview onNavigate>`, which the host logs; the preview performs no navigation. `<Preview>` draws that tree in every cell of `widths × themes × designSystems`, through a renderer from `createRenderer` (§11) with the app's validator (and optional `limits`, forwarded to each cell's `<Surface>`). Cells are sibling surfaces, never nested, each in a container sized to its width. A layout widget previews like any other: each cell passes a filler that draws a slot node as a box labelled with its name and no surface (§11). Width and style changes reuse the tree; selecting another scenario needs a host render.
 
 `resultScenario` is required: it names the scenario `result` was rendered for, and the component never infers a label. A result labelled `A` is drawn only while `A` is selected, so a first result for `A` never appears as `B`, and the "last good render" map is keyed by `resultScenario` alone. The selected cell is highlighted and reported through `onSelect(cell)`.
 
@@ -1678,7 +1680,7 @@ The renderer re-checks every tree on arrival with the app's compiled validator (
 **Rules**
 
 1. **The renderer never trusts its transport.**
-2. Surfaces never nest.
+2. Surfaces nest only inside a slot node, through `fill`.
 3. Nodes render keyed by `id`, so focus, scroll and local state survive re-renders.
 4. **The surface core is framework-independent.** Everything a renderer does before it draws lives in `@arnilo/liveframe/surface`; `@arnilo/liveframe/react` and `@arnilo/liveframe/dom` only map the core's node contexts to elements.
 
@@ -1875,6 +1877,26 @@ surface.dispose();
 - **The renderer duties are `<Surface>`'s, from the same code.** A `draw` that throws draws `fallback()` at that node only and calls `core.fail(node)`, so the next arrival retries it. Focus continuity (with `tabindex="-1"` on the wrapper, and the focused element and its selection given back after a move blurred it, as React DOM does after a commit), the focus mark, the §6.4 switching sequence and design-system motion live once in framework-free modules (`src/dom/focus.ts`, `src/dom/switching.ts`, `src/dom/motion.ts`) that both adapters call around their own commit. Overlays draw into `node.portal`.
 - **Custom element (`@arnilo/liveframe/dom/element`).** `defineSurfaceElement(renderer, defaults?)` registers a custom element (default tag `lf-surface`, default isolation `"shadow"`) and returns its class; importing the module registers nothing, and a taken or invalid tag throws `RendererError`. Object inputs are properties: `options` (`MountOptions`, plus optional `themes` and `designSystems` lists the attributes pick from) and `tree` (validated and drawn through `update`, or kept until connect); properties set before upgrade are promoted in the constructor. String inputs are attributes: `theme`, `design-system` (`id@version` from the installed list, unknown values ignored and current kept), `transparency` and `isolation` (re-mounts on change). Connecting mounts, disconnecting disposes, and moving re-mounts with local state reset. The element exposes `snapshot()` and `shortcut()`, sets no `innerHTML` and evaluates nothing.
 - Not offered: server rendering or hydration, JSX or templates, and any HTML-string API. The adapter sets no `innerHTML` and evaluates no string; implementations are the app's compiled code.
+
+**Filling slots**
+
+A catalog may declare one slot kind (§5), so a page layout can be a widget whose tree names slots and nothing else. The app fills each slot node with surfaces it draws itself; the library draws no surface of its own inside a slot and holds no transport or session for one (§7.7 rule 1).
+
+```tsx
+<Surface tree={layout.tree} validator={layoutValidator} fill={({ name }) =>
+  placementsIn(name).map((p) => <Surface key={p.id} tree={p.tree} validator={validatorOf(p)} onIntent={post(p.id)} … />)} … />
+const Region = implement(definitions.region, ({ fill, props, slot, style }) =>
+  <div className={slot("root")} style={style}>{fill?.({ name: props.name })}</div>);
+```
+
+- **`fill`.** `<Surface fill>` takes `(slot: { name }) => ReactNode`; `/dom`'s `mount(container, { fill })` takes `(slot: { name }) => Node | null`. Only the catalog's slot kind receives `fill` (React: undefined without a filler; `/dom`: a stable function that answers null without one) and draws what it returns inside the node's box; without a filler the node is an empty box with its style props. A new `fill` redraws only the slot nodes: `/react` reads it through a context, and `/dom`'s `set({ fill })` draws each slot node again with its element. A surface nested in a slot never sees the filler of the surface around it.
+- **Each slotted surface is independent.** The app mounts each nested surface with its own tree, validator and `onIntent`: it validates its own arrivals (law 2), draws its own fallback when one is invalid while the layout and the other slots stay drawn, and raises intents whose origin names its own `surfaceId`. An intent raised inside a slotted surface never reaches the layout's `onIntent`. The layout's tree cannot name a placement, a widget or a param, so it cannot steer what fills a slot (law 4); the app maps a slot node's `name`, which is local to the layout, to its own placements.
+- **Ownership in the browser.** An element belongs to the surface whose wrapper or portal container is its nearest ancestor carrying `data-lf-ds`. Focus continuity takes no snapshot when the focused element belongs to a nested surface, and never picks a nested surface's element as a candidate; the shortcut listener ignores a chord whose target belongs to a nested surface. Each surface keeps its own focus mark, motion and live regions, scoped by its own `domId` prefix.
+- **Server rendering.** `/react` draws the layout and its slotted surfaces in one pass, and hydration keeps them; each nested surface has its own `useId` prefix.
+- **Moving a slot.** A slot node's id is a key-path id. When a new layout tree puts a slot node at another path, the adapters draw it afresh: React remounts the nested surfaces under it, and `/dom` places again what the filler returns (an app that keeps one holder per name moves it). Widget state, which the host stores, survives; renderer-local state of a remounted surface does not.
+- **Styling.** A page that nests surfaces projects the nested sheets (`baseCss(catalog, { nested: true })`, `designSystemCss(system, { …, nested: true })`, §6.4), so no rule of a surface reaches the surfaces in its slots.
+- **Order.** A host draws one slot's placements by `(order ?? 0, id)` (§7.4).
+
 **Rationale**
 
 Recommended, not required: build interactive primitives on a behaviour library such as React Aria, for accessibility.
@@ -2106,7 +2128,7 @@ Paths are relative to `@arnilo/liveframe`; `.` is the root export. The `sdk` row
 
 - Every suite returns `ConformanceCase[]`: `{ name: string; run(): Promise<void>; timeout?: number }`, with timeout in milliseconds. The app registers each case with its own runner's `test(name, fn, timeout)`. The kit imports no test runner or assertion library. A failing case rejects with `ConformanceFailure`, an `Error` whose `rule` names the case, `spec` identifies the enforced section, and `details` holds bounded strings or the library's `LiveframeError[]`.
 - An app needs one import of the kit per environment. The host-API-free suites need no React installation; renderer suites and the page host use the React subpath, or `/conformance/dom` for an app that draws with `/dom`.
-- The renderer cases are defined once and run against either adapter; `/conformance/react` and `/conformance/dom` differ only in how they mount. `/dom` has no server rendering, so `domRendererBrowserSuite()` runs `rendererSuite()`'s structural cases (registry, surface attributes, root slot classes and styles, invalid arrival, references, failed binding) on the app's page, under the same names, followed by `rendererBrowserSuite()`'s cases without hydration.
+- The renderer cases are defined once and run against either adapter; `/conformance/react` and `/conformance/dom` differ only in how they mount. `/dom` has no server rendering, so `domRendererBrowserSuite()` runs `rendererSuite()`'s structural cases (registry, surface attributes, root slot classes and styles, invalid arrival, references, failed binding) on the app's page, under the same names, followed by `rendererBrowserSuite()`'s cases without hydration. For a catalog with a slot kind, both suites add the structural case `slot_nodes_draw_what_fill_returns`: the suite's renderer passes a filler that draws one empty `span` carrying `data-lf-fill` with the slot's name, each slot node of each example must draw it exactly once, and the case fails when no example holds a slot node.
 - Both browser suites run the overlay lifecycle cases (`overlay_keeps_surface_scope`, `overlay_exit_finishes_before_unmount`, `open_overlay_locks_scroll_and_makes_background_inert`, `announcement_is_spoken_once_in_order`, `overlay_responsive_values_follow_the_surface`) on each declared overlay kind. The announcement case fails an overlay that inerts or `aria-hidden`s the surface's live regions; the responsive case checks that the portal stays a fixed, viewport-sized box, is no query container, and names the breakpoints the wrapper reaches. A dialog built on `openOverlay` and no behaviour library passes them in both adapters (`helper_dialog_passes_the_overlay_conformance_cases_in_react` and `…_in_dom`).
 - Both browser suites run `bulk_action_sends_the_selection` when the catalog declares a selection carry: a primitive raises a selection and a bulk action sends it once, complete and offered. When a manifest action takes both a collection handle and a selection, they also run `select_all_over_a_handle_sends_one_small_selection` on the `selection` fixture, with pages answered from the `resources` fixture: the action carries the handle a drawn primitive holds and an `exclude` selection, never a row (LF-37).
 - Both browser suites run four shortcut cases on the app's `shortcuts` fixture (`{ tree, focus, input, conflict }`): `shortcut_dispatches` (a `mod` chord pressed with focus in the surface raises its node's event once, offered), `shortcut_scope` (a `"node"` chord wins only while its node holds focus), `shortcut_conflict_is_reported` (two rendered gated holders: the first raises and `shortcut-conflict` names both) and `shortcut_does_not_fire_in_a_text_input_without_a_modifier` (and does with `mod`, and does outside the input). The fixture's buttons carry their `domId`.

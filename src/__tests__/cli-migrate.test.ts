@@ -137,6 +137,21 @@ test("migrate_with_no_registered_migration_exits_0", async () => {
   expect(await snapshot(dir)).toEqual(before);
 });
 
+test("migrate_reports_nothing_to_do_for_placements_with_and_without_order", async () => {
+  // `order` is optional (plan 053 Task 4): a 0.4.1 placement and an ordered one both stay as they are.
+  const dir = await store();
+  await fileStore(dir).putPlacement({
+    id: "side",
+    slot: "main",
+    widget: { id: "w", version: "1.0.0" },
+    params: {},
+    order: 2,
+  });
+  const before = await snapshot(dir);
+  expect(await cli(dir, "--to", "0.5.0", "--write")).toEqual({ out: "nothing to migrate\n", code: 0 });
+  expect(await snapshot(dir)).toEqual(before);
+});
+
 test("migrate_usage_errors_exit_2", async () => {
   const dir = await store();
   for (const args of [

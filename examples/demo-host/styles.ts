@@ -7,12 +7,16 @@ function valid<T>(result: { ok: true; value: T } | { ok: false; errors: unknown 
   return result.value;
 }
 
-/** The sheets the pages load, in order. Each theme and design system scopes itself to the surface that names it. */
+/**
+ * The sheets the pages load, in order. Each theme and design system scopes itself to the surface that names it. A layout
+ * page nests surfaces in slots, so the base and design-system sheets are the nested projection (spec §6.4): no rule of
+ * one surface reaches a surface drawn in its slots.
+ */
 export const sheets: Record<string, string> = {
-  "/styles/base.css": valid(baseCss(catalog)),
+  "/styles/base.css": valid(baseCss(catalog, { nested: true })),
   "/styles/primitives.css": primitiveCss,
   "/styles/theme.css": themes.map((theme) => valid(themeCss(theme, catalog))).join("\n"),
   "/styles/design-system.css": designSystems
-    .map((system) => valid(designSystemCss(system, { catalog, registry: {} })))
+    .map((system) => valid(designSystemCss(system, { catalog, registry: {}, nested: true })))
     .join("\n"),
 };

@@ -218,7 +218,8 @@ no-transition sequence without re-rendering any widget.
 Responsive trees add `lf_container` to the wrapper only; the portal never takes
 it (see [overlays](#overlay-responsive-values-follow-the-surface)). Node slots and
 parents of responsive nodes do not gain container classes. Mount multiple surfaces
-as siblings; surfaces must not nest.
+as siblings; a surface nests in another only inside a slot node, through `fill`
+([fill a layout's slots](#fill-a-layouts-slots)).
 
 Use `wrapperProps` and `portalProps` to fit the two containers into your host:
 
@@ -232,6 +233,51 @@ Each prop accepts only `className` and React `style`. Host classes append to the
 library classes; inline styles apply to that container. Other fields are ignored,
 so scope attributes and `data-lf-portal` remain the library's. These are trusted
 host props; widget trees cannot supply them.
+
+## Fill a layout's slots
+
+A catalog may declare one slot kind (`"slot": true`, spec §5), so a page layout can
+be an ordinary widget: its tree names slots and nothing else. Give the slot kind an
+implementation that draws `fill`, and give the layout's `<Surface>` a `fill` that
+returns your own surfaces for a slot's name:
+
+```tsx
+const Region = implement(definitions.region, ({ fill, props, slot, style }) => (
+  <div className={slot("root")} style={style}>{fill?.({ name: props.name })}</div>
+));
+
+<Surface {...surfaceProps} tree={layout.tree} validator={validatorFor(layout.manifest)}
+  onIntent={post(layout.id)}
+  fill={({ name }) => placementsIn(`home.${name}`).map((p) => (
+    <Surface key={p.id} {...surfaceProps} tree={p.tree} validator={validatorFor(p.manifest)} onIntent={post(p.id)} />
+  ))} />
+```
+
+- Only the slot kind receives `fill`. Without one, a slot node is an empty box with
+  its style props; `<Preview>` labels it with its name.
+- Each nested `<Surface>` is yours and independent: its own tree, validator,
+  `onIntent` and fallback. An invalid slotted tree draws that surface's fallback
+  only; an intent raised inside it never reaches the layout's `onIntent`, and its
+  origin names the slotted surface. A nested surface never sees the outer `fill`.
+- A slot node's `name` is local to the layout. Map it to your own placements (the
+  demo maps `main` to the placements whose slot is `home.main`) and draw one slot's
+  placements by `(order ?? 0, id)`.
+- Focus continuity and shortcuts stay within each surface: the layout never takes
+  focus into, or hears a chord from, a surface in its slots.
+- Server rendering draws the layout and its slotted surfaces in one pass, and
+  hydration keeps them.
+- **What a move costs.** A slot node's id is its key path. A new layout that puts a
+  slot node elsewhere remounts the surfaces under it: widget state, which your host
+  stores, survives; renderer-local state (local state, focus, scroll) does not.
+- Project the nested sheets on a page that nests surfaces:
+  `baseCss(catalog, { nested: true })` and
+  `designSystemCss(system, { catalog, registry, nested: true })`
+  ([styling](styling.md#nest-a-surface-in-a-slot)).
+
+With `/dom`, pass `fill: ({ name }) => Node | null` to `mount`. Keep one holder
+element per name and mount the slot's surfaces into it once: `draw` calls the
+filler again whenever it draws the slot node, and `set({ fill })` draws only the
+slot nodes again.
 
 ## Draw two catalog majors on one page
 

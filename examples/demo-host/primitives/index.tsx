@@ -125,6 +125,12 @@ export const implementations = [
   bind<Layout>("box", layout),
   bind<Layout>("stack", layout),
   bind<Layout>("inline", layout),
+  // The slot kind: a box that draws what the host's filler returns for its name, usually other placements' surfaces.
+  bind<{ name: string }>("region", ({ props, slot, style, fill }) => (
+    <div className={slot("root")} style={style} data-region={props.name}>
+      {fill?.({ name: props.name })}
+    </div>
+  )),
   bind<{ text: string }>("text", ({ props, slot, style }) => (
     <span className={slot("root")} style={style}>
       {props.text}

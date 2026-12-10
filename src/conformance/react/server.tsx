@@ -6,7 +6,7 @@ import { binding } from "../../react/implement.ts";
 import { createRenderer, type Implementation, type ImplementationProps, implement } from "../../react/index.ts";
 import type { ResourceFetcher, SurfaceEvent } from "../../surface/index.ts";
 import { type ConformanceCase, check } from "../case.ts";
-import type { DrawCall } from "../renderer/page.ts";
+import { type DrawCall, FILL_ATTRIBUTE } from "../renderer/page.ts";
 import { type StructureRenderer, structureCases, structureSuiteCases } from "../renderer/structure.ts";
 
 type Identity = { readonly id: string; readonly version: string };
@@ -78,6 +78,7 @@ export function rendererSuite(
             designSystem={designSystem}
             fallback={fallback}
             onIntent={() => {}}
+            fill={({ name }) => <span {...{ [FILL_ATTRIBUTE]: name }} />}
             {...(observe ? { onEvent: (event: SurfaceEvent) => void events.push(event) } : {})}
           />,
         );

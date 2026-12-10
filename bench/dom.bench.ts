@@ -144,6 +144,20 @@ try {
       );
       metric(`dom.${name}.reorder.items200.moveMs`, moveMs);
       console.log(`${name}, reorder of 200 items: ${moveMs.toFixed(4)} ms per move`);
+      // A layout with three slots against the same three surfaces as siblings (plan 053 Task 4): the difference is the
+      // layout's own tree. Recorded, not gated.
+      const slotLine: string[] = [];
+      for (const adapter of ["react", "dom"] as const) {
+        await page.evaluate(([adapter, runs]) => window.domBench.slots(adapter, runs), [adapter, 3] as const);
+        const { layoutMs, siblingMs } = await page.evaluate(([adapter, runs]) => window.domBench.slots(adapter, runs), [
+          adapter,
+          MOUNT_RUNS,
+        ] as const);
+        metric(`dom.${name}.slots.${adapter}.layoutMs`, median(layoutMs));
+        metric(`dom.${name}.slots.${adapter}.siblingMs`, median(siblingMs));
+        slotLine.push(`${adapter} layout ${median(layoutMs).toFixed(3)} vs siblings ${median(siblingMs).toFixed(3)}`);
+      }
+      console.log(`${name}, three-slot page mount ms: ${slotLine.join("; ")}`);
     } finally {
       await browser.close();
     }

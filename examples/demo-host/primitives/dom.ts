@@ -59,6 +59,14 @@ export const domImplementations = [
   bind<Layout>("box", layout),
   bind<Layout>("stack", layout),
   bind<Layout>("inline", layout),
+  bind<{ name: string }>("region", (node, element) => {
+    const el = (element as HTMLElement | undefined) ?? document.createElement("div");
+    styled(el, node);
+    el.setAttribute("data-region", node.props.name);
+    const content = node.fill?.({ name: node.props.name });
+    place(el, content ? [content] : []);
+    return el;
+  }),
   bind<{ text: string }>("text", (node, element) => {
     const el = (element as HTMLElement | undefined) ?? document.createElement("span");
     styled(el, node);

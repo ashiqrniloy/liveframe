@@ -24,6 +24,7 @@ import {
   type DrawCall,
   conformanceFetcher,
   conformanceUploader,
+  FILL_ATTRIBUTE,
   type PageSettings,
   type Styles,
   type SuiteOptions,
@@ -178,6 +179,12 @@ export function domConformancePage(options: DomPageOptions) {
       ...(host ? { themes: options.themes, designSystems: options.designSystems, sheets } : {}),
       fallback: options.fallback,
       invalid,
+      // The structural cases read one marker per slot node (spec §13).
+      fill: ({ name }) => {
+        const marker = document.createElement("span");
+        marker.setAttribute(FILL_ATTRIBUTE, name);
+        return marker;
+      },
       onIntent: (intent, origin) => {
         recorded.push({ intent, origin });
         if (settings.hold) return new Promise<void>((resolve) => held.push(resolve));

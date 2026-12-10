@@ -41,6 +41,8 @@ export type PreviewProps = {
 type SurfaceProps = ComponentProps<ReturnType<typeof createRenderer>["Surface"]>;
 const identity = ({ id, version }: Identity) => `${id}@${version}`;
 const noErrors = [] as const;
+/** A slot node draws as a box labelled with its name: a preview fills no slot (spec §7.3, §11). */
+const slotLabel = ({ name }: { readonly name: string }) => <span data-lf-slot-label="">{name}</span>;
 /** The axis entry equal to `found`, else the first entry, as an absent URL value does. */
 const match = <T extends string | number>(values: readonly [T, ...T[]], found: string | null): T =>
   values.find((value) => String(value) === found) ?? values[0];
@@ -190,6 +192,7 @@ export function Preview({
                         onIntent={onIntent}
                         {...hooks}
                         diagnostics={errors}
+                        fill={slotLabel}
                       />
                     ) : (
                       fallback

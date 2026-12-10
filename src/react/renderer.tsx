@@ -50,7 +50,8 @@ import {
   refusedCore,
   resolveDensity,
 } from "../surface/registry.ts";
-import { binding, type Implementation, type Item } from "./implement.ts";
+import { slotKindOf } from "../validate/slots.ts";
+import { binding, type Fill, type Implementation, type Item } from "./implement.ts";
 
 type HostProps = { readonly className?: string; readonly style?: CSSProperties };
 
@@ -106,6 +107,11 @@ type SurfaceProps = {
   readonly viewState?: ViewState;
   /** Called with the whole next map after each accepted view-state write; the app decides when to save it. */
   readonly onViewState?: (next: ViewState, change: { readonly nodeId: string }) => unknown;
+  /**
+   * Fills the catalog's slot nodes (spec §11): called by the slot kind's implementation with the node's `name`. The
+   * app returns its own nested `<Surface>`s, each with its own tree, validator and `onIntent`; the library draws none.
+   */
+  readonly fill?: Fill;
 };
 
 /**
@@ -121,6 +127,11 @@ const DiagnosedContext = createContext<ReadonlySet<string>>(new Set());
  * read it, so its arrival after hydration redraws those nodes and nothing else (spec §11).
  */
 const PortalContext = createContext<HTMLElement | undefined>(undefined);
+/**
+ * The surface's filler. Only slot nodes read it, so a new filler redraws those nodes and nothing else. Every surface
+ * provides its own value, so a surface nested in a slot never sees the filler of the surface around it.
+ */
+const FillContext = createContext<Fill | undefined>(undefined);
 
 /** Rendered only by a failed node, so only failed nodes subscribe to the fallback. */
 function NodeFallback() {
@@ -170,6 +181,14 @@ function Node({ item, implementation }: { item: Item; implementation: Implementa
 function PortalNode({ item, implementation }: { item: Item; implementation: Implementation }) {
   const { Component } = implementation[binding];
   return <Component {...item} portal={useContext(PortalContext)} />;
+}
+
+/** A node of the catalog's slot kind: its implementation receives the surface's filler. */
+function SlotNode({ item, implementation }: { item: Item; implementation: Implementation }) {
+  const { Component, portal } = implementation[binding];
+  const fill = useContext(FillContext);
+  const container = useContext(PortalContext);
+  return portal ? <Component {...item} fill={fill} portal={container} /> : <Component {...item} fill={fill} />;
 }
 
 /**
@@ -266,13 +285,15 @@ type Elements = {
   registry: ReadonlyMap<string, Implementation>;
   items: WeakMap<NodeContext, Item>;
   diagnosed: boolean;
+  /** The catalog's slot kind, if it declares one. */
+  slotKind: string | undefined;
 };
 
 /** The implementation's props and the cached element for one core context, built once per context. */
 function item(state: Elements, context: NodeContext): Item {
   const cached = state.items.get(context);
   if (cached) return cached;
-  const { core, registry, items: cache, diagnosed } = state;
+  const { core, registry, items: cache, diagnosed, slotKind } = state;
   const implementation = registry.get(context.kind);
   if (!implementation) throw new Error(`Missing implementation: ${context.kind}`);
   const items = context.items.map((child) => item(state, child));
@@ -297,7 +318,7 @@ function item(state: Elements, context: NodeContext): Item {
     items,
     render: () => element,
   };
-  const Draw = implementation[binding].portal ? PortalNode : Node;
+  const Draw = context.kind === slotKind ? SlotNode : implementation[binding].portal ? PortalNode : Node;
   const drawn = <Draw item={result} implementation={implementation} />;
   // A node whose bindings failed draws the node fallback, as an implementation that throws does.
   const body = context.fault ? <NodeFallback /> : diagnosed ? <Diagnosed id={context.id}>{drawn}</Diagnosed> : drawn;
@@ -355,6 +376,7 @@ export function createRenderer(
     uploads,
     viewState,
     onViewState,
+    fill,
     wrapperProps,
     portalProps,
     transparency,
@@ -432,7 +454,13 @@ export function createRenderer(
             },
           })
         : refusedCore(refusal(compiled), current);
-      return { validator: compiled, catalog: found?.catalog, core, registry: found?.registry ?? NO_REGISTRY };
+      return {
+        validator: compiled,
+        catalog: found?.catalog,
+        core,
+        registry: found?.registry ?? NO_REGISTRY,
+        slotKind: found ? slotKindOf(found.catalog) : undefined,
+      };
     };
     // A new validator starts a new core: node reuse and local state never cross validators.
     const [held, setHeld] = useState(() => make(validator));
@@ -441,7 +469,7 @@ export function createRenderer(
       current = make(validator);
       setHeld(current);
     }
-    const { catalog, core, registry } = current;
+    const { catalog, core, registry, slotKind } = current;
     const resolvedDensity = resolveDensity(catalog, density);
     useLayoutEffect(() => core.attach(), [core]);
     // A new map from the app is read once committed; the core reads the first one when it is made.
@@ -513,8 +541,9 @@ export function createRenderer(
     // biome-ignore lint/correctness/useExhaustiveDependencies: The inputs are keys, not read.
     const items = useMemo(() => new WeakMap<NodeContext, Item>(), [core, diagnosed]);
     const root = useMemo(
-      () => (drawTree && snapshot.root ? item({ core, registry, items, diagnosed }, snapshot.root).render() : null),
-      [drawTree, snapshot.root, core, registry, items, diagnosed],
+      () =>
+        drawTree && snapshot.root ? item({ core, registry, items, diagnosed, slotKind }, snapshot.root).render() : null,
+      [drawTree, snapshot.root, core, registry, items, diagnosed, slotKind],
     );
     useFocusMark(
       drawTree,
@@ -538,39 +567,41 @@ export function createRenderer(
       <FallbackContext value={fallback}>
         <DiagnosedContext value={flagged}>
           <PortalContext value={portal ?? undefined}>
-            <div
-              {...mergeHostProps(scope, wrapperProps)}
-              ref={wrapper}
-              tabIndex={focusContinuity ? -1 : undefined}
-              data-lf-stale={stale ? "" : undefined}
-              aria-busy={stale ? true : undefined}
-            >
-              {!drawTree ? null : snapshot.valid || stale ? (
-                <Motion
-                  key={snapshot.tree?.surfaceId}
-                  root={snapshot.root}
-                  identity={`${appliedScope.designSystem.id}@${appliedScope.designSystem.version}`}
-                  switching={requestedScope !== appliedScope}
-                  scope={() => [wrapper.current, portal]}
-                >
-                  {focusContinuity ? (
-                    <FocusContinuity scope={() => [wrapper.current, portal]} wrapper={() => wrapper.current}>
-                      {root}
-                    </FocusContinuity>
-                  ) : (
-                    root
-                  )}
-                </Motion>
-              ) : (
-                fallback
-              )}
-            </div>
-            {/* The portal is never a query container: its content reads `data-lf-bp` instead (spec §6.4). */}
-            <div
-              {...mergeHostProps({ ...scope, class: "lf_surface" }, portalProps)}
-              data-lf-portal=""
-              ref={setPortal}
-            />
+            <FillContext value={fill}>
+              <div
+                {...mergeHostProps(scope, wrapperProps)}
+                ref={wrapper}
+                tabIndex={focusContinuity ? -1 : undefined}
+                data-lf-stale={stale ? "" : undefined}
+                aria-busy={stale ? true : undefined}
+              >
+                {!drawTree ? null : snapshot.valid || stale ? (
+                  <Motion
+                    key={snapshot.tree?.surfaceId}
+                    root={snapshot.root}
+                    identity={`${appliedScope.designSystem.id}@${appliedScope.designSystem.version}`}
+                    switching={requestedScope !== appliedScope}
+                    scope={() => [wrapper.current, portal]}
+                  >
+                    {focusContinuity ? (
+                      <FocusContinuity scope={() => [wrapper.current, portal]} wrapper={() => wrapper.current}>
+                        {root}
+                      </FocusContinuity>
+                    ) : (
+                      root
+                    )}
+                  </Motion>
+                ) : (
+                  fallback
+                )}
+              </div>
+              {/* The portal is never a query container: its content reads `data-lf-bp` instead (spec §6.4). */}
+              <div
+                {...mergeHostProps({ ...scope, class: "lf_surface" }, portalProps)}
+                data-lf-portal=""
+                ref={setPortal}
+              />
+            </FillContext>
           </PortalContext>
         </DiagnosedContext>
       </FallbackContext>

@@ -1,5 +1,5 @@
 import type { Result } from "../errors.ts";
-import { bool, type Infer, obj, str } from "../schema.ts";
+import { bool, type Infer, int, obj, str } from "../schema.ts";
 import { checkFormat } from "./check.ts";
 import { validateJson } from "./json.ts";
 import { type Json, treeSchema } from "./tree.ts";
@@ -8,7 +8,12 @@ const name = str({ maxLength: 128, pattern: "^.+$" });
 const id = str({ maxLength: 128, pattern: "^[a-z][a-zA-Z0-9.-]*$" });
 /** The package hash form (`src/formats/package.ts`); a pin names the content a placement approved. */
 const hash = str({ maxLength: 71, pattern: "^sha256-[0-9a-f]{64}$" });
-const placementFields = obj({ id: name, slot: name, widget: obj({ id, version: name }, { hash }), params: bool() });
+/** Where a placement sits among its slot's placements: a host draws them by `(order ?? 0, id)` (spec §7.4). */
+const order = int({ minimum: 0, maximum: 2147483647 });
+const placementFields = obj(
+  { id: name, slot: name, widget: obj({ id, version: name }, { hash }), params: bool() },
+  { order },
+);
 export type Placement = Omit<Infer<typeof placementFields>, "params"> & { readonly params: Json };
 const styleFields = obj({
   kind: str({ maxLength: 12, enum: ["theme", "designSystem"] }),

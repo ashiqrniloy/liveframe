@@ -1,5 +1,5 @@
 import type { Intent, IntentOrigin, Manifest, UiTree } from "@arnilo/liveframe";
-import { createRenderer } from "@arnilo/liveframe/react";
+import { createRenderer, type Fill } from "@arnilo/liveframe/react";
 import type { ResourceFetcher } from "@arnilo/liveframe/surface";
 import { catalog, designSystem, theme, validatorFor } from "./app.ts";
 import { implementations } from "./primitives/index.tsx";
@@ -27,12 +27,15 @@ export function DemoSurface({
   manifest,
   onIntent,
   onNavigate,
+  fill,
 }: {
   tree: UiTree;
   manifest: Manifest;
   onIntent: (intent: Intent, origin: IntentOrigin) => void;
   /** The app's router: a widget's `navigate` arrives here, checked against `capabilities.navigation`, never as an intent. */
   onNavigate?: (to: string) => void;
+  /** For a layout widget: the surfaces to draw in each of its slot nodes, by the node's name. */
+  fill?: Fill;
 }) {
   return (
     <Surface
@@ -43,6 +46,7 @@ export function DemoSurface({
       onIntent={onIntent}
       resources={fetchPage}
       {...(onNavigate ? { onNavigate } : {})}
+      {...(fill ? { fill } : {})}
       fallback={fallback}
     />
   );

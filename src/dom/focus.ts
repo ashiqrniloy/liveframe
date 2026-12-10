@@ -20,6 +20,20 @@ export function rootOf(scope: FocusScope): Document | ShadowRoot | undefined {
 }
 
 /**
+ * Whether `element` belongs to this surface and not to a surface nested in one of its slots (spec §11): walking out,
+ * through any shadow root, it meets one of `scope` before another surface's wrapper or portal (`data-lf-ds`).
+ */
+export function owned(element: Element, scope: FocusScope): boolean {
+  for (let node: Element | null = element; node; ) {
+    if (scope.includes(node)) return true;
+    if (node.hasAttribute("data-lf-ds")) return false;
+    const root: Node = node.getRootNode();
+    node = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  return false;
+}
+
+/**
  * Sequential focus navigation order (HTML, "tabindex processing"): the elements a Tab key may reach.
  * The snapshot only collects what matches inside the surface; whether a candidate is reachable
  * (not disabled, inert, hidden or unrendered) is checked after the update, on the rare path where
@@ -73,9 +87,12 @@ export function focusSnapshot(
 ): FocusSnapshot | null {
   const root = rootOf(scope);
   if (!root || !isHTMLElement(focused)) return null;
-  if (!scope.some((element) => element?.contains(focused))) return null;
+  // Focus inside a surface nested in a slot is that surface's to keep, and its elements are never candidates here.
+  if (!owned(focused, scope)) return null;
   // The wrapper precedes the portal container, so concatenation keeps document order.
-  const order = scope.flatMap((root) => [...(root?.querySelectorAll<HTMLElement>(tabbableSelector) ?? [])]);
+  const order = scope.flatMap((root) =>
+    [...(root?.querySelectorAll<HTMLElement>(tabbableSelector) ?? [])].filter((element) => owned(element, scope)),
+  );
   const after: HTMLElement[] = [];
   const before: HTMLElement[] = [];
   for (const element of order) {

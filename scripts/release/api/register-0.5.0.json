@@ -19,17 +19,17 @@
     "subpath": "./store",
     "name": "Placement",
     "change": "widened",
-    "reason": "`widget` accepts an optional `hash` that pins the package content; `loadPlacement` refuses a stored package whose `hash` differs as `hash-mismatch` at `/widget/hash` (LF-19).",
+    "reason": "`widget` accepts an optional `hash` that pins the package content; `loadPlacement` refuses a stored package whose `hash` differs as `hash-mismatch` at `/widget/hash` (LF-19). Optional `order`, an integer from 0 to 2,147,483,647: a host draws one slot's placements by `(order ?? 0, id)`, and `listPlacements` still sorts by id (LF-52).",
     "hostAction": "To pin, set `widget.hash` to the approved package's `hash`; a custom store must keep the field (`storeSuite`).",
-    "task": "043 T5"
+    "task": "043 T5, 053 T4"
   },
   {
     "subpath": "./schemas/*",
     "name": "placement.json",
     "change": "widened",
-    "reason": "`widget` accepts an optional `hash` in the package hash form (LF-19).",
+    "reason": "`widget` accepts an optional `hash` in the package hash form (LF-19). Optional `order`, an integer from 0 to 2,147,483,647 (LF-52).",
     "hostAction": "None.",
-    "task": "043 T5"
+    "task": "043 T5, 053 T4"
   },
   {
     "subpath": "./host",
@@ -267,9 +267,9 @@
     "subpath": "./react",
     "name": "createRenderer",
     "change": "changed",
-    "reason": "Behavior: a `<Surface>` without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23). In a `<Surface>`, a host emit made while another is in flight (from the call to `onIntent` until the promise it returned settles) is held, in order, and sent once that one settles, with the tree accepted by then: its `revision`, and the held `intentId` and `confirmed`, only when the same node still offers an equal intent for the same event. Otherwise it is dropped with `emit-dropped`. An `onIntent` that returns no promise is unaffected (LF-42). `<Surface>` also accepts optional `density` naming a declared entry in `vocabulary.densities`, setting `data-lf-density` on wrapper and portal (omitted for the default) and throwing `RendererError` for an undeclared name (LF-45). `<Surface>` accepts optional `resources`, the app's page fetcher for handle props, and `pageBytes`; every page is validated against the resource's `row` before an implementation sees it, and server rendering fetches nothing (LF-37). `<Surface>` accepts optional `viewState` and `onViewState`; a new `viewState` map is read once committed (LF-44). `<Surface>` accepts optional `uploads`, the app's uploader, which receives a `Blob` (LF-49).",
+    "reason": "Behavior: a `<Surface>` without `confirm` does not emit a confirm-required action and reports `emit-rejected` (`no-confirm`); origins carry an `intentId` from `crypto.getRandomValues`, and an approved one `confirmed: true` (LF-22, LF-23). In a `<Surface>`, a host emit made while another is in flight (from the call to `onIntent` until the promise it returned settles) is held, in order, and sent once that one settles, with the tree accepted by then: its `revision`, and the held `intentId` and `confirmed`, only when the same node still offers an equal intent for the same event. Otherwise it is dropped with `emit-dropped`. An `onIntent` that returns no promise is unaffected (LF-42). `<Surface>` also accepts optional `density` naming a declared entry in `vocabulary.densities`, setting `data-lf-density` on wrapper and portal (omitted for the default) and throwing `RendererError` for an undeclared name (LF-45). `<Surface>` accepts optional `resources`, the app's page fetcher for handle props, and `pageBytes`; every page is validated against the resource's `row` before an implementation sees it, and server rendering fetches nothing (LF-37). `<Surface>` accepts optional `viewState` and `onViewState`; a new `viewState` map is read once committed (LF-44). `<Surface>` accepts optional `uploads`, the app's uploader, which receives a `Blob` (LF-49). `<Surface>` takes optional `fill(slot: { name })`, passed to the slot kind's implementation; a new `fill` redraws only slot nodes. Focus continuity takes no snapshot of, and picks no candidate from, a surface nested in a slot, and the shortcut listener ignores a chord whose target belongs to one (LF-52).",
     "hostAction": "Pass `confirm` to every surface whose capabilities hold an action with `confirm: true`.",
-    "task": "044 T3, 044 T8, 048 T4, 051 T4, 051 T5, 051 T6",
+    "task": "044 T3, 044 T8, 048 T4, 051 T4, 051 T5, 051 T6, 053 T4",
     "migration": "A confirm-required action needs `confirm`",
     "behavior": {
       "file": "src/__tests__/react-browser.test.tsx",
@@ -730,14 +730,22 @@
     "subpath": "./react",
     "name": "ImplementationProps",
     "change": "changed",
-    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39). Adds `announce(message, options?)`, which queues 1 to 256 code points for the surface's polite or assertive live region; never an intent (LF-50). Adds `resource(prop)`, the validated reader for a handle prop, typed to the definition's handle props; no read raises an intent (LF-37). Adds `view`, typed from the definition's `viewState` (LF-44). Adds `upload(file, { resource })`, which hands a `Blob` to the app's uploader and resolves a handle of that file resource; `emit` takes a `Handle<\"file\">` for a `{ handle: \"file\" }` event (LF-49). Adds `keys`, the node's shortcuts (LF-46). Adds `drag` and `drop`, as `NodeContext` (LF-47).",
+    "reason": "Drops `portal`: only an implementation declared with `implement(definition, Component, { portal: true })` receives it, typed by `PortalProps`. `Item`, a collection child's context, carries no `portal` either. A hydrating `<Surface>` draws each implementation once and, after mount, draws again only the declared ones, with `portal` set (LF-39). Adds `announce(message, options?)`, which queues 1 to 256 code points for the surface's polite or assertive live region; never an intent (LF-50). Adds `resource(prop)`, the validated reader for a handle prop, typed to the definition's handle props; no read raises an intent (LF-37). Adds `view`, typed from the definition's `viewState` (LF-44). Adds `upload(file, { resource })`, which hands a `Blob` to the app's uploader and resolves a handle of that file resource; `emit` takes a `Handle<\"file\">` for a `{ handle: \"file\" }` event (LF-49). Adds `keys`, the node's shortcuts (LF-46). Adds `drag` and `drop`, as `NodeContext` (LF-47). Adds optional `fill`, given only to the catalog's slot kind: the surface's filler, which draws what the app returns for a slot node's name (LF-52).",
     "hostAction": "Pass `{ portal: true }` as `implement`'s third argument for every implementation that reads `portal`, and type a separately declared component's props as `PortalProps`; drop `portal` from every other implementation.",
-    "task": "046 T8, 048 T11, 051 T4, 051 T5, 051 T6, 052 T3, 052 T4",
+    "task": "046 T8, 048 T11, 051 T4, 051 T5, 051 T6, 052 T3, 052 T4, 053 T4",
     "migration": "implement: declare portal use",
     "behavior": {
       "file": "src/__tests__/react-browser.test.tsx",
       "test": "hydration_draws_each_implementation_once"
     }
+  },
+  {
+    "subpath": "./react",
+    "name": "Fill",
+    "change": "added",
+    "reason": "The type of `<Surface fill>`: `(slot: { readonly name: string }) => ReactNode`, the app's surfaces for a slot node's name (LF-52).",
+    "hostAction": "None.",
+    "task": "053 T4"
   },
   {
     "subpath": "./react",
@@ -953,9 +961,9 @@
     "subpath": "./dom",
     "name": "MountOptions",
     "change": "widened",
-    "reason": "Optional `onNavigate(to, origin)` performs a widget's `navigate` with the app's router (LF-48). Optional `density` selects a declared name from `vocabulary.densities`, setting `data-lf-density` on wrapper and portal and throwing `RendererError` for an undeclared name (LF-45). Optional `resources` (the app's page fetcher for handle props) and `pageBytes` (LF-37). Optional `viewState` and `onViewState`; `set({ viewState })` reads a new map (LF-44). Optional `uploads`, the app's uploader (LF-49). Optional `isolation: \"none\" | \"shadow\"` and `sheets`: shadow mode draws in an open shadow root that adopts `sheets`, so page CSS does not reach the surface and no sheet enters the document; `set` takes neither `validator` nor `isolation` (LF-40).",
+    "reason": "Optional `onNavigate(to, origin)` performs a widget's `navigate` with the app's router (LF-48). Optional `density` selects a declared name from `vocabulary.densities`, setting `data-lf-density` on wrapper and portal and throwing `RendererError` for an undeclared name (LF-45). Optional `resources` (the app's page fetcher for handle props) and `pageBytes` (LF-37). Optional `viewState` and `onViewState`; `set({ viewState })` reads a new map (LF-44). Optional `uploads`, the app's uploader (LF-49). Optional `isolation: \"none\" | \"shadow\"` and `sheets`: shadow mode draws in an open shadow root that adopts `sheets`, so page CSS does not reach the surface and no sheet enters the document; `set` takes neither `validator` nor `isolation` (LF-40). Optional `fill(slot: { name }) => Node | null`, called by the slot kind's `draw`; `set({ fill })` draws only the slot nodes again (LF-52).",
     "hostAction": "None.",
-    "task": "047 T6, 048 T4, 051 T4, 051 T5, 051 T6, 052 T6"
+    "task": "047 T6, 048 T4, 051 T4, 051 T5, 051 T6, 052 T6, 053 T4"
   },
   {
     "subpath": "./sdk",
@@ -1161,9 +1169,17 @@
     "subpath": "./dom",
     "name": "DomNode",
     "change": "widened",
-    "reason": "Adds `announce(message, options?)`, as `/react`'s `ImplementationProps` (LF-50). Adds `resource(prop)`, as `/react`'s `ImplementationProps` (LF-37). Adds `view`, as `/react`'s `ImplementationProps` (LF-44). Adds `upload`, as `/react`'s `ImplementationProps` (LF-49). Adds `keys`, as `/react`'s `ImplementationProps` (LF-46). Adds `drag` and `drop`, as `NodeContext` (LF-47).",
+    "reason": "Adds `announce(message, options?)`, as `/react`'s `ImplementationProps` (LF-50). Adds `resource(prop)`, as `/react`'s `ImplementationProps` (LF-37). Adds `view`, as `/react`'s `ImplementationProps` (LF-44). Adds `upload`, as `/react`'s `ImplementationProps` (LF-49). Adds `keys`, as `/react`'s `ImplementationProps` (LF-46). Adds `drag` and `drop`, as `NodeContext` (LF-47). Adds optional `fill`, given only to the catalog's slot kind: a stable function that calls the surface's current filler, or answers null without one (LF-52).",
     "hostAction": "None.",
-    "task": "048 T11, 051 T4, 051 T5, 051 T6, 052 T3, 052 T4"
+    "task": "048 T11, 051 T4, 051 T5, 051 T6, 052 T3, 052 T4, 053 T4"
+  },
+  {
+    "subpath": "./dom",
+    "name": "DomFill",
+    "change": "added",
+    "reason": "The type of `mount(..., { fill })`: `(slot: { readonly name: string }) => Node | null` (LF-52).",
+    "hostAction": "None.",
+    "task": "053 T4"
   },
   {
     "subpath": "./css",

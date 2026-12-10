@@ -76,6 +76,22 @@ curl -X PUT http://127.0.0.1:3300/placements/log -H 'content-type: application/j
 
 Open <http://127.0.0.1:3300/?placement=log> and press `More`.
 
+**A page layout that is a widget.** `widgets/layout-stacked/` and `widgets/layout-columns/` are template widgets
+whose trees hold `region` nodes, the catalog's slot kind, and nothing else. Place one as the page and fill its slots:
+the client maps a region named `main` to the placements whose slot is `home.main`, drawn by `(order ?? 0, id)`, each
+as its own surface with its own validator and intents.
+
+```sh
+bun install-widget.ts widgets/layout-stacked && bun install-widget.ts widgets/layout-columns
+curl -X PUT http://127.0.0.1:3300/placements/page -H 'content-type: application/json' \
+  -d '{"slot":"page","widget":{"id":"layout-stacked","version":"1.0.0"},"params":{}}'
+curl -X PUT http://127.0.0.1:3300/placements/hello -H 'content-type: application/json' \
+  -d '{"slot":"home.main","widget":{"id":"hello","version":"1.0.0"},"params":{"name":"Ada"}}'
+```
+
+Open <http://127.0.0.1:3300/?layout=page>. Put `layout-columns` in `page` the same way and reload: the page
+rearranges with no restart and no rebuild, and `hello` keeps its count.
+
 ## What it does
 
 `server.ts` keeps only transport and what is the app's: the viewer, the data behind each source (`reads`), the

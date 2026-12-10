@@ -1922,6 +1922,14 @@
     "pagedTable.default.root.open": {
       "textColor": "text.primary",
       "typography": "body"
-    }
+    },
+    "region.default.root.rest": {},
+    "region.default.root.hover": {},
+    "region.default.root.active": {},
+    "region.default.root.focus": {},
+    "region.default.root.disabled": {},
+    "region.default.root.selected": {},
+    "region.default.root.invalid": {},
+    "region.default.root.open": {}
   }
 }

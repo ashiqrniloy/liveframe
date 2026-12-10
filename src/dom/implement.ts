@@ -6,6 +6,12 @@ import type { Drag } from "../formats/drag.ts";
 import type { DropTarget } from "../surface/core.ts";
 import type { ShortcutEntry } from "../surface/shortcuts.ts";
 
+/**
+ * The app's filler for slot nodes (spec §11): the node to put in the slot `name`, usually an element the app keeps
+ * per name and mounts its own nested surfaces into, or null for an empty slot.
+ */
+export type DomFill = (slot: { readonly name: string }) => Node | null;
+
 /** What `draw` receives for one node: the core's context, with drawn children and the scoped portal. */
 export type DomNode<D extends Definition = Definition, P = Props<D>> = {
   readonly id: string;
@@ -53,6 +59,11 @@ export type DomNode<D extends Definition = Definition, P = Props<D>> = {
    * failure rejects with `RendererError` and raises `upload-rejected`.
    */
   readonly upload: (file: Blob, options: { readonly resource: string }) => Promise<Handle<"file">>;
+  /**
+   * Given only to the catalog's slot kind (spec §11): calls the surface's current filler, or answers null when the app
+   * passed none. Put what it returns inside the node's box. A new filler draws the slot node again with its element.
+   */
+  readonly fill?: DomFill | undefined;
   /** The children's drawn elements, in order; `place(element, node.children)` puts them in. */
   readonly children: readonly Element[];
   /** The children as nodes, for a collection that wraps or arranges each one itself. */

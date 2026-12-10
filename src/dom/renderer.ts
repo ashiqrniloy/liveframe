@@ -14,9 +14,10 @@ import type {
   ViewState,
 } from "../surface/index.ts";
 import { type CatalogBinding, checkRegistries, refusal, refusedCore, resolveDensity } from "../surface/registry.ts";
+import { slotKindOf } from "../validate/slots.ts";
 import { observeBreakpoints } from "./breakpoints.ts";
 import { createFocusMark, focusSnapshot, moveFocus, restoreFocus } from "./focus.ts";
-import { type DomImplementation, type DomItem, domBinding } from "./implement.ts";
+import { type DomFill, type DomImplementation, type DomItem, domBinding } from "./implement.ts";
 import { randomIntentId } from "./intent-id.ts";
 import { listenShortcuts, usableShortcutTarget } from "./keys.ts";
 import { liveRegions } from "./live.ts";
@@ -64,6 +65,11 @@ export type MountOptions = {
   readonly viewState?: ViewState;
   /** Called with the whole next map after each accepted view-state write; the app decides when to save it. */
   readonly onViewState?: (next: ViewState, change: { readonly nodeId: string }) => unknown;
+  /**
+   * Fills the catalog's slot nodes (spec §11): called by the slot kind's `draw` with the node's `name`. The app returns
+   * the node holding its own nested surfaces, each mounted with its own tree, validator and `onIntent`.
+   */
+  readonly fill?: DomFill;
   /**
    * A new element each call: drawn for the whole surface after an invalid arrival, and at a node whose bindings
    * failed or whose `draw` threw.
@@ -256,6 +262,9 @@ export function createDomRenderer(
         })
       : refusedCore(refusal(validator), () => options.onEvent);
     const registry: ReadonlyMap<string, DomImplementation> = found?.registry ?? new Map();
+    const slotKind = found ? slotKindOf(found.catalog) : undefined;
+    /** Stable for the surface's life and always calling the current filler. */
+    const fillSlot: DomFill = (slot) => options.fill?.(slot) ?? null;
 
     const shadow = options.isolation === "shadow" ? shadowOf(container) : undefined;
     /** Adopts the isolation sheet and the app's sheets, in that order. */
@@ -353,6 +362,22 @@ export function createDomRenderer(
 
     /** Each context's item, built once: `render()` returns the element drawn for that context. */
     const nodes = new WeakMap<NodeContext, DomItem>();
+    /** The element drawn for each context; a new filler may draw a slot node again. */
+    const elements = new WeakMap<NodeContext, Element>();
+
+    /** Draws one node with its implementation; a throw draws the fallback at that node only (spec §11). */
+    function drawNode(context: NodeContext, item: DomItem, previous: Drawn | undefined): Drawn {
+      const implementation = context.fault ? undefined : registry.get(context.kind);
+      if (!implementation) return { context, element: fault(context, previous), implementation };
+      try {
+        return { context, element: drawWith(implementation, item, previous), implementation };
+      } catch {
+        // The core rebuilds the node on the next arrival, so that arrival retries it.
+        core.fail(context.node);
+        const element = previous && !previous.implementation ? previous.element : options.fallback();
+        return { context, element, implementation: undefined };
+      }
+    }
 
     /** Draws `context`, reusing what an identical context drew; `reused` and `built` record the pass for disposal. */
     function build(context: NodeContext, reused: Set<NodeContext>, built: Set<string>): DomItem {
@@ -363,7 +388,6 @@ export function createDomRenderer(
       }
       built.add(context.id);
       const items = context.items.map((child) => build(child, reused, built));
-      let element: Element | undefined;
       const item: DomItem = {
         id: context.id,
         kind: context.kind,
@@ -381,27 +405,33 @@ export function createDomRenderer(
         resource: context.resource,
         view: context.view,
         upload: context.upload,
+        ...(context.kind === slotKind ? { fill: fillSlot } : {}),
         children: items.map((child) => child.render()),
         items,
         portal,
-        render: () => element as Element,
+        render: () => elements.get(context) as Element,
       };
-      let implementation = context.fault ? undefined : registry.get(context.kind);
-      if (implementation)
-        try {
-          element = drawWith(implementation, item, previous);
-        } catch {
-          // A throwing implementation draws the fallback at its node only; the core rebuilds the node on the next
-          // arrival, so that arrival retries it (spec §11).
-          core.fail(context.node);
-          implementation = undefined;
-          element = previous && !previous.implementation ? previous.element : options.fallback();
-        }
-      else element = fault(context, previous);
-      if (previous && previous.element !== element) release(previous);
-      drawn.set(context.id, { context, element, implementation });
+      const entry = drawNode(context, item, previous);
+      if (previous && previous.element !== entry.element) release(previous);
+      drawn.set(context.id, entry);
+      elements.set(context, entry.element);
       nodes.set(context, item);
       return item;
+    }
+
+    /** A new filler draws every drawn slot node again, in place (spec §11). */
+    function refill(): void {
+      for (const previous of [...drawn.values()]) {
+        const item = previous.context.kind === slotKind ? nodes.get(previous.context) : undefined;
+        if (!item || !previous.implementation) continue;
+        const entry = drawNode(previous.context, item, previous);
+        if (entry.element !== previous.element) {
+          previous.element.replaceWith(entry.element);
+          release(previous);
+        }
+        drawn.set(previous.context.id, entry);
+        elements.set(previous.context, entry.element);
+      }
     }
 
     /** Disposes what the previous root drew and the new pass neither reused nor drew again. */
@@ -528,6 +558,7 @@ export function createDomRenderer(
           switchScope();
         else scope();
         if (options.sheets !== before.sheets) adopt(options.sheets);
+        if (options.fill !== before.fill) refill();
         // A new view-state map redraws the nodes whose value changed.
         if (options.viewState !== before.viewState) core.readViewState();
         // A changed `invalid` mode changes what a rejected arrival draws: draw the current snapshot again.

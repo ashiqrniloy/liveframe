@@ -1,0 +1,45 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "props": {
+      "label": "Page"
+    },
+    "style": {
+      "gap": "space.4"
+    },
+    "children": [
+      {
+        "kind": "region",
+        "key": "top",
+        "props": {
+          "name": "top"
+        }
+      },
+      {
+        "kind": "inline",
+        "key": "columns",
+        "props": {},
+        "style": {
+          "gap": "space.4"
+        },
+        "children": [
+          {
+            "kind": "region",
+            "key": "side",
+            "props": {
+              "name": "side"
+            }
+          },
+          {
+            "kind": "region",
+            "key": "main",
+            "props": {
+              "name": "main"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

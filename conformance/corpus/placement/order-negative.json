@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/order-negative.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/order"
+      }
+    ]
+  }
+}

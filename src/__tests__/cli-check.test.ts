@@ -207,6 +207,22 @@ test("check_validates_a_file_store_layout", async () => {
   expect(find(report, "styles/theme/rack/1%2E0%2E0.json")).toMatchObject({ ok: true });
 });
 
+test("check_accepts_a_placement_order_and_names_a_bad_one", async () => {
+  const placement = { id: "home", slot: "main", widget: { id: "w", version: "1.0.0" }, params: {} };
+  const dir = await directory({
+    "placements/home.json": placement,
+    "placements/ordered.json": { ...placement, id: "ordered", order: 3 },
+    "placements/bad.json": { ...placement, id: "bad", order: -1 },
+  });
+  const report = await checkDirectory(dir, { install });
+  expect(find(report, "placements/home.json")).toMatchObject({ ok: true });
+  expect(find(report, "placements/ordered.json")).toMatchObject({ ok: true });
+  expect(find(report, "placements/bad.json")).toMatchObject({
+    ok: false,
+    errors: [{ kind: "invalid-document", pointer: "/order" }],
+  });
+});
+
 /**
  * `docs/packages.md` and `docs/compatibility.md` say no 0.5.0 break reaches a stored document, so a failure names no
  * heading, and that a pin is the package's own `hash`. A register entry that lists `documents` changes those docs.

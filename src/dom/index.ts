@@ -14,6 +14,7 @@ export {
   reorderable,
 } from "./drag.ts";
 export {
+  type DomFill,
   type DomImplementation,
   type DomItem,
   type DomNode,

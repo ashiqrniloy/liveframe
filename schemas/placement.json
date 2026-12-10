@@ -3,6 +3,11 @@
   "$id": "urn:liveframe:placement:1",
   "type": "object",
   "properties": {
+    "order": {
+      "minimum": 0,
+      "maximum": 2147483647,
+      "type": "integer"
+    },
     "id": {
       "maxLength": 128,
       "pattern": "^.+$",

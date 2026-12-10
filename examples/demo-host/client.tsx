@@ -1,3 +1,4 @@
+import type { Manifest, UiTree } from "@arnilo/liveframe";
 import { createTransport } from "@arnilo/liveframe/surface";
 import { createRoot } from "react-dom/client";
 import { validatorFor } from "./app.ts";
@@ -7,11 +8,23 @@ const app = document.getElementById("app");
 const status = document.getElementById("status");
 const log = document.getElementById("actions");
 if (!app) throw new Error("Missing #app");
+// `?layout=page` draws the layout placement `page` and fills each of its slot nodes: the slot named `main` holds the
+// placements whose slot is `home.main`, in `(order ?? 0, id)` order. The layout widget names slots, never placements.
+const query = new URLSearchParams(location.search);
+const layoutId = query.get("layout");
+type Listed = { readonly id: string; readonly slot: string; readonly order?: number };
+const byOrder = (a: Listed, b: Listed) => (a.order ?? 0) - (b.order ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const slotted: Listed[] = layoutId
+  ? ((await (await fetch("/placements")).json()) as Listed[])
+      .filter((placement) => placement.slot.startsWith("home."))
+      .sort(byOrder)
+  : [];
 // `?placement=list&placement=detail` shows several placements on one page. One draws straight into #app.
-const names = new URLSearchParams(location.search).getAll("placement");
-const ids = names.length ? names : ["hello"];
+const names = query.getAll("placement");
+const ids = layoutId ? [layoutId, ...slotted.map((placement) => placement.id)] : names.length ? names : ["hello"];
+const layoutRoot = layoutId ? createRoot(app) : undefined;
 const roots = new Map(
-  ids.map((id) => {
+  (layoutId ? [] : ids).map((id) => {
     let container = app;
     if (ids.length > 1) {
       app.classList.add("multi");
@@ -44,6 +57,38 @@ addEventListener("popstate", () => {
 });
 
 const drawn = new Set<string>();
+/** A layout page's latest tree per placement: the whole page draws again when any of them changes. */
+const held = new Map<string, { readonly tree: UiTree; readonly manifest: Manifest }>();
+
+function surfaceOf(id: string) {
+  const shown = held.get(id);
+  return shown ? (
+    <DemoSurface
+      key={id}
+      tree={shown.tree}
+      manifest={shown.manifest}
+      onIntent={transport.onIntent(id)}
+      onNavigate={navigateTo}
+    />
+  ) : null;
+}
+
+/** Draws the layout with each slotted placement's own surface: its own tree, validator and intents. */
+function drawLayout(id: string) {
+  const layout = held.get(id);
+  if (!layout) return;
+  layoutRoot?.render(
+    <DemoSurface
+      tree={layout.tree}
+      manifest={layout.manifest}
+      onIntent={transport.onIntent(id)}
+      onNavigate={navigateTo}
+      fill={({ name }) =>
+        slotted.filter((placement) => placement.slot === `home.${name}`).map((placement) => surfaceOf(placement.id))
+      }
+    />,
+  );
+}
 /**
  * The transport keeps revision order and asks for a whole tree after a gap. It accepts a patch by checking what it
  * touched with the surface's own validator; <Surface> validates every other tree (law 2).
@@ -68,16 +113,20 @@ const transport = createTransport({
   request: (id) => load(id),
   validator: ({ manifest }) => validatorFor(manifest),
   draw: ({ placementId, tree, manifest }) => {
-    roots
-      .get(placementId)
-      ?.render(
-        <DemoSurface
-          tree={tree}
-          manifest={manifest}
-          onIntent={transport.onIntent(placementId)}
-          onNavigate={navigateTo}
-        />,
-      );
+    if (layoutId) {
+      held.set(placementId, { tree, manifest });
+      drawLayout(layoutId);
+    } else
+      roots
+        .get(placementId)
+        ?.render(
+          <DemoSurface
+            tree={tree}
+            manifest={manifest}
+            onIntent={transport.onIntent(placementId)}
+            onNavigate={navigateTo}
+          />,
+        );
     drawn.add(placementId);
     if (drawn.size === ids.length) document.documentElement.dataset.ready = "true";
   },

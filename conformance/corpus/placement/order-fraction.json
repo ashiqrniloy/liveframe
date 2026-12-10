@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/order-fraction.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/order"
+      }
+    ]
+  }
+}

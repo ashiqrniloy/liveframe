@@ -606,6 +606,16 @@ export async function startHost({
           return Response.json({ id });
         }),
       },
+      // What a page of slots needs: every placement's id, slot and order. The client maps a layout's slot names to
+      // these slots; the layout widget never names a placement (law 4).
+      "/placements": async () =>
+        Response.json(
+          (await store.listPlacements()).items.map(({ id, slot, order }) => ({
+            id,
+            slot,
+            ...(order === undefined ? {} : { order }),
+          })),
+        ),
       "/resources": {
         POST: readPage,
       },

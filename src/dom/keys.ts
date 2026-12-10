@@ -4,6 +4,7 @@
  */
 import { CHORD_KEYS, parseChord } from "../formats/keys.ts";
 import type { SurfaceCore } from "../surface/index.ts";
+import { owned } from "./focus.ts";
 
 /** `KeyboardEvent.key` values with another chord name. */
 const NAMED: Readonly<Record<string, string>> = {
@@ -119,6 +120,8 @@ export function listenShortcuts(core: SurfaceCore, scope: readonly Element[], pr
     const target = keyboard.target instanceof Element ? keyboard.target : null;
     const origin = keyboard.composedPath?.()[0];
     const deepTarget = origin instanceof Element ? origin : target;
+    // A chord typed in a surface nested in a slot is that surface's alone (spec §11).
+    if (deepTarget && !owned(deepTarget, scope)) return;
     const chord = parseChord(key);
     if (chord && !chord.mod && !chord.ctrl && !chord.alt && typesText(deepTarget)) return;
     const allow = (nodeId: string) => usableShortcutTarget(nodeId, scope, prefix);

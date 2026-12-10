@@ -11,8 +11,9 @@ import {
   type UiTree,
   validateCatalog,
 } from "../../index.ts";
+import { slotKindOf, slotNames } from "../../validate/slots.ts";
 import { ConformanceFailure, check } from "../case.ts";
-import type { Structure } from "./page.ts";
+import { FILL_ATTRIBUTE, type Structure } from "./page.ts";
 
 /** The root slot class of a node: its variant (or the default) and, for a kind with axes, its axis values. */
 function rootClass(definition: Catalog["definitions"][number] | undefined, node: UiTree["root"]): string {
@@ -57,7 +58,10 @@ export type StructureOptions = CompileValidatorOptions & {
 
 /** Renders trees for the structural cases. */
 export type StructureRenderer = {
-  /** Draws `tree` afresh and reports the markup, every implementation call and every surface event. */
+  /**
+   * Draws `tree` afresh and reports the markup, every implementation call and every surface event. Its filler draws
+   * one empty `span` carrying `FILL_ATTRIBUTE` with the slot's name in each slot node.
+   */
   render(tree: unknown, theme: Identity, designSystem: Identity, onEvent?: boolean): Promise<Structure>;
   /** The markup a wholly invalid arrival of `tree` must draw. */
   fallbackSurface(tree: UiTree, theme: Identity, designSystem: Identity): Promise<string>;
@@ -73,7 +77,32 @@ export function structureCases(
   { catalog, capabilities, manifest, themes, designSystems, examples }: StructureOptions,
   open: () => Promise<{ readonly renderer: StructureRenderer; close(): Promise<void> }>,
 ): Record<string, () => Promise<void>> {
+  const checked = validateCatalog(catalog);
+  const slotKind = checked.ok ? slotKindOf(checked.value) : undefined;
+  const slotCases = {
+    /** Run only for a catalog with a slot kind: the slot kind draws what the surface's filler returns (spec §11). */
+    async slot_nodes_draw_what_fill_returns() {
+      const rule = "slot_nodes_draw_what_fill_returns";
+      let filled = 0;
+      await each(async (tree, renderer, theme, designSystem, _rule, installed) => {
+        const names = slotNames(tree, installed);
+        if (!names.length) return;
+        filled++;
+        const html = elements((await renderer.render(tree, theme, designSystem)).html);
+        for (const name of names)
+          check(
+            html.filter((element) => element[FILL_ATTRIBUTE] !== undefined && decoded(element[FILL_ATTRIBUTE]) === name)
+              .length === 1,
+            rule,
+            "§11",
+            [`${tree.surfaceId}: slot ${name} must draw what the filler returns for it, once`],
+          );
+      }, rule);
+      check(filled > 0, rule, "§13", [`Supply an example with a node of the slot kind ${slotKind}`]);
+    },
+  };
   const cases = {
+    ...(slotKind !== undefined ? slotCases : {}),
     async every_example_renders_on_the_server_under_every_design_system() {
       await each(async (tree, renderer, theme, designSystem, rule) => {
         const drawn = await renderer.render(tree, theme, designSystem, true);

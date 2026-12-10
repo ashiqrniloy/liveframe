@@ -14,6 +14,12 @@ export type Item = ImplementationProps & {
   render(): ReactNode;
 };
 
+/**
+ * The app's filler for slot nodes (spec §11): what to draw in the slot `name`, usually the app's own nested
+ * `<Surface>`s for the placements it maps to that name. The library draws no surface of its own inside a slot.
+ */
+export type Fill = (slot: { readonly name: string }) => ReactNode;
+
 export type ImplementationProps<D extends Definition = Definition, P = Props<D>> = {
   /** Reference props (`refProps`) already hold the target's `domId`, not its key-path id. */
   readonly props: P;
@@ -54,6 +60,11 @@ export type ImplementationProps<D extends Definition = Definition, P = Props<D>>
    */
   readonly upload: (file: Blob, options: { readonly resource: string }) => Promise<Handle<"file">>;
   readonly events: Events<D>;
+  /**
+   * The surface's filler, given only to the catalog's slot kind (spec §11): draw `fill?.({ name: props.name })` inside
+   * the node's box. Undefined for every other kind and when the app passes no `fill`.
+   */
+  readonly fill?: Fill | undefined;
   readonly children: ReactNode;
   readonly items: readonly Item[];
 };

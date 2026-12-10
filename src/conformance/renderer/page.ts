@@ -19,6 +19,9 @@ export type DrawCall = {
 };
 
 /** What a fresh mount of one tree drew, for the structural cases. */
+/** The attribute of the element the structural renderer's filler draws in a slot: the slot's name (spec §11, §13). */
+export const FILL_ATTRIBUTE = "data-lf-fill";
+
 export type Structure = {
   /** The page's container markup, attributes sorted and style declarations written `name:value`. */
   readonly html: string;

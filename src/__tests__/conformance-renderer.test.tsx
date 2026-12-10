@@ -12,6 +12,7 @@ import * as numeric from "./fixtures/numeric-events.ts";
 import manifest from "./fixtures/proof/agent-home.manifest.json" with { type: "json" };
 import capabilities from "./fixtures/proof/capabilities.json" with { type: "json" };
 import { catalog, identity, surfaceProps, tree } from "./fixtures/react-surface.tsx";
+import * as slots from "./fixtures/slot-layout.tsx";
 
 test("conformance_numeric_fixture", async () => {
   const cases = rendererSuite({
@@ -206,4 +207,35 @@ test("server_render_fetches_nothing", async () => {
     }),
   );
   await expect(run(eager)).rejects.toMatchObject({ rule });
+});
+
+test("renderer_suite_fails_a_renderer_that_ignores_fill", async () => {
+  const slotOptions = {
+    ...options,
+    catalog: slots.catalog,
+    examples: [slots.layoutTree()],
+    implementations: slots.reactImplementations,
+  };
+  const find = (suite: ReturnType<typeof rendererSuite>) => {
+    const found = suite.find((c) => c.name === "slot_nodes_draw_what_fill_returns");
+    if (!found) throw new Error("Missing slot case");
+    return found;
+  };
+  // A catalog without a slot kind has no slot case.
+  expect(rendererSuite({ ...options, implementations: implementations() }).map((c) => c.name)).not.toContain(
+    "slot_nodes_draw_what_fill_returns",
+  );
+  await find(rendererSuite(slotOptions)).run();
+  const ignoring = slots.catalog.definitions.map((definition, i) =>
+    definition.kind === "region"
+      ? implement(definition, (input) => <div className={input.slot("root")} />)
+      : (slots.reactImplementations[i] as Implementation),
+  );
+  await expect(find(rendererSuite({ ...slotOptions, implementations: ignoring })).run()).rejects.toMatchObject({
+    rule: "slot_nodes_draw_what_fill_returns",
+  });
+  // A slot kind needs an example that uses it.
+  await expect(
+    find(rendererSuite({ ...slotOptions, examples: [slots.slottedTree("main")] })).run(),
+  ).rejects.toMatchObject({ rule: "slot_nodes_draw_what_fill_returns", spec: "§13" });
 });
