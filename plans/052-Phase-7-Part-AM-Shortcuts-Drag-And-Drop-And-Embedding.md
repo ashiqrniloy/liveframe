@@ -568,6 +568,42 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Check: `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `api-stability`, `migration-guide`, `docs-spec-structure`, `docs-links`, `docs-wording`, `archive`, `portability`, `exports`, `dom`, `dom-element-browser`, `conformance-dom-browser`, all starter suites and `dom-conformance.test.ts`, `archive-gate --dir packages/starter`, `starter-content.bench.ts` and `getting-started-test.ts` all pass.
     - Finding for Task 10: `packages/starter/src/dom/overlays.ts` puts `domId` on each drawn `menuItem`, so a `menuItem`'s shortcut works in `/dom` while the menu is open (Task 3 noted React Aria owns the item's DOM id and fails closed in `/react`).
 
+- [x] Task 9a: Execute impact findings F1 to F4 (owner's approval 2026-12-10)
+  - Acceptance Criteria:
+    - Functional:
+      - F1: regenerate `examples/demo-host/widgets/{cards,hello,queue,summary,welcome}/ui.gen.ts` so `bun run demo:test` passes `liveframe gen --check` and all demo tests.
+      - F2: update `docs/security.md` (0.5.0 audit entries for LF-46, LF-47, LF-40), `docs/model.md` (Phases D and E), `README.md` (subpath and starter descriptions), `CHANGELOG.md` line 7 summary and `.agents/skills/liveframe-execution/references/architecture.md` exports list.
+      - F3: in `src/dom/keys.ts`, read `keyboard.composedPath?.()[0]` for the `typesText` guard so bare-letter keystrokes in a text input inside an open shadow root do not fire an outer surface's shortcut; prove with `shortcut_does_not_fire_when_typing_in_a_nested_shadow_text_input`.
+      - F4: give each browser test in `src/__tests__/dom-isolation-browser.test.ts` and `src/__tests__/dom-element-browser.test.ts` an explicit `30000` timeout so Firefox and host load do not trip Bun's 5 s default and kill the shared Playwright browser.
+    - Performance: no added work on `keydown` beyond one `composedPath?.()[0]` read when a surface has shortcuts.
+    - Code Quality: surgical fixes only; no public API changes.
+    - Security: F3 strengthens the text-input shortcut guard across open shadow boundaries (law 4); F2 documents every Plan 052 security guarantee and rejection test in `docs/security.md`.
+  - Approach:
+    - Skills to Use:
+      - `surgical-patch` — narrow fixes for each approved `execute` finding.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `plans/evidence/052-impact-analysis.md` (findings F1–F4).
+    - Options Considered:
+      - Defer F1–F4 to backlog — rejected: F1 breaks `bun run demo:test`, F3 leaves a cross-shadow text-input leak for plan 053, F4 causes Firefox cascades, and F2 leaves `docs/security.md` and `docs/model.md` behind.
+    - Chosen Approach:
+      - Execute all four in one surgical task above Task 10.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit:
+      - `examples/demo-host/widgets/{cards,hello,queue,summary,welcome}/ui.gen.ts`
+      - `src/dom/keys.ts`, `src/__tests__/fixtures/dom-keys-client.ts`, `src/__tests__/dom-keys-browser.test.ts`
+      - `src/__tests__/dom-isolation-browser.test.ts`, `src/__tests__/dom-element-browser.test.ts`
+      - `docs/security.md`, `docs/model.md`, `README.md`, `CHANGELOG.md`, `.agents/skills/liveframe-execution/references/architecture.md`
+  - Test Cases to Write:
+    - `shortcut_does_not_fire_when_typing_in_a_nested_shadow_text_input`: fails if `listenShortcuts` checks only the retargeted `keyboard.target`.
+  - Notes (executed 2026-12-10):
+    - F1: regenerated all five `examples/demo-host/widgets/*/ui.gen.ts` modules; `bun run demo:test` passes (143/143 across 16 files, including `gen --check`, `typecheck` and `embed.test.ts`).
+    - F2: added LF-46, LF-47 and LF-40 rows to `docs/security.md` § "0.5.0 audit", updated `docs/model.md` (Phases D–E), `README.md` (subpath table and starter blurb), `CHANGELOG.md` line 7 and `.agents/skills/liveframe-execution/references/architecture.md`.
+    - F3: `listenShortcuts` in `src/dom/keys.ts` checks `typesText(deepTarget)` from `keyboard.composedPath?.()[0]` while keeping `focusedNode` on `keyboard.target`; `shortcut_does_not_fire_when_typing_in_a_nested_shadow_text_input` passes in Chromium, Firefox and WebKit.
+    - F4: added explicit `30000` test timeouts in `dom-isolation-browser.test.ts` and `dom-element-browser.test.ts`; all 20 tests across `dom-keys-browser`, `dom-isolation-browser` and `dom-element-browser` pass in Chromium, Firefox and WebKit with no `--timeout` override.
+    - Check: `build`, `gen:check`, `typecheck`, `lint`, `format:check`, `api-stability` (21/21), `migration-guide` (7/7), `portability` (20/20), `docs-links`, `docs-wording`, `docs-spec-structure`, `dom`, `demo:test` (143/143) and Firefox/WebKit browser runs all pass.
+
 - [ ] Task 10: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/052-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions. It disposes of Task 3's findings (adapters expose no live snapshot for `shortcuts`; a starter `menuItem` shortcut fails closed) and re-runs Task 3's selection and render A/Bs on a quiet host. The sweep also states, for plan 053, what the isolation mode guarantees between a layout surface and the surfaces in its slots, and what it does not.

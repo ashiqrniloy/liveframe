@@ -39,7 +39,7 @@ test("importing_the_element_module_registers_nothing", async () => {
   } finally {
     await page.close();
   }
-});
+}, 30000);
 
 test("defining_a_taken_tag_is_a_typed_error", async () => {
   const page = await openPage();
@@ -60,7 +60,7 @@ test("defining_a_taken_tag_is_a_typed_error", async () => {
   } finally {
     await page.close();
   }
-});
+}, 30000);
 
 test("tree_set_before_connect_is_drawn_on_connect", async () => {
   const page = await openPage();
@@ -89,7 +89,7 @@ test("tree_set_before_connect_is_drawn_on_connect", async () => {
   } finally {
     await page.close();
   }
-});
+}, 30000);
 
 test("disconnect_disposes_the_surface", async () => {
   const page = await openPage();
@@ -133,7 +133,7 @@ test("disconnect_disposes_the_surface", async () => {
   } finally {
     await page.close();
   }
-});
+}, 30000);
 
 test("attribute_change_runs_the_switching_sequence", async () => {
   const page = await openPage();
@@ -228,7 +228,7 @@ test("attribute_change_runs_the_switching_sequence", async () => {
   } finally {
     await page.close();
   }
-});
+}, 30000);
 
 test("invalid_tree_set_on_the_element_draws_the_fallback", async () => {
   const page = await openPage();
@@ -259,7 +259,7 @@ test("invalid_tree_set_on_the_element_draws_the_fallback", async () => {
   } finally {
     await page.close();
   }
-});
+}, 30000);
 
 test("element_exposes_snapshot_and_shortcut", async () => {
   const page = await openPage();
@@ -310,7 +310,7 @@ test("element_exposes_snapshot_and_shortcut", async () => {
   } finally {
     await page.close();
   }
-});
+}, 30000);
 
 test("hostile_page_css_does_not_change_the_element_surface", async () => {
   const hostile = [
@@ -353,4 +353,4 @@ test("hostile_page_css_does_not_change_the_element_surface", async () => {
     await clean.close();
     await attacked.close();
   }
-});
+}, 30000);

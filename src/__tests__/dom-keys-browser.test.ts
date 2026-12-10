@@ -106,6 +106,14 @@ test("shortcut_does_not_fire_in_a_text_input_without_a_modifier", async () => {
   ]);
 });
 
+test("shortcut_does_not_fire_when_typing_in_a_nested_shadow_text_input", async () => {
+  // When keydown bubbles out of an open shadow root, `event.target` retargets to the host; `composedPath()[0]`
+  // keeps the inner `<input>`, so bare letters do not trip an outer surface's shortcut while typing.
+  expect((await press("shadow-field", { key: "n", code: "KeyN" })).calls).toEqual([]);
+  expect((await press("shadow-field", { key: "N", code: "KeyN", shiftKey: true })).calls).toEqual([]);
+  expect((await press("shadow-field", save)).prevented).toBe(true);
+});
+
 test("chord_of_reads_key_then_the_physical_letter_or_digit", () => {
   const event = (init: Partial<KeyboardEvent>) => ({
     key: "",

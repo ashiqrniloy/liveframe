@@ -117,8 +117,10 @@ export function listenShortcuts(core: SurfaceCore, scope: readonly Element[], pr
     const key = chordOf(keyboard, { apple });
     if (key === undefined) return;
     const target = keyboard.target instanceof Element ? keyboard.target : null;
+    const origin = keyboard.composedPath?.()[0];
+    const deepTarget = origin instanceof Element ? origin : target;
     const chord = parseChord(key);
-    if (chord && !chord.mod && !chord.ctrl && !chord.alt && typesText(target)) return;
+    if (chord && !chord.mod && !chord.ctrl && !chord.alt && typesText(deepTarget)) return;
     const allow = (nodeId: string) => usableShortcutTarget(nodeId, scope, prefix);
     const focused = focusedNode(target, prefix);
     // Control is both `mod` and `ctrl` off Apple platforms, so a `ctrl+` chord answers to it too (spec §10).

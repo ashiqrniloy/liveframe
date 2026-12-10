@@ -25,7 +25,7 @@ The workspace has four packages. The three optional companions share the core ve
 
 ```bash
 bun add @arnilo/liveframe-runner-quickjs   # an isolated runner for widget code you do not trust
-bun add @arnilo/liveframe-starter          # a conforming catalog, primitives, themes and styles to start from
+bun add @arnilo/liveframe-starter          # a conforming catalog, React and DOM (/dom) primitives, themes and styles; React peers optional
 bun add @arnilo/liveframe-a2ui             # convert an A2UI v0.9/v0.9.1 surface to element JSON
 ```
 
@@ -177,9 +177,9 @@ if (patch.ok) {
 | `@arnilo/liveframe` | Definition, catalog, theme, design-system, UI-tree and tree-patch formats; `validateTreePatch`, `diffTrees` (with `{ fine: true }`, per-prop and array-splice operations), `applyPatch` and `validatePatched`; the validator; the recipe resolver; `LiveframeFailure` and `LiveframeError`; the schema builders, including `handle()`, a form for host-issued handles to the collections and files `capabilities.resources` declares |
 | `@arnilo/liveframe/sdk` | The JSX runtime (`/sdk/jsx-runtime`, `/sdk/jsx-dev-runtime`), intent helpers, `render()`, `renderElements()` and `streamElements()` |
 | `@arnilo/liveframe/sdk/gen` | The host-side emitters behind `liveframe gen`: `generate()`, `generateDefinitions()`, `generateElementsSchema()`, `generateTemplateSchema()` and `generateDigest()` (the agent digest, `liveframe gen --digest`) |
-| `@arnilo/liveframe/react` | The renderer: `createRenderer()`, `<Surface>` and `implement()`, whose `{ portal: true }` declaration gives an overlay implementation the scoped portal (`PortalProps`); `<Surface>` takes the app's page fetcher (`resources`), view-state map (`viewState`, `onViewState`) and uploader (`uploads`) |
-| `@arnilo/liveframe/surface` | The framework-independent surface core under `/react`: `createSurfaceCore()`, node contexts and local state, validated page reads of handle props (`resource(prop)`), per-node view state and uploads through the app, and `createTransport()`, which applies a host session's `SurfaceFrame`s in the browser |
-| `@arnilo/liveframe/css` | The scoped CSS projection and the class, style, scope and variable helpers; the host inserts sheets |
+| `@arnilo/liveframe/react` | The renderer: `createRenderer()`, `<Surface>`, `implement()` (with `{ portal: true }` / `PortalProps`) and the re-exported drag helpers (`reorderable`, `dragSource`, `dropTarget`, `childKey`); `<Surface>` takes `resources`, `viewState`/`onViewState` and `uploads` |
+| `@arnilo/liveframe/surface` | The framework-independent surface core under `/react` and `/dom`: `createSurfaceCore()`, node contexts and local state, shortcut dispatch and listing (`snapshot().shortcuts`, `shortcut()`, `ariaKeyShortcuts`), drag/drop context checks, validated page reads (`resource(prop)`), view state, uploads and `createTransport()` |
+| `@arnilo/liveframe/css` | The scoped CSS projection (`baseCss`, `themeCss`, `designSystemCss`), `registeredProperties` and the class, style, scope and variable helpers; the host inserts sheets |
 | `@arnilo/liveframe/pack` | Package and scenario formats, structural validators, `pack()`, `verifyPackage()`, `checkPackages()`, `canonicalJson()` and `packageHash()` |
 | `@arnilo/liveframe/store` | Record formats, the `Store` interface with its paged listing and optional `load`, `memoryStore()`, `loadPlacement()` and `recordMigrations` (what `liveframe migrate` applies) |
 | `@arnilo/liveframe/host` | `renderPlacement()`, `renderPlacements()`, `handleIntent()` and `dependents()`: the ordered, stateless request-time render and intent pipeline (with `verifyHandle`, the app's check of every handle in an action's arguments), and which placements a change touches; `renderCache()`, which runs a widget once for viewers with equal inputs; `toServedRecord()`, `reviveServed()`, `memoryServedStore()` and `createSession()`, which keep a served surface across replicas |
@@ -191,7 +191,7 @@ if (patch.ok) {
 | `@arnilo/liveframe/runner-kit.bundle.js` | The kit, SDK and validator as one import-free ES module for isolates |
 | `@arnilo/liveframe/validator.bundle.js` | The root exports as one import-free ES module for hosts that validate without rendering |
 | `@arnilo/liveframe/preview/capture` | Capture as bytes with a pluggable backend |
-| `@arnilo/liveframe/dom` | The plain DOM adapter: `createDomRenderer()`, `implement()` and `place()`, with no framework |
+| `@arnilo/liveframe/dom` | The plain DOM adapter: `createDomRenderer()` (with `isolation: "shadow"` and `sheets`), `implement()`, `place()`, `openOverlay()`, `chordOf()`, `applePlatform()`, and the drag helpers (`reorderable`, `dragSource`, `dropTarget`, `childKey`), with no framework |
 | `@arnilo/liveframe/dom/element` | The `<lf-surface>` custom element over `/dom`: `defineSurfaceElement()` (registers only when called; shadow mode by default) |
 | `@arnilo/liveframe/preview/worker` | `workerRunner()`, which needs the `Worker` global |
 | `@arnilo/liveframe/preview/react` | `<Preview>` |

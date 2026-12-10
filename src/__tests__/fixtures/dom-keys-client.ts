@@ -17,6 +17,12 @@ const core = {
 const wrapper = document.createElement("div");
 wrapper.tabIndex = -1;
 wrapper.innerHTML = `<div id="p:root/box"><button id="p:root/save">Save</button><input id="p:root/field" aria-label="Field"></div>`;
+const shadowHost = document.createElement("div");
+const shadowRoot = shadowHost.attachShadow({ mode: "open" });
+const shadowInput = document.createElement("input");
+shadowInput.setAttribute("aria-label", "Nested shadow field");
+shadowRoot.append(shadowInput);
+wrapper.append(shadowHost);
 const portal = document.createElement("div");
 portal.innerHTML = `<button id="p:root/menu">Menu</button>`;
 const outside = document.createElement("button");
@@ -39,7 +45,12 @@ window.keysTest = {
   calls,
   press(target, init) {
     calls.length = 0;
-    const element = target === "outside" ? outside : (document.getElementById(target) ?? wrapper);
+    const element =
+      target === "outside"
+        ? outside
+        : target === "shadow-field"
+          ? shadowInput
+          : (document.getElementById(target) ?? wrapper);
     const event = new KeyboardEvent("keydown", {
       bubbles: true,
       cancelable: true,

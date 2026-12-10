@@ -126,14 +126,14 @@ test("focus_continuity_holds_inside_a_shadow_root", async () => {
     await page.evaluate(() => window.isolationTest.arrive(["a", "c"]));
     expect(await page.evaluate(() => window.isolationTest.focused())).toBe("c");
   });
-});
+}, 30000);
 
 test("focus_mark_moves_focus_inside_a_shadow_root", async () => {
   await using(await open(shadow({ ids: ["a", "b"] })), async (page) => {
     await page.evaluate(() => window.isolationTest.arrive(["a", "b"], "root/b"));
     expect(await page.evaluate(() => window.isolationTest.focused())).toBe("b");
   });
-});
+}, 30000);
 
 test("motion_finds_its_element_inside_a_shadow_root", async () => {
   await using(await open(shadow({ ids: ["a", "b", "c"], designSystem: "motion" })), async (page) => {
@@ -148,7 +148,7 @@ test("motion_finds_its_element_inside_a_shadow_root", async () => {
     expect(exiting).toBe(true);
     await page.waitForFunction(() => window.isolationTest.row("b") === null, undefined, { timeout: 3000 });
   });
-});
+}, 30000);
 
 test("hostile_page_css_does_not_change_a_shadow_surface", async () => {
   // The same surface drawn in the light DOM of a clean page is the reference: shadow mode changes nothing on its own.
@@ -167,7 +167,7 @@ test("hostile_page_css_does_not_change_a_shadow_surface", async () => {
     for (const [j, value] of row.entries())
       if (value !== clean[i]?.[j])
         throw new Error(`element ${i}: ${properties[j]} is ${value}, ${clean[i]?.[j]} on a clean page`);
-});
+}, 30000);
 
 test("shadow_mode_adds_no_sheet_to_the_document", async () => {
   await using(await open(shadow(), hostile), async (page) => {
@@ -178,13 +178,13 @@ test("shadow_mode_adds_no_sheet_to_the_document", async () => {
       shadow: sheets.length + 1,
     });
   });
-});
+}, 30000);
 
 test("inherited_page_typography_does_not_reach_the_surface", async () => {
   const clean = await using(await open(shadow()), styles);
   const typed = await using(await open(shadow(), typography), styles);
   expect(typed).toEqual(clean);
-});
+}, 30000);
 
 test("isolation_none_is_unchanged", async () => {
   await using(await open({ ids: ["a"] }, sheets.join("\n")), async (page) => {
@@ -200,4 +200,4 @@ test("isolation_none_is_unchanged", async () => {
     // Sheets are ignored without isolation: the app's document sheets style the surface.
     expect(await page.evaluate(() => window.isolationTest.focus("a"))).toBe(true);
   });
-});
+}, 30000);
