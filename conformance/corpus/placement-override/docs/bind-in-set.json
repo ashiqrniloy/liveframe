@@ -1,0 +1,13 @@
+{
+  "placementId": "queue",
+  "scope": "org:acme",
+  "revision": 1,
+  "set": {
+    "bind": {
+      "a": {
+        "placement": "p",
+        "state": "x"
+      }
+    }
+  }
+}

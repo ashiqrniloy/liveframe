@@ -1,6 +1,12 @@
 import { LiveframeFailure } from "../errors.ts";
 import type { Json } from "../formats/tree.ts";
-import { loadPlacement, type Placement, type Store, validatePlacementHistory } from "../store/index.ts";
+import {
+  loadPlacement,
+  type Placement,
+  type PlacementOverride,
+  type Store,
+  validatePlacementHistory,
+} from "../store/index.ts";
 import { type ConformanceCase, ConformanceFailure, check } from "./case.ts";
 import { boundFixture, libraryFixture, storeFixture } from "./fixture.ts";
 
@@ -252,6 +258,56 @@ export function storeSuite({
     equal(await store.placementHistory(id), { items: [] }, "Deleting a placement must remove its history");
     equal(await store.putPlacementIf(revised(1), undefined), true, "A deleted placement must start again");
     equal(await store.placementHistory(id), { items: [] }, "A new first revision must replace nothing");
+  });
+  const scoped = (scope: string, revision: number, placementId = storeFixture().placement.id): PlacementOverride => ({
+    placementId,
+    scope,
+    revision,
+    set: { params: { n: revision }, order: revision },
+  });
+  add("put_override_if_writes_only_at_the_expected_revision", async (store, equal) => {
+    if (!store.putOverrideIf || !store.getOverrides || !store.deleteOverride) return;
+    const { id } = storeFixture().placement;
+    const scopes = ["org:acme", "任".repeat(128), "../escape"];
+    equal(await store.getOverrides(id, scopes), [], "A new placement must have no overrides");
+    equal(await store.putOverrideIf(scoped("org:acme", 1), 0), false, "Revision 0 must not match an absent override");
+    equal(await store.putOverrideIf(scoped("org:acme", 1), undefined), true, "undefined must match no override");
+    equal(await store.putOverrideIf(scoped("org:acme", 1), undefined), false, "undefined must not match a stored one");
+    equal(await store.putOverrideIf(scoped("org:acme", 2), 1), true, "The stored revision must match");
+    equal(await store.putOverrideIf(scoped("../escape", 1), undefined), true, "Overrides must be keyed by scope");
+    equal(await store.putOverrideIf(scoped("org:acme", 1, "other"), undefined), true, "and by placement");
+    const failure = await rejection(() => store.putOverrideIf?.(scoped("org:acme", 4), 2));
+    const { kind, pointer } = failure?.errors[0] ?? {};
+    equal({ kind, pointer }, { kind: "invalid-document", pointer: "/revision" }, "A skipped revision must reject");
+    equal(
+      (await rejection(() => store.putOverrideIf?.(scoped("", 1), undefined)))?.errors[0]?.pointer,
+      "/scope",
+      "An empty scope must reject at /scope",
+    );
+    equal(
+      await store.getOverrides(id, [...scopes].reverse()),
+      [scoped("../escape", 1), scoped("org:acme", 2)],
+      "getOverrides must answer in the requested scope order, skipping a scope with none",
+    );
+    equal(
+      (await rejection(() => store.getOverrides?.(id, ["org:acme", "org:acme"])))?.errors[0]?.pointer,
+      "/scopes/1",
+      "A repeated scope must reject at /scopes/<i>",
+    );
+    await store.deleteOverride(id, "org:acme");
+    await store.deleteOverride(id, "org:acme");
+    equal(await store.getOverrides(id, scopes), [scoped("../escape", 1)], "deleteOverride must remove one override");
+    equal(await store.getOverrides("other", ["org:acme"]), [scoped("org:acme", 1, "other")], "Others must remain");
+  });
+  add("delete_placement_removes_its_overrides", async (store, equal) => {
+    if (!store.putOverrideIf || !store.getOverrides) return;
+    const { placement } = storeFixture();
+    await store.putPlacement(placement);
+    await store.putOverrideIf(scoped("org:acme", 1), undefined);
+    await store.putOverrideIf(scoped("org:acme", 1, "other"), undefined);
+    await store.deletePlacement(placement.id);
+    equal(await store.getOverrides(placement.id, ["org:acme"]), [], "Deleting a placement must remove its overrides");
+    equal(await store.getOverrides("other", ["org:acme"]), [scoped("org:acme", 1, "other")], "Others must remain");
   });
   add("opens_empty_and_returns_undefined_for_missing_records", async (store, equal) => {
     equal(await store.listPlacements(), { items: [] }, "A new scope must have no placements");

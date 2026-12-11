@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/scope-too-long.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/scope"
+      }
+    ]
+  }
+}

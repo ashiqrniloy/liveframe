@@ -1374,7 +1374,13 @@ A placement contains `id`, `slot`, `widget: { id, version, hash? }` and JSON `pa
 by a top-level params key, that read that key from another placement's state at load (spec §7.4,
 [link placements](host.md#link-placements)). With `bind`, `params` must be an object, a key may not be in both,
 and a placement may not bind to itself; each is `invalid-document`. Optional `revision`, an integer from 1 to 2⁵³−1, numbers the record for
-`Store.putPlacementIf` (spec §7.4); a placement without one reads as revision 0.
+`Store.putPlacementIf` (spec §7.4); a placement without one reads as revision 0. Optional `hidden`, a boolean, tells
+the host not to draw the placement; `loadPlacement` ignores it.
+An override record, `{ placementId, scope, revision, set }`, changes a placement for one scope (1–128 code points)
+without touching the base. `set` holds at least one of `params` (an object of top-level keys), `widget`, `slot`,
+`order` and `hidden`; any other key is `invalid-document` at `/set/<key>`. `validatePlacementOverride` checks one
+(`schemas/placement-override.json`), and `resolvePlacement` merges a placement's overrides along a scope chain
+(spec §7.4, [overrides](packages.md#overrides-for-one-scope)).
 A style record contains `kind: "theme" | "designSystem"`, `id`, `version` and
 JSON `body`. State is any JSON value, stored separately under the placement id.
 Record names and versions are non-empty strings of at most 128 code points;

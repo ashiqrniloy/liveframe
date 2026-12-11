@@ -97,6 +97,7 @@
     "./schemas/*": "./schemas/*",
     "./conformance/corpus/*": "./conformance/corpus/*",
     "./conformance/hash/*": "./conformance/hash/*",
+    "./conformance/override/*": "./conformance/override/*",
     "./conformance/patch/*": "./conformance/patch/*",
     "./conformance/runner/*": "./conformance/runner/*",
     "./package.json": "./package.json",

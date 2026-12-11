@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import { validateManifestShape } from "../formats/manifest.ts";
 import { validateWidgetPackageShape } from "../formats/package.ts";
-import { validatePlacement, validateStyleRecord } from "../formats/records.ts";
+import { validatePlacement, validatePlacementOverride, validateStyleRecord } from "../formats/records.ts";
 import { validateServedRecord } from "../formats/served.ts";
 import { formats } from "../formats/registry.ts";
 import {
@@ -227,6 +227,10 @@ const checks: Record<string, { matches: (doc: Record<string, Json>) => boolean; 
   },
   template: { matches: (doc) => doc.format === "liveframe-template/1", check: (doc) => validateTemplateShape(doc).ok },
   placement: { matches: (doc) => "slot" in doc && "widget" in doc, check: (doc) => validatePlacement(doc).ok },
+  "placement-override": {
+    matches: (doc) => "placementId" in doc && "set" in doc,
+    check: (doc) => validatePlacementOverride(doc).ok,
+  },
   "style-record": {
     matches: (doc) => "kind" in doc && "body" in doc && "version" in doc,
     check: (doc) => validateStyleRecord(doc).ok,

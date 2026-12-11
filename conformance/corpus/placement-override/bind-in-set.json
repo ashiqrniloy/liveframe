@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/bind-in-set.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/set/bind"
+      }
+    ]
+  }
+}

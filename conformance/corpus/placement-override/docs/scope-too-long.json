@@ -1,0 +1,13 @@
+{
+  "placementId": "queue",
+  "scope": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "revision": 1,
+  "set": {
+    "params": {
+      "columns": [
+        "title",
+        "owner"
+      ]
+    }
+  }
+}

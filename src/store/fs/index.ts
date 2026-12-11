@@ -4,16 +4,17 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { dirname, join } from "node:path";
 import { LiveframeFailure } from "../../errors.ts";
 import type { WidgetPackage } from "../../formats/package.ts";
-import type { Placement, StyleRecord } from "../../formats/records.ts";
+import type { Placement, PlacementOverride, StyleRecord } from "../../formats/records.ts";
 import type { Json } from "../../formats/tree.ts";
 import { queue } from "../../internal.ts";
 import { sha256 } from "../../pack/hash.ts";
 import { isRecord } from "../../schema.ts";
 import { type Claims, claim } from "../claims.ts";
 import { loadByReads } from "../compose.ts";
-import { page, pageQuery } from "../page.ts";
+import { overrideScope, overrideScopes } from "../customize.ts";
 import type { Store } from "../index.ts";
-import { checkPlacementIf, historyKey, historyQuery, sameRevision } from "../revision.ts";
+import { page, pageQuery } from "../page.ts";
+import { checkOverrideIf, checkPlacementIf, historyKey, historyQuery, sameRevision } from "../revision.ts";
 import { sameState } from "../same.ts";
 import { assertScope } from "../scope.ts";
 
@@ -81,6 +82,14 @@ async function identity(file: string): Promise<Identity | undefined> {
   return { id: record.manifest.id, version: record.manifest.version, hash: record.hash };
 }
 
+/** An override file, refused when its record names another placement or scope than its path. */
+async function readOverride(file: string, id: string, scope: string): Promise<PlacementOverride | undefined> {
+  const record = await read<PlacementOverride>(file);
+  if (record !== undefined && (!isRecord(record) || record.placementId !== id || record.scope !== scope))
+    corrupt("override", file);
+  return record;
+}
+
 function corrupt(kind: string, file: string): never {
   throw new LiveframeFailure([{ kind: "invalid-document", pointer: "", message: `Invalid ${kind} record: ${file}` }]);
 }
@@ -139,7 +148,8 @@ async function write(file: string, source: string): Promise<void> {
 
 /**
  * One JSON file per record, replaced atomically. Assumes one writing process; `putStateIf`, `claimIntent` and
- * `putPlacementIf` are atomic within it. A replaced placement's history lives at `history/<id>/<revision>.json`.
+ * `putPlacementIf` and `putOverrideIf` are atomic within it. A replaced placement's history lives at
+ * `history/<id>/<revision>.json`, and an override at `overrides/<id>/<scope>.json`.
  */
 export function fileStore(dir: string): Store {
   const path = (kind: string, ...keys: string[]) => join(dir, kind, `${keys.map(fileName).join("/")}.json`);
@@ -241,6 +251,7 @@ export function fileStore(dir: string): Store {
       return placementWrites(async () => {
         await rm(path("placements", id), { force: true });
         await rm(join(dir, "history", fileName(id)), { recursive: true, force: true });
+        await rm(join(dir, "overrides", fileName(id)), { recursive: true, force: true });
         await rm(path("states", id), { force: true });
         await rm(join(dir, "states", fileName(id)), { recursive: true, force: true });
         await rm(path("claims", id), { force: true });
@@ -277,6 +288,26 @@ export function fileStore(dir: string): Store {
         },
         checked,
       );
+    },
+    async putOverrideIf(next, expected) {
+      const checked = checkOverrideIf(next, expected);
+      const file = path("overrides", checked.placementId, checked.scope);
+      const source = JSON.stringify(checked);
+      return placementWrites(async () => {
+        if (!sameRevision(await readOverride(file, checked.placementId, checked.scope), expected)) return false;
+        await write(file, source);
+        return true;
+      });
+    },
+    async getOverrides(id, scopes) {
+      const found = await Promise.all(
+        overrideScopes(scopes).map((scope) => readOverride(path("overrides", id, scope), id, scope)),
+      );
+      return found.filter((override) => override !== undefined);
+    },
+    async deleteOverride(id, scope) {
+      const file = path("overrides", id, overrideScope(scope));
+      await placementWrites(() => rm(file, { force: true }));
     },
     async listPlacements(query) {
       const checked = pageQuery(query, 1, true);

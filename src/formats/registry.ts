@@ -5,7 +5,7 @@ import { designSystemSchema } from "./design-system.ts";
 import { schemaLanguage } from "./language.ts";
 import { manifestSchema } from "./manifest.ts";
 import { widgetPackageSchema } from "./package.ts";
-import { placementSchema, styleRecordSchema } from "./records.ts";
+import { placementOverrideSchema, placementSchema, styleRecordSchema } from "./records.ts";
 import { servedRecordSchema } from "./served.ts";
 import { themeSchema } from "./theme.ts";
 import { treeSchema } from "./tree.ts";
@@ -26,6 +26,7 @@ export const formats = {
   template: templateSchema,
   "widget-package": widgetPackageSchema,
   placement: placementSchema,
+  "placement-override": placementOverrideSchema,
   "style-record": styleRecordSchema,
   served: servedRecordSchema,
   catalog: catalogSchema,

@@ -198,6 +198,39 @@ migrate or reset a stored state that no longer fits, just as an upgrade can.
 Without these optional methods, update the placement's `widget` reference
 yourself and serialise the writers.
 
+## Overrides for one scope
+
+An override changes one placement for one scope, such as an organisation or a
+user, and leaves the base record alone, so "what did this organisation change"
+has an answer. The record is `{ placementId, scope, revision, set }`, and `set`
+may hold `params` (top-level keys), `widget`, `slot`, `order` and `hidden`; it
+can never set `id`, `bind`, `revision` or state. Write one with
+`putOverrideIf(next, current)`, which follows the same revision rule as
+`putPlacementIf`.
+
+Your app decides which scopes apply to a viewer, most general first, and passes
+that chain to the load:
+
+```ts
+import { diffPlacement, loadPlacement, resolvePlacement } from "@arnilo/liveframe/store";
+
+const chain = ["org:acme", "user:17"]; // from your session, never from the browser
+const loaded = await loadPlacement(store, "queue", install, { chain });
+
+// Or merge yourself, and show a reviewer what the overrides change:
+const resolved = resolvePlacement(base, (await store.getOverrides?.("queue", chain)) ?? [], chain);
+if (resolved.ok) console.log(diffPlacement(base, resolved.value)); // [{ pointer: "/params/columns", before, after }]
+```
+
+A later scope wins per field, and per top-level key of `params`: a key's whole
+value is replaced, never merged deeply. `id`, `revision` and `bind` always come
+from the base. The merged record is checked like a stored placement, and the
+load checks its params against the resolved widget's schema; a merge that does
+not fit is the load's error and never falls back to the base. A placement with
+`hidden: true` is one your host does not draw. `diffPlacement` never compares
+`revision` or state. An override grants nothing: who may write one is your
+app's approval.
+
 ## Upgrading the catalog
 
 A new catalog version can break packages you already stored: a removed kind, a prop that became required, a narrowed schema. Find out before you ship it:

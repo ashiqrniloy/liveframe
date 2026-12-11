@@ -31,6 +31,7 @@ const FORMAT_KINDS = {
   "tree-patch": ["stale-patch", "not-found", "invalid-document", "duplicate-key", "invalid-prop"],
   package: ["invalid-document", "limit-exceeded", "hash-mismatch", "forbidden-import"],
   placement: ["invalid-document"],
+  "placement-override": ["invalid-document"],
   "style-record": ["invalid-document"],
   served: ["invalid-document"],
   elements: [

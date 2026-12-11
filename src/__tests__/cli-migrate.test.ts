@@ -180,6 +180,22 @@ test("migrate_reports_nothing_to_do_for_a_store_with_revisions_and_history", asy
   expect(await snapshot(dir)).toEqual(before);
 });
 
+test("migrate_reports_nothing_to_do_for_a_store_with_overrides", async () => {
+  // Overrides are a new directory and `hidden` is optional (plan 053 Task 7): nothing is rewritten.
+  const dir = await store();
+  const placement = { id: "side", slot: "main", widget: { id: "w", version: "1.0.0" }, params: {}, hidden: false };
+  const files = fileStore(dir);
+  await files.putPlacement(placement);
+  await files.putOverrideIf?.(
+    { placementId: "side", scope: "org:acme", revision: 1, set: { hidden: true } },
+    undefined,
+  );
+  const before = await snapshot(dir);
+  expect(Object.keys(before)).toContain("overrides/side/org%3Aacme.json");
+  expect(await cli(dir, "--to", "0.5.0", "--write")).toEqual({ out: "nothing to migrate\n", code: 0 });
+  expect(await snapshot(dir)).toEqual(before);
+});
+
 test("migrate_usage_errors_exit_2", async () => {
   const dir = await store();
   for (const args of [

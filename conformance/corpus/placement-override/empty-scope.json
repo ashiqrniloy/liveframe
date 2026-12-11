@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/empty-scope.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/scope"
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "placementId": "queue",
+  "scope": "任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任",
+  "revision": 9007199254740991,
+  "set": {
+    "params": {},
+    "widget": {
+      "id": "queue",
+      "version": "2.0.0",
+      "hash": "sha256-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "slot": "side",
+    "order": 0,
+    "hidden": true
+  }
+}

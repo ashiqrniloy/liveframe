@@ -185,6 +185,11 @@ await store.putPlacement({
 await store.putState("src.a", "", { id: "a1" });
 await store.putState("src.b", "", { id: "b1" });
 const boundLoad = await time(() => loadPlacement(store, "bound", install, { verified: wiring.verified }));
+// Plan 053 Task 7: a load through a three-scope chain, one override per scope (one `getOverrides`, one merge).
+const chain = ["org:bench", "team:bench", "user:bench"];
+for (const [i, scope] of chain.entries())
+  await store.putOverrideIf?.({ placementId: "p", scope, revision: 1, set: { params: {}, order: i } }, undefined);
+const chainLoad = await time(() => loadPlacement(store, "p", install, { chain, verified: wiring.verified }));
 const bind = await time(() => bindSources(pkg.manifest, capabilities, { params: {}, state: { label }, context: {} }));
 // Overhead is what the pipeline adds beyond `loadPlacement` (reported on its own: it re-hashes the package and
 // re-canonicalises the catalog on every verified-cache hit), the runner, the resolver, `validateTree` and `diffTrees`.
@@ -312,6 +317,7 @@ console.log(
     pipelineMs: overhead,
     split: { loadMs: load, bindMs: bind, renderKeyMs: key },
     boundLoadMs: boundLoad,
+    chainLoadMs: chainLoad,
   }),
 );
 metric("host_render_ms", full);
@@ -319,6 +325,7 @@ metric("host_skipped_ms", skipped);
 metric("host_pipeline_ms", overhead);
 metric("host_load_ms", load);
 metric("host_load_two_bindings_ms", boundLoad);
+metric("host_load_three_scope_chain_ms", chainLoad);
 metric("host_intent_ms", handled);
 metric("host_dependents_1000_ms", scanned);
 metric("host_page_of_twelve_ms", pageMs);

@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/params-not-object.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/set/params"
+      }
+    ]
+  }
+}

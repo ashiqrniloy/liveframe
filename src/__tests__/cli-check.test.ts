@@ -260,6 +260,21 @@ test("check_validates_placement_revisions_and_history", async () => {
   });
 });
 
+test("check_validates_placement_overrides", async () => {
+  // `fileStore` keeps an override at `overrides/<id>/<scope>.json` (plan 053 Task 7).
+  const override = { placementId: "home", scope: "org:acme", revision: 1, set: { order: 2 } };
+  const dir = await directory({
+    "overrides/home/org%3Aacme.json": override,
+    "overrides/home/user%3A17.json": { ...override, scope: "user:17", set: { id: "other" } },
+  });
+  const report = await checkDirectory(dir, { install });
+  expect(find(report, "overrides/home/org%3Aacme.json")).toMatchObject({ ok: true, format: "placement-override" });
+  expect(find(report, "overrides/home/user%3A17.json")).toMatchObject({
+    ok: false,
+    errors: [{ kind: "invalid-document", pointer: "/set/id" }],
+  });
+});
+
 /**
  * `docs/packages.md` and `docs/compatibility.md` say no 0.5.0 break reaches a stored document, so a failure names no
  * heading, and that a pin is the package's own `hash`. A register entry that lists `documents` changes those docs.

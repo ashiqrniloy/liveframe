@@ -1,5 +1,10 @@
-import { LiveframeFailure, type LiveframeError, type Result } from "../errors.ts";
-import { type Placement, validatePlacement } from "../formats/records.ts";
+import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
+import {
+  type Placement,
+  type PlacementOverride,
+  validatePlacement,
+  validatePlacementOverride,
+} from "../formats/records.ts";
 import { at } from "../internal.ts";
 import { isRecord } from "../schema.ts";
 import type { Page } from "./page.ts";
@@ -17,15 +22,26 @@ function refuse(pointer: string, message: string): never {
  * `(expected ?? 0) + 1`. Rejects with `LiveframeFailure`; answers the placement to store.
  */
 export function checkPlacementIf(next: unknown, expected: unknown): Placement {
-  const checked = validatePlacement(next);
+  return checkNext(validatePlacement(next), expected);
+}
+
+/** `putOverrideIf`'s argument check (spec §7.4): a valid override whose `revision` is `(expected ?? 0) + 1`. */
+export function checkOverrideIf(next: unknown, expected: unknown): PlacementOverride {
+  return checkNext(validatePlacementOverride(next), expected);
+}
+
+function checkNext<T extends { readonly revision?: number }>(checked: Result<T>, expected: unknown): T {
   if (!checked.ok) throw new LiveframeFailure(checked.errors);
   const want = expected === undefined ? 1 : typeof expected === "number" ? expected + 1 : Number.NaN;
   if (checked.value.revision !== want) refuse("/revision", `Expected revision ${want} after revision ${expected ?? 0}`);
   return checked.value;
 }
 
-/** `putPlacementIf`'s comparison: `undefined` matches only no stored placement, a number its `revision ?? 0`. */
-export function sameRevision(stored: Placement | undefined, expected: number | undefined): boolean {
+/** The compare of `putPlacementIf` and `putOverrideIf`: `undefined` matches only no stored record, a number its `revision ?? 0`. */
+export function sameRevision(
+  stored: { readonly revision?: number } | undefined,
+  expected: number | undefined,
+): boolean {
   if (stored === undefined || expected === undefined) return stored === expected;
   return (stored.revision ?? 0) === expected;
 }

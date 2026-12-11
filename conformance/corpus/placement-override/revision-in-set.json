@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/revision-in-set.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/set/revision"
+      }
+    ]
+  }
+}

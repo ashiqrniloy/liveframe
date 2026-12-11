@@ -6,6 +6,7 @@ import { libraryKey, MAX_GRAPH_DEPTH, MAX_GRAPH_PACKAGES } from "../pack/librari
 import type { verifyPackage } from "../pack/verify.ts";
 import { absent, evaluate } from "../template/expr.ts";
 import { compileSchema } from "../validate/schema.ts";
+import { checkChain, resolvePlacement } from "./customize.ts";
 import type { Store } from "./index.ts";
 import { assertScope } from "./scope.ts";
 import { type verifiedPackages, verifyStoredPackage } from "./verified.ts";
@@ -221,12 +222,16 @@ export function verifyPlacementInputs(
 type Verified = ReturnType<typeof verifiedPackages>;
 type Loaded = Inputs & { package: WidgetPackage; libraries?: readonly WidgetPackage[] };
 
-/** One placement to load: its id, the install to verify against, and `scope` and `state` as `loadPlacement` takes them. */
+/**
+ * One placement to load: its id, the install to verify against, and `scope`, `state` and `chain` as `loadPlacement`
+ * takes them.
+ */
 export type LoadRequest = {
   readonly id: string;
   readonly options: Install;
   readonly scope?: string;
   readonly state?: unknown;
+  readonly chain?: readonly string[];
 };
 
 /** A store's typed refusal as a result; anything else (an I/O failure) still rejects. */
@@ -266,9 +271,13 @@ export async function loadPlacements(
   verified?: Verified,
 ): Promise<Result<Loaded>[]> {
   const scopes = requests.map((request) => request.scope ?? "");
+  // Overrides may name another widget than the one a batch answer read, so a chain with overrides reads separately.
+  const customized = (request: LoadRequest) => request.chain !== undefined && store.getOverrides !== undefined;
   // An explicit state is never read, so that request reads separately; an invalid scope is refused before any read.
   const batched = store.load
-    ? requests.flatMap((request, i) => (!Object.hasOwn(request, "state") && validScope(scopes[i] as string) ? [i] : []))
+    ? requests.flatMap((request, i) =>
+        !Object.hasOwn(request, "state") && !customized(request) && validScope(scopes[i] as string) ? [i] : [],
+      )
     : [];
   const answers =
     store.load && batched.length
@@ -284,13 +293,18 @@ export async function loadPlacements(
       try {
         const scope = scopes[i] as string;
         assertScope(scope);
+        const chain = request.chain === undefined ? undefined : checkChain(request.chain);
+        if (chain && !chain.ok) return chain;
+        // The overrides are read in one call, together with the placement.
+        const overrides =
+          chain && store.getOverrides ? started(store.getOverrides(request.id, chain.value)) : undefined;
         const at = batched.indexOf(i);
         const records =
           answers && at >= 0
             ? ((await answers)[at] as Result<Records>)
             : await separate(store, request.id, scope, !Object.hasOwn(request, "state"));
         const read = (source: string) => store.getState(source, scope);
-        return records.ok ? await check(records.value, request, read, verified) : records;
+        return records.ok ? await check(records.value, request, read, overrides, verified) : records;
       } catch (error) {
         return contained(error);
       }
@@ -298,12 +312,21 @@ export async function loadPlacements(
   );
 }
 
-/** Verify stored data without executing code or writing a reset back to the host's store. */
+/**
+ * Verify stored data without executing code or writing a reset back to the host's store. With `chain` and a store
+ * that has `getOverrides`, the placement's overrides for those scopes are merged over it (`resolvePlacement`) before
+ * every check; a merged record that does not fit is the load's error.
+ */
 export async function loadPlacement(
   store: Store,
   id: string,
   options: Install,
-  inputs: { scope?: string; state?: unknown; verified?: ReturnType<typeof verifiedPackages> } = {},
+  inputs: {
+    scope?: string;
+    state?: unknown;
+    chain?: readonly string[];
+    verified?: ReturnType<typeof verifiedPackages>;
+  } = {},
 ): Promise<Result<Inputs & { package: WidgetPackage; libraries?: readonly WidgetPackage[] }>> {
   const { verified, ...rest } = inputs;
   return (await loadPlacements(store, [{ id, options, ...rest }], verified))[0] as Result<Loaded>;
@@ -314,6 +337,7 @@ async function check(
   records: Records,
   request: LoadRequest,
   readState: (placementId: string) => Promise<unknown>,
+  overrides: Promise<unknown> | undefined,
   cache?: Verified,
 ): Promise<Result<Loaded>> {
   const { id, options } = request;
@@ -322,12 +346,15 @@ async function check(
     return { ok: false, errors: [{ kind: "not-found", pointer: "", message: `Placement ${id} not found` }] };
   const checked = validatePlacement(stored);
   if (!checked.ok) return checked;
-  const placement = checked.value;
-  if (placement.id !== id)
+  if (checked.value.id !== id)
     return {
       ok: false,
       errors: [{ kind: "invalid-document", pointer: "/id", message: "Stored placement id does not match its key" }],
     };
+  // Never a fall back to the base: a merge that fails is the load's error.
+  const resolved = overrides ? resolvePlacement(checked.value, await overrides, request.chain) : checked;
+  if (!resolved.ok) return resolved;
+  const placement = resolved.value;
   const reads = records.rest(placement.widget);
   // Bound sources are always separate state reads, started with the package read (spec §7.4).
   const bound = startBound(placement.bind, readState);

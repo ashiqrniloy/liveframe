@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/valid-params.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

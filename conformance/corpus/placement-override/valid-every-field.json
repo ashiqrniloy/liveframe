@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/valid-every-field.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

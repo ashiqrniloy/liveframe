@@ -1,0 +1,8 @@
+{
+  "placementId": "queue",
+  "scope": "org:acme",
+  "revision": 1,
+  "set": {
+    "hidden": "yes"
+  }
+}

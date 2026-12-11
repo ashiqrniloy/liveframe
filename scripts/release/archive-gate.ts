@@ -167,7 +167,7 @@ try {
     return true;
   };
 
-  const assertConformance = (name: "corpus" | "hash" | "patch" | "runner") => {
+  const assertConformance = (name: "corpus" | "hash" | "override" | "patch" | "runner") => {
     const installed = join(dir, "node_modules/@arnilo/liveframe/conformance", name);
     const source = new Set(
       new Bun.Glob("**/*.json").scanSync({ cwd: join(root, "conformance", name), onlyFiles: true }),
@@ -243,6 +243,7 @@ try {
     ],
     ["corpus packed", () => assertConformance("corpus")],
     ["hash vectors packed", () => assertConformance("hash")],
+    ["override vectors packed", () => assertConformance("override")],
     ["patch vectors packed", () => assertConformance("patch")],
     ["runner fixtures packed", () => assertConformance("runner")],
     [

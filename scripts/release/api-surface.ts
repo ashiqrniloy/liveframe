@@ -13,7 +13,8 @@
  * - Whitespace runs in every printed declaration collapse to a single ASCII space and
  *   leading/trailing whitespace is trimmed.
  * - Subpath names, exported symbol names, helper declaration names and file paths under
- *   `schemas/`, `conformance/corpus/`, `conformance/hash/`, `conformance/patch/` and `conformance/runner/` are
+ *   `schemas/`, `conformance/corpus/`, `conformance/hash/`, `conformance/override/`, `conformance/patch/` and
+ *   `conformance/runner/` are
  *   sorted in UTF-16 code-unit order.
  */
 import { createHash } from "node:crypto";
@@ -31,6 +32,8 @@ export type ApiSurface = {
   readonly patch: Readonly<Record<string, string>>;
   /** Added in 0.3.0; a baseline taken before it has none. */
   readonly runner?: Readonly<Record<string, string>>;
+  /** Added in 0.5.0; a baseline taken before it has none. */
+  readonly override?: Readonly<Record<string, string>>;
 };
 
 export type RegisterEntry = {
@@ -185,6 +188,7 @@ export async function readApiSurface(packageRoot: string, generatedFrom?: string
       schemas: hashDirectory(root, "schemas"),
       corpus: hashDirectory(root, "conformance/corpus"),
       hash: hashDirectory(root, "conformance/hash"),
+      override: hashDirectory(root, "conformance/override"),
       patch: hashDirectory(root, "conformance/patch"),
       runner: hashDirectory(root, "conformance/runner"),
     };
@@ -212,8 +216,8 @@ export function compareApiSurface(
     }
   }
 
-  // 1. Existing corpus, hash, patch and runner files need a documented break to change.
-  for (const group of ["corpus", "hash", "patch", "runner"] as const) {
+  // 1. Existing corpus, hash, override, patch and runner files need a documented break to change.
+  for (const group of ["corpus", "hash", "override", "patch", "runner"] as const) {
     const before = baseline[group] ?? {};
     const now = current[group] ?? {};
     for (const [file, expectedHash] of Object.entries(before)) {

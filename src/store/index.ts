@@ -1,13 +1,15 @@
 export {
   type Placement,
+  type PlacementOverride,
   type StyleRecord,
   validatePlacement,
+  validatePlacementOverride,
   validateState,
   validateStyleRecord,
 } from "../formats/records.ts";
 
 import type { WidgetPackage } from "../formats/package.ts";
-import type { Placement, StyleRecord } from "../formats/records.ts";
+import type { Placement, PlacementOverride, StyleRecord } from "../formats/records.ts";
 import type { Json } from "../formats/tree.ts";
 import type { Page } from "./page.ts";
 
@@ -17,7 +19,7 @@ export interface Store {
   getPackage(id: string, version: string): Promise<WidgetPackage | undefined>;
   putPlacement(placement: Placement): Promise<void>;
   getPlacement(id: string): Promise<Placement | undefined>;
-  /** Removes the placement's state and claims in every scope, and its history. */
+  /** Removes the placement's state and claims in every scope, its history and its overrides. */
   deletePlacement(id: string): Promise<void>;
   /**
    * Optional compare-and-set (spec §7.4): `next` must be a valid placement whose `revision` is `(expected ?? 0) + 1`,
@@ -34,6 +36,19 @@ export interface Store {
     id: string,
     query?: { readonly cursor?: string; readonly limit?: number },
   ): Promise<Page<Placement>>;
+  /**
+   * Optional compare-and-set of one override (spec §7.4), keyed by `(placementId, scope)`: `next` must be a valid
+   * override whose `revision` is `(expected ?? 0) + 1`, else it rejects with `invalid-document`. It writes only if
+   * the stored override's revision equals `expected` (`undefined`: none stored), and resolves whether it wrote.
+   */
+  putOverrideIf?(next: PlacementOverride, expected: number | undefined): Promise<boolean>;
+  /**
+   * Optional (spec §7.4): the stored overrides of one placement for the given scopes (at most 16, distinct), in
+   * `scopes` order, skipping a scope with none. The answer is untrusted: `resolvePlacement` checks it.
+   */
+  getOverrides?(placementId: string, scopes: readonly string[]): Promise<readonly PlacementOverride[]>;
+  /** Optional (spec §7.4): removes one override; removing an absent one does nothing. */
+  deleteOverride?(placementId: string, scope: string): Promise<void>;
   /**
    * Placements sorted by id (spec §7.4), filtered by exact `slot` when given. `limit` is an integer from 1 to 1,000;
    * without it every match is one page. `next` resumes the listing; a cursor the store cannot read rejects with
@@ -91,9 +106,10 @@ export interface Store {
   getStyle(kind: StyleRecord["kind"], id: string, version: string): Promise<StyleRecord | undefined>;
 }
 
+export { diffPlacement, type PlacementChange, resolvePlacement } from "./customize.ts";
 export { loadPlacement, verifyPlacementInputs } from "./load.ts";
 export { memoryStore } from "./memory.ts";
-export { validatePlacementHistory } from "./revision.ts";
-export type { Page } from "./page.ts";
 export { type RecordMigration, recordMigrations } from "./migrations.ts";
+export type { Page } from "./page.ts";
+export { validatePlacementHistory } from "./revision.ts";
 export { verifiedPackages } from "./verified.ts";

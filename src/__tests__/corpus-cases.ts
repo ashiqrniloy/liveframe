@@ -5,7 +5,7 @@
  */
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validatePlacement, validateStyleRecord } from "../formats/records.ts";
+import { validatePlacement, validatePlacementOverride, validateStyleRecord } from "../formats/records.ts";
 import { validateServedRecord } from "../formats/served.ts";
 import {
   applyPatch,
@@ -34,6 +34,7 @@ export const FORMATS = [
   "tree-patch",
   "package",
   "placement",
+  "placement-override",
   "style-record",
   "served",
   "elements",
@@ -222,6 +223,8 @@ export function runCase(corpusCase: CorpusCase): CaseOutcome {
       };
     case "placement":
       return { result: validatePlacement(corpusCase.doc) };
+    case "placement-override":
+      return { result: validatePlacementOverride(corpusCase.doc) };
     case "style-record":
       return { result: validateStyleRecord(corpusCase.doc) };
     case "served":

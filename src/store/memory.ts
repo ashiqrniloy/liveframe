@@ -1,12 +1,13 @@
 import { LiveframeFailure } from "../errors.ts";
 import type { WidgetPackage } from "../formats/package.ts";
-import type { Placement, StyleRecord } from "../formats/records.ts";
+import type { Placement, PlacementOverride, StyleRecord } from "../formats/records.ts";
 import type { Json } from "../formats/tree.ts";
 import { type Claims, claim } from "./claims.ts";
 import { loadByReads } from "./compose.ts";
+import { overrideScope, overrideScopes } from "./customize.ts";
 import type { Store } from "./index.ts";
 import { page, pageQuery } from "./page.ts";
-import { checkPlacementIf, historyKey, historyQuery, sameRevision } from "./revision.ts";
+import { checkOverrideIf, checkPlacementIf, historyKey, historyQuery, sameRevision } from "./revision.ts";
 import { sameState } from "./same.ts";
 import { assertScope } from "./scope.ts";
 
@@ -22,6 +23,8 @@ export function memoryStore(): Store {
   const placements = new Map<string, Placement>();
   // The records `putPlacementIf` replaced, by placement id, then revision.
   const histories = new Map<string, Map<number, Placement>>();
+  // Overrides by placement id, then scope.
+  const overrides = new Map<string, Map<string, PlacementOverride>>();
   const states = new Map<string, Map<string, Json>>();
   const styles = new Map<string, StyleRecord>();
   const claims = new Map<string, Map<string, Claims>>();
@@ -113,8 +116,31 @@ export function memoryStore(): Store {
     async deletePlacement(id) {
       placements.delete(id);
       histories.delete(id);
+      overrides.delete(id);
       states.delete(id);
       claims.delete(id);
+    },
+    // No await between the check and the write, so the pair is atomic.
+    async putOverrideIf(next, expected) {
+      const checked = checkOverrideIf(next, expected);
+      let scoped = overrides.get(checked.placementId);
+      if (!sameRevision(scoped?.get(checked.scope), expected)) return false;
+      if (!scoped) {
+        scoped = new Map();
+        overrides.set(checked.placementId, scoped);
+      }
+      scoped.set(checked.scope, copy(checked));
+      return true;
+    },
+    async getOverrides(id, scopes) {
+      const scoped = overrides.get(id);
+      return overrideScopes(scopes).flatMap((scope) => {
+        const found = scoped?.get(scope);
+        return found ? [copy(found)] : [];
+      });
+    },
+    async deleteOverride(id, scope) {
+      overrides.get(id)?.delete(overrideScope(scope));
     },
     async listPlacements(query) {
       const checked = pageQuery(query, 1, true);

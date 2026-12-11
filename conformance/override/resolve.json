@@ -1,0 +1,783 @@
+[
+  {
+    "name": "an empty chain resolves to the base",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "order": 3
+        }
+      }
+    ],
+    "chain": [],
+    "resolved": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    }
+  },
+  {
+    "name": "a later scope wins per params key",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "params": {
+            "columns": [
+              "title",
+              "owner"
+            ],
+            "pageSize": 50
+          }
+        }
+      },
+      {
+        "placementId": "queue",
+        "scope": "user:17",
+        "revision": 1,
+        "set": {
+          "params": {
+            "pageSize": 10
+          }
+        }
+      }
+    ],
+    "chain": [
+      "org:acme",
+      "user:17"
+    ],
+    "resolved": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title",
+          "owner"
+        ],
+        "pageSize": 10,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    }
+  },
+  {
+    "name": "a params key is replaced whole, never merged deeply",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "params": {
+            "filter": {
+              "owner": "me"
+            }
+          }
+        }
+      }
+    ],
+    "chain": [
+      "org:acme"
+    ],
+    "resolved": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "owner": "me"
+        }
+      },
+      "revision": 4
+    }
+  },
+  {
+    "name": "an override whose scope is not in the chain is ignored",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "slot": "side"
+        }
+      },
+      {
+        "placementId": "queue",
+        "scope": "team:ops",
+        "revision": 1,
+        "set": {
+          "slot": "footer"
+        }
+      }
+    ],
+    "chain": [
+      "org:acme",
+      "user:17"
+    ],
+    "resolved": {
+      "id": "queue",
+      "slot": "side",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    }
+  },
+  {
+    "name": "chain order, not override order, decides which scope wins",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "user:17",
+        "revision": 1,
+        "set": {
+          "slot": "footer",
+          "order": 1
+        }
+      },
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "slot": "side",
+          "hidden": true
+        }
+      }
+    ],
+    "chain": [
+      "org:acme",
+      "user:17"
+    ],
+    "resolved": {
+      "id": "queue",
+      "slot": "footer",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4,
+      "order": 1,
+      "hidden": true
+    }
+  },
+  {
+    "name": "widget is replaced whole, hash included",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "widget": {
+            "id": "queue",
+            "version": "2.0.0"
+          }
+        }
+      }
+    ],
+    "chain": [
+      "org:acme"
+    ],
+    "resolved": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "2.0.0"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    }
+  },
+  {
+    "name": "id, revision and bind come from the base",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ]
+      },
+      "revision": 4,
+      "bind": {
+        "pageSize": {
+          "placement": "settings",
+          "state": "pageSize",
+          "default": 20
+        }
+      }
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 9,
+        "set": {
+          "order": 2,
+          "hidden": false
+        }
+      }
+    ],
+    "chain": [
+      "org:acme"
+    ],
+    "resolved": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ]
+      },
+      "revision": 4,
+      "bind": {
+        "pageSize": {
+          "placement": "settings",
+          "state": "pageSize",
+          "default": 20
+        }
+      },
+      "order": 2,
+      "hidden": false
+    }
+  },
+  {
+    "name": "an override of another placement is ignored",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "other",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "slot": "side"
+        }
+      },
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "order": 5
+        }
+      }
+    ],
+    "chain": [
+      "org:acme"
+    ],
+    "resolved": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4,
+      "order": 5
+    }
+  },
+  {
+    "name": "a repeated chain scope is rejected",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [],
+    "chain": [
+      "org:acme",
+      "org:acme"
+    ],
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/chain/1"
+      }
+    ]
+  },
+  {
+    "name": "a seventeenth chain scope is rejected",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [],
+    "chain": [
+      "s0",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6",
+      "s7",
+      "s8",
+      "s9",
+      "s10",
+      "s11",
+      "s12",
+      "s13",
+      "s14",
+      "s15",
+      "s16"
+    ],
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/chain/16"
+      }
+    ]
+  },
+  {
+    "name": "an empty chain scope is rejected",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [],
+    "chain": [
+      ""
+    ],
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/chain/0"
+      }
+    ]
+  },
+  {
+    "name": "two overrides of one scope are rejected",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "order": 1
+        }
+      },
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "order": 2
+        }
+      }
+    ],
+    "chain": [
+      "org:acme"
+    ],
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/overrides/1"
+      }
+    ]
+  },
+  {
+    "name": "an override that sets id is rejected",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ],
+        "pageSize": 20,
+        "filter": {
+          "status": "open"
+        }
+      },
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "id": "other"
+        }
+      }
+    ],
+    "chain": [
+      "org:acme"
+    ],
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/overrides/0/set/id"
+      }
+    ]
+  },
+  {
+    "name": "merged params that set a bound key are rejected",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": {
+        "columns": [
+          "title"
+        ]
+      },
+      "revision": 4,
+      "bind": {
+        "pageSize": {
+          "placement": "settings",
+          "state": "pageSize",
+          "default": 20
+        }
+      }
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "params": {
+            "pageSize": 5
+          }
+        }
+      }
+    ],
+    "chain": [
+      "org:acme"
+    ],
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/bind/pageSize"
+      }
+    ]
+  },
+  {
+    "name": "params over non-object base params are rejected",
+    "base": {
+      "id": "queue",
+      "slot": "main",
+      "widget": {
+        "id": "queue",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "params": [
+        1,
+        2
+      ],
+      "revision": 4
+    },
+    "overrides": [
+      {
+        "placementId": "queue",
+        "scope": "org:acme",
+        "revision": 1,
+        "set": {
+          "params": {
+            "a": 1
+          }
+        }
+      }
+    ],
+    "chain": [
+      "org:acme"
+    ],
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/overrides/0/set/params"
+      }
+    ]
+  }
+]

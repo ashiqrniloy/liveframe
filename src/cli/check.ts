@@ -5,7 +5,12 @@ import { type Capabilities, validateCapabilities } from "../formats/capabilities
 import { type Catalog, validateCatalog } from "../formats/catalog.ts";
 import { type DesignSystem, validateDesignSystem } from "../formats/design-system.ts";
 import { validateManifest } from "../formats/manifest.ts";
-import { validatePlacement, validateState, validateStyleRecord } from "../formats/records.ts";
+import {
+  validatePlacement,
+  validatePlacementOverride,
+  validateState,
+  validateStyleRecord,
+} from "../formats/records.ts";
 import { validateServedRecord } from "../formats/served.ts";
 import { validateTheme } from "../formats/theme.ts";
 import { checkPackages } from "../pack/check.ts";
@@ -53,6 +58,7 @@ const fail = (message: string): Result<never> => ({ ok: false, errors: invalid(m
 export function formatOf(file: string, doc: unknown): string | null {
   const [top, ...rest] = file.split("/");
   if ((top === "placements" && rest.length === 1) || (top === "history" && rest.length === 2)) return "placement";
+  if (top === "overrides" && rest.length === 2) return "placement-override";
   if (top === "styles" && rest.length === 3) return "style";
   if (top === "states") return "state";
   if (top === "packages" && rest.length === 2) return "liveframe-package/1";
@@ -108,6 +114,7 @@ async function checkOne(item: Doc, docs: readonly Doc[], install: Install | unde
   if (format === "liveframe-catalog/1") return validateCatalog(doc);
   if (format === "liveframe-capabilities/1") return validateCapabilities(doc);
   if (format === "placement") return validatePlacement(doc);
+  if (format === "placement-override") return validatePlacementOverride(doc);
   if (format === "liveframe-served/1") return validateServedRecord(doc);
   if (format === "state") return validateState(doc);
   if (format === "style") {

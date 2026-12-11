@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:liveframe:placement-override:1",
+  "type": "object",
+  "properties": {
+    "placementId": {
+      "maxLength": 128,
+      "pattern": "^.+$",
+      "type": "string"
+    },
+    "scope": {
+      "minLength": 1,
+      "maxLength": 128,
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "type": "integer"
+    },
+    "set": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/json"
+          }
+        },
+        "widget": {
+          "type": "object",
+          "properties": {
+            "hash": {
+              "maxLength": 71,
+              "pattern": "^sha256-[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "id": {
+              "maxLength": 128,
+              "pattern": "^[a-z][a-zA-Z0-9.-]*$",
+              "type": "string"
+            },
+            "version": {
+              "maxLength": 128,
+              "pattern": "^.+$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "slot": {
+          "maxLength": 128,
+          "pattern": "^.+$",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 0,
+          "maximum": 2147483647,
+          "type": "integer"
+        },
+        "hidden": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1
+    }
+  },
+  "required": [
+    "placementId",
+    "scope",
+    "revision",
+    "set"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "json": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/json"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/json"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -65,6 +65,9 @@ test("exports_resolve_package_json_and_conformance_data", () => {
   expect(import.meta.resolve("@arnilo/liveframe/conformance/patch/diff.json")).toBe(
     new URL("conformance/patch/diff.json", root).href,
   );
+  expect(import.meta.resolve("@arnilo/liveframe/conformance/override/resolve.json")).toBe(
+    new URL("conformance/override/resolve.json", root).href,
+  );
   expect(import.meta.resolve("@arnilo/liveframe/conformance/hash/packages.json")).toBe(
     new URL("conformance/hash/packages.json", root).href,
   );
@@ -424,7 +427,7 @@ test("subpath_export_surfaces", () => {
     "storeSuite",
   ]);
   const cases: ConformanceCase[] = conformance.storeSuite({ create: store.memoryStore });
-  expect(cases).toHaveLength(34);
+  expect(cases).toHaveLength(36);
   expect(Object.keys(previewReact).sort()).toEqual(["Preview"]);
   expect(Object.keys(fileStore).sort()).toEqual(["fileStore"]);
   expect(Object.keys(preview).sort()).toEqual(["createPreview", "inProcessRunner", "renderAll", "templateRunner"]);
@@ -442,11 +445,14 @@ test("subpath_export_surfaces", () => {
     "verifyPackage",
   ]);
   expect(Object.keys(store).sort()).toEqual([
+    "diffPlacement",
     "loadPlacement",
     "memoryStore",
     "recordMigrations",
+    "resolvePlacement",
     "validatePlacement",
     "validatePlacementHistory",
+    "validatePlacementOverride",
     "validateState",
     "validateStyleRecord",
     "verifiedPackages",

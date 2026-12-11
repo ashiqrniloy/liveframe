@@ -23,13 +23,29 @@ export const MAX_BINDINGS = 16;
 const bindingFields = obj({ placement: name, state: bindingPath }, { default: bool() });
 /** One bound params key: read `state` from placement `placement`'s state in the reader's scope (spec §7.4). */
 type Binding = { readonly placement: string; readonly state: string; readonly default?: Json };
-const placementFields = obj(
-  { id: name, slot: name, widget: obj({ id, version: name }, { hash }), params: bool() },
-  { order, revision },
-);
+const widget = obj({ id, version: name }, { hash });
+const placementFields = obj({ id: name, slot: name, widget, params: bool() }, { order, hidden: bool(), revision });
 export type Placement = Omit<Infer<typeof placementFields>, "params"> & {
   readonly params: Json;
   readonly bind?: Readonly<Record<string, Binding>>;
+};
+/** The scope an override applies in: 1–128 code points of host data, like a state scope (spec §7.4). */
+const overrideScope = str({ minLength: 1, maxLength: 128 });
+const overrideFields = obj({
+  placementId: name,
+  scope: overrideScope,
+  revision,
+  set: { ...obj({}, { params: bool(), widget, slot: name, order, hidden: bool() }), minProperties: 1 },
+});
+/** What one scope changes on a base placement (spec §7.4); `resolvePlacement` merges it. Grants nothing. */
+export type PlacementOverride = Omit<Infer<typeof overrideFields>, "set"> & {
+  readonly set: {
+    readonly params?: Readonly<Record<string, Json>>;
+    readonly widget?: Placement["widget"];
+    readonly slot?: string;
+    readonly order?: number;
+    readonly hidden?: boolean;
+  };
 };
 const styleFields = obj({
   kind: str({ maxLength: 12, enum: ["theme", "designSystem"] }),
@@ -48,6 +64,20 @@ export const placementSchema = {
       ...record("^.+$", { ...bindingFields, properties: { ...bindingFields.properties, default: json } }, MAX_BINDINGS),
       minProperties: 1,
       propertyNames: name,
+    },
+  },
+  $defs: { json: treeSchema.$defs.json },
+} as const;
+export const placementOverrideSchema = {
+  ...overrideFields,
+  properties: {
+    ...overrideFields.properties,
+    set: {
+      ...overrideFields.properties.set,
+      properties: {
+        ...overrideFields.properties.set.properties,
+        params: { type: "object", additionalProperties: json },
+      },
     },
   },
   $defs: { json: treeSchema.$defs.json },
@@ -86,6 +116,13 @@ function checkBindings(placement: Placement): Result<Placement> {
       });
   }
   return errors.length ? { ok: false, errors } : { ok: true, value: placement };
+}
+
+/** An override record (spec §7.4): `set` holds at least one of `params`, `widget`, `slot`, `order` and `hidden`. */
+export function validatePlacementOverride(doc: unknown): Result<PlacementOverride> {
+  const json = validateJson(doc);
+  if (!json.ok) return json;
+  return checkFormat(placementOverrideSchema, doc) as Result<PlacementOverride>;
 }
 
 /** The body is JSON here; theme/design-system installation applies its own semantic checks. */

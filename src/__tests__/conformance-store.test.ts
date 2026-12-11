@@ -77,11 +77,11 @@ test("store_suite_catches_broken_stores", async () => {
 
 test("store_suite_cases_are_independent_and_runner_agnostic", async () => {
   const cases: ConformanceCase[] = storeSuite({ create: async () => memoryStore() });
-  expect(cases).toHaveLength(34);
-  expect(new Set(cases.map((c) => c.name)).size).toBe(34);
+  expect(cases).toHaveLength(36);
+  expect(new Set(cases.map((c) => c.name)).size).toBe(36);
   await Promise.all(cases.map((c) => c.run()));
   const reopened = storeSuite({ create: memoryStore, reopen: async (store) => store });
-  expect(reopened).toHaveLength(35);
+  expect(reopened).toHaveLength(37);
   await Promise.all(reopened.map((c) => c.run()));
 });
 
