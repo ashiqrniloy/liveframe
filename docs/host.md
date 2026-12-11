@@ -659,6 +659,14 @@ The library never holds these, on purpose. The [security checklist](security-che
   update in your database): then concurrent `setState` calls keep each other's
   keys. A store without it is safe only when one process writes each placement's
   state, which is what `fileStore()` assumes.
+- **Placement writes.** Two editors who read one placement and both call `putPlacement` lose one update. Give
+  each write a `revision` and use `putPlacementIf(next, current)` (spec §7.4): it writes only when the stored
+  revision is still `current`, and resolves `false` otherwise, so the loser reads again. Both reference stores
+  implement it, and `placementHistory` with it, which keeps each record a `putPlacementIf` replaced, newest first,
+  for an audit or a [rollback](packages.md#integrity-versions-and-rollback). A store without the methods is safe
+  only when your host serialises placement writes itself and keeps its own history. Check a custom store's
+  history page with `validatePlacementHistory(id, page)` before you act on it. A revision grants nothing: who
+  may write, and which earlier record to restore, is your approval.
 - **Double submits.** Every emit carries a fresh `origin.intentId`. When your `Store` implements
   `claimIntent` (both reference stores do), `handleIntent` claims that id before `authorize`: the same post
   sent twice, in sequence or at once, dispatches once, and the duplicate gets back the `served` and `actions`

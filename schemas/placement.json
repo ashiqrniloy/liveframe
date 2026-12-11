@@ -8,6 +8,11 @@
       "maximum": 2147483647,
       "type": "integer"
     },
+    "revision": {
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "type": "integer"
+    },
     "id": {
       "maxLength": 128,
       "pattern": "^.+$",

@@ -59,7 +59,7 @@ The 0.x rule that a minor may break the public API ends at 1.0. 1.0 ships when a
 
 **Breaks, each with a heading in the [migration guide](migration-0.5.md#breaking-changes).** `liveframe mcp` refuses to start without `runner` or `trustDrafts: true`, and capture reaches only the preview page's origin unless hosts are listed. The host contracts change: the intent origin carries `intentId` and `confirmed`, the host refuses an unconfirmed confirm-required action and a second run of a pending one, `renderPlacement` resolves a `Rendered` whose skipped form carries no patch, and `Store.listPlacements` returns a page. The renderer changes: `ElementStream.push()` reports a change and `take()` builds the tree, an implementation declares portal use, the renderer suites need a queue fixture, a surface without `confirm` sends no confirm-required action, and two behaviour-only breaks carry regression tests (emits are sent one at a time, and overlay responsive values follow the surface instead of the viewport).
 
-**No stored document breaks.** Every 0.4.1 document stays valid with the same meaning, and the [stored-document rule](#stored-documents) starts here. The additions are optional fields on catalogs, manifests, design systems, placements (`widget.hash`) and URL rules (`hosts`), the new stored format `liveframe-served/1`, and the `starter.ui@2` catalog beside `starter.ui@1`, which keeps every prop type it had and gains only optional props. A 0.4.x validator rejects a document that uses one of them. The full list of added and widened declarations is in the [changelog](../CHANGELOG.md).
+**No stored document breaks.** Every 0.4.1 document stays valid with the same meaning, and the [stored-document rule](#stored-documents) starts here. The additions are optional fields on catalogs, manifests, design systems, placements (`widget.hash`, `order`, `bind`, `revision`) and URL rules (`hosts`), the new stored format `liveframe-served/1`, and the `starter.ui@2` catalog beside `starter.ui@1`, which keeps every prop type it had and gains only optional props. A 0.4.x validator rejects a document that uses one of them. The full list of added and widened declarations is in the [changelog](../CHANGELOG.md).
 
 **Four packages, one version.** The core, `@arnilo/liveframe-runner-quickjs`, `@arnilo/liveframe-starter` and `@arnilo/liveframe-a2ui` release together at 0.5.0. The companions peer on `~0.5.0`, with `~0.5.0-0` for the release candidate, so upgrade them with the core. The A2UI package changes no declaration; the runner widens `QuickJsRunner` (`renderMany`) and `QuickJsRunnerOptions` (`concurrency`).
 
@@ -253,7 +253,7 @@ Phase 0 is done and Phase 1 may freeze the §5–§8 formats.
 
 ## `fileStore` layout
 
-`fileStore(dir)` keeps packages, placements, state and styles as files under the directory it is given, and the layout is stable within `0.1.x` ([spec §7.4](spec.md#74-storage)). A later version may add files or a migration, but it will read an existing directory rather than require an export.
+`fileStore(dir)` keeps packages, placements, state and styles as files under the directory it is given, and the layout is stable within `0.1.x` ([spec §7.4](spec.md#74-storage)). A later version may add files or a migration, but it will read an existing directory rather than require an export. 0.5.0 adds `history/<encoded-id>/<revision>.json`, the records `putPlacementIf` replaced; a 0.4.1 directory has no `history/` and loads unchanged, and `liveframe check` validates each history file as a placement.
 
 ## Deprecation practice
 

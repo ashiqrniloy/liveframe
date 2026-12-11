@@ -424,7 +424,7 @@ test("subpath_export_surfaces", () => {
     "storeSuite",
   ]);
   const cases: ConformanceCase[] = conformance.storeSuite({ create: store.memoryStore });
-  expect(cases).toHaveLength(31);
+  expect(cases).toHaveLength(34);
   expect(Object.keys(previewReact).sort()).toEqual(["Preview"]);
   expect(Object.keys(fileStore).sort()).toEqual(["fileStore"]);
   expect(Object.keys(preview).sort()).toEqual(["createPreview", "inProcessRunner", "renderAll", "templateRunner"]);
@@ -446,6 +446,7 @@ test("subpath_export_surfaces", () => {
     "memoryStore",
     "recordMigrations",
     "validatePlacement",
+    "validatePlacementHistory",
     "validateState",
     "validateStyleRecord",
     "verifiedPackages",

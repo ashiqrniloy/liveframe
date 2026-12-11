@@ -1,5 +1,6 @@
 import { LiveframeFailure } from "../errors.ts";
-import { loadPlacement, type Store } from "../store/index.ts";
+import type { Json } from "../formats/tree.ts";
+import { loadPlacement, type Placement, type Store, validatePlacementHistory } from "../store/index.ts";
 import { type ConformanceCase, ConformanceFailure, check } from "./case.ts";
 import { boundFixture, libraryFixture, storeFixture } from "./fixture.ts";
 
@@ -14,6 +15,16 @@ function json(value: unknown): string | undefined {
         )
       : entry,
   );
+}
+
+/** The failure an operation rejects with, or `undefined` when it resolves or rejects with anything else. */
+async function rejection(operation: () => Promise<unknown> | undefined): Promise<LiveframeFailure | undefined> {
+  try {
+    await operation();
+  } catch (error) {
+    if (error instanceof LiveframeFailure) return error;
+  }
+  return undefined;
 }
 
 /**
@@ -179,6 +190,68 @@ export function storeSuite({
       "An invalid scope must reject, never fall back to shared claims",
     ]);
     equal(failure.errors[0]?.pointer, "/scope", "Scope failure must identify /scope");
+  });
+  // Optional methods (spec §7.4): a store without `putPlacementIf` or `placementHistory` passes these unchanged.
+  const revised = (revision: number, params: Json = { n: revision }): Placement => ({
+    ...storeFixture().placement,
+    params,
+    revision,
+  });
+  add("put_placement_if_writes_only_at_the_expected_revision", async (store, equal) => {
+    if (!store.putPlacementIf) return;
+    const { id } = storeFixture().placement;
+    equal(await store.putPlacementIf(revised(1), 0), false, "Revision 0 must not match an absent placement");
+    equal(await store.getPlacement(id), undefined, "A failed compare must write nothing");
+    equal(await store.putPlacementIf(revised(1), undefined), true, "undefined must match no stored placement");
+    equal(await store.putPlacementIf(revised(1), undefined), false, "undefined must not match a stored placement");
+    equal(await store.putPlacementIf(revised(2), 1), true, "The stored revision must match");
+    equal(await store.putPlacementIf(revised(2, { n: 9 }), 1), false, "A stale revision must not match");
+    equal(await store.getPlacement(id), revised(2), "A failed compare must keep the stored placement");
+    const failure = await rejection(() => store.putPlacementIf?.(revised(4), 2));
+    const { kind, pointer } = failure?.errors[0] ?? {};
+    equal({ kind, pointer }, { kind: "invalid-document", pointer: "/revision" }, "A skipped revision must reject");
+    const unrevised = { ...storeFixture().placement, id: "legacy" };
+    await store.putPlacement(unrevised);
+    equal(await store.putPlacementIf({ ...unrevised, revision: 1 }, 0), true, "No revision must read as 0");
+    const writes = await Promise.all([
+      store.putPlacementIf(revised(3, { n: "a" }), 2),
+      store.putPlacementIf(revised(3, { n: "b" }), 2),
+    ]);
+    equal(writes.filter(Boolean).length, 1, "Concurrent writes at one revision must succeed exactly once");
+    equal(await store.getPlacement(id), revised(3, writes[0] ? { n: "a" } : { n: "b" }), "The winner must be stored");
+  });
+  add("placement_history_is_newest_first_and_paged", async (store, equal) => {
+    if (!store.putPlacementIf || !store.placementHistory) return;
+    const { id } = storeFixture().placement;
+    equal(await store.placementHistory(id), { items: [] }, "A new placement must have no history");
+    const unrevised = { ...storeFixture().placement, params: { n: 0 } };
+    await store.putPlacement(unrevised);
+    for (const revision of [1, 2, 3]) await store.putPlacementIf(revised(revision), revision - 1);
+    await store.putPlacement(revised(3, { n: "unconditional" }));
+    const all = await store.placementHistory(id);
+    equal(all, { items: [revised(2), revised(1), unrevised] }, "History must be newest first");
+    equal(validatePlacementHistory(id, all).ok, true, "History must hold valid revisions of the placement");
+    const first = await store.placementHistory(id, { limit: 2 });
+    equal(first.items, [revised(2), revised(1)], "A limit must bound the page");
+    const rest = await store.placementHistory(id, { limit: 2, ...(first.next && { cursor: first.next }) });
+    equal(rest, { items: [unrevised] }, "next must resume after the last revision returned");
+    equal(await store.placementHistory("other"), { items: [] }, "History must be kept per placement");
+    for (const limit of [0, 101, 1.5])
+      equal(
+        (await rejection(() => store.placementHistory?.(id, { limit })))?.errors[0]?.pointer,
+        "/limit",
+        "A limit outside 1 to 100 must reject at /limit",
+      );
+  });
+  add("delete_placement_removes_its_history", async (store, equal) => {
+    if (!store.putPlacementIf || !store.placementHistory) return;
+    const { id } = storeFixture().placement;
+    await store.putPlacementIf(revised(1), undefined);
+    await store.putPlacementIf(revised(2), 1);
+    await store.deletePlacement(id);
+    equal(await store.placementHistory(id), { items: [] }, "Deleting a placement must remove its history");
+    equal(await store.putPlacementIf(revised(1), undefined), true, "A deleted placement must start again");
+    equal(await store.placementHistory(id), { items: [] }, "A new first revision must replace nothing");
   });
   add("opens_empty_and_returns_undefined_for_missing_records", async (store, equal) => {
     equal(await store.listPlacements(), { items: [] }, "A new scope must have no placements");

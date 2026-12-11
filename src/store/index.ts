@@ -17,7 +17,23 @@ export interface Store {
   getPackage(id: string, version: string): Promise<WidgetPackage | undefined>;
   putPlacement(placement: Placement): Promise<void>;
   getPlacement(id: string): Promise<Placement | undefined>;
+  /** Removes the placement's state and claims in every scope, and its history. */
   deletePlacement(id: string): Promise<void>;
+  /**
+   * Optional compare-and-set (spec §7.4): `next` must be a valid placement whose `revision` is `(expected ?? 0) + 1`,
+   * else it rejects with `invalid-document`. Atomically within `next.id`, it writes `next` only if the stored
+   * placement's `revision ?? 0` equals `expected` (`undefined`: none stored), and resolves whether it wrote.
+   */
+  putPlacementIf?(next: Placement, expected: number | undefined): Promise<boolean>;
+  /**
+   * Optional (spec §7.4): the records `putPlacementIf` replaced, newest first. `limit` is 1 to 100, default 100;
+   * `next` resumes as in a listing. `putPlacement` adds no history. The answer is untrusted: check it with
+   * `validatePlacementHistory`.
+   */
+  placementHistory?(
+    id: string,
+    query?: { readonly cursor?: string; readonly limit?: number },
+  ): Promise<Page<Placement>>;
   /**
    * Placements sorted by id (spec §7.4), filtered by exact `slot` when given. `limit` is an integer from 1 to 1,000;
    * without it every match is one page. `next` resumes the listing; a cursor the store cannot read rejects with
@@ -77,6 +93,7 @@ export interface Store {
 
 export { loadPlacement, verifyPlacementInputs } from "./load.ts";
 export { memoryStore } from "./memory.ts";
+export { validatePlacementHistory } from "./revision.ts";
 export type { Page } from "./page.ts";
 export { type RecordMigration, recordMigrations } from "./migrations.ts";
 export { verifiedPackages } from "./verified.ts";

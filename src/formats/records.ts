@@ -11,6 +11,8 @@ const id = str({ maxLength: 128, pattern: "^[a-z][a-zA-Z0-9.-]*$" });
 const hash = str({ maxLength: 71, pattern: "^sha256-[0-9a-f]{64}$" });
 /** Where a placement sits among its slot's placements: a host draws them by `(order ?? 0, id)` (spec §7.4). */
 const order = int({ minimum: 0, maximum: 2147483647 });
+/** A placement's revision for `putPlacementIf`; a placement without one reads as revision 0 (spec §7.4). */
+const revision = int({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
 /** A dotted path of at most 8 identifiers: the manifest's binding path and a placement binding's `state`. */
 export const bindingPath = str({
   maxLength: 512,
@@ -23,7 +25,7 @@ const bindingFields = obj({ placement: name, state: bindingPath }, { default: bo
 type Binding = { readonly placement: string; readonly state: string; readonly default?: Json };
 const placementFields = obj(
   { id: name, slot: name, widget: obj({ id, version: name }, { hash }), params: bool() },
-  { order },
+  { order, revision },
 );
 export type Placement = Omit<Infer<typeof placementFields>, "params"> & {
   readonly params: Json;

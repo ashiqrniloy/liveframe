@@ -1,9 +1,13 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pack } from "../src/pack/index.ts";
+import { fileStore } from "../src/store/fs/index.ts";
 import { loadPlacement, memoryStore, verifiedPackages } from "../src/store/index.ts";
 import { obj, validateCatalog, validateCapabilities, type Result } from "../src/index.ts";
 import catalogDoc from "../src/__tests__/fixtures/proof/catalog.json" with { type: "json" };
 import capabilitiesDoc from "../src/__tests__/fixtures/proof/capabilities.json" with { type: "json" };
-import { budget } from "./metrics.ts";
+import { budget, metric } from "./metrics.ts";
 
 function value<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
@@ -63,4 +67,28 @@ for (const cached of [false, true]) {
   // Counts follow the load path: one fresh hash per load, plus verifyPackage's hash on each cache miss.
   const hashes = cached ? 100 + misses : 100;
   console.log(JSON.stringify({ cached, placements: 100, verifications, hashes, ms }));
+}
+
+// Plan 053 Task 6: a `fileStore` revision write keeps the replaced record, one more file than `putPlacement`.
+const dir = await mkdtemp(join(tmpdir(), "liveframe-bench-revision-"));
+try {
+  const files = fileStore(dir);
+  const placement = { id: "p", slot: "main", widget: { id: "bench", version: "1" }, params: {} };
+  const writes = 100;
+  let start = performance.now();
+  for (let i = 1; i <= writes; i++) await files.putPlacement({ ...placement, params: { i } });
+  const putMs = (performance.now() - start) / writes;
+  await files.deletePlacement("p");
+  start = performance.now();
+  let wrote = 0;
+  for (let i = 1; i <= writes; i++)
+    if (await files.putPlacementIf?.({ ...placement, params: { i }, revision: i }, i === 1 ? undefined : i - 1))
+      wrote++;
+  const putIfMs = (performance.now() - start) / writes;
+  budget(wrote === writes, `Expected ${writes} revision writes, got ${wrote}`, "count");
+  console.log(JSON.stringify({ fileStore: { writes, putPlacementMs: putMs, putPlacementIfWithHistoryMs: putIfMs } }));
+  metric("store_file_put_placement_ms", putMs);
+  metric("store_file_put_placement_if_history_ms", putIfMs);
+} finally {
+  await rm(dir, { recursive: true, force: true });
 }

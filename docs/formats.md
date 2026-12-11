@@ -1373,7 +1373,8 @@ A placement contains `id`, `slot`, `widget: { id, version, hash? }` and JSON `pa
 (an integer from 0 to 2,147,483,647) and optional `bind`: 1 to 16 entries `{ placement, state, default? }`, keyed
 by a top-level params key, that read that key from another placement's state at load (spec §7.4,
 [link placements](host.md#link-placements)). With `bind`, `params` must be an object, a key may not be in both,
-and a placement may not bind to itself; each is `invalid-document`.
+and a placement may not bind to itself; each is `invalid-document`. Optional `revision`, an integer from 1 to 2⁵³−1, numbers the record for
+`Store.putPlacementIf` (spec §7.4); a placement without one reads as revision 0.
 A style record contains `kind: "theme" | "designSystem"`, `id`, `version` and
 JSON `body`. State is any JSON value, stored separately under the placement id.
 Record names and versions are non-empty strings of at most 128 code points;

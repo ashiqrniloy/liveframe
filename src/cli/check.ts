@@ -52,7 +52,7 @@ const fail = (message: string): Result<never> => ({ ok: false, errors: invalid(m
 /** The format a file is checked as: its `fileStore` position first, then its declared `format`. */
 export function formatOf(file: string, doc: unknown): string | null {
   const [top, ...rest] = file.split("/");
-  if (top === "placements" && rest.length === 1) return "placement";
+  if ((top === "placements" && rest.length === 1) || (top === "history" && rest.length === 2)) return "placement";
   if (top === "styles" && rest.length === 3) return "style";
   if (top === "states") return "state";
   if (top === "packages" && rest.length === 2) return "liveframe-package/1";

@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/revision-too-large.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/revision"
+      }
+    ]
+  }
+}

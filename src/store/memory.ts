@@ -6,6 +6,7 @@ import { type Claims, claim } from "./claims.ts";
 import { loadByReads } from "./compose.ts";
 import type { Store } from "./index.ts";
 import { page, pageQuery } from "./page.ts";
+import { checkPlacementIf, historyKey, historyQuery, sameRevision } from "./revision.ts";
 import { sameState } from "./same.ts";
 import { assertScope } from "./scope.ts";
 
@@ -19,6 +20,8 @@ export function memoryStore(): Store {
   // A deleted package's hash by (id, version), so its version keeps refusing other content.
   const tombstones = new Map<string, string>();
   const placements = new Map<string, Placement>();
+  // The records `putPlacementIf` replaced, by placement id, then revision.
+  const histories = new Map<string, Map<number, Placement>>();
   const states = new Map<string, Map<string, Json>>();
   const styles = new Map<string, StyleRecord>();
   const claims = new Map<string, Map<string, Claims>>();
@@ -82,8 +85,34 @@ export function memoryStore(): Store {
     async getPlacement(id) {
       return copy(placements.get(id));
     },
+    // No await between the check and the write, so the pair is atomic.
+    async putPlacementIf(next, expected) {
+      const checked = checkPlacementIf(next, expected);
+      const stored = placements.get(checked.id);
+      if (!sameRevision(stored, expected)) return false;
+      if (stored) {
+        let history = histories.get(checked.id);
+        if (!history) {
+          history = new Map();
+          histories.set(checked.id, history);
+        }
+        history.set(stored.revision ?? 0, stored);
+      }
+      placements.set(checked.id, copy(checked));
+      return true;
+    },
+    async placementHistory(id, query) {
+      const checked = historyQuery(query);
+      return page(
+        [...(histories.get(id)?.values() ?? [])],
+        (placement) => [historyKey(placement.revision ?? 0)],
+        copy,
+        checked,
+      );
+    },
     async deletePlacement(id) {
       placements.delete(id);
+      histories.delete(id);
       states.delete(id);
       claims.delete(id);
     },

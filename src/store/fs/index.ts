@@ -13,6 +13,7 @@ import { type Claims, claim } from "../claims.ts";
 import { loadByReads } from "../compose.ts";
 import { page, pageQuery } from "../page.ts";
 import type { Store } from "../index.ts";
+import { checkPlacementIf, historyKey, historyQuery, sameRevision } from "../revision.ts";
 import { sameState } from "../same.ts";
 import { assertScope } from "../scope.ts";
 
@@ -20,6 +21,8 @@ import { assertScope } from "../scope.ts";
 const packages = queue();
 // Serialize state compare-and-set and intent claims, so a check and its write are never interleaved in this process.
 const states = queue();
+// Serialize placement compare-and-set and deletion, so a check, its history entry and its write are never interleaved.
+const placementWrites = queue();
 
 // A file name's encoded form, keeping "name.json" inside NAME_MAX (255 bytes).
 const ENCODED_LIMIT = 200;
@@ -135,8 +138,8 @@ async function write(file: string, source: string): Promise<void> {
 }
 
 /**
- * One JSON file per record, replaced atomically. Assumes one writing process; `putStateIf` and `claimIntent` are
- * atomic within it.
+ * One JSON file per record, replaced atomically. Assumes one writing process; `putStateIf`, `claimIntent` and
+ * `putPlacementIf` are atomic within it. A replaced placement's history lives at `history/<id>/<revision>.json`.
  */
 export function fileStore(dir: string): Store {
   const path = (kind: string, ...keys: string[]) => join(dir, kind, `${keys.map(fileName).join("/")}.json`);
@@ -234,12 +237,46 @@ export function fileStore(dir: string): Store {
     },
     putPlacement: (placement) => write(path("placements", placement.id), JSON.stringify(placement)),
     getPlacement: (id) => read<Placement>(path("placements", id)),
-    async deletePlacement(id) {
-      await rm(path("placements", id), { force: true });
-      await rm(path("states", id), { force: true });
-      await rm(join(dir, "states", fileName(id)), { recursive: true, force: true });
-      await rm(path("claims", id), { force: true });
-      await rm(join(dir, "claims", fileName(id)), { recursive: true, force: true });
+    deletePlacement(id) {
+      return placementWrites(async () => {
+        await rm(path("placements", id), { force: true });
+        await rm(join(dir, "history", fileName(id)), { recursive: true, force: true });
+        await rm(path("states", id), { force: true });
+        await rm(join(dir, "states", fileName(id)), { recursive: true, force: true });
+        await rm(path("claims", id), { force: true });
+        await rm(join(dir, "claims", fileName(id)), { recursive: true, force: true });
+      });
+    },
+    async putPlacementIf(next, expected) {
+      const checked = checkPlacementIf(next, expected);
+      const file = path("placements", checked.id);
+      const source = JSON.stringify(checked);
+      return placementWrites(async () => {
+        const stored = await read<Placement>(file);
+        if (!sameRevision(stored, expected)) return false;
+        // The replaced record goes to history before the write, so a crash between them loses no revision.
+        if (stored !== undefined) await write(path("history", checked.id, String(expected)), JSON.stringify(stored));
+        await write(file, source);
+        return true;
+      });
+    },
+    async placementHistory(id, query) {
+      const checked = historyQuery(query);
+      const directory = join(dir, "history", fileName(id));
+      const candidates = (await names(directory))
+        .filter((name) => /^(0|[1-9][0-9]{0,15})$/.test(name) && Number(name) <= Number.MAX_SAFE_INTEGER)
+        .map((name) => ({ revision: Number(name), file: join(directory, `${name}.json`) }));
+      return page(
+        candidates,
+        ({ revision }) => [historyKey(revision)],
+        async ({ revision, file }) => {
+          const record = await read<Placement>(file);
+          if (record !== undefined && (!isRecord(record) || record.id !== id || (record.revision ?? 0) !== revision))
+            corrupt("placement history", file);
+          return record;
+        },
+        checked,
+      );
     },
     async listPlacements(query) {
       const checked = pageQuery(query, 1, true);

@@ -167,6 +167,19 @@ test("store_of_0_4_1_placements_checks_and_migrates_with_nothing_to_do", async (
   expect(await snapshot(dir)).toEqual(before);
 });
 
+test("migrate_reports_nothing_to_do_for_a_store_with_revisions_and_history", async () => {
+  // `revision` is optional and history is a new directory (plan 053 Task 6): nothing is rewritten.
+  const dir = await store();
+  const placement = { id: "side", slot: "main", widget: { id: "w", version: "1.0.0" }, params: {} };
+  const files = fileStore(dir);
+  await files.putPlacement(placement);
+  await files.putPlacementIf?.({ ...placement, revision: 1 }, 0);
+  await files.putPlacementIf?.({ ...placement, params: { n: 2 }, revision: 2 }, 1);
+  const before = await snapshot(dir);
+  expect(await cli(dir, "--to", "0.5.0", "--write")).toEqual({ out: "nothing to migrate\n", code: 0 });
+  expect(await snapshot(dir)).toEqual(before);
+});
+
 test("migrate_usage_errors_exit_2", async () => {
   const dir = await store();
   for (const args of [

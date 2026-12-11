@@ -241,6 +241,25 @@ test("check_accepts_a_placement_bind_and_names_a_bad_one", async () => {
   });
 });
 
+test("check_validates_placement_revisions_and_history", async () => {
+  // `revision` is optional and `fileStore` keeps history at `history/<id>/<revision>.json` (plan 053 Task 6).
+  const placement = { id: "home", slot: "main", widget: { id: "w", version: "1.0.0" }, params: {} };
+  const dir = await directory({
+    "placements/home.json": { ...placement, revision: 2 },
+    "history/home/1.json": { ...placement, revision: 1 },
+    "history/home/0.json": placement,
+    "history/home/3.json": { ...placement, revision: 0 },
+  });
+  const report = await checkDirectory(dir, { install });
+  expect(find(report, "placements/home.json")).toMatchObject({ ok: true, format: "placement" });
+  expect(find(report, "history/home/1.json")).toMatchObject({ ok: true, format: "placement" });
+  expect(find(report, "history/home/0.json")).toMatchObject({ ok: true, format: "placement" });
+  expect(find(report, "history/home/3.json")).toMatchObject({
+    ok: false,
+    errors: [{ kind: "invalid-document", pointer: "/revision" }],
+  });
+});
+
 /**
  * `docs/packages.md` and `docs/compatibility.md` say no 0.5.0 break reaches a stored document, so a failure names no
  * heading, and that a pin is the package's own `hash`. A register entry that lists `documents` changes those docs.

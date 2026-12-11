@@ -179,10 +179,24 @@ authorization; import restrictions do not isolate executable code.
 
 An `(id, version)` names exactly one hash. A same-hash `putPackage` is a no-op;
 a different hash under the same pair rejects with `version-conflict`. Give
-changed content a new version. To roll back, update the placement's `widget`
-reference to a stored older version. Loading checks that the returned package
-identity matches that reference. A rollback may reset incompatible state just
-as an upgrade can.
+changed content a new version.
+
+A rollback names a revision. Give each placement write a `revision` and write it
+with `putPlacementIf(next, current)`, so two writers cannot lose an update; a
+store with `placementHistory` keeps each record it replaced. To roll back, write
+an earlier record as the next revision:
+
+```ts
+const [earlier] = (await store.placementHistory?.("queue", { limit: 1 }))?.items ?? [];
+if (earlier) await store.putPlacementIf?.({ ...earlier, revision: current + 1 }, current);
+```
+
+This restores the earlier `widget` reference, `params` and the rest of the
+record, and reads or writes no state. Loading checks that the returned package
+identity matches the reference. Loading an older widget version may still
+migrate or reset a stored state that no longer fits, just as an upgrade can.
+Without these optional methods, update the placement's `widget` reference
+yourself and serialise the writers.
 
 ## Upgrading the catalog
 

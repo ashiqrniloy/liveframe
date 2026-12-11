@@ -19,17 +19,17 @@
     "subpath": "./store",
     "name": "Placement",
     "change": "widened",
-    "reason": "`widget` accepts an optional `hash` that pins the package content; `loadPlacement` refuses a stored package whose `hash` differs as `hash-mismatch` at `/widget/hash` (LF-19). Optional `order`, an integer from 0 to 2,147,483,647: a host draws one slot's placements by `(order ?? 0, id)`, and `listPlacements` still sorts by id (LF-52). Optional `bind`, 1 to 16 params keys each read from another placement's state (`{ placement, state, default? }`, `state` a binding path); with `bind`, `params` must be an object, a key in both is `invalid-document` at `/bind/<key>`, and a binding to the placement itself at `/bind/<key>/placement`. `loadPlacement` reads each source's state in the reader's scope, takes `default` (or leaves the key out) when there is none, and checks the merged params against the params schema (LF-52).",
+    "reason": "`widget` accepts an optional `hash` that pins the package content; `loadPlacement` refuses a stored package whose `hash` differs as `hash-mismatch` at `/widget/hash` (LF-19). Optional `order`, an integer from 0 to 2,147,483,647: a host draws one slot's placements by `(order ?? 0, id)`, and `listPlacements` still sorts by id (LF-52). Optional `bind`, 1 to 16 params keys each read from another placement's state (`{ placement, state, default? }`, `state` a binding path); with `bind`, `params` must be an object, a key in both is `invalid-document` at `/bind/<key>`, and a binding to the placement itself at `/bind/<key>/placement`. `loadPlacement` reads each source's state in the reader's scope, takes `default` (or leaves the key out) when there is none, and checks the merged params against the params schema (LF-52). Optional `revision`, an integer from 1 to 2⁵³−1 numbering the record for `putPlacementIf`; a placement without one reads as revision 0 (LF-55).",
     "hostAction": "To pin, set `widget.hash` to the approved package's `hash`; a custom store must keep the field (`storeSuite`).",
-    "task": "043 T5, 053 T4, 053 T5"
+    "task": "043 T5, 053 T4, 053 T5, 053 T6"
   },
   {
     "subpath": "./schemas/*",
     "name": "placement.json",
     "change": "widened",
-    "reason": "`widget` accepts an optional `hash` in the package hash form (LF-19). Optional `order`, an integer from 0 to 2,147,483,647 (LF-52). Optional `bind`: 1 to 16 entries `{ placement, state, default? }` keyed by a params key (LF-52).",
+    "reason": "`widget` accepts an optional `hash` in the package hash form (LF-19). Optional `order`, an integer from 0 to 2,147,483,647 (LF-52). Optional `bind`: 1 to 16 entries `{ placement, state, default? }` keyed by a params key (LF-52). Optional `revision`, an integer from 1 to 2⁵³−1 (LF-55).",
     "hostAction": "None.",
-    "task": "043 T5, 053 T4, 053 T5"
+    "task": "043 T5, 053 T4, 053 T5, 053 T6"
   },
   {
     "subpath": "./host",
@@ -343,14 +343,22 @@
     "subpath": "./store",
     "name": "Store",
     "change": "changed",
-    "reason": "Adds the optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`, an atomic first-claim check within one placement and scope, implemented by `memoryStore()` and `fileStore()` (LF-23). Adds the optional `load(requests)`, the raw records of several placements (placement, package, pinned libraries, state) in one round trip; `loadPlacement` uses it when present and verifies the answers like separate reads, and both reference stores implement it (LF-30). `listPlacements(query?)` takes `{ slot?, cursor?, limit? }` and resolves a `Page<Placement>` (`{ items, next? }`) instead of `Placement[]`: sorted by id, filtered by exact `slot`, `limit` from 1 to 1,000, and an opaque `next` cursor present only when more remain; a bad `limit` or `cursor` rejects with `invalid-document` at `/limit` or `/cursor`. Adds the optional `listPackages(query?)` and `listVersions(id)`, package identities without bodies, and `deletePackage(id, version)`, which keeps a tombstone so another hash under a deleted version still rejects with `version-conflict` (LF-33).",
+    "reason": "Adds the optional `claimIntent(placementId, scope, intentId, revision): Promise<boolean>`, an atomic first-claim check within one placement and scope, implemented by `memoryStore()` and `fileStore()` (LF-23). Adds the optional `load(requests)`, the raw records of several placements (placement, package, pinned libraries, state) in one round trip; `loadPlacement` uses it when present and verifies the answers like separate reads, and both reference stores implement it (LF-30). `listPlacements(query?)` takes `{ slot?, cursor?, limit? }` and resolves a `Page<Placement>` (`{ items, next? }`) instead of `Placement[]`: sorted by id, filtered by exact `slot`, `limit` from 1 to 1,000, and an opaque `next` cursor present only when more remain; a bad `limit` or `cursor` rejects with `invalid-document` at `/limit` or `/cursor`. Adds the optional `listPackages(query?)` and `listVersions(id)`, package identities without bodies, and `deletePackage(id, version)`, which keeps a tombstone so another hash under a deleted version still rejects with `version-conflict` (LF-33). Adds the optional `putPlacementIf(next, expected)`, a compare-and-set by placement `revision` that requires `next.revision` to be `(expected ?? 0) + 1`, and the optional `placementHistory(id, { cursor?, limit? })`, the records `putPlacementIf` replaced, newest first; `deletePlacement` removes that history. Both reference stores implement them (LF-55).",
     "hostAction": "Read `(await store.listPlacements()).items` where you read the array; a custom store returns `{ items, next? }`.",
-    "task": "044 T5, 045 T6, 045 T9",
+    "task": "044 T5, 045 T6, 045 T9, 053 T6",
     "migration": "`listPlacements` returns a page",
     "behavior": {
       "file": "src/__tests__/conformance-store.test.ts",
       "test": "store_suite_checks_listings_and_their_bounds"
     }
+  },
+  {
+    "subpath": "./store",
+    "name": "validatePlacementHistory",
+    "change": "added",
+    "reason": "`validatePlacementHistory(id, page)` checks a `placementHistory` answer: each entry a valid placement with that `id`, revisions newest first; otherwise `invalid-document` at `/history/<i>` (LF-55).",
+    "hostAction": "None.",
+    "task": "053 T6"
   },
   {
     "subpath": "./store",
