@@ -24,6 +24,7 @@ import { canonicalJson } from "../pack/hash.ts";
 import { verifyPackage } from "../pack/verify.ts";
 import { renderElements } from "../sdk/elements.ts";
 import type { WidgetInputs } from "../sdk/types.ts";
+import { rebasePlacement } from "../store/customize.ts";
 import { renderTemplate, type TemplateLimits, validateTemplate } from "../template/index.ts";
 
 export const FORMATS = [
@@ -38,6 +39,7 @@ export const FORMATS = [
   "package-change",
   "placement",
   "placement-override",
+  "placement-rebase",
   "style-record",
   "served",
   "elements",
@@ -46,12 +48,16 @@ export const FORMATS = [
 export type Format = (typeof FORMATS)[number];
 
 // `prev` is the older package of a `package-change` case; its `doc` is the newer one.
+// A `placement-rebase` case's `doc` is the placement; `package` is the new version, `overrides` and `readers` arrays.
 const SUPPORT_ROLES = new Set([
   "base",
   "catalog",
   "capabilities",
   "manifest",
+  "overrides",
+  "package",
   "prev",
+  "readers",
   "theme",
   "designSystem",
   "vocabulary",
@@ -61,7 +67,7 @@ const SUPPORT_ROLES = new Set([
 export const corpusRoot = fileURLToPath(new URL("../../conformance/corpus/", import.meta.url));
 
 export type ExpectedError = { readonly kind: LiveframeError["kind"]; readonly pointer: string };
-/** A successful case may pin the exact value (`package-change` pins its report), compared as canonical JSON. */
+/** A successful case may pin the exact value (`package-change` pins its report, `placement-rebase` its record), compared as canonical JSON. */
 export type Expectation =
   | { readonly ok: true; readonly value?: unknown }
   | { readonly ok: false; readonly errors: readonly ExpectedError[] };
@@ -245,6 +251,14 @@ export function runCase(corpusCase: CorpusCase): CaseOutcome {
       return { result: validatePlacement(corpusCase.doc) };
     case "placement-override":
       return { result: validatePlacementOverride(corpusCase.doc) };
+    case "placement-rebase": {
+      const rebased = rebasePlacement(corpusCase.doc, support.package as never, {
+        overrides: (support.overrides ?? []) as unknown[],
+        readers: (support.readers ?? []) as unknown[],
+      });
+      // A placement that fits pins the next record; one that needs review lists its pointers.
+      return { result: rebased.fits ? { ok: true, value: rebased.placement } : { ok: false, errors: rebased.review } };
+    }
     case "style-record":
       return { result: validateStyleRecord(corpusCase.doc) };
     case "served":

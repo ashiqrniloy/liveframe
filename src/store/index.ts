@@ -106,7 +106,7 @@ export interface Store {
   getStyle(kind: StyleRecord["kind"], id: string, version: string): Promise<StyleRecord | undefined>;
 }
 
-export { diffPlacement, type PlacementChange, resolvePlacement } from "./customize.ts";
+export { diffPlacement, type PlacementChange, type Rebase, rebasePlacement, resolvePlacement } from "./customize.ts";
 export { loadPlacement, verifyPlacementInputs } from "./load.ts";
 export { memoryStore } from "./memory.ts";
 export { type RecordMigration, recordMigrations } from "./migrations.ts";

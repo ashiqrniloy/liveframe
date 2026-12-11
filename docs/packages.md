@@ -338,6 +338,40 @@ code, so you can log it. The same inputs give the same canonical JSON. Two packa
 The flags come from your one capabilities document, so an action both versions request always has the same flags.
 A flag you change in the capabilities document is your own change, and this report does not show it.
 
+### Checking placements against the new version
+
+`rebasePlacement` from `/store` tells you whether each placement still fits the new version, before you write it.
+It runs the checks a load runs, with no store, no runner and no I/O. The upgrade loop is: classify the change,
+rebase each placement, apply your own approval, then write with `putPlacementIf`.
+
+```ts
+import { diffPlacement, rebasePlacement } from "@arnilo/liveframe/store";
+
+// overrides: this placement's overrides; readers: the placements whose `bind` names it (`linked` from /host).
+const result = rebasePlacement(placement, next, { overrides, readers });
+if (!result.fits) flagForReview(placement.id, change.value, result.review); // pointers to what no longer fits
+else if (await approved(change.value, diffPlacement(placement, result.placement))) {
+  const expected = placement.revision ?? 0;
+  const wrote = await store.putPlacementIf?.({ ...result.placement, revision: expected + 1 }, expected);
+  if (!wrote) retry(); // another writer changed the placement: read it and check again
+}
+```
+
+A placement that fits comes back with `widget` set to `{ id, version, hash }` of the new package and every other
+field unchanged, `revision` too: you bump it in the write. One that does not fit comes back with at most 20 errors:
+
+- params that miss the new params schema, at `/params…`. A bound key's `default` is checked with them; a bound key
+  without one is read at each load, so its absence is not reported;
+- each override whose merged params miss it, at `/overrides/<scope>/set/params…`, unless the base has the same
+  error. An override that sets `widget` pins its own version and is not checked;
+- a `bind` key the new params no longer declare (`unknown-name` at `/bind/<key>`);
+- for each reader, a bound state path the new state no longer declares (`unknown-name` at
+  `/readers/<id>/bind/<key>/state`).
+
+A package of another widget is `invalid-document` at `/widget/id`. "Fits" is not approval: it says the next load
+will pass its checks, not that you want what the version asks for. A layout's slot names show only when it renders,
+so check a new layout version in [preview](preview.md) too.
+
 ## Stores and custom implementations
 
 Import `Store`, `Placement` and `StyleRecord` as types from

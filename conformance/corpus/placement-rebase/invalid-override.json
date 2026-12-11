@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/board.json",
+    "package": "../package-change/docs/unchanged.next.json",
+    "overrides": "docs/bad-override.json"
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/overrides/0/scope"
+      }
+    ]
+  }
+}

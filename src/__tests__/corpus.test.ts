@@ -33,6 +33,7 @@ const FORMAT_KINDS = {
   "package-change": ["invalid-document", "undeclared-action", "unknown-name"],
   placement: ["invalid-document"],
   "placement-override": ["invalid-document"],
+  "placement-rebase": ["invalid-document", "invalid-prop", "unknown-name"],
   "style-record": ["invalid-document"],
   served: ["invalid-document"],
   elements: [

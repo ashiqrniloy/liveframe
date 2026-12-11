@@ -1,0 +1,12 @@
+{
+  "id": "board",
+  "slot": "home/main",
+  "widget": {
+    "id": "records-board",
+    "version": "1.0.0"
+  },
+  "params": {
+    "title": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR"
+  },
+  "revision": 3
+}

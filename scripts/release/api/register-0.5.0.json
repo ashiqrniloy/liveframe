@@ -394,6 +394,22 @@
   },
   {
     "subpath": "./store",
+    "name": "rebasePlacement",
+    "change": "added",
+    "reason": "`rebasePlacement(placement, nextPackage, { overrides?, readers? })` checks a placement against a new version of its widget with the load's checks and no store, runner or I/O: `{ fits: true, placement }` with `widget` set to `{ id, version, hash }` of `nextPackage` and `revision` unchanged, or `{ fits: false, review }` with at most 20 errors at `/params…`, `/overrides/<scope>/set/params…`, `/bind/<key>` and `/readers/<id>/bind/<key>/state`. Another widget id is `invalid-document` at `/widget/id`. \"Fits\" is not approval (LF-56).",
+    "hostAction": "None.",
+    "task": "053 T9"
+  },
+  {
+    "subpath": "./store",
+    "name": "Rebase",
+    "change": "added",
+    "reason": "The `rebasePlacement` answer: `{ fits: true, placement }` or `{ fits: false, review }` (LF-56).",
+    "hostAction": "None.",
+    "task": "053 T9"
+  },
+  {
+    "subpath": "./store",
     "name": "PlacementChange",
     "change": "added",
     "reason": "One `diffPlacement` entry: `{ pointer, before?, after? }`, an absent side for an added or removed value (LF-55).",

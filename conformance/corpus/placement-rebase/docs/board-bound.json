@@ -1,0 +1,18 @@
+{
+  "id": "board",
+  "slot": "home/main",
+  "widget": {
+    "id": "records-board",
+    "version": "1.0.0"
+  },
+  "params": {
+    "title": "Records"
+  },
+  "revision": 3,
+  "bind": {
+    "subtitle": {
+      "placement": "queue",
+      "state": "selectedId"
+    }
+  }
+}

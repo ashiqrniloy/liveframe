@@ -1,4 +1,6 @@
-import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
+import { DEFAULT_MAX_ERRORS, type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
+import { resolveBindingPath } from "../formats/manifest.ts";
+import type { WidgetPackage } from "../formats/package.ts";
 import {
   type Placement,
   type PlacementOverride,
@@ -9,6 +11,7 @@ import type { Json } from "../formats/tree.ts";
 import { at } from "../internal.ts";
 import { canonicalJson } from "../pack/hash.ts";
 import { codePointsWithin, isRecord } from "../schema.ts";
+import { verifyPlacementInputs } from "./load.ts";
 
 /** The most scopes a chain, or one `getOverrides` call, names (spec §7.4). */
 export const MAX_CHAIN = 16;
@@ -127,3 +130,117 @@ export function diffPlacement(a: Placement, b: Placement): PlacementChange[] {
   walk("/params", a.params, b.params);
   return changes.sort((x, y) => (x.pointer < y.pointer ? -1 : x.pointer > y.pointer ? 1 : 0));
 }
+
+/** What `rebasePlacement` answers: the next record, or the pointers to review. "Fits" is not approval. */
+export type Rebase =
+  | { readonly fits: true; readonly placement: Placement }
+  | { readonly fits: false; readonly review: readonly LiveframeError[] };
+
+/**
+ * Checks a placement, its overrides and the placements bound to it against a new version of its widget (spec §7.4),
+ * with the checks a load runs and no store, runner or I/O. It fits when the stored params, plus each bound key's
+ * `default`, fit the new params schema (`/params…`); each override merged on its own fits too
+ * (`/overrides/<scope>/set/params…`, only where it differs from the base's errors); each `bind` key is a declared
+ * param (`/bind/<key>`); and each reader's bound state path is declared (`/readers/<id>/bind/<key>/state`). A bound
+ * key with no `default` is read at load, so its absence is not reported. An override that sets `widget` pins its own
+ * widget and is not checked. Another widget id is `invalid-document` at `/widget/id`; a bad input is reported at its
+ * placement pointer, `/overrides/<i>` or `/readers/<i>`. The fitting record names `nextPackage` with its hash and
+ * keeps every other field, `revision` too: the caller bumps it in `putPlacementIf`.
+ */
+export function rebasePlacement(
+  placement: unknown,
+  nextPackage: WidgetPackage,
+  options: { readonly overrides?: readonly unknown[]; readonly readers?: readonly unknown[] } = {},
+): Rebase {
+  const review = new Review();
+  const checkedBase = validatePlacement(placement);
+  if (!checkedBase.ok) return { fits: false, review: checkedBase.errors.slice(0, DEFAULT_MAX_ERRORS) };
+  const base = checkedBase.value;
+  const { manifest } = nextPackage;
+  if (base.widget.id !== manifest.id)
+    return {
+      fits: false,
+      review: [{ kind: "invalid-document", pointer: "/widget/id", message: `Expected widget ${manifest.id}` }],
+    };
+  const overrides = review.valid(options.overrides ?? [], "/overrides", validatePlacementOverride);
+  const readers = review.valid(options.readers ?? [], "/readers", validatePlacement);
+  if (review.errors.length) return { fits: false, review: review.errors };
+
+  const paramErrors = rebasedParams(base, nextPackage);
+  const baseErrors = paramErrors(base.params);
+  review.add(baseErrors);
+  const seen = new Set(baseErrors.map(errorKey));
+  for (const override of overrides) {
+    if (override.placementId !== base.id || override.set.widget) continue;
+    const scoped = at("/overrides", override.scope);
+    const merged = resolvePlacement(base, [override], [override.scope]);
+    if (merged.ok)
+      review.add(
+        paramErrors(merged.value.params).filter((error) => !seen.has(errorKey(error))),
+        `${scoped}/set`,
+      );
+    // An input error names `/overrides/0`, the one override passed; the merged record's errors are placement pointers.
+    else
+      review.add(
+        merged.errors.map((error) => ({ ...error, pointer: error.pointer.replace(/^\/overrides\/0/, "") })),
+        scoped,
+      );
+  }
+  for (const key of Object.keys(base.bind ?? {}))
+    if (!Object.hasOwn(manifest.params.properties, key))
+      review.add([{ kind: "unknown-name", pointer: at("/bind", key), message: "Undeclared param in the new version" }]);
+  for (const reader of readers)
+    for (const [key, binding] of Object.entries(reader.bind ?? {}))
+      if (binding.placement === base.id && !resolveBindingPath("state", binding.state, manifest))
+        review.add([
+          {
+            kind: "unknown-name",
+            pointer: `${at(at(at("/readers", reader.id), "bind"), key)}/state`,
+            message: "Undeclared state path in the new version",
+          },
+        ]);
+  if (review.errors.length) return { fits: false, review: review.errors };
+  return {
+    fits: true,
+    placement: { ...base, widget: { id: manifest.id, version: manifest.version, hash: nextPackage.hash } },
+  };
+}
+
+/** A review list bounded at 20 errors, as every error list (spec §10). */
+class Review {
+  readonly errors: LiveframeError[] = [];
+  add(errors: readonly LiveframeError[], pointer = "") {
+    for (const error of errors)
+      if (this.errors.length < DEFAULT_MAX_ERRORS)
+        this.errors.push({ ...error, pointer: `${pointer}${error.pointer}` });
+  }
+  /** The inputs that pass `check`; each other one is reported under `<pointer>/<i>`. */
+  valid<T>(docs: readonly unknown[], pointer: string, check: (doc: unknown) => Result<T>): T[] {
+    const valid: T[] = [];
+    for (const [i, doc] of docs.entries()) {
+      const checked = check(doc);
+      if (checked.ok) valid.push(checked.value);
+      else this.add(checked.errors, at(pointer, i));
+    }
+    return valid;
+  }
+}
+
+/**
+ * The params check of a rebase: a load's check of `params` plus each bound key's `default`, the params a load builds
+ * when no source has state. A bound key with no `default` is read at load, so its absence is not an error.
+ */
+function rebasedParams(base: Placement, nextPackage: WidgetPackage) {
+  const bind = Object.entries(base.bind ?? {});
+  const defaults = Object.fromEntries(bind.filter(([, b]) => b.default !== undefined).map(([k, b]) => [k, b.default]));
+  const readAtLoad = bind.filter(([, b]) => b.default === undefined).map(([key]) => at("/params", key));
+  return (params: Json): readonly LiveframeError[] => {
+    const checked = verifyPlacementInputs(nextPackage, {
+      params: isRecord(params) ? { ...params, ...defaults } : params,
+    });
+    return checked.ok ? [] : checked.errors.filter((error) => !readAtLoad.some((key) => within(error.pointer, key)));
+  };
+}
+
+const errorKey = (error: LiveframeError) => `${error.kind}\u0000${error.pointer}\u0000${error.message}`;
+const within = (pointer: string, prefix: string) => pointer === prefix || pointer.startsWith(`${prefix}/`);

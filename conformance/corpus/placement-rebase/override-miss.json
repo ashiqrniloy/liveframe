@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/board.json",
+    "package": "../package-change/docs/params-narrowed-state-widened.next.json",
+    "overrides": "docs/overrides.json"
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/overrides/org:acme/set/params/title"
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "inspector",
+    "slot": "home/side",
+    "widget": {
+      "id": "task-inspector",
+      "version": "1.0.0"
+    },
+    "params": {},
+    "bind": {
+      "filter": {
+        "placement": "board",
+        "state": "filter",
+        "default": ""
+      },
+      "page": {
+        "placement": "board",
+        "state": "page"
+      }
+    }
+  }
+]

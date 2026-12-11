@@ -1,0 +1,24 @@
+{
+  "inputs": {
+    "doc": "docs/board.json",
+    "package": "../package-change/docs/unchanged.next.json",
+    "overrides": "docs/overrides.json",
+    "readers": "docs/readers.json"
+  },
+  "expect": {
+    "ok": true,
+    "value": {
+      "id": "board",
+      "slot": "home/main",
+      "widget": {
+        "id": "records-board",
+        "version": "2.0.0",
+        "hash": "sha256-01244117c4d8e20aac8e4713fb4bcf5464bd8ccfc3e6f0d03086f30fb773887e"
+      },
+      "params": {
+        "title": "Records"
+      },
+      "revision": 3
+    }
+  }
+}

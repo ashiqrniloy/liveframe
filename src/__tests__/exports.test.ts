@@ -449,6 +449,7 @@ test("subpath_export_surfaces", () => {
     "diffPlacement",
     "loadPlacement",
     "memoryStore",
+    "rebasePlacement",
     "recordMigrations",
     "resolvePlacement",
     "validatePlacement",

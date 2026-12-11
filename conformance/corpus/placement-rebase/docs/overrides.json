@@ -1,0 +1,20 @@
+[
+  {
+    "placementId": "board",
+    "scope": "org:acme",
+    "revision": 1,
+    "set": {
+      "params": {
+        "title": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR"
+      }
+    }
+  },
+  {
+    "placementId": "board",
+    "scope": "user:17",
+    "revision": 2,
+    "set": {
+      "order": 2
+    }
+  }
+]

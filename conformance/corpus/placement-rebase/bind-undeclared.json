@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/board-bound.json",
+    "package": "../package-change/docs/unchanged.next.json"
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "unknown-name",
+        "pointer": "/bind/subtitle"
+      }
+    ]
+  }
+}

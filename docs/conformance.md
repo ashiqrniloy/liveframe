@@ -21,7 +21,7 @@ The package is pre-1.0; install it and use the subpaths it exports.
 The package also ships `conformance/corpus/` as committed JSON, for ports that
 do not run TypeScript. One directory per format holds the cases:
 `catalog`, `theme`, `design-system`, `capabilities`, `manifest`, `ui-tree`,
-`package`, `package-change`, `placement`, `placement-override`, `style-record`, `served`, `elements`, `template` and
+`package`, `package-change`, `placement`, `placement-override`, `placement-rebase`, `style-record`, `served`, `elements`, `template` and
 `tree-patch`. Shared documents live
 under `conformance/corpus/common/`. Resolve a document through the package's
 `exports`, under Bun or Node, so no path into `node_modules` is needed:
@@ -82,6 +82,11 @@ older package, `inputs.doc` the newer one and `inputs.capabilities` the host's d
 carries the expected report as `expect.value`; a port compares the canonical JSON of its report with it. The valid
 pairs are verified packages with real hashes; the rejected ones (a different `id` or `catalogId`, an undeclared
 action or source) are matched on `(kind, pointer)` like any other case.
+
+A `placement-rebase` case runs `rebasePlacement(doc, package, { overrides, readers })` (spec §7.4): `inputs.doc` names
+the placement, `inputs.package` the new version, and the optional `inputs.overrides` and `inputs.readers` arrays of
+overrides and of placements bound to it. A placement that fits pins the next record as `expect.value`; one that
+needs review is a failing case whose expected errors are the review pointers.
 
 `expect` is `{ "ok": true }`, `{ "ok": true, "value": ... }` or `{ "ok": false, "errors": [...] }`. Errors match
 on `kind` and `pointer` only, as an unordered set. A port must reproduce that

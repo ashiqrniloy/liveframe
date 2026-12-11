@@ -20,10 +20,16 @@ import {
   type SourceCall,
   type SourceResult,
 } from "@arnilo/liveframe/host";
-import { pack, rebindDependencies, verifyPackage, type WidgetPackage } from "@arnilo/liveframe/pack";
+import {
+  classifyPackageChange,
+  pack,
+  rebindDependencies,
+  verifyPackage,
+  type WidgetPackage,
+} from "@arnilo/liveframe/pack";
 import { createPreview } from "@arnilo/liveframe/preview";
 import { workerRunner } from "@arnilo/liveframe/preview/worker";
-import { validatePlacement, verifiedPackages } from "@arnilo/liveframe/store";
+import { rebasePlacement, validatePlacement, verifiedPackages } from "@arnilo/liveframe/store";
 import { fileStore } from "@arnilo/liveframe/store/fs";
 import type { SurfaceFrame } from "@arnilo/liveframe/surface";
 import { capabilities, catalog } from "./app.ts";
@@ -293,6 +299,16 @@ export async function startHost({
   };
 
   const surfaces = createSession(wiring, servedStore);
+  /** After a placement names another widget or version. */
+  const replaced = async (id: string, pkg: WidgetPackage) => {
+    // The next tree is a different widget's: forget the old frame, but keep counting revisions from it.
+    const last = await servedStore.get(keyOf(id));
+    floors.set(id, last?.served.revision ?? floors.get(id) ?? 0);
+    await saveFloors();
+    await surfaces.drop(keyOf(id));
+    // A new placement starts from the widget's initial state; an existing one keeps its state.
+    if ((await store.getState(id, scope)) === undefined) await store.putState(id, scope, pkg.manifest.initialState);
+  };
   /** What each rendered placement reads, from its stored record: which surfaces a change makes stale. */
   const readers = async () =>
     (await Promise.all([...placed].map((id) => servedStore.get(keyOf(id))))).flatMap((record) =>
@@ -601,16 +617,36 @@ export async function startHost({
           const checked = placement.value.bind ? undefined : checkValue(pkg.manifest.params, params);
           if (checked && !checked.ok) return Response.json({ errors: checked.errors }, { status: 422 });
           await store.putPlacement(placement.value);
-          // The next tree is a different widget's: forget the old frame, but keep counting revisions from it.
-          const { id } = placement.value;
-          const last = await servedStore.get(keyOf(id));
-          floors.set(id, last?.served.revision ?? floors.get(id) ?? 0);
-          await saveFloors();
-          await surfaces.drop(keyOf(id));
-          // A new placement starts from the widget's initial state; an existing one keeps its state.
-          if ((await store.getState(id, scope)) === undefined)
-            await store.putState(id, scope, pkg.manifest.initialState);
-          return Response.json({ id });
+          await replaced(placement.value.id, pkg);
+          return Response.json({ id: placement.value.id });
+        }),
+      },
+      // The upgrade loop (spec §7.3, §7.4): classify what the new version asks for, check the placement and the
+      // placements bound to it against it, and write only on the operator's approval. "Fits" is not approval.
+      "/placements/:id/upgrade": {
+        POST: mutation(async (request: Request<"/placements/:id/upgrade">) => {
+          const body: unknown = await request.json().catch(() => undefined);
+          if (!isRecord(body) || typeof body.version !== "string") return error("Expected { version, approve? }", 400);
+          const placement = await store.getPlacement(request.params.id);
+          if (!placement) return error("No such placement", 404);
+          const prev = await store.getPackage(placement.widget.id, placement.widget.version);
+          const next = await store.getPackage(placement.widget.id, body.version);
+          if (!prev || !next) return error("Install both widget versions first", 404);
+          const change = classifyPackageChange(prev, next, capabilities);
+          if (!change.ok) return Response.json({ errors: change.errors }, { status: 422 });
+          const placements = (await store.listPlacements()).items;
+          const readerIds = linked(placements, { placementId: placement.id });
+          const bound = placements.filter(({ id }) => readerIds.includes(id));
+          const rebased = rebasePlacement(placement, next, { readers: bound });
+          const report = { change: change.value, ...rebased };
+          if (!rebased.fits) return Response.json(report, { status: 409 });
+          if (body.approve !== true) return Response.json(report);
+          // The caller bumps the revision; a concurrent write of the placement makes this one write nothing.
+          const expected = placement.revision ?? 0;
+          const wrote = await store.putPlacementIf?.({ ...rebased.placement, revision: expected + 1 }, expected);
+          if (!wrote) return error("The placement changed meanwhile; check it again", 409);
+          await replaced(placement.id, next);
+          return Response.json({ ...report, written: true });
         }),
       },
       // What a page of slots needs: every placement's id, slot and order. The client maps a layout's slot names to

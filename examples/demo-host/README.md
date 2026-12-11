@@ -112,6 +112,7 @@ frame. Everything between is `@arnilo/liveframe/host`, which fixes the order of 
 | --- | --- |
 | `POST /widgets` | `pack()`, `verifyPackage()`, then `putPackage()`. A second hash under an installed `(id, version)` is `409`. |
 | `PUT /placements/:id` | Checks the widget is installed and the params fit its manifest, then stores the placement and its initial state. |
+| `POST /placements/:id/upgrade` | `{ version, approve? }`: `classifyPackageChange()` between the placed and the new version, then `rebasePlacement()` with the placements bound to it. A placement that no longer fits is `409` with the review pointers. One that fits is written with `putPlacementIf()` at the next revision only when `approve` is `true`; "fits" is not approval. |
 | `GET /surfaces/:id` | `renderPlacement()`: load the placement, bind its sources, resolve them as the viewer, skip the run when nothing changed (`renderKey`), run the widget with `workerRunner()`, validate the tree on the host and diff it against the last frame. With `?base=<revision>` a client that holds that revision gets the patch instead of the whole tree. |
 | `POST /placements/:id/intents` | `handleIntent()` with `{ intent, origin }`: `checkOffered`, then `authorize`, then persist the state or dispatch the action and record its result. The answer is a stream of JSON lines, one frame each: a claim sends `pending` before the operation finishes and the result after. Then `dependents()` finds the other placements that read a source the action changed, and their fresh frames follow. A stale origin is `409`; a forged or unoffered intent is `400`. |
 
@@ -120,6 +121,15 @@ the tree it was made from and fetches the whole tree otherwise, draws every tree
 arrival, and sends the user's intents back with the revisions it holds. It never runs widget code, and the server never
 trusts a revision or a tree from the page (laws 1, 2 and 4). The reference runners are not sandboxes: see the
 [security model](../../docs/security.md).
+
+To upgrade a placement, bump `version` in the widget's manifest and install it with `--upgrade <placement>`. The host prints what the version
+changes (privilege, contract, content) and whether the placement and the placements bound to it still fit; add
+`--approve` to write it (`tests/upgrade.test.ts`):
+
+```sh
+bun install-widget.ts widgets/hello --upgrade hello            # check only
+bun install-widget.ts widgets/hello --upgrade hello --approve  # write the next revision
+```
 
 A placement moved to a newer widget version keeps its stored state, which may no longer fit. `tests/migration.test.ts`
 upgrades the `tasks` template to `1.1.0`, which renames `page` to `pageIndex` and declares

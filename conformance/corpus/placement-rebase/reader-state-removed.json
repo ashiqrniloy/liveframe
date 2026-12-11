@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/board.json",
+    "package": "../package-change/docs/state-break-with-migrate-state.next.json",
+    "readers": "docs/readers.json"
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "unknown-name",
+        "pointer": "/readers/inspector/bind/filter/state"
+      }
+    ]
+  }
+}

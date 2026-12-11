@@ -238,8 +238,8 @@ function checkCapabilityUse(manifest: Manifest, capabilities: Capabilities, c: C
     c.reject("/navigate", "Undeclared navigation rule", "unknown-name");
 }
 
-/** Walks a dotted binding path from a top-level manifest schema to the bound schema. */
-function resolveBindingPath(from: string, path: string, manifest: Manifest): LanguageSchema | undefined {
+/** Walks a dotted binding path from a top-level manifest schema to the bound schema. Internal export: `rebasePlacement` reuses it. */
+export function resolveBindingPath(from: string, path: string, manifest: Manifest): LanguageSchema | undefined {
   let resolved: LanguageSchema | undefined = manifest[from as "params" | "state" | "context"];
   for (const segment of path.split("."))
     resolved =
