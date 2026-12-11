@@ -1,0 +1,62 @@
+{
+  "inputs": {
+    "doc": "docs/params-narrowed-state-widened.next.json",
+    "prev": "docs/params-narrowed-state-widened.prev.json",
+    "capabilities": "../common/package-change-capabilities.json"
+  },
+  "expect": {
+    "ok": true,
+    "value": {
+      "privilege": {
+        "actionsAdded": [],
+        "actionsRemoved": [],
+        "sourcesAdded": [],
+        "sourcesRemoved": [],
+        "sourcesRebound": [],
+        "navigate": "unchanged",
+        "dependenciesAdded": [],
+        "dependenciesRemoved": [],
+        "dependenciesRepinned": []
+      },
+      "contract": {
+        "params": {
+          "level": "breaking",
+          "reasons": [
+            "params.title maxLength changed"
+          ]
+        },
+        "state": {
+          "level": "compatible",
+          "reasons": [
+            "state.filter maxLength changed"
+          ],
+          "migrateState": "absent"
+        },
+        "context": {
+          "level": "none",
+          "reasons": []
+        },
+        "local": {
+          "level": "none",
+          "reasons": []
+        },
+        "urlState": {
+          "added": [],
+          "removed": []
+        },
+        "exports": {
+          "added": [],
+          "removed": []
+        }
+      },
+      "content": {
+        "code": false,
+        "scenarios": false,
+        "description": false,
+        "meta": false,
+        "initialState": false,
+        "initialLocal": false
+      }
+    }
+  }
+}

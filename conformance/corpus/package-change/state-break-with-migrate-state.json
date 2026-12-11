@@ -1,0 +1,61 @@
+{
+  "inputs": {
+    "doc": "docs/state-break-with-migrate-state.next.json",
+    "prev": "docs/state-break-with-migrate-state.prev.json",
+    "capabilities": "../common/package-change-capabilities.json"
+  },
+  "expect": {
+    "ok": true,
+    "value": {
+      "privilege": {
+        "actionsAdded": [],
+        "actionsRemoved": [],
+        "sourcesAdded": [],
+        "sourcesRemoved": [],
+        "sourcesRebound": [],
+        "navigate": "unchanged",
+        "dependenciesAdded": [],
+        "dependenciesRemoved": [],
+        "dependenciesRepinned": []
+      },
+      "contract": {
+        "params": {
+          "level": "none",
+          "reasons": []
+        },
+        "state": {
+          "level": "breaking",
+          "reasons": [
+            "state prop filter removed",
+            "state prop query added"
+          ],
+          "migrateState": "declared"
+        },
+        "context": {
+          "level": "none",
+          "reasons": []
+        },
+        "local": {
+          "level": "none",
+          "reasons": []
+        },
+        "urlState": {
+          "added": [],
+          "removed": []
+        },
+        "exports": {
+          "added": [],
+          "removed": []
+        }
+      },
+      "content": {
+        "code": false,
+        "scenarios": false,
+        "description": false,
+        "meta": false,
+        "initialState": true,
+        "initialLocal": false
+      }
+    }
+  }
+}

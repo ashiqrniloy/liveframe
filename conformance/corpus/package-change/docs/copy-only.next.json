@@ -1,0 +1,91 @@
+{
+  "format": "liveframe-package/1",
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "records-board",
+    "version": "2.0.0",
+    "catalogId": "corpus.ui@1",
+    "description": "A board of records, grouped.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "string",
+          "maxLength": 6,
+          "enum": [
+            "small",
+            "large"
+          ]
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "additionalProperties": false
+    },
+    "initialState": {
+      "filter": "open",
+      "page": 0
+    },
+    "sources": {
+      "rows": {
+        "source": "rows.list",
+        "params": {
+          "limit": 20
+        }
+      }
+    },
+    "actions": [
+      "records.read",
+      "records.archive"
+    ],
+    "meta": {
+      "owner": "records"
+    }
+  },
+  "code": "export default () => null; // grouped",
+  "scenarios": [
+    {
+      "name": "grouped",
+      "params": {
+        "title": "Records"
+      },
+      "context": {
+        "size": "small"
+      },
+      "data": {
+        "rows": {}
+      }
+    }
+  ],
+  "hash": "sha256-41ecc8db54a8d2f043d91c78493e3515e4bc074db2aef9085b49cca18f93b4dd"
+}

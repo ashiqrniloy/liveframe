@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/different-id.next.json",
+    "prev": "docs/different-id.prev.json",
+    "capabilities": "../common/package-change-capabilities.json"
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/manifest/id"
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "inputs": {
+    "doc": "docs/local-added.next.json",
+    "prev": "docs/local-added.prev.json",
+    "capabilities": "../common/package-change-capabilities.json"
+  },
+  "expect": {
+    "ok": true,
+    "value": {
+      "privilege": {
+        "actionsAdded": [],
+        "actionsRemoved": [],
+        "sourcesAdded": [],
+        "sourcesRemoved": [],
+        "sourcesRebound": [],
+        "navigate": "unchanged",
+        "dependenciesAdded": [],
+        "dependenciesRemoved": [],
+        "dependenciesRepinned": []
+      },
+      "contract": {
+        "params": {
+          "level": "none",
+          "reasons": []
+        },
+        "state": {
+          "level": "none",
+          "reasons": [],
+          "migrateState": "absent"
+        },
+        "context": {
+          "level": "none",
+          "reasons": []
+        },
+        "local": {
+          "level": "breaking",
+          "reasons": [
+            "local prop open added",
+            "local.open made required"
+          ]
+        },
+        "urlState": {
+          "added": [],
+          "removed": []
+        },
+        "exports": {
+          "added": [],
+          "removed": []
+        }
+      },
+      "content": {
+        "code": false,
+        "scenarios": false,
+        "description": false,
+        "meta": false,
+        "initialState": false,
+        "initialLocal": true
+      }
+    }
+  }
+}

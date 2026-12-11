@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/different-catalog.next.json",
+    "prev": "docs/different-catalog.prev.json",
+    "capabilities": "../common/package-change-capabilities.json"
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/manifest/catalogId"
+      }
+    ]
+  }
+}

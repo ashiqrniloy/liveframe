@@ -39,7 +39,7 @@ import {
   validateCatalog,
 } from "../src/index.ts";
 import { renderKey } from "../src/pack/hash.ts";
-import { checkPackages, pack } from "../src/pack/index.ts";
+import { checkPackages, classifyPackageChange, pack } from "../src/pack/index.ts";
 import { inProcessRunner, templateRunner } from "../src/preview/index.ts";
 import type { Runner } from "../src/preview/runner.ts";
 import { validatorFor } from "../src/runner-kit/index.ts";
@@ -455,6 +455,16 @@ assert(
 );
 console.log(JSON.stringify({ checkPackagesMsPerPackage: checkMs, packages: stored.length }));
 metric("check_packages_ms_per_package", checkMs);
+
+// Plan 053 T8: `classifyPackageChange` between consecutive stored versions: a manifest comparison, no runner,
+// no render and no hash, CPU time per pair.
+const classifyStart = process.cpuUsage();
+for (let i = 1; i < stored.length; i++)
+  value(classifyPackageChange(stored[i - 1] as never, stored[i] as never, install.capabilities));
+const classifyUsed = process.cpuUsage(classifyStart);
+const classifyMs = (classifyUsed.user + classifyUsed.system) / 1000 / Math.max(1, stored.length - 1);
+console.log(JSON.stringify({ classifyPackageChangeMsPerPair: classifyMs, pairs: stored.length - 1 }));
+metric("classify_package_change_ms_per_pair", classifyMs);
 
 // Plan 034 T1: the proof's agent-home code package (199 KB, 167 KB scenarios) in memoryStore() and fileStore()
 // through inProcessRunner(), plus the CPU-time split of one renderPlacement.

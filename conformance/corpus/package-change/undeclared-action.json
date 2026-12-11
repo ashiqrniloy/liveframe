@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/undeclared-action.next.json",
+    "prev": "docs/undeclared-action.prev.json",
+    "capabilities": "../common/package-change-capabilities.json"
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "undeclared-action",
+        "pointer": "/manifest/actions/1"
+      }
+    ]
+  }
+}

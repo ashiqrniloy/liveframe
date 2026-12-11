@@ -275,7 +275,8 @@ export const catalogSchema = {
 } as const;
 
 type Checks = ReturnType<typeof documentChecks>;
-type Change = (major: boolean, reason: string) => void;
+/** Records one difference: `major` when a value valid before may be invalid after. */
+export type Change = (major: boolean, reason: string) => void;
 
 function checkChildren(
   children: readonly Infer<typeof childRules>[number][],
@@ -619,8 +620,11 @@ function compareUnions(before: LanguageSchema, after: LanguageSchema, path: stri
       compareObjectSchema(entry, after.mapping[tag] as typeof entry, `${path}.${tag}`, change);
 }
 
-/** One language schema against another: a narrowing is major, a widening is minor. */
-function compareSchemas(before: LanguageSchema, after: LanguageSchema, path: string, change: Change): void {
+/**
+ * One language schema against another: a narrowing is major, a widening is minor. Internal: shared with
+ * `classifyPackageChange` (`src/pack/change.ts`), never exported from a public entry point.
+ */
+export function compareSchemas(before: LanguageSchema, after: LanguageSchema, path: string, change: Change): void {
   if ((before.nullable === true) !== (after.nullable === true))
     change(before.nullable === true, `${path} nullable changed`);
   if ("discriminator" in before || "discriminator" in after) {

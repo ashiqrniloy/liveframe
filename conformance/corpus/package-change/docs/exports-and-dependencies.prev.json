@@ -1,0 +1,104 @@
+{
+  "format": "liveframe-package/1",
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "records-board",
+    "version": "1.0.0",
+    "catalogId": "corpus.ui@1",
+    "description": "A board of records.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "string",
+          "maxLength": 6,
+          "enum": [
+            "small",
+            "large"
+          ]
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "additionalProperties": false
+    },
+    "initialState": {
+      "filter": "",
+      "page": 0
+    },
+    "sources": {
+      "rows": {
+        "source": "rows.list",
+        "params": {
+          "limit": 20
+        }
+      }
+    },
+    "actions": [
+      "records.read",
+      "records.archive"
+    ],
+    "exports": [
+      "Board",
+      "Row"
+    ],
+    "dependencies": [
+      {
+        "id": "records-kit",
+        "version": "1.0.0",
+        "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "id": "table-kit",
+        "version": "1.0.0",
+        "hash": "sha256-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ]
+  },
+  "code": "import * as __lf_lib0 from \"liveframe:lib/records-kit@1.0.0\";\nimport * as __lf_lib1 from \"liveframe:lib/table-kit@1.0.0\";\nconst Board = () => null;\nexport { Board };\nconst Row = () => null;\nexport { Row };\nexport default () => null;",
+  "scenarios": [
+    {
+      "name": "default",
+      "params": {
+        "title": "Records"
+      },
+      "context": {
+        "size": "small"
+      },
+      "data": {
+        "rows": {}
+      }
+    }
+  ],
+  "hash": "sha256-1aa971b7e36d5c711d04d1ab0f5763597de43c81c221086133038edce035fc2d"
+}

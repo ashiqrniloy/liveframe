@@ -21,7 +21,8 @@ The package is pre-1.0; install it and use the subpaths it exports.
 The package also ships `conformance/corpus/` as committed JSON, for ports that
 do not run TypeScript. One directory per format holds the cases:
 `catalog`, `theme`, `design-system`, `capabilities`, `manifest`, `ui-tree`,
-`package`, `placement`, `style-record`, `elements`, `template` and `tree-patch`. Shared documents live
+`package`, `package-change`, `placement`, `placement-override`, `style-record`, `served`, `elements`, `template` and
+`tree-patch`. Shared documents live
 under `conformance/corpus/common/`. Resolve a document through the package's
 `exports`, under Bun or Node, so no path into `node_modules` is needed:
 
@@ -44,7 +45,7 @@ The `tree-patch` cases run `applyPatch(base, doc)` followed, on success, by whol
 
 Each case has `{ inputs, options, expect }`. `inputs.doc` names the
 document under test; any other input names a supporting document by role
-(`base`, `catalog`, `capabilities`, `manifest`, `theme`, `designSystem` or
+(`base`, `catalog`, `capabilities`, `manifest`, `prev`, `theme`, `designSystem` or
 `vocabulary`). All paths are relative to the case file and may not escape the
 corpus root. `designSystem` names a parent for a `design-system` case; the case
 document is also registered by its own `id`, so a two-document cycle can be
@@ -76,7 +77,13 @@ error matching as for install.
 }
 ```
 
-`expect` is `{ "ok": true }` or `{ "ok": false, "errors": [...] }`. Errors match
+A `package-change` case runs `classifyPackageChange(prev, doc, capabilities)` (spec §7.3): `inputs.prev` names the
+older package, `inputs.doc` the newer one and `inputs.capabilities` the host's document. A case that classifies
+carries the expected report as `expect.value`; a port compares the canonical JSON of its report with it. The valid
+pairs are verified packages with real hashes; the rejected ones (a different `id` or `catalogId`, an undeclared
+action or source) are matched on `(kind, pointer)` like any other case.
+
+`expect` is `{ "ok": true }`, `{ "ok": true, "value": ... }` or `{ "ok": false, "errors": [...] }`. Errors match
 on `kind` and `pointer` only, as an unordered set. A port must reproduce that
 set, not a message, and must stop at the same 20-error bound. The corpus pins
 the fail-closed cases; it is data a port can execute without importing

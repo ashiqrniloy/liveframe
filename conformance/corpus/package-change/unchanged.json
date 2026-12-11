@@ -1,0 +1,58 @@
+{
+  "inputs": {
+    "doc": "docs/unchanged.next.json",
+    "prev": "docs/unchanged.prev.json",
+    "capabilities": "../common/package-change-capabilities.json"
+  },
+  "expect": {
+    "ok": true,
+    "value": {
+      "privilege": {
+        "actionsAdded": [],
+        "actionsRemoved": [],
+        "sourcesAdded": [],
+        "sourcesRemoved": [],
+        "sourcesRebound": [],
+        "navigate": "unchanged",
+        "dependenciesAdded": [],
+        "dependenciesRemoved": [],
+        "dependenciesRepinned": []
+      },
+      "contract": {
+        "params": {
+          "level": "none",
+          "reasons": []
+        },
+        "state": {
+          "level": "none",
+          "reasons": [],
+          "migrateState": "absent"
+        },
+        "context": {
+          "level": "none",
+          "reasons": []
+        },
+        "local": {
+          "level": "none",
+          "reasons": []
+        },
+        "urlState": {
+          "added": [],
+          "removed": []
+        },
+        "exports": {
+          "added": [],
+          "removed": []
+        }
+      },
+      "content": {
+        "code": false,
+        "scenarios": false,
+        "description": false,
+        "meta": false,
+        "initialState": false,
+        "initialLocal": false
+      }
+    }
+  }
+}

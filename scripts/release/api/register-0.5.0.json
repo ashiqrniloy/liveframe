@@ -409,6 +409,30 @@
     "task": "053 T7"
   },
   {
+    "subpath": "./pack",
+    "name": "classifyPackageChange",
+    "change": "added",
+    "reason": "`classifyPackageChange(prev, next, capabilities)` reports what an upgrade between two verified packages of one widget changes: privilege (actions added with their `confirm` and `irreversible` flags, and removed; sources added, removed or re-bound; the `navigate` opt-in; library pins), contract (a `none`, `compatible` or `breaking` level with reasons for `params`, `state`, `context` and `local`, `migrateState` declared or absent, `urlState` and `exports` added and removed) and content. A different `manifest.id` or `catalogId` is `invalid-document`; an undeclared action is `undeclared-action` and an undeclared source `unknown-name`. It approves nothing (LF-56).",
+    "hostAction": "None.",
+    "task": "053 T8"
+  },
+  {
+    "subpath": "./pack",
+    "name": "PackageChange",
+    "change": "added",
+    "reason": "The `classifyPackageChange` report: `{ privilege, contract, content }`, sorted lists of names, flags, ids, versions, hashes, levels and reasons, never values (LF-56).",
+    "hostAction": "None.",
+    "task": "053 T8"
+  },
+  {
+    "subpath": "./pack",
+    "name": "ChangeLevel",
+    "change": "added",
+    "reason": "`\"none\" | \"compatible\" | \"breaking\"`: `breaking` when a value valid under the old schema may be invalid under the new one (LF-56).",
+    "hostAction": "None.",
+    "task": "053 T8"
+  },
+  {
     "subpath": "./schemas/*",
     "name": "placement-override.json",
     "change": "added",

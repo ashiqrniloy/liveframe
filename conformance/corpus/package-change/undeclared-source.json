@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "doc": "docs/undeclared-source.next.json",
+    "prev": "docs/undeclared-source.prev.json",
+    "capabilities": "../common/package-change-capabilities.json"
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "unknown-name",
+        "pointer": "/manifest/sources/rows/source"
+      }
+    ]
+  }
+}

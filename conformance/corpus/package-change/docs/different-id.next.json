@@ -1,0 +1,88 @@
+{
+  "format": "liveframe-package/1",
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "records-list",
+    "version": "2.0.0",
+    "catalogId": "corpus.ui@1",
+    "description": "A board of records.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "string",
+          "maxLength": 6,
+          "enum": [
+            "small",
+            "large"
+          ]
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "additionalProperties": false
+    },
+    "initialState": {
+      "filter": "",
+      "page": 0
+    },
+    "sources": {
+      "rows": {
+        "source": "rows.list",
+        "params": {
+          "limit": 20
+        }
+      }
+    },
+    "actions": [
+      "records.read",
+      "records.archive"
+    ]
+  },
+  "code": "export default () => null;",
+  "scenarios": [
+    {
+      "name": "default",
+      "params": {
+        "title": "Records"
+      },
+      "context": {
+        "size": "small"
+      },
+      "data": {
+        "rows": {}
+      }
+    }
+  ],
+  "hash": "sha256-4882d6ad94405e7e1af81b9141778b5546fe0fa8e8b8d9335255aba98a4eeec0"
+}

@@ -289,6 +289,55 @@ await Bun.write("capabilities.json", JSON.stringify(capabilities, null, 2));
 
 It prints `{ file, format, ok, errors, migration? }` for each document. `migration` names the migration-guide heading of a documented break that explains the error. Without `migration`, no release break explains it: the document itself is wrong, so fix it at the error's pointer using that format's docs (a bad `/widget/hash`, for example, is a [pin](#loading-and-state-resets) to copy from the package). 0.5.0 registers no break that reaches a stored document, so its failures never carry `migration`, and `liveframe migrate` prints "nothing to migrate". A file with no known `format` and no store position is reported as `skipped`, not as valid. It exits 1 when any document fails and 2 on a usage error or an invalid catalog or capabilities.
 
+## Upgrading a widget package
+
+A new version of a widget can ask for more than the one you placed: a new action, another data source, the
+right to navigate. `classifyPackageChange` tells you what changed, in three parts, so you can send each to the
+reviewer it needs. It classifies and approves nothing; it runs no widget code, renders nothing and hashes nothing.
+
+```ts
+import { classifyPackageChange } from "@arnilo/liveframe/pack";
+
+// prev and next: two verified packages of one widget; capabilities: your validated document.
+const change = classifyPackageChange(prev, next, capabilities);
+if (!change.ok) throw new Error(JSON.stringify(change.errors));
+const { privilege, contract, content } = change.value;
+
+const escalates =
+  privilege.actionsAdded.some((action) => action.confirm || action.irreversible) ||
+  privilege.sourcesAdded.length > 0 ||
+  privilege.sourcesRebound.length > 0 ||
+  privilege.navigate === "added";
+const breaks = [contract.params, contract.state, contract.context, contract.local].some(
+  (part) => part.level === "breaking",
+);
+
+if (escalates) holdForSecurityReview(change.value);
+else if (breaks || contract.exports.removed.length) holdForOwnerReview(change.value);
+else if (content.code || content.scenarios) holdForCopyReview(change.value);
+else approve(next);
+```
+
+- **Privilege** lists every action and source alias `next` adds and `prev` lacks, each added action with the
+  `confirm` and `irreversible` flags your capabilities give it, removed actions and aliases, re-bound aliases
+  (another source, or other bound params), the `navigate` opt-in and the library pins added, removed or re-pinned.
+- **Contract** gives `params`, `state`, `context` and `local` each a `level`: `breaking` when a value valid under
+  `prev` may be invalid under `next` (the rule [`classifyCatalogChange`](formats.md) uses for props), `compatible`
+  for any other difference and `none` for none, with `reasons`. Beside `state`, `migrateState` says whether `next`
+  declares a [migration](#migrating-state-across-versions); whether it recovers a given stored state is known only by
+  loading it. Added and removed `urlState` keys and library `exports` are listed too.
+- **Content** says whether the code or template, the scenarios, `description`, `meta`, `initialState` or
+  `initialLocal` changed.
+
+The report holds names, flags, ids, versions, hashes, levels and reasons, never a value from `meta`, scenarios or
+code, so you can log it. The same inputs give the same canonical JSON. Two packages with a different
+`manifest.id` or `catalogId` are `invalid-document`; an action of `next` your capabilities do not declare is
+`undeclared-action` at `/manifest/actions/<i>`, and an alias bound to an undeclared source is `unknown-name` at
+`/manifest/sources/<alias>/source`, as at install.
+
+The flags come from your one capabilities document, so an action both versions request always has the same flags.
+A flag you change in the capabilities document is your own change, and this report does not show it.
+
 ## Stores and custom implementations
 
 Import `Store`, `Placement` and `StyleRecord` as types from

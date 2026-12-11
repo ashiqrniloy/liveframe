@@ -435,6 +435,7 @@ test("subpath_export_surfaces", () => {
   expect(Object.keys(pack).sort()).toEqual([
     "canonicalJson",
     "checkPackages",
+    "classifyPackageChange",
     "outcomeScenarios",
     "pack",
     "packageHash",

@@ -1,0 +1,86 @@
+{
+  "inputs": {
+    "doc": "docs/exports-and-dependencies.next.json",
+    "prev": "docs/exports-and-dependencies.prev.json",
+    "capabilities": "../common/package-change-capabilities.json"
+  },
+  "expect": {
+    "ok": true,
+    "value": {
+      "privilege": {
+        "actionsAdded": [],
+        "actionsRemoved": [],
+        "sourcesAdded": [],
+        "sourcesRemoved": [],
+        "sourcesRebound": [],
+        "navigate": "unchanged",
+        "dependenciesAdded": [
+          {
+            "id": "chart-kit",
+            "version": "3.1.0",
+            "hash": "sha256-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "dependenciesRemoved": [
+          {
+            "id": "table-kit",
+            "version": "1.0.0",
+            "hash": "sha256-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "dependenciesRepinned": [
+          {
+            "id": "records-kit",
+            "before": {
+              "version": "1.0.0",
+              "hash": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "after": {
+              "version": "1.1.0",
+              "hash": "sha256-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+          }
+        ]
+      },
+      "contract": {
+        "params": {
+          "level": "none",
+          "reasons": []
+        },
+        "state": {
+          "level": "none",
+          "reasons": [],
+          "migrateState": "absent"
+        },
+        "context": {
+          "level": "none",
+          "reasons": []
+        },
+        "local": {
+          "level": "none",
+          "reasons": []
+        },
+        "urlState": {
+          "added": [],
+          "removed": []
+        },
+        "exports": {
+          "added": [
+            "Cell"
+          ],
+          "removed": [
+            "Row"
+          ]
+        }
+      },
+      "content": {
+        "code": true,
+        "scenarios": false,
+        "description": false,
+        "meta": false,
+        "initialState": false,
+        "initialLocal": false
+      }
+    }
+  }
+}

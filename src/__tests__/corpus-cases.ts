@@ -19,6 +19,8 @@ import {
   validateManifest,
   validateTheme,
 } from "../index.ts";
+import { classifyPackageChange } from "../pack/change.ts";
+import { canonicalJson } from "../pack/hash.ts";
 import { verifyPackage } from "../pack/verify.ts";
 import { renderElements } from "../sdk/elements.ts";
 import type { WidgetInputs } from "../sdk/types.ts";
@@ -33,6 +35,7 @@ export const FORMATS = [
   "ui-tree",
   "tree-patch",
   "package",
+  "package-change",
   "placement",
   "placement-override",
   "style-record",
@@ -42,13 +45,26 @@ export const FORMATS = [
 ] as const;
 export type Format = (typeof FORMATS)[number];
 
-const SUPPORT_ROLES = new Set(["base", "catalog", "capabilities", "manifest", "theme", "designSystem", "vocabulary"]);
+// `prev` is the older package of a `package-change` case; its `doc` is the newer one.
+const SUPPORT_ROLES = new Set([
+  "base",
+  "catalog",
+  "capabilities",
+  "manifest",
+  "prev",
+  "theme",
+  "designSystem",
+  "vocabulary",
+]);
 
 /** The checkout's corpus root. */
 export const corpusRoot = fileURLToPath(new URL("../../conformance/corpus/", import.meta.url));
 
 export type ExpectedError = { readonly kind: LiveframeError["kind"]; readonly pointer: string };
-export type Expectation = { readonly ok: true } | { readonly ok: false; readonly errors: readonly ExpectedError[] };
+/** A successful case may pin the exact value (`package-change` pins its report), compared as canonical JSON. */
+export type Expectation =
+  | { readonly ok: true; readonly value?: unknown }
+  | { readonly ok: false; readonly errors: readonly ExpectedError[] };
 export type CorpusCase = {
   /** The case file relative to its corpus root, such as `ui-tree/valid.json`. */
   readonly label: string;
@@ -96,7 +112,7 @@ async function readJson(path: string): Promise<unknown> {
 
 function parseExpectation(label: string, value: unknown): Expectation {
   if (!record(value) || typeof value.ok !== "boolean") fail(label, "expect must carry an ok boolean");
-  if (value.ok) return { ok: true };
+  if (value.ok) return "value" in value ? { ok: true, value: value.value } : { ok: true };
   if (!Array.isArray(value.errors)) fail(label, "a failing case lists its errors");
   const errors = value.errors.map((entry) => {
     if (!record(entry) || typeof entry.kind !== "string" || typeof entry.pointer !== "string")
@@ -221,6 +237,10 @@ export function runCase(corpusCase: CorpusCase): CaseOutcome {
           capabilities: support.capabilities as never,
         }),
       };
+    case "package-change":
+      return {
+        result: classifyPackageChange(support.prev as never, corpusCase.doc as never, support.capabilities as never),
+      };
     case "placement":
       return { result: validatePlacement(corpusCase.doc) };
     case "placement-override":
@@ -301,6 +321,8 @@ export function checkResult(label: string, result: Result<unknown>, expectation:
   if (expectation.ok) {
     if (!result.ok)
       fail(label, `expected ok, got ${result.errors.map((error) => `${error.kind} ${error.pointer}`).join("; ")}`);
+    if ("value" in expectation && canonicalJson(result.value) !== canonicalJson(expectation.value))
+      fail(label, `expected ${canonicalJson(expectation.value)}, got ${canonicalJson(result.value)}`);
     return;
   }
   if (result.ok) fail(label, "expected failure, got ok");
