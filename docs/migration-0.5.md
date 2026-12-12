@@ -233,6 +233,15 @@ Keyboard shortcuts (LF-46) add four cases that always run and need a
 element has no `domId`, so the primitives that may carry `keys` put it on their
 focusable element.
 
+A case-insensitive live filter (LF-53) adds
+`live_filter_ignores_case_without_a_host_intent`, which always runs and needs a
+`filter` fixture, `{ tree, act(page), match(page), miss(page) }`: `tree` holds a
+text field that writes a local string and rows whose `when` lowers both sides with
+`$lower`, `act` types text in another case than the rows (and commits it, if your
+field writes on blur), `match` locates a row that matches it and `miss` one that
+does not. The case fails if `miss` is drawn, `match` is not, or an intent reaches
+the host.
+
 ```ts
 import type { BrowserFixtures } from "@arnilo/liveframe/conformance/react";
 
@@ -250,6 +259,7 @@ Adopter checklist:
 - [ ] If an event declares `debounceMs`, add a `debounced` fixture that raises it several times inside the window.
 - [ ] If you replace the page API, implement `configure` and `release`.
 - [ ] Add a `shortcuts` fixture, and put `domId` on the focusable element of each primitive that may carry `keys`.
+- [ ] Add a `filter` fixture: a text field writing local text, and rows gated on `$lower` of both sides.
 
 ### A skipped render returns no patch
 

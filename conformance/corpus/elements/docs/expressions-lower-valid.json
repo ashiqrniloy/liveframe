@@ -1,0 +1,26 @@
+{
+  "kind": "stack",
+  "children": [
+    {
+      "kind": "text",
+      "key": "ship",
+      "props": {
+        "text": "Ship the importer"
+      },
+      "when": {
+        "$contains": [
+          {
+            "$lower": {
+              "$path": "self.text"
+            }
+          },
+          {
+            "$lower": {
+              "$path": "local.q"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

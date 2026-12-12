@@ -15,6 +15,7 @@ import {
   textFixtures,
 } from "./fixtures/conformance-browser.tsx";
 import { browserHost } from "./fixtures/conformance-browser-host.ts";
+import { LOWER_TABLE } from "./fixtures/lower-table.ts";
 
 let server: Awaited<ReturnType<typeof browserHost>>;
 let browser: Browser;
@@ -48,6 +49,7 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "set_local_redraws_and_never_reaches_the_host",
     "local_writes_apply_with_one_complete_host_intent",
     "from_local_intent_arrives_complete",
+    "live_filter_ignores_case_without_a_host_intent",
     "focus_mark_moves_focus_once",
     "focus_scroll_and_local_state_survive_revisions",
     "switching_keeps_nodes_and_focus_and_rerenders_nothing",
@@ -209,6 +211,7 @@ for (const [mode, name] of [
   ["index", "focus_scroll_and_local_state_survive_revisions"],
   ["context", "switching_keeps_nodes_and_focus_and_rerenders_nothing"],
   ["post-local", "local_writes_apply_with_one_complete_host_intent"],
+  ["stale-children", "live_filter_ignores_case_without_a_host_intent"],
   ["unfilled", "from_local_intent_arrives_complete"],
   ["partial-selection", "bulk_action_sends_the_selection"],
   ["forward-navigate", "navigate_is_delivered_to_the_app"],
@@ -281,6 +284,18 @@ test("missing_local_fixtures_fail_with_the_named_rule", async () => {
   }).filter((c) => localRules.includes(c.name)))
     await expect(c.run()).rejects.toMatchObject({ rule: c.name, details: [expect.stringContaining("fixture")] });
 }, 240000);
+test("missing_filter_fixture_fails_with_the_named_rule", async () => {
+  const { filter: _filter, ...rest } = fixtures;
+  const rule = "live_filter_ignores_case_without_a_host_intent";
+  const c = rendererBrowserSuite({
+    ...pageOptions,
+    examples,
+    fixtures: rest,
+    page: () => browser.newPage(),
+    url: server.url.href,
+  }).find((c) => c.name === rule);
+  await expect(c?.run()).rejects.toMatchObject({ rule, details: ["Missing filter fixture"] });
+}, 120000);
 
 test("conformance_page_accepts_trees_only_and_rejects_unknown_styles", async () => {
   const page = await browser.newPage();
@@ -366,6 +381,39 @@ test("hydration_can_be_followed_by_updates_without_remounting", async () => {
     );
     expect(await field.evaluate((element, original) => element === original, node)).toBe(true);
     await node?.dispose();
+  } finally {
+    await page.close();
+  }
+});
+
+test("lower_folds_the_table_the_same_in_the_browser", async () => {
+  // Plan 054 Task 3: the surface evaluates `$lower` with the browser's own `toLowerCase`.
+  const styles = { theme: { id: "certified", version: "1.0.0" }, designSystem: { id: "certified", version: "1.0.0" } };
+  const tree = {
+    ...fixtures.survival.tree,
+    surfaceId: "lower",
+    root: {
+      id: "root",
+      kind: "stack",
+      props: {},
+      children: LOWER_TABLE.map(([text], i) => ({
+        id: `root/t${i}`,
+        kind: "text",
+        props: { text },
+        bind: { text: { $lower: { $path: "self.text" } } },
+      })),
+    },
+  };
+  const page = await browser.newPage();
+  try {
+    await page.goto(server.url.href);
+    await page.waitForFunction(() => !!window.liveframeConformance);
+    await page.evaluate(({ serialized, styles }) => window.liveframeConformance.mount(JSON.parse(serialized), styles), {
+      serialized: JSON.stringify(tree),
+      styles,
+    });
+    for (const [, lowered] of LOWER_TABLE)
+      expect(await page.getByText(lowered, { exact: true }).count(), lowered).toBeGreaterThan(0);
   } finally {
     await page.close();
   }

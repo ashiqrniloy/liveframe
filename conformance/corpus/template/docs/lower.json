@@ -1,0 +1,38 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "children": [
+      {
+        "key": "title",
+        "kind": "text",
+        "props": {
+          "text": {
+            "$lower": {
+              "$path": "state.title"
+            }
+          }
+        },
+        "when": {
+          "$contains": [
+            {
+              "$lower": {
+                "$path": "self.text"
+              }
+            },
+            "ship"
+          ]
+        }
+      },
+      {
+        "key": "dotted",
+        "kind": "text",
+        "props": {
+          "text": {
+            "$lower": "İSTANBUL ΟΔΟΣ ẞ"
+          }
+        }
+      }
+    ]
+  }
+}

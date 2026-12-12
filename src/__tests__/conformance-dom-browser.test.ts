@@ -74,6 +74,7 @@ test("dom_suite_runs_the_shared_cases", () => {
     "set_local_redraws_and_never_reaches_the_host",
     "local_writes_apply_with_one_complete_host_intent",
     "from_local_intent_arrives_complete",
+    "live_filter_ignores_case_without_a_host_intent",
     "focus_mark_moves_focus_once",
     "focus_scroll_and_local_state_survive_revisions",
     "switching_keeps_nodes_and_focus_and_rerenders_nothing",

@@ -114,8 +114,8 @@ expands:
   "$each": { "in": { "$path": "data.rows" }, "as": "row", "key": { "$path": "row.id" } },
   "kind": "text",
   "props": { "text": { "$path": "row.title" } },
-  // Visible while the viewer's local filter text appears in this row's title.
-  "when": { "$contains": [{ "$embed": { "$path": "row.title" } }, { "$path": "local.q" }] }
+  // Visible while the viewer's local filter text appears in this row's title, in any case.
+  "when": { "$contains": [{ "$lower": { "$embed": { "$path": "row.title" } } }, { "$lower": { "$path": "local.q" } }] }
 }
 ```
 
@@ -162,7 +162,7 @@ name may not reuse an existing name.
 | Compare | `$eq`, `$ne` (scalars), `$lt`, `$lte`, `$gt`, `$gte` (numbers) |
 | Logic | `$and`, `$or` (two or more booleans, short-circuit), `$not` |
 | Choice | `$cond: [test, then, else]`, `$coalesce: [a, b, …]` (first present) |
-| Text | `$len` (string or array; code points), `$concat`, `$join: [array, separator]`, `$text` (number/boolean/null to string), `$contains`, `$split: [text, separator]`, `$slice: [array or string, start, end?]` |
+| Text | `$len` (string or array; code points), `$concat`, `$join: [array, separator]`, `$text` (number/boolean/null to string), `$lower`, `$contains`, `$split: [text, separator]`, `$slice: [array or string, start, end?]` |
 | Numbers | `$add`, `$mul` (two or more), `$sub`, `$div`, `$round: [number, digits?]` (half away from zero), `$sum`, `$min`, `$max` (array of numbers; `$min` and `$max` are absent on an empty array) |
 | Collections | `$filter: { in, as, index?, where }`, `$map: { in, as, index?, value }`, `$findIndex: { in, as, index?, where }`, `$sort: { in, as?, by?, order? }`, `$groupBy: { in, as, index?, key }`, `$flat`, `$at: [array, index]`, `$get: [object, key]`, `$merge`, `$fromEntries` |
 | Binding | `$let: { bind: [{ as, value }, …], in }` (the expression form of the node directive) |
@@ -180,6 +180,12 @@ over `$filter`:
 ```json
 { "$len": { "$filter": { "in": { "$path": "data.rows" }, "as": "r", "where": { "$eq": [{ "$path": "r.status" }, "open"] } } } }
 ```
+
+`$lower` lowers a string with the Unicode default lowercase mapping (JavaScript's
+`toLowerCase`, never the viewer's locale), so `$contains` and `$eq` over two lowered
+strings ignore case. It is not case folding: `ẞ` lowers to `ß` but `ß` stays `ß`, `İ`
+lowers to `i` with a combining dot, and a word-final `Σ` lowers to `ς`, so
+`"ΟΔΟΣ"` and `"οδοσ"` still differ. It is a tree operator too, so a `when` can use it.
 
 A **handle** a source answers (`{ "$handle", "of" }`, a handle to a paged collection
 or an uploaded file) is opaque. A `$path` moves it into a prop, an action argument or
@@ -297,7 +303,7 @@ server's capabilities. The schema is JSON Schema 2020-12 with `$id`
 - with a manifest, `$path` is one of the widget's own paths (or a bound name),
   `setState` keys are the manifest's state keys, and actions are its declared
   actions, with capability argument names when capabilities are given;
-- it lists the 42 operators with their operand shapes, and its `$len` says to count
+- it lists the 43 operators with their operand shapes, and its `$len` says to count
   matching rows with `$len` over `$filter`.
 
 The schema **guides** generation; it cannot express scope, types or bounds. The

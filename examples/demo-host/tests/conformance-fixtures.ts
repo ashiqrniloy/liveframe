@@ -165,6 +165,30 @@ export const fixtures = {
     },
     intents: [notify("draft")],
   },
+  filter: {
+    // Both sides lowered, so "SHIP" draws "Ship the importer" and hides "Write the report".
+    tree: screen("filter", [
+      {
+        id: "root/filter",
+        kind: "textField",
+        props: { label: "Filter", value: "" },
+        events: { onChange: { type: "setLocal", key: "title" } },
+      },
+      ...["Ship the importer", "Write the report"].map((label, i) => ({
+        id: `root/row${i}`,
+        kind: "text",
+        props: { text: label },
+        when: { $contains: [{ $lower: { $path: "self.text" } }, { $lower: { $path: "local.title" } }] },
+      })),
+    ]),
+    async act(page: Page) {
+      const field = page.getByRole("textbox", { name: "Filter" });
+      await field.fill("SHIP");
+      await field.blur();
+    },
+    match: (page: Page) => page.getByText("Ship the importer", { exact: true }),
+    miss: (page: Page) => page.getByText("Write the report", { exact: true }),
+  },
   focus: {
     tree: interaction,
     next: { ...interaction, revision: 2, focus: "root/draft" },

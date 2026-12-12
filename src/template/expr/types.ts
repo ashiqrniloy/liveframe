@@ -38,6 +38,8 @@ export const RATE = {
   compare: 3,
   compareUnit: 1 / 6,
   groupItem: 4,
+  lowerAscii: 1 / 6,
+  lowerOther: 1 / 2,
 } as const;
 
 /** What a compiled expression reads and spends: one value per slot, and the steps left. */

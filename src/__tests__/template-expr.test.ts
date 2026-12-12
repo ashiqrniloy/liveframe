@@ -69,6 +69,8 @@ const accepted: [string, unknown, unknown][] = [
   ["text_boolean", { $text: true }, "true"],
   ["text_null", { $text: null }, "null"],
   ["text_string", { $text: "x" }, "x"],
+  ["lower", { $lower: "Ship The Importer" }, "ship the importer"],
+  ["lower_dotted_capital_i", { $lower: "İ" }, "i\u0307"],
   ["contains_string", { $contains: ["abc", "b"] }, true],
   ["contains_array", { $contains: [["a", "b"], "c"] }, false],
   ["contains_array_present", { $contains: [["a", "b", "c"], "c"] }, true],
@@ -212,6 +214,7 @@ const rejected: [string, unknown, string][] = [
   ["concat_arity", { $concat: ["a"] }, "invalid-document@/$concat"],
   ["join_not_strings", { $join: [[1, 2], ","] }, "invalid-prop@/$join/0"],
   ["text_object", { $text: lit({}) }, "invalid-prop@/$text"],
+  ["lower_number", { $lower: 5 }, "invalid-prop@/$lower"],
   ["contains_number_in_string", { $contains: ["abc", 1] }, "invalid-prop@/$contains"],
   ["contains_array_of_arrays", { $contains: [[[1]], 1] }, "invalid-prop@/$contains/0"],
   ["split_empty_separator", { $split: ["a", ""] }, "invalid-prop@/$split/1"],
@@ -289,7 +292,7 @@ describe("operators", () => {
     expect(OPERATORS.filter((op) => !rejecting.has(op) && op !== "$let")).toEqual([]);
     expect(rejecting.has("$let")).toBe(true);
     expect(OPERATORS.length).toBe(new Set(OPERATORS).size);
-    expect(OPERATORS.length).toBe(42); // the design's T7 table, plus plan 054's $sort, $groupBy, $min and $max
+    expect(OPERATORS.length).toBe(43); // the design's T7 table, plus plan 054's $sort, $groupBy, $min, $max and $lower
   });
 });
 
@@ -514,6 +517,8 @@ describe("bounds", () => {
       [{ $concat: [x, x] }, (n) => ["a".repeat(n)]],
       [{ $join: [x, ""] }, (n) => [Array(n).fill("")]],
       [{ $contains: [x, "b"] }, (n) => ["a".repeat(n)]],
+      [{ $lower: x }, (n) => ["A".repeat(n)]],
+      [{ $lower: x }, (n) => ["Ä".repeat(n)]],
       [{ $contains: [x, y] }, (n) => [Array(8).fill("a".repeat(n)), `b${"a".repeat(n - 1)}`]],
       [{ $split: [x, ","] }, (n) => ["a,".repeat(n)]],
       [{ $slice: [x, 0] }, (n) => ["😀".repeat(n)]],

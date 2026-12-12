@@ -15,7 +15,7 @@ export const TREE_OPERATORS: ReadonlySet<string> = new Set([
   ...["$path", "$lit", "$omit", "$has"],
   ...["$eq", "$ne", "$lt", "$lte", "$gt", "$gte"],
   ...["$and", "$or", "$not", "$cond", "$coalesce"],
-  ...["$len", "$concat", "$text", "$contains", "$slice"],
+  ...["$len", "$concat", "$text", "$lower", "$contains", "$slice"],
   ...["$add", "$sub", "$mul", "$div", "$round"],
   ...["$get", "$at"],
 ]);

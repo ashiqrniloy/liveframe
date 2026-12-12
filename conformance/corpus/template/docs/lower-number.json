@@ -1,0 +1,13 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "text",
+    "props": {
+      "text": {
+        "$lower": {
+          "$path": "params.canEdit"
+        }
+      }
+    }
+  }
+}

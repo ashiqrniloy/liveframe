@@ -146,6 +146,22 @@ export const EAGER: Readonly<Record<string, Eager>> = {
     },
   },
   $text: { single: true, args: ["scalar"], type: () => STR, run: ([a]) => String(a) },
+  $lower: {
+    single: true,
+    args: ["str"],
+    type: () => STR,
+    run: ([a], f, p) => {
+      const text = a as string;
+      // ASCII lowers far faster than the rest, so the leading ASCII run pays its own rate.
+      const ascii = text.search(/[\u0080-\uffff]/);
+      const fast = ascii < 0 ? text.length : ascii;
+      charge(f, p, fast, RATE.lowerAscii);
+      charge(f, p, text.length - fast, RATE.lowerOther);
+      const lowered = text.toLowerCase();
+      cap(lowered.length, MAX_STRING, p, "A string");
+      return lowered;
+    },
+  },
   $contains: {
     args: ["strOrArr", "scalar"],
     check: ([first], bad) => {

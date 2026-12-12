@@ -62,6 +62,7 @@ export const ex = Object.freeze({
   len: one("$len"),
   concat: list("$concat"),
   text: one("$text"),
+  lower: one("$lower"),
   contains: pair("$contains"),
   slice: (text: Expr, from: Expr, to?: Expr) => freeze({ $slice: to === undefined ? [text, from] : [text, from, to] }),
   add: list("$add"),

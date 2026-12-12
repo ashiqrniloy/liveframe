@@ -39,6 +39,11 @@ export type BrowserFixtures = LifecycleFixtures &
     compound?: Interaction & { gated: Target };
     /** `act` writes local state, then raises an action that reads arguments `fromLocal`. */
     fromLocal?: Interaction;
+    /**
+     * A live filter: `act` writes text into local state in a case different from the text of the rows. `match` locates
+     * a row whose `when` reads `$lower` and matches that text without regard to case; `miss` locates one that does not.
+     */
+    filter?: { tree: UiTree; act(page: Page): Promise<unknown>; match: Target; miss: Target };
     /** `next` is a later revision of `tree` whose `focus` names a different node: the one `target` locates. */
     focus?: { tree: UiTree; next: UiTree; target: Target };
   };
@@ -57,6 +62,14 @@ function hasGate(tree: UiTree): boolean {
   const pending: UiNode[] = [tree.root];
   for (const node of pending) {
     if (node.when !== undefined) return true;
+    pending.push(...(node.children ?? []));
+  }
+  return false;
+}
+function readsLower(tree: UiTree): boolean {
+  const pending: UiNode[] = [tree.root];
+  for (const node of pending) {
+    if (JSON.stringify(node.when ?? null).includes('"$lower"')) return true;
     pending.push(...(node.children ?? []));
   }
   return false;
@@ -243,6 +256,19 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
         ["The fromLocal fixture's tree must carry an intent that reads `fromLocal`"],
       );
       await interact(page, styles, rule, f);
+    },
+    async live_filter_ignores_case_without_a_host_intent(page: Page, styles: Styles, rule: string) {
+      const f = need(options.fixtures.filter, rule, "filter");
+      check(readsLower(f.tree), rule, "§13", [
+        "The filter fixture's tree must gate a node with a `when` that reads `$lower`",
+      ]);
+      await mount(page, f.tree, styles);
+      await f.act(page);
+      await settle(page);
+      check((await f.match(page).count()) > 0, rule, "§8", ["A row that matches in another case is not drawn"]);
+      check((await f.miss(page).count()) === 0, rule, "§8", ["A row that does not match is still drawn"]);
+      const sent = await page.evaluate(() => window.liveframeConformance.emissions());
+      check(sent.length === 0, rule, "§8", [`The live filter reached onIntent: ${JSON.stringify(sent)}`]);
     },
     async focus_mark_moves_focus_once(page: Page, styles: Styles, rule: string) {
       const f = need(options.fixtures.focus, rule, "focus");

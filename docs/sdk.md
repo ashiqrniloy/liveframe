@@ -209,7 +209,7 @@ const json = {
       kind: "text",
       key: "t1",
       props: { text: "Write the report" },
-      when: { $contains: [{ $path: "self.text" }, { $path: "local.q" }] },
+      when: { $contains: [{ $lower: { $path: "self.text" } }, { $lower: { $path: "local.q" } }] },
     },
     { kind: "text", key: "empty", props: { text: "Nothing matches" }, when: { $eq: [{ $path: "shown" }, 0] } },
   ],
@@ -219,7 +219,13 @@ const json = {
 `local` and `initialLocal` come together, and `initialLocal` must fit `local`
 (`TypeError` otherwise). Expressions, compound `local` writes on an intent and
 `fromLocal` reads are checked exactly as for TSX: an undeclared key is
-`unknown-name` with a pointer into the JSON (`/children/1/when/$contains/1/$path`).
+`unknown-name` with a pointer into the JSON (`/children/1/when/$contains/1/$lower/$path`).
+`$lower` makes the filter ignore case: typing "write" or "WRITE" both show the row.
+It lowers with the Unicode default mapping, not the viewer's locale, and costs fuel
+by length, so the filter fits text of about 1,000 ASCII or 440 other code units. A
+longer text runs out of fuel, and the row draws its fallback and is reported as a
+binding failure. In TSX, write
+`ex.contains(ex.lower(self("text")), ex.lower(local("q")))`.
 Without `local`, an expression may read only `self` and `shown`. `when`, `bind`,
 `keys`, `drag`, `drop` and `focus` belong on the element, never inside `props`, `style` or `events`.
 

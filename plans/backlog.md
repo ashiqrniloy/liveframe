@@ -1132,7 +1132,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Element JSON and templates (spec §8)
 - Priority: P2
-- Status: scheduled in [plan 054](054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md).
+- Status: closed 2026-12-13 by [plan 054](054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md) Task 3: `$lower` (the Unicode default lowercase mapping) is a template and tree operator, listed by the element schema and the digest, and the digest shows the case-insensitive filter. The renderer suites check it (`live_filter_ignores_case_without_a_host_intent`).
 - Source: plans/039-Phase-7-Part-Z-Agent-Generated-UI.md Task 7, plans/evidence/039-impact-analysis.md
 - What: `$contains` is case-sensitive and the allowed tree operators have no case-folding form, so a filter that ignores case needs the app to hold a lowered copy of each row's text. Add a case-folding operator (or a `$lower`) to the shared operator table and the digest, or record in the digest that none exists.
 - Why: a fresh agent asked whether `$contains` folds case in both acceptance runs (plan 039 Task 3 guess 2, Task 7 guess 2), and a filter box that misses "ship" for "Ship the importer" is the usual complaint. (F7)

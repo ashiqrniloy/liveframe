@@ -1,0 +1,70 @@
+{
+  "inputs": {
+    "doc": "docs/lower.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/template-capabilities.json",
+    "manifest": "../common/template-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  },
+  "render": {
+    "inputs": {
+      "params": {
+        "canEdit": false
+      },
+      "state": {
+        "filter": "all",
+        "selected": "",
+        "title": "Ship The Importer"
+      },
+      "context": {
+        "size": "small"
+      },
+      "data": {
+        "rows": []
+      }
+    },
+    "expect": {
+      "ok": true,
+      "value": {
+        "format": "liveframe/1",
+        "catalogId": "proof.ui@1",
+        "surfaceId": "corpus",
+        "revision": 1,
+        "root": {
+          "id": "root",
+          "kind": "stack",
+          "props": {},
+          "children": [
+            {
+              "id": "root/title",
+              "kind": "text",
+              "props": {
+                "text": "ship the importer"
+              },
+              "when": {
+                "$contains": [
+                  {
+                    "$lower": {
+                      "$path": "self.text"
+                    }
+                  },
+                  "ship"
+                ]
+              }
+            },
+            {
+              "id": "root/dotted",
+              "kind": "text",
+              "props": {
+                "text": "i̇stanbul οδος ß"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

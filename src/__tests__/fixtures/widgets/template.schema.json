@@ -390,6 +390,18 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "$lower"
+          ],
+          "properties": {
+            "$lower": {
+              "$ref": "#/$defs/expr"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
             "$contains"
           ],
           "properties": {

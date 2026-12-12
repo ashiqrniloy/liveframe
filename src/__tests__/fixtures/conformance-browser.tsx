@@ -26,6 +26,8 @@ import { type ImplementationProps, implement } from "../../react/index.ts";
 import {
   allButTwo,
   archiveAction,
+  attachAction,
+  attachmentsResource,
   catalog,
   conformanceCapabilities,
   conformanceCatalog,
@@ -37,8 +39,6 @@ import {
   rowsHandle,
   savedWidth,
   widened,
-  attachAction,
-  attachmentsResource,
   withPagedList,
 } from "./conformance-intents.ts";
 import { formTree } from "./object-events.ts";
@@ -627,6 +627,27 @@ const fromLocalTree: UiTree = {
     ],
   },
 };
+/** A live filter on `local.title` that lowers both sides, so "SHIP" draws "Ship the importer" only. */
+const ignoringCase = { $contains: [{ $lower: { $path: "self.text" } }, { $lower: { $path: "local.title" } }] };
+const filterTree: UiTree = {
+  ...current,
+  surfaceId: "filter",
+  root: {
+    id: "root",
+    kind: "stack",
+    props: {},
+    children: [
+      {
+        id: "root/filter",
+        kind: "textField",
+        props: { label: "Filter", value: "" },
+        events: { onChange: { type: "setLocal", key: "title" } },
+      },
+      { id: "root/ship", kind: "text", props: { text: "Ship the importer" }, when: ignoringCase },
+      { id: "root/write", kind: "text", props: { text: "Write the report" }, when: ignoringCase },
+    ],
+  },
+};
 const selectionTree: UiTree = {
   ...current,
   surfaceId: "selection",
@@ -763,6 +784,16 @@ export const fixtures = {
       await press("Escalate")(p);
     },
     intents: [{ type: "action", name: fromLocalAction, args: { id: "t1", reason: "Urgent" } }],
+  },
+  filter: {
+    tree: filterTree,
+    async act(p: Page) {
+      const field = p.getByRole("textbox", { name: "Filter" });
+      await field.fill("SHIP");
+      await field.blur();
+    },
+    match: (p: Page) => p.getByText("Ship the importer", { exact: true }),
+    miss: (p: Page) => p.getByText("Write the report", { exact: true }),
   },
   selection: {
     tree: selectionTree,

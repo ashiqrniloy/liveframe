@@ -130,6 +130,9 @@ const shuffled = (n: number) => Array.from({ length: n }, (_, i) => (i * 40_503)
     ["join", { $join: [x, y] }, (n, items) => [Array(items).fill("é".repeat(n / items - 1)), ","]],
     ["joinEmptyParts", { $join: [x, ""] }, (_, items) => [Array(items).fill("")]],
     ["containsString", { $contains: [x, y] }, (n) => ["a".repeat(n), `${"a".repeat(n / 4)}b`]],
+    ["lowerAscii", { $lower: x }, (n) => ["A".repeat(n)]],
+    ["lowerOther", { $lower: x }, (n) => ["ÀΣ".repeat(n / 2)]],
+    ["lowerMixed", { $lower: x }, (n) => [`Ä${"A".repeat(n - 1)}`]],
     ["containsArray", { $contains: [x, 0] }, (_, items) => [Array(items).fill(1)]],
     [
       "containsStringItems",
