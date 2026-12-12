@@ -336,7 +336,8 @@
           ],
           "properties": {
             "$len": {
-              "$ref": "#/$defs/expr"
+              "$ref": "#/$defs/expr",
+              "description": "Code points of a string or items of an array. Count matching rows with $len over $filter."
             }
           }
         },
@@ -535,6 +536,30 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "$min"
+          ],
+          "properties": {
+            "$min": {
+              "$ref": "#/$defs/expr"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$max"
+          ],
+          "properties": {
+            "$max": {
+              "$ref": "#/$defs/expr"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
             "$filter"
           ],
           "properties": {
@@ -633,6 +658,85 @@
                   "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
                 },
                 "where": {
+                  "$ref": "#/$defs/expr"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$sort"
+          ],
+          "properties": {
+            "$sort": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "in"
+              ],
+              "dependentRequired": {
+                "as": [
+                  "by"
+                ],
+                "by": [
+                  "as"
+                ]
+              },
+              "properties": {
+                "in": {
+                  "$ref": "#/$defs/expr"
+                },
+                "as": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                },
+                "by": {
+                  "$ref": "#/$defs/expr"
+                },
+                "order": {
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$groupBy"
+          ],
+          "properties": {
+            "$groupBy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "in",
+                "as",
+                "key"
+              ],
+              "properties": {
+                "in": {
+                  "$ref": "#/$defs/expr"
+                },
+                "as": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                },
+                "index": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                },
+                "key": {
                   "$ref": "#/$defs/expr"
                 }
               }

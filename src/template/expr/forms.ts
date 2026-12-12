@@ -3,7 +3,7 @@
 import type { LiveframeError } from "../../errors.ts";
 import type { Json } from "../../formats/tree.ts";
 import { at, freezeCopy } from "../../internal.ts";
-import { isRecord } from "../../schema.ts";
+import { isRecord, type LanguageSchema } from "../../schema.ts";
 import {
   absent,
   arrayType,
@@ -26,11 +26,12 @@ import {
   arrayOf,
   BAD,
   BOOL,
-  charge,
   type Checks,
+  charge,
   EXPR_LIMITS,
   type Fn,
   type Frame,
+  fail,
   guard,
   INT,
   itemsOf,
@@ -357,6 +358,8 @@ const SPECIAL: Readonly<Record<string, Special>> = {
   $filter: (raw, scope, base, depth, c) => iterate("$filter", raw, scope, base, depth, c),
   $map: (raw, scope, base, depth, c) => iterate("$map", raw, scope, base, depth, c),
   $findIndex: (raw, scope, base, depth, c) => iterate("$findIndex", raw, scope, base, depth, c),
+  $sort: (raw, scope, base, depth, c) => iterate("$sort", raw, scope, base, depth, c),
+  $groupBy: (raw, scope, base, depth, c) => iterate("$groupBy", raw, scope, base, depth, c),
 };
 
 /** Every operator the language defines. */
@@ -385,21 +388,42 @@ function logic(name: "$and" | "$or", raw: unknown, scope: Scope, base: string, d
   };
 }
 
-/** `$filter`, `$map` and `$findIndex` over an input array, binding the item (and optionally its index). */
-function iterate(
-  name: "$filter" | "$map" | "$findIndex",
-  raw: unknown,
-  scope: Scope,
-  base: string,
-  depth: number,
-  c: Checks,
-): Typed {
-  const p = at(base, name);
-  const body = name === "$map" ? "value" : "where";
-  if (!exactKeys(raw, p, ["in", "as", body], ["index"], c)) return BAD;
+type Iteration = "$filter" | "$map" | "$findIndex" | "$sort" | "$groupBy";
+const BODY = { $filter: "where", $map: "value", $findIndex: "where", $sort: "by", $groupBy: "key" } as const;
+const RESULT: Record<Iteration, Kind> = {
+  $filter: "bool",
+  $map: "any",
+  $findIndex: "bool",
+  $sort: "numOrStr",
+  $groupBy: "scalar",
+};
+
+/** The operand's keys, and for `$sort` its `as`/`by` pairing and literal `order`. */
+function iterationKeys(name: Iteration, raw: unknown, p: string, c: Checks): boolean {
+  if (name !== "$sort") return exactKeys(raw, p, ["in", "as", BODY[name]], ["index"], c);
+  if (!exactKeys(raw, p, ["in"], ["as", "by", "order"], c)) return false;
   const spec = raw as Record<string, unknown>;
-  const source = operand(spec.in, "arr", scope, at(p, "in"), depth, c);
-  const itemSchema = itemsOf(source.type);
+  if (Object.hasOwn(spec, "as") !== Object.hasOwn(spec, "by")) {
+    c.reject(p, "`as` and `by` come together or not at all", "invalid-document", "both as and by, or neither");
+    return false;
+  }
+  if (Object.hasOwn(spec, "order") && spec.order !== "asc" && spec.order !== "desc") {
+    c.reject(at(p, "order"), 'Expected "asc" or "desc"', "invalid-prop", '"asc" or "desc"');
+    return false;
+  }
+  return true;
+}
+
+type Bind = (f: Frame, item: unknown, i: number) => void;
+
+/** Binds `as` (and `index`) when present: the inner scope and a binder, or undefined after reporting. */
+function bindItem(
+  spec: Record<string, unknown>,
+  itemSchema: LanguageSchema | undefined,
+  scope: Scope,
+  p: string,
+  c: Checks,
+): { inner: Scope; bind: Bind } | undefined {
   let inner = scope;
   let itemSlot = -1;
   let indexSlot = -1;
@@ -407,74 +431,201 @@ function iterate(
     ["as", itemSchema ? typeOf(itemSchema) : DYNAMIC],
     ["index", typeOf({ type: "integer", minimum: 0 })],
   ] as const) {
-    if (key === "index" && !Object.hasOwn(spec, "index")) continue;
+    if (!Object.hasOwn(spec, key)) continue;
     const problem = nameProblem(spec[key], inner);
     if (problem) {
       c.reject(at(p, key), `Cannot bind "${String(spec[key])}"`, "invalid-document", problem);
-      return BAD;
+      return undefined;
     }
     inner = bindName(inner, spec[key] as string, type);
     const slot = inner.names.get(spec[key] as string)?.slot as number;
     if (key === "as") itemSlot = slot;
     else indexSlot = slot;
   }
-  const result = operand(spec[body], name === "$map" ? "any" : "bool", inner, at(p, body), depth, c);
-  if (source === BAD || result === BAD) return BAD;
-  const [list, test] = [source.run, result.run];
-  const bind = (f: Frame, item: unknown, i: number) => {
-    f.slots[itemSlot] = item;
+  const bind: Bind = (f, item, i) => {
+    if (itemSlot >= 0) f.slots[itemSlot] = item;
     if (indexSlot >= 0) f.slots[indexSlot] = i;
   };
-  if (name === "$findIndex")
+  return { inner, bind };
+}
+
+/**
+ * `$filter`, `$map`, `$findIndex`, `$sort` and `$groupBy` over an input array, binding the item (and
+ * optionally its index). `$sort` binds nothing when it sorts the items themselves.
+ */
+function iterate(name: Iteration, raw: unknown, scope: Scope, base: string, depth: number, c: Checks): Typed {
+  const p = at(base, name);
+  const body = BODY[name];
+  if (!iterationKeys(name, raw, p, c)) return BAD;
+  const spec = raw as Record<string, unknown>;
+  const source = operand(spec.in, "arr", scope, at(p, "in"), depth, c);
+  const itemSchema = itemsOf(source.type);
+  const bound = bindItem(spec, itemSchema, scope, p, c);
+  if (!bound) return BAD;
+  const keyed = Object.hasOwn(spec, body);
+  const result = keyed ? operand(spec[body], RESULT[name], bound.inner, at(p, body), depth, c) : undefined;
+  // A `$sort` without `by` sorts the items themselves.
+  const itemProblem = !keyed && itemSchema ? kindProblem(typeOf(itemSchema), "numOrStr") : undefined;
+  if (itemProblem) c.reject(at(p, "in"), `Expected ${itemProblem}`, "invalid-prop", itemProblem);
+  if (source === BAD || result === BAD || itemProblem) return BAD;
+  const list = source.run;
+  const test = result?.run as Fn;
+  const { bind } = bound;
+  const sourceSchema = lang(source.type);
+  if (name === "$sort")
     return {
-      type: INT,
-      run: (f) => {
-        tick(f, p);
-        const items = list(f) as readonly unknown[];
-        for (let i = 0; i < items.length; i++) {
-          charge(f, p, 1, RATE.collectionItem);
-          bind(f, items[i], i);
-          if (test(f) === true) return i;
-        }
-        return -1;
-      },
+      type: typeOf(sourceSchema ?? "dynamic"),
+      run: sortRun(p, at(p, keyed ? "by" : "in"), list, result?.run, bind, spec.order === "desc"),
     };
-  if (name === "$filter")
-    return {
-      type: typeOf(lang(source.type) ?? "dynamic"),
-      run: (f) => {
-        tick(f, p);
-        const items = list(f) as readonly unknown[];
-        charge(f, p, items.length, RATE.collectionItem);
-        const out: unknown[] = [];
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i];
-          bind(f, item, i);
-          if (test(f) === true) {
-            charge(f, p, 1, RATE.collectionItem);
-            out.push(item);
-          }
-        }
-        return out;
-      },
-    };
-  const outSchema = lang(result.type);
-  const bound = (lang(source.type) as Extract<Plain, { type: "array" }> | undefined)?.maxItems ?? MAX_ITEMS;
+  if (name === "$groupBy") return groupBy(p, source.type, (result as Typed).type, list, test, bind);
+  if (name === "$findIndex") return { type: INT, run: findIndexRun(p, list, test, bind) };
+  if (name === "$filter") return { type: typeOf(sourceSchema ?? "dynamic"), run: filterRun(p, list, test, bind) };
+  const outSchema = lang((result as Typed).type);
+  return { type: outSchema ? arrayOf(outSchema, maxItemsOf(source.type)) : DYNAMIC, run: mapRun(p, list, test, bind) };
+}
+
+const maxItemsOf = (t: ExprType) => (lang(t) as Extract<Plain, { type: "array" }> | undefined)?.maxItems ?? MAX_ITEMS;
+
+function findIndexRun(p: string, list: Fn, test: Fn, bind: Bind): Fn {
+  return (f) => {
+    tick(f, p);
+    const items = list(f) as readonly unknown[];
+    for (let i = 0; i < items.length; i++) {
+      charge(f, p, 1, RATE.collectionItem);
+      bind(f, items[i], i);
+      if (test(f) === true) return i;
+    }
+    return -1;
+  };
+}
+
+function filterRun(p: string, list: Fn, test: Fn, bind: Bind): Fn {
+  return (f) => {
+    tick(f, p);
+    const items = list(f) as readonly unknown[];
+    charge(f, p, items.length, RATE.collectionItem);
+    const out: unknown[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      bind(f, item, i);
+      if (test(f) === true) {
+        charge(f, p, 1, RATE.collectionItem);
+        out.push(item);
+      }
+    }
+    return out;
+  };
+}
+
+function mapRun(p: string, list: Fn, value: Fn, bind: Bind): Fn {
+  return (f) => {
+    tick(f, p);
+    const items = list(f) as readonly unknown[];
+    charge(f, p, items.length * 2, RATE.collectionItem);
+    const out = new Array<unknown>(items.length);
+    for (let i = 0; i < items.length; i++) {
+      bind(f, items[i], i);
+      out[i] = value(f);
+    }
+    return out;
+  };
+}
+
+/** `$groupBy`: `[{ key, items }]` in first-seen order, keys compared by type and value (SameValueZero). */
+function groupBy(p: string, source: ExprType, keyType: ExprType, list: Fn, key: Fn, bind: Bind): Typed {
+  const group = lang(
+    objectType([
+      ["key", typeOf(lang(keyType) ?? "dynamic")],
+      ["items", typeOf(lang(source) ?? "dynamic")],
+    ]),
+  );
   return {
-    type: outSchema ? arrayOf(outSchema, bound) : DYNAMIC,
+    type: group ? arrayOf(group, maxItemsOf(source)) : DYNAMIC,
     run: (f) => {
       tick(f, p);
       const items = list(f) as readonly unknown[];
       charge(f, p, items.length * 2, RATE.collectionItem);
-      const out = new Array<unknown>(items.length);
+      charge(f, p, items.length, RATE.groupItem);
+      const groups = new Map<unknown, unknown[]>();
+      let units = 0;
       for (let i = 0; i < items.length; i++) {
         bind(f, items[i], i);
-        out[i] = test(f);
+        const k = key(f);
+        if (typeof k === "string") units += k.length;
+        const members = groups.get(k);
+        if (members) members.push(items[i]);
+        else groups.set(k, [items[i]]);
       }
-      return out;
+      charge(f, p, units, RATE.objectKey);
+      return Array.from(groups, ([k, members]) => ({ key: k, items: members }));
     },
   };
 }
+
+/**
+ * `$sort`: keys of one type, numbers ascending and strings by code point, through the library's own
+ * stable merge sort, so every engine makes the same comparisons and spends the same steps (spec §7.6).
+ */
+function sortRun(p: string, keyPointer: string, list: Fn, key: Fn | undefined, bind: Bind, desc: boolean): Fn {
+  return (f) => {
+    tick(f, p);
+    const items = list(f) as readonly unknown[];
+    const n = items.length;
+    charge(f, p, n * 2, RATE.collectionItem);
+    charge(f, p, n < 2 ? 0 : n * (32 - Math.clz32(n - 1)), RATE.compare);
+    const keys = new Array<unknown>(n);
+    let text: boolean | undefined;
+    for (let i = 0; i < n; i++) {
+      if (key) bind(f, items[i], i);
+      const k = key ? key(f) : items[i];
+      const isText = typeof k === "string";
+      if (!isText && typeof k !== "number")
+        fail(keyPointer, "Expected a number or a string", "invalid-prop", "a number or a string");
+      if (text !== undefined && text !== isText)
+        fail(keyPointer, "Expected keys of one type", "invalid-prop", "keys of one type");
+      text = isText;
+      keys[i] = k;
+    }
+    const ascending = text
+      ? (a: number, b: number) => compareText(keys[a] as string, keys[b] as string, f, p)
+      : (a: number, b: number) => (keys[a] as number) - (keys[b] as number);
+    const order = mergeSort(n, desc ? (a, b) => ascending(b, a) : ascending);
+    return order.map((i) => items[i]);
+  };
+}
+
+/** Bottom-up merge sort of the indexes 0..n-1: stable, at most n·⌈log₂ n⌉ comparisons. */
+function mergeSort(n: number, compare: (a: number, b: number) => number): number[] {
+  let from = Array.from({ length: n }, (_, i) => i);
+  let to = new Array<number>(n);
+  for (let width = 1; width < n; width *= 2) {
+    for (let low = 0; low < n; low += 2 * width) {
+      const middle = Math.min(low + width, n);
+      const high = Math.min(low + 2 * width, n);
+      let i = low;
+      let j = middle;
+      let k = low;
+      while (i < middle && j < high)
+        to[k++] = compare(from[i] as number, from[j] as number) <= 0 ? (from[i++] as number) : (from[j++] as number);
+      while (i < middle) to[k++] = from[i++] as number;
+      while (j < high) to[k++] = from[j++] as number;
+    }
+    [from, to] = [to, from];
+  }
+  return from;
+}
+
+/** Code-point order over UTF-16: surrogates rank above U+E000–U+FFFF. Pays for the units it read. */
+function compareText(a: string, b: string, f: Frame, p: string): number {
+  const shorter = Math.min(a.length, b.length);
+  let i = 0;
+  while (i < shorter && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+  charge(f, p, i + 1, RATE.compareUnit);
+  if (i === shorter) return a.length - b.length;
+  return codePointRank(a.charCodeAt(i)) - codePointRank(b.charCodeAt(i));
+}
+
+const codePointRank = (unit: number) => (unit < 0xd800 ? unit : unit >= 0xe000 ? unit - 0x800 : unit + 0x2000);
 
 const limitsOf = (scope: Scope) => scope.restrict ?? EXPR_LIMITS;
 

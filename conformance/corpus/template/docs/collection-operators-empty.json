@@ -1,0 +1,197 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "children": [
+      {
+        "$each": {
+          "in": {
+            "$sort": {
+              "in": {
+                "$path": "data.rows"
+              },
+              "as": "row",
+              "by": {
+                "$path": "row.title"
+              }
+            }
+          },
+          "as": "row",
+          "key": {
+            "$path": "row.id"
+          }
+        },
+        "kind": "text",
+        "props": {
+          "text": {
+            "$path": "row.title"
+          }
+        }
+      },
+      {
+        "$each": {
+          "in": {
+            "$sort": {
+              "in": {
+                "$path": "data.rows"
+              },
+              "as": "row",
+              "by": {
+                "$path": "row.count"
+              },
+              "order": "desc"
+            }
+          },
+          "as": "row",
+          "key": {
+            "$concat": [
+              "n-",
+              {
+                "$path": "row.id"
+              }
+            ]
+          }
+        },
+        "kind": "text",
+        "props": {
+          "text": {
+            "$path": "row.id"
+          }
+        }
+      },
+      {
+        "$each": {
+          "in": {
+            "$groupBy": {
+              "in": {
+                "$path": "data.rows"
+              },
+              "as": "row",
+              "key": {
+                "$path": "row.count"
+              }
+            }
+          },
+          "as": "group",
+          "key": {
+            "$concat": [
+              "g-",
+              {
+                "$text": {
+                  "$path": "group.key"
+                }
+              }
+            ]
+          }
+        },
+        "kind": "text",
+        "props": {
+          "text": {
+            "$concat": [
+              {
+                "$text": {
+                  "$path": "group.key"
+                }
+              },
+              ": ",
+              {
+                "$join": [
+                  {
+                    "$map": {
+                      "in": {
+                        "$path": "group.items"
+                      },
+                      "as": "r",
+                      "value": {
+                        "$path": "r.id"
+                      }
+                    }
+                  },
+                  ","
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "key": "min",
+        "kind": "text",
+        "props": {
+          "text": {
+            "$text": {
+              "$coalesce": [
+                {
+                  "$min": {
+                    "$map": {
+                      "in": {
+                        "$path": "data.rows"
+                      },
+                      "as": "r",
+                      "value": {
+                        "$path": "r.count"
+                      }
+                    }
+                  }
+                },
+                -1
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "max",
+        "kind": "text",
+        "props": {
+          "text": {
+            "$text": {
+              "$coalesce": [
+                {
+                  "$max": {
+                    "$map": {
+                      "in": {
+                        "$path": "data.rows"
+                      },
+                      "as": "r",
+                      "value": {
+                        "$path": "r.count"
+                      }
+                    }
+                  }
+                },
+                -1
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "count",
+        "kind": "text",
+        "props": {
+          "text": {
+            "$text": {
+              "$len": {
+                "$filter": {
+                  "in": {
+                    "$path": "data.rows"
+                  },
+                  "as": "r",
+                  "where": {
+                    "$gt": [
+                      {
+                        "$path": "r.count"
+                      },
+                      5
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,10 +1,10 @@
 import { LiveframeFailure } from "../errors.ts";
 import { type Capabilities, keptResources, type ObjectSchema } from "../formats/capabilities.ts";
 import type { Catalog } from "../formats/catalog.ts";
-import type { styleProps } from "../formats/fixed.ts";
-import type { Manifest } from "../formats/manifest.ts";
 import { MAX_DRAG_VALUE, MAX_DROP_ACCEPTS, MAX_TREE_DRAGS } from "../formats/drag.ts";
+import type { styleProps } from "../formats/fixed.ts";
 import { CHORD_PATTERN, MAX_NODE_SHORTCUTS, MAX_SHORTCUT_LABEL } from "../formats/keys.ts";
+import type { Manifest } from "../formats/manifest.ts";
 import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
 import { handleForms, type LanguageSchema, MAX_HANDLE_TOKEN } from "../schema.ts";
 import { type UrlRule, urlExpected, urlPattern } from "../url.ts";
@@ -834,7 +834,7 @@ const exprList = (min: number, max?: number) => ({
   ...(max === undefined ? {} : { maxItems: max }),
 });
 const bindingName = { type: "string", maxLength: 32, pattern: "^[a-z][A-Za-z0-9]{0,31}$" };
-const binder = (body: "where" | "value") => ({
+const binder = (body: "where" | "value" | "key") => ({
   type: "object",
   additionalProperties: false,
   required: ["in", "as", body],
@@ -873,9 +873,19 @@ function operatorOperands(path: Record<string, unknown>): Record<string, unknown
     $div: exprList(2, 2),
     $round: exprList(1, 2),
     $sum: expr,
+    $min: expr,
+    $max: expr,
     $filter: binder("where"),
     $map: binder("value"),
     $findIndex: binder("where"),
+    $sort: {
+      type: "object",
+      additionalProperties: false,
+      required: ["in"],
+      dependentRequired: { as: ["by"], by: ["as"] },
+      properties: { in: expr, as: bindingName, by: expr, order: { enum: ["asc", "desc"] } },
+    },
+    $groupBy: binder("key"),
     $flat: expr,
     $at: exprList(2, 2),
     $get: exprList(2, 2),
@@ -1221,7 +1231,13 @@ function structuredSubset(schema: unknown): unknown {
  */
 export function generateTemplateSchema(catalog: Catalog, options: TemplateSchemaOptions = {}): string {
   const { manifest, capabilities } = options;
-  const operands = operatorOperands(pathOperand(manifest ? knownPaths(manifest, capabilities) : undefined));
+  const operands = {
+    ...operatorOperands(pathOperand(manifest ? knownPaths(manifest, capabilities) : undefined)),
+    $len: {
+      ...expr,
+      description: "Code points of a string or items of an array. Count matching rows with $len over $filter.",
+    },
+  };
   const operator = {
     anyOf: Object.entries(operands).map(([name, operand]) => ({
       type: "object",

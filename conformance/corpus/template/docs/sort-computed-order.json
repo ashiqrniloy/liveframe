@@ -1,0 +1,35 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "children": [
+      {
+        "kind": "text",
+        "props": {
+          "text": {
+            "$text": {
+              "$len": {
+                "$sort": {
+                  "in": {
+                    "$map": {
+                      "in": {
+                        "$path": "data.rows"
+                      },
+                      "as": "r",
+                      "value": {
+                        "$path": "r.count"
+                      }
+                    }
+                  },
+                  "order": {
+                    "$path": "state.filter"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

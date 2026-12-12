@@ -1,0 +1,65 @@
+{
+  "inputs": {
+    "doc": "docs/sort-mixed-keys.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/template-capabilities.json",
+    "manifest": "../common/template-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  },
+  "render": {
+    "inputs": {
+      "params": {
+        "canEdit": false
+      },
+      "state": {
+        "filter": "all",
+        "selected": "",
+        "title": ""
+      },
+      "context": {
+        "size": "small"
+      },
+      "data": {
+        "rows": [
+          {
+            "id": "r1",
+            "title": "beta",
+            "count": 7
+          },
+          {
+            "id": "r2",
+            "title": "Alpha",
+            "count": 2
+          },
+          {
+            "id": "r3",
+            "title": "été",
+            "count": 7
+          },
+          {
+            "id": "r4",
+            "title": "alpha",
+            "count": 9
+          },
+          {
+            "id": "r5",
+            "title": "😀 smile",
+            "count": 2
+          }
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "errors": [
+        {
+          "kind": "invalid-prop",
+          "pointer": "/root/children/0/$each/in/$sort/by"
+        }
+      ]
+    }
+  }
+}

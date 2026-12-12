@@ -86,6 +86,34 @@ const accepted: [string, unknown, unknown][] = [
   ["round_digits", { $round: [1.25, 1] }, 1.3],
   ["sum", { $sum: [1, 2, 3] }, 6],
   ["sum_empty", { $sum: { $filter: { in: [1], as: "x", where: false } } }, 0],
+  ["min", { $min: [3, -1, 2] }, -1],
+  ["max", { $max: [3, -1, 2] }, 3],
+  ["max_empty_is_absent", { $max: { $filter: { in: [1], as: "x", where: false } } }, absent],
+  ["sort_items", { $sort: { in: [3, 1, 2] } }, [1, 2, 3]],
+  [
+    "sort_by_desc",
+    {
+      $map: {
+        in: { $sort: { in: path("data.rows"), as: "r", by: path("r.n"), order: "desc" } },
+        as: "r",
+        value: path("r.id"),
+      },
+    },
+    ["c", "b", "a"],
+  ],
+  [
+    "group_by",
+    { $groupBy: { in: [1, 2, 3, 4], as: "x", index: "i", key: { $gt: [path("i"), 1] } } },
+    [
+      { key: false, items: [1, 2] },
+      { key: true, items: [3, 4] },
+    ],
+  ],
+  [
+    "count_is_len_over_filter",
+    { $len: { $filter: { in: path("data.rows"), as: "r", where: { $gt: [path("r.n"), 1] } } } },
+    2,
+  ],
   [
     "filter",
     {
@@ -202,6 +230,16 @@ const rejected: [string, unknown, string][] = [
   ["round_digits_at_render", { $round: [1.5, path("n")] }, "invalid-prop@/$round"],
   ["round_overflow", { $round: [1.7e308, 6] }, "invalid-prop@/$round"],
   ["sum_strings", { $sum: ["a"] }, "invalid-prop@/$sum"],
+  ["min_strings", { $min: ["a"] }, "invalid-prop@/$min"],
+  ["max_objects", { $max: path("data.rows") }, "invalid-prop@/$max"],
+  ["sort_objects_without_by", { $sort: { in: path("data.rows") } }, "invalid-prop@/$sort/in"],
+  ["sort_mixed_keys", { $sort: { in: [1, "a"] } }, "invalid-prop@/$sort/in"],
+  ["sort_by_boolean", { $sort: { in: [1], as: "x", by: true } }, "invalid-prop@/$sort/by"],
+  ["sort_as_without_by", { $sort: { in: [1], as: "x" } }, "invalid-document@/$sort"],
+  ["sort_computed_order", { $sort: { in: [1], order: path("state.filter") } }, "invalid-prop@/$sort/order"],
+  ["sort_reused_name", { $sort: { in: [1], as: "data", by: 1 } }, "invalid-document@/$sort/as"],
+  ["group_by_object_key", { $groupBy: { in: [1], as: "x", key: lit({}) } }, "invalid-prop@/$groupBy/key"],
+  ["group_by_missing_key", { $groupBy: { in: [1], as: "x" } }, "invalid-document@/$groupBy/key"],
   ["flat_not_nested", { $flat: [1, 2] }, "invalid-prop@/$flat"],
   ["at_fraction", { $at: [[1], 1.5] }, "invalid-prop@/$at/1"],
   ["get_unknown_literal_key", { $get: [lit({ a: 1 }), "b"] }, "invalid-prop@/$get/1"],
@@ -251,7 +289,7 @@ describe("operators", () => {
     expect(OPERATORS.filter((op) => !rejecting.has(op) && op !== "$let")).toEqual([]);
     expect(rejecting.has("$let")).toBe(true);
     expect(OPERATORS.length).toBe(new Set(OPERATORS).size);
-    expect(OPERATORS.length).toBe(38); // the design's T7 table
+    expect(OPERATORS.length).toBe(42); // the design's T7 table, plus plan 054's $sort, $groupBy, $min and $max
   });
 });
 
@@ -488,6 +526,11 @@ describe("bounds", () => {
       [{ $map: { in: x, as: "item", value: path("item") } }, (n) => [Array(n).fill(1)]],
       [{ $filter: { in: x, as: "item", where: true } }, (n) => [Array(n).fill(1)]],
       [{ $findIndex: { in: x, as: "item", where: false } }, (n) => [Array(n).fill(1)]],
+      [{ $min: x }, (n) => [Array(n).fill(1)]],
+      [{ $max: x }, (n) => [Array(n).fill(1)]],
+      [{ $sort: { in: x } }, (n) => [Array.from({ length: n }, (_, i) => n - i)]],
+      [{ $sort: { in: x } }, (n) => [Array.from({ length: n }, (_, i) => `k${n - i}`)]],
+      [{ $groupBy: { in: x, as: "item", key: path("item") } }, (n) => [Array.from({ length: n }, (_, i) => i)]],
     ];
     for (const [expr, input] of cases) {
       const compiled = compileExpression(expr, dynamicScope(["x", "y"]));

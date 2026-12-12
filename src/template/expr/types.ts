@@ -35,6 +35,9 @@ export const RATE = {
   fromEntry: 16,
   objectKey: 1 / 16,
   collectionItem: 1,
+  compare: 3,
+  compareUnit: 1 / 6,
+  groupItem: 4,
 } as const;
 
 /** What a compiled expression reads and spends: one value per slot, and the steps left. */
@@ -93,6 +96,7 @@ type Base =
   | "arr"
   | "obj"
   | "scalar"
+  | "numOrStr"
   | "strOrArr"
   | "strArr"
   | "numArr"
@@ -109,6 +113,7 @@ const EXPECT: Record<Base, string> = {
   arr: "an array",
   obj: "an object",
   scalar: "a string, number, boolean or null",
+  numOrStr: "a number or a string",
   strOrArr: "a string or an array",
   strArr: "an array of strings",
   numArr: "an array of numbers",
@@ -131,6 +136,7 @@ const SCHEMA_KIND: Record<Base, (s: Plain) => boolean> = {
   arr: (s) => s.type === "array",
   obj: (s) => s.type === "object",
   scalar: (s) => s.type === "string" || s.type === "number" || s.type === "integer" || s.type === "boolean",
+  numOrStr: (s) => s.type === "string" || s.type === "number" || s.type === "integer",
   strOrArr: (s) => s.type === "string" || s.type === "array",
   strArr: (s) => s.type === "array" && isStr(s.items),
   numArr: (s) => s.type === "array" && isNum(s.items),
@@ -151,6 +157,7 @@ const VALUE_KIND: Record<Base, (v: unknown) => boolean> = {
   arr: (v) => Array.isArray(v),
   obj: isObject,
   scalar: isScalar,
+  numOrStr: (v) => typeof v === "number" || typeof v === "string",
   strOrArr: (v) => typeof v === "string" || Array.isArray(v),
   strArr: (v) => everyOf(v, (x) => typeof x === "string"),
   numArr: (v) => everyOf(v, (x) => typeof x === "number"),

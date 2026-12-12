@@ -81,6 +81,24 @@ const compare = (test: (a: number, b: number) => boolean): Eager => ({
   run: ([a, b]) => test(a as number, b as number),
 });
 
+/** `$min` / `$max`: the first item that beats every other, or absent for an empty array. */
+const extreme = (beats: (x: number, best: number) => boolean): Eager => ({
+  single: true,
+  args: ["numArr"],
+  type: ([list]) => {
+    const items = itemsOf(list as ExprType);
+    return items ? typeOf(items, true) : DYNAMIC;
+  },
+  run: ([list], f, p) => {
+    const items = list as readonly number[];
+    charge(f, p, items.length, RATE.sum);
+    if (!items.length) return absent;
+    let best = items[0] as number;
+    for (const x of items) if (beats(x, best)) best = x;
+    return best === 0 ? 0 : best;
+  },
+});
+
 const nonNegative = (t: ExprType) => typeof t.literal !== "number" || (Number.isInteger(t.literal) && t.literal >= 0);
 
 export const EAGER: Readonly<Record<string, Eager>> = {
@@ -269,6 +287,8 @@ export const EAGER: Readonly<Record<string, Eager>> = {
       );
     },
   },
+  $min: extreme((x, best) => x < best),
+  $max: extreme((x, best) => x > best),
 
   $flat: {
     single: true,

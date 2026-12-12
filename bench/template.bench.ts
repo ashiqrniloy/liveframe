@@ -115,6 +115,9 @@ function batch(run: (i: number) => void): { wallMs: number; cpuMs: number } {
 }
 const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1] as number;
 
+/** 0..n-1 in a fixed scattered order. */
+const shuffled = (n: number) => Array.from({ length: n }, (_, i) => (i * 40_503) % n);
+
 // Compile once per operator so the gate measures evaluation, including dynamic operand checks.
 {
   const x = { $path: "x" };
@@ -150,6 +153,21 @@ const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length 
     ["map", { $map: { in: x, as: "item", value: { $path: "item" } } }, (_, items) => [Array(items).fill(1)]],
     ["filter", { $filter: { in: x, as: "item", where: true } }, (_, items) => [Array(items).fill(1)]],
     ["findIndex", { $findIndex: { in: x, as: "item", where: false } }, (_, items) => [Array(items).fill(1)]],
+    // Plan 054 Task 2: shuffled keys, and string keys that share a prefix so each comparison reads it.
+    ["sortNumbers", { $sort: { in: x } }, (_, items) => [shuffled(items)]],
+    ["sortBy", { $sort: { in: x, as: "item", by: { $path: "item" }, order: "desc" } }, (_, items) => [shuffled(items)]],
+    [
+      "sortStrings",
+      { $sort: { in: x } },
+      (n, items) => [shuffled(items).map((i) => `${"p".repeat(n / items - 6)}${i}`)],
+    ],
+    [
+      "groupBy",
+      { $groupBy: { in: x, as: "item", key: { $path: "item" } } },
+      (_, items) => [shuffled(items).map((i) => `k${i % 1000}`)],
+    ],
+    ["min", { $min: x }, (_, items) => [shuffled(items)]],
+    ["max", { $max: x }, (_, items) => [shuffled(items)]],
   ];
   let worst = 0;
   for (const [name, expr, input] of cases) {

@@ -1,0 +1,48 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "children": [
+      {
+        "$each": {
+          "in": {
+            "$sort": {
+              "in": {
+                "$path": "data.rows"
+              },
+              "as": "row",
+              "by": {
+                "$cond": [
+                  {
+                    "$gt": [
+                      {
+                        "$path": "row.count"
+                      },
+                      5
+                    ]
+                  },
+                  {
+                    "$path": "row.title"
+                  },
+                  {
+                    "$path": "row.count"
+                  }
+                ]
+              }
+            }
+          },
+          "as": "row",
+          "key": {
+            "$path": "row.id"
+          }
+        },
+        "kind": "text",
+        "props": {
+          "text": {
+            "$path": "row.title"
+          }
+        }
+      }
+    ]
+  }
+}

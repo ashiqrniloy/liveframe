@@ -153,8 +153,8 @@ An expression is JSON, never a parsed string:
 
 A `$path` is a dotted name: `state.page`, `data.tasks`, `task.id`, `rows.0.title`.
 Its roots are `params`, `state`, `data`, `context`, plus names bound by `$let`,
-`$each`, `$filter`, `$map`, `$findIndex` and `$use`. A bound name may not reuse an
-existing name.
+`$each`, `$filter`, `$map`, `$findIndex`, `$sort`, `$groupBy` and `$use`. A bound
+name may not reuse an existing name.
 
 | Group | Operators |
 |---|---|
@@ -163,9 +163,23 @@ existing name.
 | Logic | `$and`, `$or` (two or more booleans, short-circuit), `$not` |
 | Choice | `$cond: [test, then, else]`, `$coalesce: [a, b, …]` (first present) |
 | Text | `$len` (string or array; code points), `$concat`, `$join: [array, separator]`, `$text` (number/boolean/null to string), `$contains`, `$split: [text, separator]`, `$slice: [array or string, start, end?]` |
-| Numbers | `$add`, `$mul` (two or more), `$sub`, `$div`, `$round: [number, digits?]` (half away from zero), `$sum` (array) |
-| Collections | `$filter: { in, as, index?, where }`, `$map: { in, as, index?, value }`, `$findIndex: { in, as, index?, where }`, `$flat`, `$at: [array, index]`, `$get: [object, key]`, `$merge`, `$fromEntries` |
+| Numbers | `$add`, `$mul` (two or more), `$sub`, `$div`, `$round: [number, digits?]` (half away from zero), `$sum`, `$min`, `$max` (array of numbers; `$min` and `$max` are absent on an empty array) |
+| Collections | `$filter: { in, as, index?, where }`, `$map: { in, as, index?, value }`, `$findIndex: { in, as, index?, where }`, `$sort: { in, as?, by?, order? }`, `$groupBy: { in, as, index?, key }`, `$flat`, `$at: [array, index]`, `$get: [object, key]`, `$merge`, `$fromEntries` |
 | Binding | `$let: { bind: [{ as, value }, …], in }` (the expression form of the node directive) |
+
+`$sort` returns the input in order of its keys: `by` (with `as`) gives each item's key,
+and without them the items are the keys. Keys are all numbers (ascending) or all
+strings (by Unicode code point, never by locale), and `order: "desc"` reverses that.
+`order` is a literal. The sort is stable in both directions, and it is the library's
+own merge sort, so every runtime makes the same comparisons and spends the same steps.
+`$groupBy` returns `[{ key, items }]`: one group per distinct scalar key, in the order
+each key first appears, with its items in input order. Keys compare by type and value,
+so `1`, `"1"` and `true` are three groups. There is no `$count`; count with `$len`
+over `$filter`:
+
+```json
+{ "$len": { "$filter": { "in": { "$path": "data.rows" }, "as": "r", "where": { "$eq": [{ "$path": "r.status" }, "open"] } } } }
+```
 
 A **handle** a source answers (`{ "$handle", "of" }`, a handle to a paged collection
 or an uploaded file) is opaque. A `$path` moves it into a prop, an action argument or
@@ -283,7 +297,8 @@ server's capabilities. The schema is JSON Schema 2020-12 with `$id`
 - with a manifest, `$path` is one of the widget's own paths (or a bound name),
   `setState` keys are the manifest's state keys, and actions are its declared
   actions, with capability argument names when capabilities are given;
-- it lists the 38 operators with their operand shapes.
+- it lists the 42 operators with their operand shapes, and its `$len` says to count
+  matching rows with `$len` over `$filter`.
 
 The schema **guides** generation; it cannot express scope, types or bounds. The
 install validator is the authority, and its errors above are the feedback loop.
