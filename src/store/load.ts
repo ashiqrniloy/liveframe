@@ -67,9 +67,15 @@ function started<T>(read: Promise<T>): Promise<T> {
 type Records = {
   /** `undefined` when the placement is missing. */
   readonly placement: unknown;
-  /** Starts the package and state reads together; each is awaited only when its check is reached. */
-  rest(widget: Placement["widget"]): { readonly package: Promise<unknown>; readonly state: Promise<unknown> };
-  library(id: string, version: string): Promise<unknown>;
+  /**
+   * Starts the package and state reads together for `widget`, the placement's own or the one its overrides chose;
+   * each is awaited only when its check is reached. `library` reads the libraries that package pins.
+   */
+  rest(widget: Placement["widget"]): {
+    readonly package: Promise<unknown>;
+    readonly state: Promise<unknown>;
+    library(id: string, version: string): Promise<unknown>;
+  };
 };
 
 /** Separate reads: the placement first (a missing one costs one read), then its package and state together. */
@@ -81,14 +87,18 @@ async function separate(store: Store, id: string, scope: string, state: boolean)
       rest: (widget) => ({
         package: started(store.getPackage(widget.id, widget.version)),
         state: state ? started(store.getState(id, scope)) : Promise.resolve(undefined),
+        library: (libId, version) => store.getPackage(libId, version),
       }),
-      library: (libId, version) => store.getPackage(libId, version),
     },
   };
 }
 
-/** One answer of `Store.load`, at position `i` of its call, read as a placement's records. */
-function answered(raw: unknown, i: number): Result<Records> {
+/**
+ * One answer of `Store.load`, at position `i` of its call, read as a placement's records. When overrides chose
+ * another widget than the stored placement's, the answer's package and libraries are not that widget's, so they
+ * are read from `store`; the state is the placement's either way.
+ */
+function answered(store: Store, raw: unknown, i: number): Result<Records> {
   // A missing placement answers `undefined`; read it as an answer with nothing in it.
   const answer: unknown = raw === undefined ? { libraries: [] } : raw;
   type Answer = { placement?: unknown; package?: unknown; libraries?: unknown; state?: unknown };
@@ -98,12 +108,23 @@ function answered(raw: unknown, i: number): Result<Records> {
   type Named = { manifest?: { id?: unknown; version?: unknown } } | null | undefined;
   const named = (libId: string, version: string) =>
     (libraries as Named[]).find((lib) => lib?.manifest?.id === libId && lib?.manifest?.version === version);
+  const own = (placement as { widget?: { id?: unknown; version?: unknown } } | null | undefined)?.widget;
   return {
     ok: true,
     value: {
       placement,
-      rest: () => ({ package: Promise.resolve(doc), state: Promise.resolve(stored) }),
-      library: async (libId, version) => named(libId, version),
+      rest: (widget) =>
+        own?.id === widget.id && own?.version === widget.version
+          ? {
+              package: Promise.resolve(doc),
+              state: Promise.resolve(stored),
+              library: async (libId, version) => named(libId, version),
+            }
+          : {
+              package: started(store.getPackage(widget.id, widget.version)),
+              state: Promise.resolve(stored),
+              library: (libId, version) => store.getPackage(libId, version),
+            },
     },
   };
 }
@@ -118,7 +139,7 @@ async function fromLoad(
     const failure = problem("invalid-document", "/load", "Expected one answer per request");
     return requests.map(() => failure);
   }
-  return answers.map(answered);
+  return answers.map((answer, i) => answered(store, answer, i));
 }
 
 /**
@@ -129,7 +150,7 @@ async function fromLoad(
  * together and checked in order, so the first bad pin wins as if they were read in turn.
  */
 async function loadLibraries(
-  library: Records["library"],
+  library: ReturnType<Records["rest"]>["library"],
   pkg: WidgetPackage,
   install: Install,
   cache?: ReturnType<typeof verifiedPackages>,
@@ -168,9 +189,12 @@ async function loadLibraries(
  * Start one state read per distinct source of `bind`, in the reader's scope (spec §7.4). A missing source
  * placement has no state, so it reads as `undefined` like any absent state.
  */
-function startBound(bind: Placement["bind"], read: (placementId: string) => Promise<unknown>) {
+function startBound(
+  bind: NonNullable<Placement["bind"]>,
+  read: (placementId: string) => Promise<unknown>,
+): ReadonlyMap<string, Promise<unknown>> {
   const reads = new Map<string, Promise<unknown>>();
-  for (const { placement } of Object.values(bind ?? {}))
+  for (const { placement } of Object.values(bind))
     if (!reads.has(placement)) reads.set(placement, started(read(placement)));
   return reads;
 }
@@ -262,8 +286,9 @@ const validScope = (scope: string): boolean => {
 
 /**
  * Load several placements: one `Store.load` call for every request that reads its stored state, when the store has
- * it, and separate reads otherwise, all started together. Each answer is checked exactly as `loadPlacement` checks
- * one, and one request's failure is only its own. Internal: `renderPlacements` is the public way to load a page.
+ * it, and separate reads otherwise, all started together; each chain's `getOverrides` read starts beside them. Each
+ * answer is checked exactly as `loadPlacement` checks one, and one request's failure is only its own. Internal:
+ * `renderPlacements` is the public way to load a page.
  */
 export async function loadPlacements(
   store: Store,
@@ -271,13 +296,9 @@ export async function loadPlacements(
   verified?: Verified,
 ): Promise<Result<Loaded>[]> {
   const scopes = requests.map((request) => request.scope ?? "");
-  // Overrides may name another widget than the one a batch answer read, so a chain with overrides reads separately.
-  const customized = (request: LoadRequest) => request.chain !== undefined && store.getOverrides !== undefined;
   // An explicit state is never read, so that request reads separately; an invalid scope is refused before any read.
   const batched = store.load
-    ? requests.flatMap((request, i) =>
-        !Object.hasOwn(request, "state") && !customized(request) && validScope(scopes[i] as string) ? [i] : [],
-      )
+    ? requests.flatMap((request, i) => (!Object.hasOwn(request, "state") && validScope(scopes[i] as string) ? [i] : []))
     : [];
   const answers =
     store.load && batched.length
@@ -356,8 +377,9 @@ async function check(
   if (!resolved.ok) return resolved;
   const placement = resolved.value;
   const reads = records.rest(placement.widget);
-  // Bound sources are always separate state reads, started with the package read (spec §7.4).
-  const bound = startBound(placement.bind, readState);
+  // Bound sources are always separate state reads, started with the package read (spec §7.4). A placement without
+  // `bind` starts none and awaits nothing more.
+  const bound = placement.bind ? startBound(placement.bind, readState) : undefined;
   const doc = await reads.package;
   if (doc === undefined)
     return {
@@ -399,11 +421,12 @@ async function check(
       ],
     };
   const libraries = pkg.manifest.dependencies?.length
-    ? await loadLibraries(records.library, pkg, options, cache)
+    ? await loadLibraries(reads.library, pkg, options, cache)
     : undefined;
   if (libraries && !libraries.ok) return libraries;
   const state = Object.hasOwn(request, "state") ? request.state : await reads.state;
-  const loaded = verifyPlacementInputs(pkg, { params: await resolveBound(placement, bound), state });
+  const params = bound ? await resolveBound(placement, bound) : placement.params;
+  const loaded = verifyPlacementInputs(pkg, { params, state });
   return loaded.ok
     ? { ok: true, value: { package: pkg, ...loaded.value, ...(libraries ? { libraries: libraries.value } : {}) } }
     : loaded;

@@ -10,9 +10,9 @@ import type { LanguageSchema } from "../schema.ts";
 import type { WidgetInputs } from "../sdk/types.ts";
 import { type LoadRequest, type loadPlacement, loadPlacements } from "../store/load.ts";
 import { type CompiledValidator, factsOf } from "../validate/compile.ts";
+import { reframe } from "../validate/framed.ts";
 import { diffTrees } from "../validate/patch.ts";
 import { compileSchema } from "../validate/schema.ts";
-import { reframe } from "../validate/framed.ts";
 import { acceptedWithin } from "../validate/tree.ts";
 import { notifier } from "./events.ts";
 import { type Outcome, sharedRender } from "./render-cache.ts";
@@ -53,6 +53,11 @@ export type RenderArgs<V> = HostWiring<V> & {
   /** The catalog this surface is for. The manifest's own `catalogId` is checked against it, never used to select it. */
   readonly catalogId: string;
   readonly scope?: string;
+  /**
+   * The override scopes to merge over the placement, most general first, as `loadPlacement` takes them (spec §7.4).
+   * Build it on the server from the viewer's session; never take it from a widget or the browser.
+   */
+  readonly chain?: readonly string[];
   /** Opaque to the library: handed to `resolve` as given. */
   readonly viewer: V;
   readonly context: Json;
@@ -280,7 +285,7 @@ export async function loadAdmitted<V>(
   wiring: HostWiring<V> & { readonly viewer: V },
   install: Installs[string],
   placementId: string,
-  inputs: { readonly scope: string; readonly state?: unknown },
+  inputs: LoadInputs,
 ): Promise<Result<Loaded>> {
   const [loaded] = await loadPlacements(
     wiring.store,
@@ -290,13 +295,11 @@ export async function loadAdmitted<V>(
   return admitted(wiring, placementId, loaded as Result<Loaded>);
 }
 
+/** What the host loads a placement with: its scope, a state to use instead of the stored one, and the chain. */
+type LoadInputs = { readonly scope: string; readonly state?: unknown; readonly chain?: readonly string[] };
+
 /** What `loadPlacements` is asked for one placement, under the host's limits. */
-function loadRequest<V>(
-  wiring: HostWiring<V>,
-  install: Installs[string],
-  id: string,
-  inputs: { readonly scope: string; readonly state?: unknown },
-): LoadRequest {
+function loadRequest<V>(wiring: HostWiring<V>, install: Installs[string], id: string, inputs: LoadInputs): LoadRequest {
   const limits = wiring.runOptions?.limits;
   return { id, options: limits ? { ...install, limits } : install, ...inputs };
 }
@@ -339,8 +342,12 @@ function installFor<V>(args: RenderArgs<V>): Result<Installs[string]> {
   return { ok: false, errors };
 }
 
-function loadInputs<V>(args: RenderArgs<V>): { scope: string; state?: Json } {
-  return { scope: args.scope ?? "", ...(args.state === undefined ? {} : { state: args.state }) };
+function loadInputs<V>(args: RenderArgs<V>): LoadInputs {
+  return {
+    scope: args.scope ?? "",
+    ...(args.state === undefined ? {} : { state: args.state }),
+    ...(args.chain === undefined ? {} : { chain: args.chain }),
+  };
 }
 
 /** The most requests one `renderPlacements` call takes. */

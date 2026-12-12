@@ -81,6 +81,14 @@
   },
   {
     "subpath": "./host",
+    "name": "RenderArgs",
+    "change": "widened",
+    "reason": "Adds the optional `chain`, the override scopes `loadPlacement` merges over the placement (`resolvePlacement`), most general first; `renderPlacements` takes one per request and a session's renders and intents pass it on. A bad chain is the load's `invalid-document` at `/chain/<i>` (LF-55).",
+    "hostAction": "None.",
+    "task": "053 T9a"
+  },
+  {
+    "subpath": "./host",
     "name": "linked",
     "change": "added",
     "reason": "`linked(placements, { placementId })`: the ids of the placements whose `bind` reads that placement's state, in input order, each once. A pure scan beside `dependents` (LF-52).",
@@ -330,9 +338,9 @@
     "subpath": "./host",
     "name": "IntentArgs",
     "change": "changed",
-    "reason": "An action whose result key holds a `pending` entry in the `actions` passed in is refused with `intent-refused` (`busy`) before `authorize`; the call returns the `served` and `actions` it was given and dispatches nothing (LF-23). Adds the optional `dispatchTimeoutMs`, a positive integer up to 2,147,483,647: a dispatch not settled by then is recorded `failed` (`\"The action timed out\"`) with an `action-failed` event carrying `error: \"TimeoutError\"`, and its late result is ignored; without it no timer is set (LF-23). `authorize` and `dispatch` gain an optional third argument, the frozen `IntentContext`; two-argument callbacks still work (LF-24). `publish` receives a `Rendered` (always `skipped: false`) in place of a `Served`, and a skipped render is not published (backlog: skipped `renderPlacement`). `publish` also receives the `actions` the frame was rendered with, as a second argument (LF-28). Adds the optional `verifyHandle(handle, viewer, context)`, called before `authorize` for each handle in the arguments of an action whose capability `args` declare a handle form; anything but `true`, or no `verifyHandle`, refuses the action with reason `handle` (LF-49).",
+    "reason": "An action whose result key holds a `pending` entry in the `actions` passed in is refused with `intent-refused` (`busy`) before `authorize`; the call returns the `served` and `actions` it was given and dispatches nothing (LF-23). Adds the optional `dispatchTimeoutMs`, a positive integer up to 2,147,483,647: a dispatch not settled by then is recorded `failed` (`\"The action timed out\"`) with an `action-failed` event carrying `error: \"TimeoutError\"`, and its late result is ignored; without it no timer is set (LF-23). `authorize` and `dispatch` gain an optional third argument, the frozen `IntentContext`; two-argument callbacks still work (LF-24). `publish` receives a `Rendered` (always `skipped: false`) in place of a `Served`, and a skipped render is not published (backlog: skipped `renderPlacement`). `publish` also receives the `actions` the frame was rendered with, as a second argument (LF-28). Adds the optional `verifyHandle(handle, viewer, context)`, called before `authorize` for each handle in the arguments of an action whose capability `args` declare a handle form; anything but `true`, or no `verifyHandle`, refuses the action with reason `handle` (LF-49). Adds the optional `chain`, the override chain the surface was rendered with: the intent's loads and its render merge the same overrides (LF-55).",
     "hostAction": "Store the `actions` every call returns, so a settled key can run again.",
-    "task": "044 T6, 044 T7, 045 T2, 045 T5, 051 T6",
+    "task": "044 T6, 044 T7, 045 T2, 045 T5, 051 T6, 053 T9a",
     "migration": "A pending action refuses a second run",
     "behavior": {
       "file": "src/__tests__/host-intent.test.ts",

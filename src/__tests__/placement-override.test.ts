@@ -17,6 +17,13 @@ import { fileStore } from "@arnilo/liveframe/store/fs";
 import { boundFixture, storeFixture } from "../conformance/fixture.ts";
 import type { LiveframeError } from "../errors.ts";
 import { canonicalJson } from "../pack/hash.ts";
+import { loadPlacements } from "../store/load.ts";
+
+const renderLoads = (store: Store, options: ReturnType<typeof storeFixture>["options"], chain: string[]) =>
+  loadPlacements(store, [
+    { id: "a", options, chain },
+    { id: "b", options, chain },
+  ]);
 
 // Plan 053 Task 7 (LF-55): override records, `resolvePlacement`, the override store methods and `diffPlacement`.
 
@@ -133,6 +140,39 @@ test("empty_override_scope_and_repeated_chain_scope_are_rejected", () => {
       Array.from({ length: 16 }, (_, i) => `s${i}`),
     ).ok,
   ).toBe(true);
+});
+
+test("chained_load_reads_through_one_store_load_and_reads_a_switched_widget_alone", async () => {
+  // Plan 053 Task 9a (impact finding F5): a chain no longer takes a request out of the batch.
+  const { options, pkg } = storeFixture();
+  const inner = memoryStore();
+  await inner.putPackage(pkg);
+  const own = { id: pkg.manifest.id, version: pkg.manifest.version };
+  await inner.putPlacement({ ...storeFixture().placement, id: "a", widget: own });
+  await inner.putPlacement({ ...storeFixture().placement, id: "b", widget: { ...own, version: "0" } });
+  await inner.putOverrideIf?.({ placementId: "a", scope: "org:acme", revision: 1, set: { order: 2 } }, undefined);
+  await inner.putOverrideIf?.({ placementId: "b", scope: "org:acme", revision: 1, set: { widget: own } }, undefined);
+  const calls: string[] = [];
+  const spy: Store = {
+    ...inner,
+    load: (requests) => {
+      calls.push(`load:${requests.map((r) => r.placementId).join(",")}`);
+      return inner.load?.(requests) as never;
+    },
+    getPlacement: (id) => {
+      calls.push(`getPlacement:${id}`);
+      return inner.getPlacement(id);
+    },
+    getPackage: (id, version) => {
+      calls.push(`getPackage:${id}@${version}`);
+      return inner.getPackage(id, version);
+    },
+  };
+  const chain = ["org:acme"];
+  const [a, b] = await renderLoads(spy, options, chain);
+  expect(a?.ok && b?.ok).toBe(true);
+  // One batch for both; only the placement whose override switched the widget reads that package on its own.
+  expect(calls).toEqual(["load:a,b", `getPackage:${own.id}@${own.version}`]);
 });
 
 for (const [name, create] of stores) {

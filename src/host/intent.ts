@@ -52,6 +52,8 @@ export function idempotencyKey(
 export type IntentArgs<V> = HostWiring<V> & {
   /** The last accepted surface for the placement and scope the intent came from, as the host stored it. */
   readonly served: Served;
+  /** The override chain the surface was rendered with (`renderPlacement`'s `chain`); `served` does not keep it. */
+  readonly chain?: readonly string[];
   readonly origin: IntentOrigin;
   readonly intent: Intent;
   /** Opaque to the library: handed to `authorize` and `dispatch` as given. */
@@ -296,6 +298,11 @@ function withKey(
   return checkValue(schema, next).ok ? next : undefined;
 }
 
+/** The intent's `chain` as a load input, absent when it has none. */
+function chainOf<V>({ chain }: IntentArgs<V>): { chain?: readonly string[] } {
+  return chain === undefined ? {} : { chain };
+}
+
 /** H3. Authorise, write the next state, then render it. */
 async function applyState<V>(run: Run<V>, intent: Extract<Intent, { type: "setState" }>): Promise<HandleResult> {
   const { args, install } = run;
@@ -312,7 +319,11 @@ async function applyState<V>(run: Run<V>, intent: Extract<Intent, { type: "setSt
   const { store } = args;
   const cas = typeof store.putStateIf === "function";
   let expected = cas ? await store.getState(placementId, scope) : undefined;
-  const loaded = await loadAdmitted(args, install, placementId, { scope, ...(cas ? { state: expected } : {}) });
+  const loaded = await loadAdmitted(args, install, placementId, {
+    scope,
+    ...(cas ? { state: expected } : {}),
+    ...chainOf(args),
+  });
   if (!loaded.ok) return loaded;
   const { package: pkg, params, libraries } = loaded.value;
   let base: typeof loaded.value = loaded.value;
@@ -468,7 +479,7 @@ async function runAction<V>(run: Run<V>, intent: Extract<Intent, { type: "action
   // With `admit`, the stored package is loaded and admitted before anything is dispatched.
   if (run.args.admit) {
     const { placementId, scope } = run.args.served;
-    const loaded = await loadAdmitted(run.args, run.install, placementId, { scope });
+    const loaded = await loadAdmitted(run.args, run.install, placementId, { scope, ...chainOf(run.args) });
     if (!loaded.ok) return loaded;
   }
   // H4a. Every handle in the arguments was issued to this viewer, by the app's own check.

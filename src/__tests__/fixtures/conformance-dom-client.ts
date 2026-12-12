@@ -1,6 +1,12 @@
 // Browser half of `conformance-dom-browser.test.ts`: the app-owned page for `/conformance/dom`.
 import { domConformancePage } from "../../conformance/dom/index.ts";
-import { domImplementations, domPageOptions, forwarded } from "./conformance-dom.ts";
+import {
+  domImplementations,
+  domPageOptions,
+  domSlotImplementations,
+  domSlotPageOptions,
+  forwarded,
+} from "./conformance-dom.ts";
 import { archiveAction, attachAction, conformanceCatalog, removeAction } from "./conformance-intents.ts";
 
 const compoundAction = "tasks.claim";
@@ -9,12 +15,16 @@ const params = new URL(location.href).searchParams;
 const mode = params.get("mutant") ?? "";
 const element = params.get("element") === "1";
 // `no-rate`: a renderer that ignores `debounceMs`, as one built from the catalog without it would.
-const page = domConformancePage({
-  ...domPageOptions,
-  catalog: conformanceCatalog(mode !== "no-rate"),
-  implementations: domImplementations(mode),
-  ...(element ? { element: true } : {}),
-});
+// `slots=1`: the slot run, over a catalog with a slot kind (plan 053 Task 9a).
+const page =
+  params.get("slots") === "1"
+    ? domConformancePage({ ...domSlotPageOptions, implementations: domSlotImplementations(mode) })
+    : domConformancePage({
+        ...domPageOptions,
+        catalog: conformanceCatalog(mode !== "no-rate"),
+        implementations: domImplementations(mode),
+        ...(element ? { element: true } : {}),
+      });
 const emissions = page.emissions;
 // Resource subjects: one that hides a rejected page from `onEvent`, and one that sends an intent per page read.
 if (mode === "hide-rejected") {

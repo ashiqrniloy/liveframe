@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { cpus, loadavg, platform, release } from "node:os";
+import { catalog as starterCatalog } from "../packages/starter/src/catalog.ts";
 import { validatorCatalog, validatorFixtures } from "../src/__tests__/fixtures/validator.ts";
 import proofVocabulary from "../src/__tests__/fixtures/vocabulary.json" with { type: "json" };
 import {
@@ -18,7 +19,6 @@ import {
   validateManifest,
   validateVocabulary,
 } from "../src/index.ts";
-import { catalog as starterCatalog } from "../packages/starter/src/catalog.ts";
 import { indexTree } from "../src/validate/patch.ts";
 import { compileSchema, type SchemaSink } from "../src/validate/schema.ts";
 import { budget, metric, timed } from "./metrics.ts";
@@ -531,6 +531,58 @@ budget(hitMedian <= 0.25, "compileValidator: reused-catalog call exceeded 0.25 m
     console.log(
       `drag: ${subject.nodes} nodes, ${sources} sources and one target; without ${((withoutMs * 1_000) / subject.nodes).toFixed(3)} µs/node, with ${((withMs * 1_000) / subject.nodes).toFixed(3)} µs/node (recorded)`,
     );
+  }
+}
+// Plan 053 Task 9a (design §14, Task 2): the agent-home tree with 32 slot nodes, the most a tree holds, under the proof
+// catalog plus one slot kind, within 1.5 µs per node (the 2% gate on a catalog with no slot kind is `bench/ab.ts`).
+{
+  const region = {
+    kind: "region",
+    description: "A place the host fills with other surfaces.",
+    variants: ["default"],
+    defaultVariant: "default",
+    slots: ["root"],
+    styleProps: ["padding"],
+    a11y: { role: "generic" },
+    slot: true,
+    children: "none",
+    events: {},
+    props: {
+      type: "object",
+      properties: { name: { type: "string", minLength: 1, maxLength: 64 } },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  };
+  const regions = Array.from({ length: 32 }, (_, i) => ({
+    id: `root/slot-${i}`,
+    kind: "region",
+    props: { name: `s${i}` },
+  }));
+  const tree = {
+    ...subject.tree,
+    root: { ...subject.tree.root, children: [...(subject.tree.root.children ?? []), ...regions] },
+  } as UiTree;
+  // `bench/ab.ts` runs this file against an older `src/` too, which rejects the slot kind: the row is then left out.
+  const slotted = (() => {
+    try {
+      return compileValidator({
+        catalog: { ...catalogDocument, definitions: [...catalogDocument.definitions, region] },
+        capabilities: capabilitiesDocument,
+        manifest: manifestDocument,
+      });
+    } catch {
+      return undefined;
+    }
+  })();
+  if (!slotted?.validateTree(tree).ok)
+    console.log("slots: this checkout's validator rejects the slot kind; row left out");
+  else {
+    const nodes = subject.nodes + regions.length;
+    const slotUs = (measure(() => slotted.validateTree(tree).ok) * 1_000) / nodes;
+    metric("slots.withUsPerNode", slotUs);
+    console.log(`slots: ${nodes} nodes, 32 slot nodes; ${slotUs.toFixed(3)} µs/node (budget 1.5)`);
+    budget(slotUs <= 1.5, `slots: a tree with 32 slot nodes took ${slotUs.toFixed(3)} µs/node, over 1.5`, "wall");
   }
 }
 // Plan 047 Task 8: a 500-row table whose rows and cells declare their parents (`starter.ui@2`) against the

@@ -2234,7 +2234,7 @@
         "docs/security-checklist.md :: `createSession` serialises its writes per key with the `ServedStore` compare-and-set",
         "docs/host.md :: [`createSession`](#several-replicas), which serialises them through your `ServedStore`'s",
         "docs/spec.md :: **`renderPlacements`.**",
-        "README.md :: `renderPlacement()`, `renderPlacements()`, `handleIntent()` and `dependents()`",
+        "README.md :: `renderPlacement()`, `renderPlacements()`, `handleIntent()`, `dependents()` and `linked()`",
         "README.md :: view state, uploads and `createTransport()`",
         ".agents/skills/liveframe-execution/references/architecture.md :: `SurfaceFrame` and `createTransport()`",
         "docs/conformance.md :: when the store has `load`, one answer per request in order",

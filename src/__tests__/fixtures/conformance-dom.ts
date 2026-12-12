@@ -13,27 +13,32 @@ import {
   reorderable,
 } from "../../dom/index.ts";
 import {
+  type Capabilities,
   type Definition,
   type IntentOrigin,
   type Json,
   type Result,
+  validateCapabilities,
   validateDesignSystem,
   validateTheme,
 } from "../../index.ts";
 import {
   allButTwo,
+  attachmentsResource,
   catalog,
   conformanceCapabilities,
   conformanceCatalog,
   manifest,
   widened,
-  attachmentsResource,
   withPagedList,
 } from "./conformance-intents.ts";
+import agentHome from "./proof/agent-home.manifest.json" with { type: "json" };
+import proofCapabilities from "./proof/capabilities.json" with { type: "json" };
 import certifiedSystem from "./proof/certified.design-system.json" with { type: "json" };
 import certifiedTheme from "./proof/certified.theme.json" with { type: "json" };
 import rackSystem from "./proof/rack.design-system.json" with { type: "json" };
 import rackTheme from "./proof/rack.theme.json" with { type: "json" };
+import * as slots from "./slot-layout.tsx";
 
 function value<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
@@ -381,3 +386,36 @@ export const domPageOptions = {
   ),
   fallback,
 };
+
+/**
+ * The page options of the slot run (plan 053 Task 9a): the proof catalog with one slot kind, whose region draws what
+ * the page's filler returns. `ignore-fill` is the subject that draws an empty region instead.
+ */
+export const domSlotPageOptions = {
+  catalog: slots.catalog,
+  capabilities: value(validateCapabilities(proofCapabilities)) as Capabilities,
+  manifest: agentHome,
+  themes: [certifiedTheme, rackTheme].map((theme) => value(validateTheme(theme, slots.catalog.vocabulary))),
+  designSystems: [certifiedSystem, rackSystem].map((system) =>
+    value(
+      validateDesignSystem(
+        { ...system, recipes: { ...system.recipes, "region.default.root.rest": {} } },
+        { catalog: slots.catalog, registry: {} },
+      ),
+    ),
+  ),
+  fallback,
+};
+
+export const domSlotImplementations = (mode = ""): DomImplementation[] =>
+  mode === "ignore-fill"
+    ? slots.catalog.definitions.map((definition, i) =>
+        definition.kind === "region"
+          ? implement(definition, (node, element) => {
+              const drawn = (element ?? document.createElement("div")) as HTMLElement;
+              drawn.className = node.slot("root");
+              return drawn;
+            })
+          : (slots.domImplementations[i] as DomImplementation),
+      )
+    : slots.domImplementations;

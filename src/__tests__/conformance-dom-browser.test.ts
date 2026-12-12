@@ -5,7 +5,13 @@ import { ConformanceFailure } from "../conformance/index.ts";
 import { launchBrowser } from "./fixtures/browser.ts";
 import { examples, fixtures, overlayFixtures, textFixtures } from "./fixtures/conformance-browser.tsx";
 import { browserHost } from "./fixtures/conformance-browser-host.ts";
-import { domImplementations, domPageOptions } from "./fixtures/conformance-dom.ts";
+import {
+  domImplementations,
+  domPageOptions,
+  domSlotImplementations,
+  domSlotPageOptions,
+} from "./fixtures/conformance-dom.ts";
+import * as slots from "./fixtures/slot-layout.tsx";
 
 let server: Awaited<ReturnType<typeof browserHost>>;
 let browser: Browser;
@@ -343,4 +349,24 @@ test("dom_suite_catches_a_hidden_rejection_and_an_intent_per_page", async () => 
         .find((c) => c.name === rule)
         ?.run(),
     ).rejects.toMatchObject({ rule });
+}, 120000);
+
+// Plan 053 Task 9a (impact finding F3): the slot case on `/dom`, over a catalog with a slot kind.
+const slotRule = "slot_nodes_draw_what_fill_returns";
+const slotCase = (mode = "") => {
+  const { fallback: _f, ...options } = domSlotPageOptions;
+  const found = domRendererBrowserSuite({
+    ...options,
+    implementations: domSlotImplementations(mode),
+    examples: [slots.layoutTree()],
+    fixtures: allFixtures,
+    page: () => browser.newPage(),
+    url: `${server.url.href}?slots=1&mutant=${mode}`,
+  }).find((c) => c.name === slotRule);
+  if (!found) throw new Error("Missing slot case");
+  return found;
+};
+test("dom_suite_runs_the_slot_case_and_catches_a_renderer_that_ignores_fill", async () => {
+  await slotCase().run();
+  await expect(slotCase("ignore-fill").run()).rejects.toMatchObject({ rule: slotRule });
 }, 120000);

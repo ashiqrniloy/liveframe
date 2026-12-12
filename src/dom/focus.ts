@@ -27,10 +27,15 @@ export function owned(element: Element, scope: FocusScope): boolean {
   for (let node: Element | null = element; node; ) {
     if (scope.includes(node)) return true;
     if (node.hasAttribute("data-lf-ds")) return false;
-    const root: Node = node.getRootNode();
-    node = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    node = node.parentElement ?? hostOf(node);
   }
   return false;
+}
+
+/** The shadow host of a shadow root's top element, else `null`. */
+function hostOf(node: Element): Element | null {
+  const root = node.getRootNode();
+  return root instanceof ShadowRoot ? root.host : null;
 }
 
 /**
@@ -90,9 +95,12 @@ export function focusSnapshot(
   // Focus inside a surface nested in a slot is that surface's to keep, and its elements are never candidates here.
   if (!owned(focused, scope)) return null;
   // The wrapper precedes the portal container, so concatenation keeps document order.
-  const order = scope.flatMap((root) =>
-    [...(root?.querySelectorAll<HTMLElement>(tabbableSelector) ?? [])].filter((element) => owned(element, scope)),
-  );
+  // Only a surface nested in the light DOM puts foreign elements in this query (a shadow root's stay out of it), so
+  // candidates are checked one by one only when the root holds another surface's `data-lf-ds` element.
+  const order = scope.flatMap((root) => {
+    const found = [...(root?.querySelectorAll<HTMLElement>(tabbableSelector) ?? [])];
+    return root?.querySelector("[data-lf-ds]") ? found.filter((element) => owned(element, scope)) : found;
+  });
   const after: HTMLElement[] = [];
   const before: HTMLElement[] = [];
   for (const element of order) {

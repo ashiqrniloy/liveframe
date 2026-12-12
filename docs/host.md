@@ -668,8 +668,10 @@ The library never holds these, on purpose. The [security checklist](security-che
   history page with `validatePlacementHistory(id, page)` before you act on it. A revision grants nothing: who
   may write, and which earlier record to restore, is your approval.
 - **Override scopes.** An override (spec §7.4, [overrides](packages.md#overrides-for-one-scope)) applies only
-  when its scope is in the chain you pass to `loadPlacement`. Build the chain on the server from the viewer's
-  session, most general first; never take it from a widget or the browser. Writing an override, like writing a
+  when its scope is in the chain you pass to `loadPlacement`, or as `chain` to `renderPlacement`,
+  `renderPlacements`, `handleIntent` and a session's `render` and `intent`. Build the chain on the server from the
+  viewer's session, most general first; never take it from a widget or the browser. `Served` does not keep it, so
+  pass the same chain to `handleIntent` that you rendered with. Writing an override, like writing a
   placement, is your approval, and `putOverrideIf` keeps two editors of one scope from losing an update.
 - **Upgrades.** Before you move placements to a new widget version, run `classifyPackageChange` and then
   `rebasePlacement` for each placement, with its overrides and the placements bound to it

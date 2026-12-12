@@ -54,7 +54,11 @@ function send(call: Call, rendered: Rendered): SurfaceFrame {
 /** What a stored outcome holds: the frame, its statuses and the patch that reached it, if any. */
 type Outcome = { readonly served: Served; readonly actions: Actions; readonly patch?: TreePatch };
 type Changed = readonly (readonly [string, ActionStatus])[];
-type Who<V> = { readonly viewer: V; readonly context: Json };
+type Who<V> = { readonly viewer: V; readonly context: Json; readonly chain?: readonly string[] };
+/** Who an intent ran as, and the chain it loaded with, for the renders a lost write repeats. */
+function whoOf<V>({ viewer, context, chain }: Who<V>): Who<V> {
+  return chain === undefined ? { viewer, context } : { viewer, context, chain };
+}
 
 /** A record as read: `served` only when it revived for this placement and scope. */
 type Read = { readonly version: number | undefined; readonly served?: Served; readonly actions: Actions };
@@ -255,7 +259,7 @@ export function createSession<V>(wiring: HostWiring<V>, servedStore: ServedStore
         ...(result.ok && result.value.patch ? { patch: result.value.patch } : {}),
       },
       Object.entries(actions).filter(([k, entry]) => !same(first.actions[k], entry)),
-      { viewer: rest.viewer, context: rest.context },
+      whoOf(rest),
     );
     if (!committed.ok) return committed;
     if (!result.ok) return { ok: false, errors: result.errors };
