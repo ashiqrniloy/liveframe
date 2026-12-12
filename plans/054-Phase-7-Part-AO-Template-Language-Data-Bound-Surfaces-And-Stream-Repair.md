@@ -16,9 +16,9 @@ Depends on: plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.m
 ## Expected Outcome
 
 - `plans/evidence/054-template-data-stream-design.md` and an approved decision log fix the wire forms, the types, the charges, the limits and the spec text for every item below.
-- A template ranks, groups and totals rows with `$sort`, `$groupBy`, `$min`, `$max` and `$count`. Each is typed at install, and a hostile input ends in `limit-exceeded` under the default budget.
+- A template ranks, groups and totals rows with `$sort`, `$groupBy`, `$min` and `$max`, and counts with `$len` over `$filter` (`$count` declined by Task 1). Each is typed at install, and a hostile input ends in `limit-exceeded` under the default budget.
 - A filter box written with `when` finds "Ship the importer" for "ship", with no lowered copy of the text in the tree.
-- `$formatNumber` and `$formatDate` read the locale from `context` and return the same string under Bun, the runner kit in Node `vm`, and QuickJS.
+- `$formatNumber` and `$formatDate` apply a locale record the host answers for `context.locale` through a source (Task 1), and return the same string under Bun, the runner kit in Node `vm`, and QuickJS.
 - A template package pins a template library by hash and uses its components. A swapped library is refused as a code library is.
 - `ephemeralManifest({ sources })` declares what an agent's surface may read. The document binds a table to `data`, the host resolves the source as the viewer, and the rows appear without the model having written them.
 - `push()` returns the errors of the nodes it dropped, with pointers into the document. The caller chooses to stop or to continue. `end()` returns what it returns today.
@@ -26,25 +26,25 @@ Depends on: plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.m
 
 This plan implements the template and agent-surface part of the work added to 0.5.0 in roadmap Phase 7. Every format change here is an optional addition under the existing `liveframe-template/1`, `liveframe-package/1`, `liveframe-manifest/1` and tree format ids: a document valid in 0.4.1 stays valid, which the stability rule of plan 043 requires, and a 0.4.x validator rejects the new forms fail-closed. If Task 1 finds a change that cannot stay additive, it goes back to the owner: the combined 0.5.0 allows no stored-document break against 0.4.1 (amended 2026-12-05). The library still ships no locale data and no message catalogs, and it still resolves no source: the host does. No version is bumped and nothing is published. Spec sections touched: §7.1 (determinism and `context`), §7.2 (element JSON and `streamElements`), §7.3 (package dependencies), §7.6 (templates), §8 (tree expressions), §10 (validation), §13 (generators and conformance).
 
-### What the survey found (checked against `main` at `547a649`)
+### What the survey found (checked against `main` at `547a649`; citations re-checked at `9bf6528` by Task 1)
 
 | Request claim | Found |
 |---|---|
-| The language has no aggregate (LF-53) | `$sum` exists (`src/template/expr/operators.ts:224-238`, `docs/templates.md:158-167`). This plan adds `$sort`, `$groupBy`, `$min`, `$max` and `$count`, and leaves `$sum` as it is. |
-| `$contains` is case-sensitive | Confirmed (`src/template/expr/operators.ts:116-133`). Live filters are tree expressions, so the fix must also join `TREE_OPERATORS` (`src/validate/bindings.ts:14-21`). |
-| No number or date formatting | Confirmed (`docs/templates.md:169-171`, `docs/localisation.md:3-5`, `:62-74`). |
-| A template package cannot declare library dependencies (`docs/adopters-0.3.md:35`) | True, but that line does not say so. The code does: a template package cannot be a library (`src/pack/libraries.ts:40`), and `pack()` seals a template draft before it reads `libraries` (`src/pack/pack.ts:77-88`). |
-| `ephemeralManifest` sets `sources: {}` (`src/sdk/elements.ts:294`) | Confirmed. |
-| An undeclared source is `undeclared-source` (LF-54 acceptance) | No such error kind exists. A manifest that names an undeclared source is `unknown-name` at `/sources/<key>/source` (`src/formats/manifest.ts:420-422`); `src/errors.ts:25-26` has `undeclared-event` and `undeclared-action` only. Task 1 settles the kind. |
-| An invalid streamed node is left out and its errors discarded (`src/sdk/stream.ts:555-556`, `:657-662`) | Confirmed. The stream also collects one error per node (`new Reject(1)`, `:546`). |
-| The caller learns of it at `end()` (`:693-698`) | Confirmed. |
-| A member after `children` stops progressive drawing (`:613-615`); `$ref` nodes draw at the end | Confirmed (`:613-615`, `:641-652`). |
+| The language has no aggregate (LF-53) | `$sum` exists (`src/template/expr/operators.ts:257-271`, `docs/templates.md:159-168`). This plan adds `$sort`, `$groupBy`, `$min` and `$max` (`$count` declined by Task 1), and leaves `$sum` as it is. |
+| `$contains` is case-sensitive | Confirmed (`src/template/expr/operators.ts:131-153`). Live filters are tree expressions, so the fix must also join `TREE_OPERATORS` (`src/validate/bindings.ts:14-21`). |
+| No number or date formatting | Confirmed (`docs/templates.md:178-180`, `docs/localisation.md:3-5`, `:63-75`). |
+| A template package cannot declare library dependencies (`docs/adopters-0.3.md:43`) | True, but that line does not say so. The code does: a template package cannot be a library (`src/pack/libraries.ts:40`), and `pack()` seals a template draft before it reads `libraries` (`src/pack/pack.ts:77-111`). |
+| `ephemeralManifest` sets `sources: {}` (`src/sdk/elements.ts:298`) | Confirmed. |
+| An undeclared source is `undeclared-source` (LF-54 acceptance) | No such error kind exists. A manifest that names an undeclared source is `unknown-name` at `/sources/<key>/source` (`src/formats/manifest.ts:285`); `src/errors.ts:25-26` has `undeclared-event` and `undeclared-action` only. Task 1 settles the kind: `unknown-name` at the `$path`, with no new kind. |
+| An invalid streamed node is left out and its errors discarded (`src/sdk/stream.ts:640-643`, `:694-700`) | Confirmed. The stream also collects one error per node (`new Reject(1)`, `:567`). |
+| The caller learns of it at `end()` (`:613-618`, `:750-755`) | Confirmed. |
+| A member after `children` stops progressive drawing (`:650-652`); `$ref` nodes draw at the end | Confirmed (`:650-652`, `:676-688`). |
 
 ## Rules for every task
 
 1. **The four laws bound every design.** A new operator is a row in the closed operator table: no globals, no function values, counted work (spec §7.6 rule 4). A document never declares a source; the caller does, and the host resolves it as the viewer (law 4). Data reaches an expansion only after it passed the source's declared schema (law 2). Nothing runs author code in the browser (law 1).
-2. **Charges follow plan 041.** `charge` already pays by size, at one step per 64 units (`src/template/expr/types.ts:50-54`); plan 041 (LF-18) corrects that rate and charges by output size. Every new operator calls that corrected `charge`, with no pricing scheme of its own, and every task that adds one adds a hostile-cost test. That test asserts the outcome (`limit-exceeded`) and the steps spent, never elapsed time. Wall time is a row in `bench/template.bench.ts`.
-3. **Format chores.** Each addition changes its TS type and JSON Schema together, adds cases under `conformance/corpus/`, adds its rejections with a test each, and updates `generateTemplateSchema`, `generateElementsSchema` and `generateDigest` where the form is authorable there (`src/sdk/gen.ts:539`, `:1010`, `:1457`). `bun run gen:check` regenerates the checked fixtures in the same task.
+2. **Charges follow plan 041.** `charge` already pays by size, at per-operator rates (`RATE`, `:19-38`) (`src/template/expr/types.ts:72-75`); plan 041 (LF-18) corrects that rate and charges by output size. Every new operator calls that corrected `charge`, with no pricing scheme of its own, and every task that adds one adds a hostile-cost test. That test asserts the outcome (`limit-exceeded`) and the steps spent, never elapsed time. Wall time is a row in `bench/template.bench.ts`.
+3. **Format chores.** Each addition changes its TS type and JSON Schema together, adds cases under `conformance/corpus/`, adds its rejections with a test each, and updates `generateTemplateSchema`, `generateElementsSchema` and `generateDigest` where the form is authorable there (`src/sdk/gen.ts:736`, `:1222`, `:1749`). `bun run gen:check` regenerates the checked fixtures in the same task.
 4. **Register.** Each declaration or schema change has an `added` or `widened` entry in `scripts/release/api/register-0.5.0.json`. A task that needs `removed` or `changed` adds its heading to `docs/migration-0.5.md`, a CHANGELOG line and an adopter checklist in the same task.
 5. **Shapes are proposals.** The shapes in Tasks 2 to 9 are what Task 1 puts to the owner. If the decision changes a shape, the affected task's criteria, files and tests are amended before it starts. A decline is a valid outcome: the decision log names who owns the problem and the task closes as declined.
 
@@ -62,14 +62,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Tasks
 
-- [ ] Task 1: Design the template, data-bound surface and stream-repair additions, and record the decision
+- [x] Task 1: Design the template, data-bound surface and stream-repair additions, and record the decision
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/054-template-data-stream-design.md` states, for each item, the wire form, the static type rule, the charge, the limits, the error kinds with their pointers, and the spec text. It settles at least:
         1. **Operators.** The forms of `$sort`, `$groupBy`, `$min`, `$max` and `$count`. The sort order (numbers ascending, strings by code point, never `localeCompare`; stable; an optional key and direction). The order of groups (first seen). The result of `$min` and `$max` on an empty array. Whether `$count` is a predicate form or is declined in favour of `$len` over `$filter`.
         2. **Case-insensitive matching.** One form (a `$lower` operator, or a folding variant of `$contains`), its folding rule, and how that rule gives the same answer in every engine. It names the form as a member of `TREE_OPERATORS`.
-        3. **Formatting.** How `$formatNumber` and `$formatDate` stay deterministic when `Intl` is not (`docs/localisation.md:66-74`). The proposal: the library applies locale records the app declares as data (separators, grouping, digits, month and day names, patterns), selected by `context.locale`; it never calls `Intl`. Dates format in UTC or with an explicit offset operand, because IANA zones need a time-zone database the library does not ship. The design says where the records are declared, what happens when `context.locale` has no record, and the bounds on a record.
-        4. **Template libraries.** How a template package exports components, how a dependent pins it (`manifest.dependencies`, `{ id, version, hash }` as for code), how `$use` names an imported component, and how `TEMPLATE_LIMITS.components` and `useDepth` (`src/template/document.ts:100-106`) count across a graph.
+        3. **Formatting.** How `$formatNumber` and `$formatDate` stay deterministic when `Intl` is not (`docs/localisation.md:67-75`). The proposal: the library applies locale records the app declares as data (separators, grouping, digits, month and day names, patterns), selected by `context.locale`; it never calls `Intl`. Dates format in UTC or with an explicit offset operand, because IANA zones need a time-zone database the library does not ship. The design says where the records are declared, what happens when `context.locale` has no record, and the bounds on a record.
+        4. **Template libraries.** How a template package exports components, how a dependent pins it (`manifest.dependencies`, `{ id, version, hash }` as for code), how `$use` names an imported component, and how `TEMPLATE_LIMITS.components` and `useDepth` (`src/template/document.ts:113-120`) count across a graph.
         5. **Data-bound surfaces.** Whether the bound form is the template node grammar rendered by `renderTemplate`, as the request proposes, or element JSON with expression values. Who declares sources (the caller, never the document). The error kind for a source the manifest does not declare: a new `undeclared-source`, or today's `unknown-name`. What the model sees (schemas and paths, never rows).
         6. **Stream repair.** The shape `push()` returns on plan 046's pull form, the pointer rule for a dropped node, the bound on reported errors, the name and default of the stop-or-continue option, and proof that `end()` is unchanged.
         7. **Progressive references.** When a node holding a `$ref` may draw (its anchor has closed), how fragments draw, and whether a member after `children` still ends progressive drawing.
@@ -89,8 +89,8 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - none third-party. Read ECMA-262 `String.prototype.toLowerCase` (locale-independent, but tied to the engine's Unicode version) and ECMA-402's note that locale data is implementation-defined, and cite the editions in the design note.
     - Documentation Reviewed:
       - Request LF-53, LF-54, LF-58; `plans/backlog.md` "Give live filters a case-insensitive match" and "Draw `$ref` and fragment documents progressively in `streamElements`".
-      - Spec §7.6 (rule 4 and "Rendering", `docs/spec.md:1098`, `:1129`), §7.2, §8, §14; `docs/templates.md:140-185`; `docs/localisation.md`.
-      - `src/template/expr/operators.ts:51-62` (the `Eager` row), `src/template/expr/types.ts:9-16`, `:45-54` (`EXPR_LIMITS`, `tick`, and `charge`, which pays one step per 64 units until plan 041 corrects the rate), `src/template/expr/forms.ts:387-468` (`iterate`), `src/validate/bindings.ts:14-27`, `src/sdk/elements.ts:267-298`, `src/sdk/stream.ts:542-699`, `src/sdk/render.ts:135-220` (`StreamBuild`, `Placed.references`).
+      - Spec §7.6 (rule 4 and "Rendering", `docs/spec.md:1262`, `:1295`), §7.2, §8, §14; `docs/templates.md:140-208`; `docs/localisation.md`.
+      - `src/template/expr/operators.ts:65-76` (the `Eager` row), `src/template/expr/types.ts:9-16`, `:67-75` (`EXPR_LIMITS`, `tick`, and `charge`, at plan 041's `RATE` table), `src/template/expr/forms.ts:389-477` (`iterate`), `src/validate/bindings.ts:14-27`, `src/sdk/elements.ts:268-302`, `src/sdk/stream.ts:563-757`, `src/sdk/render.ts:139-306` (`StreamBuild`, `Placed.references`).
       - `decision-logs/2026-11-07-1200-template-widgets.md`, `decision-logs/2026-11-19-2034-agent-ui-additions-for-0-4-0.md`.
     - Options Considered:
       - Format with `Intl` and document the limit — rejected: LF-53's acceptance asks for the same tree in every engine, and ECMA-402 does not give that.
@@ -111,36 +111,48 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - This plan: Tasks 2 to 9, amended to the decision and the re-checked citations.
   - Test Cases to Write:
     - n/a — design task. The throwaway cost script is named in the design note with the command that runs it.
+  - Notes (executed 2026-12-12):
+    - Design: [`plans/evidence/054-template-data-stream-design.md`](evidence/054-template-data-stream-design.md). Decision: [`decision-logs/2026-12-12-1425-template-language-data-bound-surfaces-and-stream-repair.md`](../decision-logs/2026-12-12-1425-template-language-data-bound-surfaces-and-stream-repair.md). The owner approved every item as proposed. Two answers shaped the tasks: formatting uses locale records delivered as source data, and `$count` is declined in favour of `$len` over `$filter`. `onInvalid` defaults to `"continue"`.
+    - Cost evidence: `plans/evidence/054-template-data-stream-cost.ts` (`timeout 300s bun --conditions liveframe:source plans/evidence/054-template-data-stream-cost.ts`). Engine probe: `plans/evidence/054-template-data-stream-probe.js`; Bun, Node and QuickJS printed identical output. At the proposed rates each operator costs no more per step than the nested-map baseline (6–10 ns/step), so the worst render under 1,000,000 steps stays near 10 ms.
+    - Every change is additive and fails closed on a 0.4.x validator, so nothing went back to the owner under the 2026-12-05 amendment. No new error kind: an undeclared source is `unknown-name`, as in plan 053. Spec §7.6 rule 4 is not restated.
+    - Citations re-checked at `9bf6528` and corrected in place throughout this plan (design note §11). Tasks 2–9 are amended below; each amendment cites the design rule (`A.*`, `K.*`, `N.*`, `T.*`, `D.*`, `E.*`, `P.*`).
+    - No source change.
+    - Verification: `bun run check` lint, format and typecheck pass. Its test stage ran while other sessions loaded the machine (a 44-minute run). The only failures were browser and runner cases that hit timeouts or closed browsers: 45 in the full run, and 16 different ones when the four affected files were rerun alone. This task changed no source. The tests that read `plans/` and `decision-logs/` pass (`docs-spec-structure`, `docs-wording`, `security-guide`, `acceptance-script`, `bench-harness`: 45 pass). Rerun `bun run check` on an idle machine before Task 2 starts.
 
-- [ ] Task 2: Add `$sort`, `$groupBy`, `$min`, `$max` and `$count` to the template language (LF-53)
+- [ ] Task 2: Add `$sort`, `$groupBy`, `$min` and `$max` to the template language (LF-53)
+  - Amended by Task 1 (2026-12-12): `$count` is declined in favour of `{ "$len": { "$filter": … } }` (design question 2), so this task adds four operators. Forms, keys, order, charges and error kinds follow design rules A.1–A.7 and §2.
   - Acceptance Criteria:
     - Functional:
-      - Each operator is a row in the closed table with the form Task 1 fixed. `validateTemplate` types each one: the result of `$sort` is the input array's type, `$groupBy` returns an array of `{ key, items }` objects, `$min` and `$max` return the item type or nothing, `$count` returns an integer.
-      - Rejections, each `invalid-prop` or `unknown-name` at the template pointer: a `$sort` key that is not a number or a string; mixed key types; a `$groupBy` key that is not a scalar; `$min` over an array that is not numbers; a bound name that reuses an existing name.
-      - Sorting is stable and never calls `localeCompare`. The same template and inputs give byte-identical trees under `renderTemplate`, the runner kit and the QuickJS runner.
+      - Each operator is a row in the closed table in the form Task 1 fixed: `$sort: { in, as?, by?, order? }` (`as` and `by` together or not at all; `order` a literal `"asc"` or `"desc"`), `$groupBy: { in, as, index?, key }`, `$min` and `$max` over one array of numbers. `validateTemplate` types each one: `$sort` returns the input array's type, `$groupBy` returns an array of `{ key, items }` objects with the input's `maxItems`, and `$min` and `$max` return the item type, optional (absent on an empty array). The digest and `docs/templates.md` show `$len` over `$filter` as the way to count.
+      - Rejections at the template pointer: `invalid-prop` for a `$sort` key that is not a present number or string, for mixed key types (at render, when the key type is dynamic), for a non-literal `order`, for a `$groupBy` key that is not a scalar, and for `$min` or `$max` over an array that is not numbers; `invalid-document` for `as` without `by` (or the reverse) and for a bound name that reuses an existing name (the kind `iterate` gives today).
+      - Sorting runs the library's own stable bottom-up merge sort (numbers ascending, `-0` ties `0`; strings by code point; `desc` reverses the comparison so ties keep input order) and never calls `Array.prototype.sort` or `localeCompare`. Groups come in first-seen order, and keys compare by type and value. The same template and inputs give byte-identical trees under `renderTemplate`, the runner kit and the QuickJS runner.
       - Every existing template fixture and corpus case renders the same tree.
       - Spec §7.6 lists the operators, their types and their charges. `docs/templates.md` updates the operator table and the operator count.
-    - Performance: each operator charges by size under plan 041's rules; `$sort` pays for `n · ⌈log₂ n⌉` comparisons. A hostile-cost test per operator ends in `limit-exceeded` under default limits. `bench/template.bench.ts` gains a row for the worst render the default budget allows with each operator, and the existing rows do not regress.
-    - Code Quality: eager operators go in `EAGER` (`src/template/expr/operators.ts:72`); forms that bind a name reuse `iterate`'s binder (`src/template/expr/forms.ts:387-468`) rather than a second copy. No new module.
+    - Performance: each operator charges under plan 041's rules with the design's formulas (§2): `$sort` `1 + 2n + 3·n·⌈log₂ n⌉` charged before sorting, plus `⌈u/6⌉` per string comparison over the `u` units it read (new `RATE.compare: 3`, `RATE.compareUnit: 1/6`); `$groupBy` `1 + 2n + 4n + ⌈Σ key units / 16⌉` (`RATE.groupItem: 4`); `$min` and `$max` `1 + ⌈n/4⌉`. The rates are provisional, and the bench calibrates them to no more per step than the nested-map baseline. A hostile-cost test per operator ends in `limit-exceeded` under default limits and asserts the steps spent. `bench/template.bench.ts` gains a row for the worst render the default budget allows with each operator, and the existing rows do not regress.
+    - Code Quality: eager operators go in `EAGER` (`src/template/expr/operators.ts:86`); forms that bind a name reuse `iterate`'s binder (`src/template/expr/forms.ts:389-477`) rather than a second copy. No new module.
     - Security: law 4 is untouched; the operators read only values already in scope. Spec §7.6 rule 4 holds: each has counted work and a capped result (`MAX_ITEMS`, `src/template/scope.ts:21`). The hostile-cost tests are the rejection proof.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — the template reference.
-      - `lean-build` — five rows in an existing table; no abstraction beyond them.
+      - `lean-build` — four rows in an existing table; no abstraction beyond them.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/template/expr/operators.ts`, `src/template/expr/forms.ts:387-468` and plan 041's LF-18 tasks for the charge helpers as shipped.
+      - none; read `src/template/expr/operators.ts`, `src/template/expr/forms.ts:389-477` and plan 041's LF-18 tasks for the charge helpers as shipped.
     - Documentation Reviewed:
-      - Task 1's design; spec §7.6; `docs/templates.md:158-176`; `src/template/expr/operators.ts:224-238` (`$sum`, the model for an aggregate); `src/sdk/gen.ts:645-703` (`operatorOperands`).
+      - Task 1's design; spec §7.6; `docs/templates.md:159-180`; `src/template/expr/operators.ts:257-271` (`$sum`, the model for an aggregate); `src/sdk/gen.ts:845` (`operatorOperands`).
     - Options Considered:
       - Add a second `$sum` form or rename it — rejected: `$sum` exists and stored templates use it.
       - Sort with the engine's default comparator on strings — rejected: it compares UTF-16 code units, and the design fixes code points so a ported renderer has one rule.
+      - `Array.prototype.sort` with a code-point comparator — rejected in Task 1: the algorithm is implementation-defined (QuickJS's is not a merge sort), so step counts and the `limit-exceeded` point would differ between engines.
+      - A `$count` predicate form — declined in Task 1: `$len` over `$filter` gives the same result at the same step order.
       - A general `$reduce` — rejected: it needs a function value, which rule 4 forbids, and its cost has no static bound.
     - Chosen Approach:
       - Closed, typed rows with size-based charges, as the request proposes.
     - API Notes and Examples:
       ```json
       { "$max": { "$map": { "in": { "$path": "data.rows" }, "as": "r", "value": { "$path": "r.total" } } } }
-      { "$count": { "in": { "$path": "data.rows" }, "as": "r", "where": { "$eq": [{ "$path": "r.status" }, "open"] } } }
+      { "$len": { "$filter": { "in": { "$path": "data.rows" }, "as": "r", "where": { "$eq": [{ "$path": "r.status" }, "open"] } } } }
+      { "$sort": { "in": { "$path": "data.rows" }, "as": "row", "by": { "$path": "row.total" }, "order": "desc" } }
+      { "$groupBy": { "in": { "$path": "data.rows" }, "as": "row", "key": { "$path": "row.status" } } }
       ```
     - Files to Create/Edit:
       - `src/template/expr/operators.ts`, `src/template/expr/forms.ts`, `src/template/expr/types.ts`: the rows, the binding forms, a comparison charge.
@@ -154,19 +166,21 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `group_by_keeps_first_seen_order`: fails if groups come out in key order.
     - `min_max_of_empty_array_is_absent`: fails if an empty array returns `Infinity` or throws.
     - `collection_operators_are_typed_at_install`: one rejection per operator; fails if `validateTemplate` accepts a wrong operand.
-    - `hostile_sort_groupby_min_max_count_hit_limit_exceeded`: a 65,536-item input inside a loop; fails if any operator charges per call.
+    - `hostile_sort_groupby_min_max_hit_limit_exceeded`: a 65,536-item input inside a loop; fails if any operator charges per call.
+    - `sort_spends_the_same_steps_in_every_engine`: a string sort that ends in `limit-exceeded` under a set `limits.steps`; fails if Bun, the runner kit or QuickJS stop at a different point.
     - `collection_operators_render_identically_in_every_engine`: fails if the runner kit or QuickJS gives a different tree.
     - `existing_template_fixtures_render_the_same_tree`: fails if any existing fixture's tree changes.
 
 - [ ] Task 3: Match text without regard to case in templates and tree expressions (LF-53; backlog "Give live filters a case-insensitive match")
+  - Amended by Task 1 (2026-12-12): the form is `$lower: <string>` and the rule is ECMA-262 `String.prototype.toLowerCase`: Unicode default lowercase mapping, not case folding (design K.1–K.5).
   - Acceptance Criteria:
     - Functional:
-      - The form Task 1 chose (the proposal: `$lower`) is in the template table and in `TREE_OPERATORS`, so `when` and `bind` may use it in a tree, in a template and in element JSON.
+      - `$lower` (`single`, a string to a string) is in the template table and in `TREE_OPERATORS` (24 → 25 operators), so `when` and `bind` may use it in a tree, in a template and in element JSON.
       - A `when` of `{ "$contains": [{ "$lower": … }, { "$lower": { "$path": "local.q" } }] }` shows "Ship the importer" for `q = "ship"` in both adapters, with no host round trip.
-      - The folding rule is the one the design fixed, and a table of test strings (ASCII, Latin-1, `İ`, `ß`, a surrogate pair) gives the same result under Bun, Node `vm`, QuickJS and each browser the suites run.
+      - The rule is `toLowerCase` (K.2): `İ` → `i̇`, `ẞ` → `ß`, `ß` unchanged, and a word-final `Σ` → `ς`. A table of test strings gives the same result under Bun, Node `vm`, QuickJS and each browser the suites run. The table is design §3's probe set: ASCII, Latin-1, `İ`, `ß`/`ẞ`, a Deseret surrogate pair, final sigma, `ǅ`, the Kelvin sign, Cherokee, `ᲀ`, all from Unicode 15.0 or earlier. The spec states the residual rule: results agree for characters encoded with the same case mapping in every engine's Unicode version.
       - The catalog digest and the elements schema list the operator. The backlog item is closed.
       - Spec §8 lists the operator in the tree-expression table and gives the folding rule.
-    - Performance: the operator charges by input length. The tree-expression fuel of 256 steps (`src/surface/bindings.ts:14`) still bounds one evaluation. `bench/validator.bench.ts` and the selection bench do not regress.
+    - Performance: the operator charges `1 + ⌈a/6⌉ + ⌈(len − a)/2⌉`, where `a` is the length of the leading ASCII run (K.4; new `RATE.lowerAscii: 1/6`, `RATE.lowerOther: 1/2`). Its output is capped by `MAX_STRING`. `docs/sdk.md` states the text length a live filter fits in the fuel: about 1,200 ASCII or 400 non-ASCII units. A hostile-cost test lowers a 1 MiB string and asserts the steps spent. The tree-expression fuel of 256 steps (`src/surface/bindings.ts:15`) still bounds one evaluation. `bench/validator.bench.ts` and the selection bench do not regress.
     - Code Quality: one row and one set member; `src/surface/bindings.ts` compiles tree expressions through `compileExpression` (`:81`), so no renderer code changes. The count of tree operators in the docs is updated in every place that states it.
     - Security: law 1: the operator is data the renderer evaluates under the existing restriction (`TREE_EXPRESSION`, `src/validate/bindings.ts:27`). A 0.4.x validator rejects a tree that uses it, fail-closed, which a corpus case records.
   - Approach:
@@ -174,9 +188,9 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `liveframe-execution` — the formats and renderer references.
       - `surgical-patch` — a table row, with the cross-engine test first.
     - Library Documentation to Check Before Implementation:
-      - none third-party; the folding rule and its ECMA-262 citation come from Task 1.
+      - none third-party; the rule and its citations (ECMA-262 16th edition, `String.prototype.toLowerCase`; Unicode Stability Policies) are in design §3 and §16.
     - Documentation Reviewed:
-      - `src/validate/bindings.ts:14-27`; `src/surface/bindings.ts:77-81`; `src/sdk/gen.ts:493-519` (`treeExpressionDefs`), `:1384-1414` (`digestExpressions`); `plans/evidence/039-impact-analysis.md` F7; `docs/sdk.md` (the live-filter example).
+      - `src/validate/bindings.ts:14-27`; `src/surface/bindings.ts:77-81`; `src/sdk/gen.ts:683` (`treeExpressionDefs`), `:1638` (`digestExpressions`); `plans/evidence/039-impact-analysis.md` F7; `docs/sdk.md` (the live-filter example).
     - Options Considered:
       - A third operand on `$contains` — rejected as the proposal: it changes an existing operand list, and `$lower` also serves `$eq` and `$sort` keys.
       - Record in the digest that no folding exists — rejected: the backlog item was raised to P2 because the filter-box complaint is the usual one.
@@ -194,74 +208,84 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `docs/spec.md` §8 and §7.6, `docs/templates.md`, `docs/sdk.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`, `scripts/release/api/register-0.5.0.json`, `plans/backlog.md` (close the item).
   - Test Cases to Write:
     - `lower_folds_the_same_in_every_engine`: the string table; fails if an engine's result differs from the recorded one.
+    - `hostile_lower_hits_limit_exceeded_by_length`: fails if non-ASCII text is charged at the ASCII rate.
     - `live_filter_ignores_case_without_a_host_intent` (renderer suites, both adapters): fails if the row stays hidden or an intent is emitted.
     - `tree_with_lower_is_rejected_by_the_0_4_validator_shape`: a corpus case; fails if an unknown tree operator is accepted.
     - `digest_and_schemas_list_lower` (`gen:check` drift): fails if a generator omits the operator.
 
-- [ ] Task 4: Format numbers and dates deterministically from `context` (LF-53)
+- [ ] Task 4: Format numbers and dates deterministically from a locale record the host supplies (LF-53)
+  - Amended by Task 1 (2026-12-12): the owner chose locale records as source data (design N.1–N.10). The record is the operators' last operand. The host selects it from `context.locale` through a source binding and picks its own fallback, so the library has no locale string, no fallback rule and no unknown-locale error. The "context has no `locale`" rejection and the declared-fallback test are replaced below.
   - Acceptance Criteria:
     - Functional:
-      - `$formatNumber` and `$formatDate` take a value and a closed options object, read the locale from `context.locale`, and apply the locale record the app declared, as Task 1 fixed. They never call `Intl`, `toLocaleString` or `Date` parsing of free text.
-      - Install rejections: an option outside the closed set; a manifest whose `context` schema has no `locale` when a template formats; a value that is not a number, or not the date form the design fixed.
-      - Render outcomes: a locale with no record falls back as the design says, or is a typed error at the template pointer; a non-finite number is `invalid-prop`.
-      - A template renders the same tree in every engine for a fixed locale: one fixture per shipped test locale, compared byte for byte under Bun, the runner kit in Node `vm` and QuickJS.
-      - `docs/localisation.md` says when to use the operators and when the host should still format (IANA zones, plurals, messages). Spec §7.1 and §7.6 state the determinism rule for them. `docs/templates.md` drops "no locale formatting" from its list.
-      - If the owner declines this item, the task closes as declined and `docs/localisation.md` keeps "Let the host format" as the answer, with the decision log linked.
-    - Performance: each call charges by output length. A hostile-cost test formats inside a loop and ends in `limit-exceeded`. `bench/template.bench.ts` records one formatted-table row.
-    - Code Quality: one module for the pure formatting arithmetic, host-API-free and covered by the portability scan. Locale records are a validated document with a JSON Schema and a TS type from one source. The library ships no locale data beyond test fixtures.
-    - Security: law 2: a locale record is data, validated and bounded before any template reads it; a record cannot carry markup or a pattern the formatter interprets as code. Law 3 is untouched. `renderKey` already hashes `context`, so a locale change changes the key.
+      - `$formatNumber: [value, options, record]` and `$formatDate: [value, options, record]` apply the record with pure arithmetic. They never call `Intl`, `toLocaleString`, `Date` or `Date.parse`.
+      - The library exports `localeRecordSchema` (a `LanguageSchema`, from the root) and publishes `schemas/locale-record.schema.json` from the same source. The record has the N.8 shape: `number`, `calendar`, `date`, `time` and `dateTime`. Parts are discriminated on `part` with closed `field` enums, and every string and array is bounded. A full record is under 8 KiB.
+      - Number options `{ style?: "decimal" | "percent", minFraction?: 0–6, maxFraction?: 0–6, grouping?: boolean }` default to decimal, 0, 3 and true (percent defaults `maxFraction` to 0). Digits come from `Math.abs(x).toFixed(maxFraction)` (with `percent`, after × 100). Trailing zeros are trimmed to `minFraction`, an all-zero result has no minus sign, and grouping uses `primary` then `secondary`. Digits, separators, the minus sign and the percent parts come from the record (N.4–N.5).
+      - Date values are exactly `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS[.fff]Z` (years 0001–9999), parsed by fixed width. Options are `{ date?: "short" | "medium" | "long" | "full", time?: "short" | "medium", offset?: <integer expression, −840..840 minutes> }`, at least one of `date` and `time`. Civil dates and weekdays come from integer day arithmetic (N.6–N.7).
+      - Install rejections, each `invalid-prop` at its operand or member: a record operand whose static schema is not `localeRecordSchema` (canonical JSON with `description` and `deprecated` removed; a narrowed `ok` envelope value qualifies; a dynamic type does not); an option outside the closed set; a non-literal style member; `minFraction > maxFraction`; a value that is not a number (`$formatNumber`) or not a string (`$formatDate`).
+      - Render outcomes, each `invalid-prop` at the template pointer: a non-finite number or `|x| ≥ 1e21`; a date string outside the two forms or out of range; `time` on a calendar date; an offset out of range; a part misplaced in the record (for example `{ part: "date" }` outside `dateTime`).
+      - A template renders the same tree in every engine for a fixed record: one fixture per test locale (at least `en-US`, `de-DE` and one with non-Latin digits and secondary grouping, such as `hi-IN`), compared byte for byte under Bun, the runner kit in Node `vm` and QuickJS.
+      - `docs/localisation.md` shows the pattern: declare the locale source with `result: localeRecordSchema`, bind `locale` to `context.locale`, and have the host's resolver answer a record with its own fallback. It also says when the host should still format: IANA zones (or one list across a daylight-saving change), plurals, messages and currency. Spec §7.1 and §7.6 state the determinism rule. `docs/templates.md` drops "no locale formatting" from its list.
+    - Performance: `$formatNumber` charges `1 + 32 + ⌈2·out/32⌉` and `$formatDate` `1 + 12 + ⌈2·out/32⌉` (N.9; new `RATE.formatNumber: 32`, `RATE.formatDate: 12`, calibrated by the bench). A hostile-cost test formats inside a loop and ends in `limit-exceeded`. `bench/template.bench.ts` records one formatted-table row.
+    - Code Quality: one module for the pure formatting arithmetic, host-API-free and covered by the portability scan. The schema and the TS type of a record come from one source. The library ships no locale data beyond test fixtures.
+    - Security: law 2: a record is source data, validated by the source's `result` schema before expansion. Closed enums mean it cannot carry markup or a pattern the formatter interprets. Law 4: the host resolves the record as the viewer. Law 3 is untouched. `renderKey` covers `data`, so a changed record changes the key.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — formats and the template reference.
       - `typescript-advanced-types` — only if the options type is derived from the schema.
     - Library Documentation to Check Before Implementation:
-      - none third-party. The task uses no `Intl` API; the test fixtures' expected strings are written by hand from CLDR's published patterns, with the CLDR version cited in the fixture.
+      - none third-party. The task uses no `Intl` API. The test records and expected strings are written by hand from CLDR's published data, with the CLDR version cited in the fixture. ECMA-262 `Number.prototype.toFixed` is the rounding rule (design §16).
     - Documentation Reviewed:
-      - Task 1's design; `docs/localisation.md:8-74`; spec §7.1; `docs/adopters-0.3.md:71` (L1); `src/template/expr/operators.ts:208-223` (`$round`, the existing deterministic rounding).
+      - Task 1's design (§4); `docs/localisation.md:8-75`; spec §7.1; `docs/adopters-0.3.md:71` (L1); `src/template/expr/operators.ts:241-256` (`$round`); `src/pack/hash.ts:483-502` (`renderKey`).
     - Options Considered:
       - Call `Intl` in the host and pin one runtime — rejected: it breaks the cross-engine acceptance and a `renderKey` cache shared between runtimes.
       - Ship CLDR — rejected in Task 1.
-      - Keep formatting only in sources — the fallback if the owner declines; it stays documented either way.
+      - Records in the capabilities document — rejected in Task 1: `renderKey` would not cover them.
+      - Records in each manifest — rejected in Task 1: every package would duplicate host data.
+      - Keep formatting only in sources — still documented for what the operators do not cover.
     - Chosen Approach:
-      - Pure arithmetic over app-declared locale records, selected by `context.locale`.
+      - Pure arithmetic over a locale record that arrives as source data, selected by the host from `context.locale`.
     - API Notes and Examples:
       ```json
-      { "$formatDate": [{ "$path": "row.due" }, { "date": "medium" }] }
+      "sources": { "locale": { "source": "app.locale", "params": { "locale": { "from": "context", "path": "locale" } } } }
+      { "$formatDate": [{ "$path": "row.due" }, { "date": "medium" }, { "$path": "data.locale" }] }
+      { "$formatNumber": [{ "$path": "row.total" }, { "maxFraction": 2, "minFraction": 2 }, { "$path": "data.locale" }] }
       ```
     - Files to Create/Edit:
-      - `src/template/format.ts` (new, tentative name): number and date formatting over a locale record.
-      - `src/template/expr/operators.ts`: the two rows.
-      - The document that declares locale records, with its schema under `schemas/` and its validator (tentative — the home is Task 1's decision).
+      - `src/template/format.ts` (new, tentative name): number and date formatting over a record, and `localeRecordSchema`.
+      - `src/template/expr/operators.ts`, `src/template/expr/types.ts`: the two rows and their rates.
+      - `src/index.ts` (the root export) and `schemas/locale-record.schema.json` (generated from the same source, checked by the schema drift test).
       - `src/sdk/gen.ts`: template schema operands; regenerate fixtures.
       - `conformance/corpus/template/`: valid, invalid and per-locale cases.
       - `src/__tests__/template-expr.test.ts`, `src/__tests__/template-render.test.ts`, `packages/runner-quickjs/src/__tests__/engine.test.ts`.
       - `docs/spec.md` §7.1 and §7.6, `docs/localisation.md`, `docs/templates.md`, `docs/formats.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`, `scripts/release/api/register-0.5.0.json`.
   - Test Cases to Write:
     - `format_number_and_date_match_the_fixture_in_every_engine`: fails if any engine's string differs.
-    - `format_operators_never_reach_intl`: runs with `Intl` removed from the global; fails if the formatter needs it.
-    - `format_rejects_unknown_options_and_missing_locale_at_install`: fails if `validateTemplate` accepts either.
-    - `format_with_unknown_locale_follows_the_declared_fallback`: fails if it throws untyped or picks a runtime default.
+    - `format_operators_never_reach_intl`: runs with `Intl` and `Date` removed from the global; fails if the formatter needs either.
+    - `format_rejects_unknown_options_and_a_record_of_another_schema_at_install`: fails if `validateTemplate` accepts either.
+    - `format_reads_only_the_record_it_was_given`: two records for one `context.locale`; fails if the output does not follow the record.
+    - `format_rounds_with_to_fixed_and_drops_negative_zero`: 1.005, ±2.5, 0.125, −0.0001; fails on any other digits.
     - `hostile_format_loop_hits_limit_exceeded`: fails if formatting is charged per call.
-    - `locale_record_is_validated_and_bounded`: fails if an oversized or malformed record installs.
+    - `locale_record_is_validated_and_bounded`: fails if an oversized or malformed record reaches the operator (the source schema check).
 
 - [ ] Task 5: Let a template package depend on template libraries (LF-53)
+  - Amended by Task 1 (2026-12-12): design T.1–T.6. `$use: "<libraryId>/<Component>"` (the pattern widens to `^(?:[a-z][a-zA-Z0-9.-]{0,127}/)?[A-Z][A-Za-z0-9]{0,63}$`, `maxLength` 192). Code and template libraries do not mix. The 64-component bound applies per package and to the components reachable from one root. A `$use` passes arguments in `with`, not `params` (the example is corrected).
   - Acceptance Criteria:
     - Functional:
-      - A template package may list `manifest.exports` (component names) and so be a library. A template package may list `manifest.dependencies` pins and `$use` a component its library exports, in the form Task 1 fixed.
-      - `pack()` checks a template draft against the supplied `libraries` and records the pins. `verifyPackage` checks each pin as it does for code: `not-found`, `hash-mismatch`, a name the library does not export, a graph deeper than the limit (`src/pack/verify.ts:87-129`).
-      - Rejections with a test each: a template that depends on a code library, and a code package that depends on a template library, unless the design allows one; a `$use` cycle across packages; a component count or `$use` depth over `TEMPLATE_LIMITS` across the graph; an imported component that reads anything but its own params.
+      - A template package may list `manifest.exports` (component names) and so be a library. A template package may list `manifest.dependencies` pins and `$use` a component its library exports, in the form Task 1 fixed. An `exports` name that is not in `template.components` is `unknown-name` at `/manifest/exports/<i>`. A library still has a `root` and renders its own scenarios. `validateWidgetPackageShape` stops refusing `exports` and `dependencies` on a template package (`src/formats/package.ts:102-105`), and `indexLibraries` stops refusing a template library (`src/pack/libraries.ts:40`).
+      - `pack()` checks a template draft against the supplied `libraries` and records the pins ascending by id: one per library id its prefixed `$use` names name (two supplied versions of one id is `invalid-document` at `/manifest/dependencies`, as `pinsFor` says today). A `$use` of a name the library does not export is `unknown-name` at the `$use` pointer. `verifyPackage` checks each pin as it does for code: `not-found`, `hash-mismatch`, a name the library does not export, a graph deeper than the limit (`src/pack/verify.ts:93-135`).
+      - Rejections with a test each: a template that pins a code library and a code package that pins a template library (`invalid-document` at `/manifest/dependencies/<i>`); a library with another `catalogId` (`catalog-mismatch` at the same pointer); a `$use` cycle across packages; more than 64 components reachable from one root, own and imported together (`limit-exceeded`); a `$use` chain over 16 hops across packages; an imported component that reads anything but its own params. An error inside an imported component is reported at the dependent's `$use` pointer, with the library pointer in the message (T.4).
       - `loadPlacement`, `templateRunner()`, the reference runners, the runner kit, the QuickJS runner, `createPreview`, `createAuthoring`, the MCP `pack_draft` and `checkPackages` all render a dependent template package. Trees are byte-identical across runners.
       - A template package with no dependencies has the same hash as today.
       - Spec §7.3 and §7.6 describe template libraries. `docs/packages.md` and `docs/templates.md` show one.
-    - Performance: a library's components compile once per package object, as templates do today (`docs/templates.md:181-186`). `bench/pack-libraries.bench.ts` gains a template-library row; `bench/template.bench.ts` does not regress.
-    - Code Quality: the graph walk is the existing one in `src/pack/libraries.ts` and `src/pack/verify.ts`, not a second walk. The QuickJS runner keeps using the shared walk if the backlog item "Share the library-graph walk between the core and the QuickJS runner" has landed; otherwise this task says which copy it extended.
+    - Performance: a library's components compile once per package object, as templates do today (`docs/templates.md:204-208`). `bench/pack-libraries.bench.ts` gains a template-library row; `bench/template.bench.ts` does not regress.
+    - Code Quality: the graph walk is the existing one in `src/pack/libraries.ts` and `src/pack/verify.ts`, not a second walk. The QuickJS runner keeps using the shared walk if the backlog item "Share the library-graph walk between the core and the QuickJS runner" has landed; otherwise this task says which copy it extended. At Task 1 it had not landed, so the copy in `packages/runner-quickjs/src/load.ts` is the one to extend. `validateTemplate`'s `Context` gains optional `libraries` (by `id@version`).
     - Security: content addressing holds: a swapped library fails `hash-mismatch` before any expansion, and with plan 043's placement pin (LF-19) a placement can pin the whole graph. A library component sees only its params, so a dependent cannot read another widget's scope. The expanded node count is bounded while emitting under plan 041's LF-18 rules, across the graph.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — the packages and storage references.
       - `lean-build` — reuse the code-library path.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/pack/libraries.ts`, `src/pack/pack.ts:37-105`, `src/pack/verify.ts:87-129`, `src/template/document.ts` (`$use` resolution and `TEMPLATE_LIMITS`).
+      - none; read `src/pack/libraries.ts`, `src/pack/pack.ts:37-111`, `src/pack/verify.ts:93-135`, `src/template/document.ts` (`$use` resolution and `TEMPLATE_LIMITS`).
     - Documentation Reviewed:
       - Task 1's design; spec §7.3 (dependencies), §7.6; `docs/packages.md:426`; `docs/adopters-0.3.md:43` (W6a); plan 030 (content-addressed dependencies); plan 043 (LF-19).
     - Options Considered:
@@ -271,13 +295,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - The code-library mechanism with a template body: pins by hash, exports by name.
     - API Notes and Examples:
       ```json
-      { "$use": "acme.rows/TaskRow", "params": { "task": { "$path": "task" } } }
+      { "$use": "acme.rows/TaskRow", "with": { "task": { "$path": "task" } } }
       ```
     - Files to Create/Edit:
       - `src/pack/libraries.ts` (`:40`, the rejection), `src/pack/pack.ts`, `src/pack/verify.ts`, `src/pack/check.ts`.
       - `src/template/document.ts`, `src/template/render.ts`: resolve and compile imported components; graph limits.
       - `src/preview/` (`templateRunner` and the reference runners), `src/runner-kit/`, `packages/runner-quickjs/src/`: pass libraries to the template path.
-      - `src/sdk/gen.ts`: `$use` names with a library prefix when libraries are given (tentative — depends on the `$use` form).
+      - `src/template/schema.ts`: the widened `$use` pattern. `src/formats/package.ts`: `exports` and `dependencies` allowed on a template package.
+      - `src/sdk/gen.ts`: `$use` names with a library prefix when libraries are given.
       - `conformance/corpus/package/`, `conformance/corpus/template/`: new cases; `conformance/hash/` gains a vector for a dependent template package (new file only).
       - `bench/pack-libraries.bench.ts`.
       - `docs/spec.md` §7.3 and §7.6, `docs/packages.md`, `docs/templates.md`, `docs/mcp.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`, `scripts/release/api/register-0.5.0.json`.
@@ -285,16 +310,18 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `template_package_uses_a_template_library_component`: fails if `$use` of an exported component does not render.
     - `swapped_template_library_is_hash_mismatch_before_expansion`: fails if a different library under the same pin renders.
     - `template_library_graph_limits_are_enforced`: cycle, depth and component count; fails if any passes.
-    - `mixed_code_and_template_dependency_is_refused` (or accepted, per the design): fails on the opposite outcome.
+    - `mixed_code_and_template_dependency_is_refused`: both directions; fails if either installs.
+    - `old_validator_shape_refuses_a_dependent_template`: a corpus case; fails if a 0.4.x-shaped check accepts a prefixed `$use` or template `exports`.
     - `dependent_template_renders_identically_in_every_runner` (`runnerSuite`): fails if a runner cannot load the graph.
     - `template_package_without_dependencies_keeps_its_hash`: fails if an existing hash vector changes.
 
 - [ ] Task 6: Let an ephemeral manifest declare sources, and a surface document bind to `data` (LF-54)
+  - Amended by Task 1 (2026-12-12): design D.1–D.4. The bound document is a template node (no `components`, no `$use`) rendered by `renderBound(input, { data, state?, context? }, options)` in `/sdk`. An undeclared source is `unknown-name` at the `$path`; no `undeclared-source` kind is added.
   - Acceptance Criteria:
     - Functional:
       - `ephemeralManifest({ sources })` returns a manifest whose `sources` are the caller's. The manifest is checked against the capabilities as every manifest is, so a source the capabilities do not declare is refused at install.
-      - A surface document may hold expressions over `data`, in the bound form Task 1 fixed, and is rendered through the template engine with the ephemeral manifest. A plain element JSON document renders exactly as today through `renderElements`.
-      - A document that reads a source the manifest does not declare fails with the kind Task 1 fixed (`undeclared-source`, at the pointer of the read), and nothing is rendered. A document can never add or change a source: there is no field for it, and a test proves an attempt is `invalid-document`.
+      - A bound surface document is a template node: `kind`, `key`, `props`, `children`, `when`, `bind`, intents and the directives `$let`, `$if` and `$each`, with expressions over `data`, `state` and `context`. `renderBound` wraps it as `{ format: "liveframe-template/1", root }` and renders it through `renderTemplate` with the validator's (ephemeral) manifest, `params: {}`, and `state` defaulting to the manifest's `initialState`. A `$use` in it is `invalid-document`. A plain element JSON document renders exactly as today through `renderElements`.
+      - A document that reads a source the manifest does not declare fails with `unknown-name` at the `$path` pointer (`No property "<alias>" on "data"`, as `resolvePath` reports today), and nothing is rendered. A document can never add or change a source: there is no field for it, and a test proves an attempt is `invalid-document`.
       - The host resolves the sources with `bindSources` and its own resolver, as the viewer, exactly as for an installed widget. The library resolves nothing.
       - A surface that binds a table to a source draws rows that appear nowhere in the document text.
       - Spec §7.2 describes data-bound ephemeral surfaces and says the caller declares sources. `docs/sdk.md` has a worked example with a host resolver.
@@ -306,7 +333,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `liveframe-execution` — the SDK and host references.
       - `lean-build` — reuse the template path.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/sdk/elements.ts:267-298`, `src/template/render.ts:498-533`, `src/formats/manifest.ts:404-430` (`bindSources`).
+      - none; read `src/sdk/elements.ts:268-302`, `src/template/render.ts:511-589`, `src/formats/manifest.ts:427-470` (`bindSources`).
     - Documentation Reviewed:
       - Task 1's design; request LF-54; spec §7.2, §7.6, §7.7; `docs/sdk.md` (element JSON); `decision-logs/2026-11-19-2034-agent-ui-additions-for-0-4-0.md` (the caller owns `local`; the same rule for sources).
     - Options Considered:
@@ -324,12 +351,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
       });
       const calls = bindSources(manifest, capabilities, { context });
       const data = await resolveAsViewer(calls.value, viewer); // the app's resolver
-      const tree = renderBound(document, { data, context }, { validator, surfaceId, revision }); // name is Task 1's
+      const tree = renderBound(document, { data }, { validator, surfaceId, revision });
       ```
     - Files to Create/Edit:
-      - `src/sdk/elements.ts`: `ephemeralManifest({ sources })`; the bound render entry point (tentative name and home — `/sdk` or `/template`, per Task 1).
+      - `src/sdk/elements.ts`: `ephemeralManifest({ sources })` and `renderBound` (exported from `/sdk`).
       - `src/template/document.ts`, `src/template/render.ts`: accept the bound form if it differs from a template document.
-      - `src/errors.ts`: the `undeclared-source` kind, if the design adds it (additive).
       - `conformance/corpus/elements/`, `conformance/corpus/manifest/`: new cases.
       - `src/__tests__/sdk-elements.test.ts`, `src/__tests__/elements-bindings.test.ts`.
       - `examples/demo-host/`: one bound ephemeral surface (tentative — only if the demo's agent page exists after plan 049).
@@ -343,35 +369,37 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `plain_element_json_renders_byte_identically`: fails if any existing elements fixture changes.
 
 - [ ] Task 7: Stream a data-bound document, and emit the bound form from the generators (LF-54)
+  - Amended by Task 1 (2026-12-12): design D.5–D.6. The stream option is `bound: { data, state?, context? }`. Open element shells evaluate their own expressions in the root scope. A directive node and its subtree wait until the directive closes, then expand whole. The bound form comes from `generateTemplateSchema(…, { bound: true })` and `generateDigest(…, { bound: true })`. `generateElementsSchema` is unchanged, because element JSON carries no expressions.
   - Acceptance Criteria:
     - Functional:
-      - A streamed surface that binds a table to a source draws rows the model never emitted: the stream (plan 046's pull form) accepts the bound form, and each tree it builds holds the bound nodes that have closed, expanded over the `data` the caller supplied.
+      - A streamed surface that binds a table to a source draws rows the model never emitted: `streamElements({ …, bound })` (plan 046's pull form) reads the bound form with the same reader. Each tree it builds holds the open element shells, with their prop expressions evaluated (element nodes bind no names, so the root scope suffices), and the closed nodes. A `$let`, `$if` or `$each` node and everything under it is expanded through the compiled template engine when it closes and emitted with `build.whole` (zero or more elements).
       - `end()` returns what the non-streamed bound render of Task 6 returns for the whole text.
-      - `generateElementsSchema`, `generateTemplateSchema` and `generateDigest` emit the bound form when given the ephemeral manifest's sources: `$path` values enumerate the declared `data` paths from the capabilities' result schemas (`knownPaths`, `src/sdk/gen.ts:729-746`), and nothing in the output is a row value.
-      - `liveframe gen` takes the sources through its existing `--manifest` and `--capabilities` flags, with `--check` drift tests for each generated form. The MCP `generated_types` returns the bound schema.
+      - `generateTemplateSchema(catalog, { manifest, capabilities, bound: true })` emits a schema whose top level is a bound node (no `components`, no `$use`), and `generateDigest(catalog, { capabilities, manifest, bound: true })` lists the `data` paths with their schemas and the expression grammar. In both, `$path` values enumerate the declared `data` paths from the capabilities' result schemas (`knownPaths`, `src/sdk/gen.ts:929`), and nothing in the output is a row value.
+      - `liveframe gen` takes the sources through its existing `--manifest` and `--capabilities` flags plus a new `--bound` flag (`--template-schema --bound`, `--digest --bound`), with `--check` drift tests for each generated form. `generateElementsSchema` and its fixtures do not change. The MCP `generated_types` returns the bound schema.
     - Performance: `bench/stream-e2e.bench.ts` (plan 046's gate) gains a bound-document row inside the same end-to-end budget. No new bench file. `bench/stream-elements.bench.ts`'s ratio gate still passes.
-    - Code Quality: the stream calls the same expansion Task 6 uses; the reader in `src/sdk/stream.ts:121-521` does not change. Generator code for paths is shared with the template schema, not copied.
+    - Code Quality: the stream calls the same expansion Task 6 uses; the reader in `src/sdk/stream.ts:140-540` does not change. Generator code for paths is shared with the template schema, not copied.
     - Security: law 2: every streamed tree is validated as today. Law 4: the stream receives `data` from the caller and resolves nothing. A source that changes mid-stream is the host's to handle: the docs say to resolve once per stream or restart it.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — the SDK reference.
-      - `safe-refactor` — only if the stream's build hooks (`StreamBuild`, `src/sdk/render.ts:137-163`) must take an expansion step.
+      - `safe-refactor` — only if the stream's build hooks (`StreamBuild`, `src/sdk/render.ts:144-176`) must take an expansion step.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/sdk/stream.ts:542-699` as changed by plan 046, and `src/sdk/gen.ts:539-614`, `:1010-1130`.
+      - none; read `src/sdk/stream.ts:563-757` as changed by plan 046, and `src/sdk/gen.ts:736`, `:1222`.
     - Documentation Reviewed:
       - Task 1's design; plan 046 (the pull form and append patches); plan 042 (`bench/stream-loop.bench.ts`, `plans/evidence/042-stream-loop-baseline.md`); `docs/sdk.md` "Draw agent JSON while it streams".
     - Options Considered:
       - Draw bound nodes only at `end()` — rejected: the acceptance is a streamed surface, and a table is usually the last and largest node.
-      - A second stream type for bound documents — rejected unless Task 1 finds the two grammars cannot share a reader; one `streamElements` with an optional `data` keeps one loop for hosts.
+      - A second stream type for bound documents — rejected: Task 1 found the two grammars share a reader. One `streamElements` with an optional `bound` keeps one loop for hosts.
+      - Emit the bound form from `generateElementsSchema` — rejected in Task 1: element JSON has no expressions, so the template schema generator owns the form.
     - Chosen Approach:
       - Expand each closed bound node through the template engine inside the existing stream.
     - API Notes and Examples:
       ```sh
-      liveframe gen catalog.json --elements-schema --manifest ephemeral.manifest.json --capabilities capabilities.json --out elements.schema.json --check
+      liveframe gen catalog.json --template-schema --bound --manifest ephemeral.manifest.json --capabilities capabilities.json --out bound.schema.json --check
       ```
     - Files to Create/Edit:
       - `src/sdk/stream.ts`, `src/sdk/render.ts`: bound nodes in the stream.
-      - `src/sdk/gen.ts`, `src/cli/liveframe.ts` (tentative — flags), `src/cli/mcp.ts`: the bound schema and digest.
+      - `src/sdk/gen.ts`, `src/cli/liveframe.ts` (`--bound`), `src/cli/mcp.ts` (`generated_types` gains `bound`): the bound schema and digest.
       - `package.json` `gen:check`: one new checked fixture per generated form; the fixtures under `src/__tests__/fixtures/widgets/`.
       - `bench/stream-e2e.bench.ts`.
       - `src/__tests__/sdk-stream.test.ts`, `src/__tests__/sdk-digest.test.ts`.
@@ -383,25 +411,26 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `bound_schema_fixtures_do_not_drift` (`gen:check`): fails when a generator changes without its fixture.
 
 - [ ] Task 8: Report dropped nodes from `push()` and let the caller stop or continue (LF-58)
+  - Amended by Task 1 (2026-12-12): design E.1–E.6. `push(chunk): Result<{ changed; errors?; lateMember? }>`, a widening of plan 046's object. The option is `onInvalid: "continue" | "stop"`, default `"continue"` (the owner's choice; today's behaviour). `lateMember` is Task 9's report (P.6).
   - Acceptance Criteria:
     - Functional:
-      - `push()` returns, with whatever plan 046's pull form already returns, the errors of the nodes that chunk dropped. Each error has the kind and the JSON pointer `renderElements` would give for the same node in the whole document, and the `nodeId` where one exists.
+      - `push()` returns `{ changed, errors? }`, with `errors` present only when non-empty: the errors of the nodes this chunk dropped that the stream itself checked (conversion errors from `convertShell` and `convertElement`, and the new slice of the build's errors from `build.open`, `build.whole` and `build.close`). A node under a dropped node is not checked, so `push()` does not report it; `end()` does. References resolve at the end, so `not-found` comes only from `end()`. Each error has the kind and the JSON pointer `renderElements` would give for the same node in the whole document, and the `nodeId` where one exists.
       - A stream with one bad node reports it at the chunk that closed the node, and the final result is unchanged: `end()` returns exactly what it returns today for the same text.
-      - A policy option chooses between stopping at the first error (the stream returns the failure from then on, as it does for malformed JSON) and continuing while reporting. The default is the one Task 1 fixed.
-      - Errors are bounded by `maxErrors` over the whole stream, with the bound marker `renderElements` uses.
-      - A node dropped by the build (`build.open`, `build.whole`, `src/sdk/stream.ts:603-608`, `:632-638`) reports the validator's errors, not only conversion errors.
+      - `onInvalid: "continue" | "stop"` (default `"continue"`). Under `"stop"`, the first push that reports errors returns `{ ok: false, errors }`, and so do every later push and `end()`, as for malformed JSON. Under `"continue"`, nothing about drawing or `end()` changes.
+      - Reported errors are bounded by `maxErrors` (default 20) over the whole stream, then `addBoundMarker` once. Reporting never changes what is drawn. The build keeps its own bound and fails the stream when it stops, as today.
+      - A node dropped by the build (`build.open`, `build.whole`, `src/sdk/stream.ts:638-639`, `:664-670`) reports the validator's errors, not only conversion errors.
       - Spec §7.2 and `docs/sdk.md` describe the report and show a loop that feeds an error back to the model mid-generation.
     - Performance: the reporting path adds no work for a valid document. `bench/stream-e2e.bench.ts` stays inside the budgets plan 046 gates, and `bench/stream-elements.bench.ts`'s ratio gate still passes.
-    - Code Quality: the errors come from the `Reject` and the build the stream already runs; `checked()` (`:657-662`) returns them instead of clearing them. The stream's `Reject(1)` bound (`:546`) is replaced by the caller's `maxErrors`. No second validation pass.
+    - Code Quality: the errors come from the `Reject` and the build the stream already runs; `checked()` (`:694-700`) returns them instead of clearing them. The stream's `Reject(1)` bound (`:567`) is replaced by the caller's `maxErrors`. No second validation pass.
     - Security: law 2: a dropped node is still never drawn; reporting does not relax any check. Error text follows the existing error format and carries no input values beyond what `renderElements` errors carry today.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — the SDK reference.
       - `surgical-patch` — the errors exist and are thrown away; return them.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/sdk/stream.ts:542-699` and `src/sdk/render.ts:135-220` as they stand after plan 046.
+      - none; read `src/sdk/stream.ts:563-757` and `src/sdk/render.ts:139-306` as they stand after plan 046.
     - Documentation Reviewed:
-      - Task 1's design; request LF-58; spec §7.2; `docs/adopters-0.3.md` W2b; `src/sdk/stream.ts:555-556`, `:657-662`, `:693-698`.
+      - Task 1's design; request LF-58; spec §7.2; `docs/adopters-0.3.md` W2b; `src/sdk/stream.ts:640-643`, `:694-700`, `:613-618`.
     - Options Considered:
       - A callback option (`onError`) — rejected as the proposal: the request asks for the return value, and a pull-form stream already hands the caller one object per chunk.
       - Re-run `renderElements` on the partial text to find errors — rejected: quadratic, which LF-36 exists to remove.
@@ -409,7 +438,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - Return what the stream already computed, under a policy flag.
     - API Notes and Examples:
       ```ts
-      const stream = streamElements({ validator, surfaceId, onInvalid: "continue" }); // option name is Task 1's
+      const stream = streamElements({ validator, surfaceId, onInvalid: "continue" });
       const step = stream.push(chunk);
       if (step.errors?.length) tellTheModel(step.errors); // pointers into the document so far
       ```
@@ -424,26 +453,28 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `end_result_is_unchanged_by_reporting`: differential over the elements corpus; fails if `end()` differs from today's result.
     - `stop_policy_ends_the_stream_at_the_first_error`; `continue_policy_keeps_drawing_valid_nodes`: fail on the opposite behaviour.
     - `stream_errors_are_bounded_by_max_errors`: fails if a document of bad nodes returns more than the bound.
+    - `stop_policy_end_returns_the_stop_failure`: fails if `end()` under `"stop"` returns anything but the failure `push()` returned.
     - `build_rejections_are_reported_too`: a node with a valid shape and an invalid prop; fails if only conversion errors are returned.
 
 - [ ] Task 9: Draw `$ref` and fragment documents progressively (LF-58; backlog "Draw `$ref` and fragment documents progressively in `streamElements`")
+  - Amended by Task 1 (2026-12-12): design P.1–P.7. A late member still ends progressive drawing, and `push()` reports it as `lateMember: <pointer>`. A held node holds its later siblings so every patch stays an append. Bracket matching proceeds only past a 2.5× ratio.
   - Acceptance Criteria:
     - Functional:
-      - A node that holds a `$ref` is drawn when it closes if its anchor has already closed. A forward reference is drawn when its anchor closes. A reference that never resolves is `not-found` at `end()`, as today.
-      - A fragment's children are drawn as they close.
-      - A member after `children` follows the rule Task 1 fixed: either the stream recovers the shell, or progressive drawing still ends there and `push()` says so through Task 8's report.
+      - A node that holds a `$ref` marker or a relation prop naming a node is drawn once, for each target, the target node has been accepted by the build, along with every ancestor of it that is not an ancestor of the referencing node, and the target is ungated (P.1). A backward reference therefore draws when its node closes. A forward reference draws when the anchor's subtree below their common ancestor closes. The build resolves an anchored `$ref` as soon as that holds (P.2). A held node holds its later siblings in the same parent, so every patch stays an append (P.3). A drawn node whose target a failed ancestor close later removes ends progressive drawing for the rest of the stream, and the failed close is reported through Task 8 (P.4). A reference that never resolves is `not-found` at `end()`, as today.
+      - A fragment under an element opens a transparent frame once its `key` is in, and its children are drawn as they close, under the fragment's id scope as `emitFragment` emits them. A root fragment still draws at close (P.5).
+      - A member after `children` still ends progressive drawing, and the push that meets it returns `lateMember` set to that element's JSON pointer, once (P.6). The shell is not recovered.
       - Every tree the stream returns is valid, and `end()` equals `renderElements` for the whole text, including documents that mix references, fragments and late members.
-      - The backlog item is closed. Its second part (finding element objects by bracket matching) is done only if `bench/stream-elements.bench.ts` shows the margin Task 1 set as worth it; otherwise it stays in the backlog with the measured ratio.
-      - Spec §7.2 and the `streamElements` doc comment (`src/sdk/stream.ts:701-717`) state the new drawing rules.
+      - The backlog item is closed. Its second part (finding element objects by bracket matching) is done only if `bench/stream-elements.bench.ts` shows a ratio against `renderElements` above 2.5× after this task (P.7); otherwise it stays in the backlog with the measured ratio.
+      - Spec §7.2 and the `streamElements` doc comment (`src/sdk/stream.ts:820-833`) state the new drawing rules.
     - Performance: `bench/stream-elements.bench.ts` keeps its ratio gate against `renderElements` (3× today). `bench/stream-e2e.bench.ts` gains a reference-heavy and a fragment-heavy row inside the budget plan 046 gates.
-    - Code Quality: reference resolution reuses the build's reference list (`src/sdk/render.ts:281`, `:476-490`) rather than a second resolver. The `Placed.references` flag (`:135`) is replaced by what the stream needs to know: which anchors a placed node still waits for.
+    - Code Quality: reference resolution reuses the build's reference list (`src/sdk/render.ts:327`, `:677-705`) rather than a second resolver. The `Placed.references` flag (`:139`) is replaced by what the stream needs to know: which target ids a placed node still waits for, and `shell` stops refusing a shell that has references.
     - Security: law 2: a node is drawn only once its references resolve to an anchor in the same tree, so no tree ever carries a dangling id. The incremental validation of plan 046 (LF-35) still sees every drawn node.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — the SDK reference.
       - `safe-refactor` — the stream's hold-back logic changes shape; bracket the change with the differential test.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/sdk/stream.ts:597-652`, `src/sdk/render.ts:163-220`, `:418-490`.
+      - none; read `src/sdk/stream.ts:634-690`, `src/sdk/render.ts:184-306`, `:677-705`, `:1237-1265`.
     - Documentation Reviewed:
       - Task 1's design; `plans/backlog.md` "Draw `$ref` and fragment documents progressively in `streamElements`"; plan 028 Task 7; `plans/evidence/022-node-reference-design.md` (anchors and post-walk `not-found`).
     - Options Considered:
@@ -470,6 +501,8 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `every_streamed_tree_validates_with_references_and_fragments`: fuzzed chunk sizes over the elements corpus; fails on any invalid intermediate tree.
     - `stream_end_equals_render_elements_for_reference_and_fragment_documents`: fails if the final results differ.
     - `unresolved_reference_is_not_found_at_end`: fails if the error kind or pointer changes.
+    - `held_reference_keeps_patches_appends`: fails if a released node is drawn after a later sibling or a patch is not an append.
+    - `late_member_is_reported_once_and_ends_drawing`: fails if `lateMember` is missing, repeated, or drawing continues.
 
 - [ ] Task 10: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
