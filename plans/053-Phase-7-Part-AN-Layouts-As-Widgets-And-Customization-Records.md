@@ -608,7 +608,57 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `bun run check`: the first run stopped at the format check (the new test file; fixed with `biome check --write` on this task's files). The second (2,713 s): build, gen check, typecheck, lint and format pass. Tests: 3,221 pass, 6 skip and 1 fail. The failure was this task's: `subpath_export_surfaces` lists `/store`'s exports and lacked `rebasePlacement`. It was added, and `exports`, `api-stability`, `placement-rebase` and `corpus` then pass (54/54), with format clean. The full suite was not rerun.
     - For Task 10: the sweep can add a `rebasePlacement` bench row, and should check the demo's upgrade route with the MCP tools and `<Preview>`. Plan 055's `proposePlacement` can hand the app a `Rebase` unchanged; it is plain JSON.
 
-- [ ] Task 10: Analyze architectural impact and dispose of every finding
+- [x] Task 9a: Execute impact findings F1 to F5 and F8 (owner's approval 2026-12-12)
+  - Acceptance Criteria:
+    - Functional:
+      - F1: `renderPlacement`, each `renderPlacements` request, `handleIntent` and `createSession`'s `render` and `intent` take an optional `chain` and pass it to every load of the call, including a session's retried render. A bad chain is the load's `invalid-document` at `/chain/<i>`.
+      - F2: `docs/security.md` gains 0.5.0 audit entries for LF-52, LF-55 and LF-56. The CHANGELOG summary names them, the adopters "Not delivered" row stops listing them, the README's `/pack`, `/store` and `/host` rows name the new exports, and the architecture skill reference names the new modules.
+      - F3: the library's `/dom` conformance run includes `slot_nodes_draw_what_fill_returns` over a catalog with a slot kind, and a renderer that ignores `fill` fails it.
+      - F4: `bench/validator.bench.ts` records `slots.withUsPerNode` for the agent-home tree with 32 slot nodes, against 1.5 µs/node.
+      - F5: a chained load against a store with `load` and `getOverrides` reads through the one `Store.load` call, and reads a package separately only when an override names another widget.
+      - F8: focus continuity checks ownership candidate by candidate only when a scope root holds another surface's `[data-lf-ds]` element, and the focus, shortcut and overlay browser tests still pass in all three engines.
+    - Performance: a load with no `bind` and no chain does no more work than before plan 053 (no bound-source map and no extra await); F4's budget holds; focus continuity at 1,000 host elements stays under 0.5 ms (F8).
+    - Code Quality: additive and optional only; one register entry (`./host RenderArgs`, `widened`) plus an extended `IntentArgs` entry; no new module.
+    - Security: the chain stays the app's (law 4): it comes only from the host's arguments, never from `Served`, a widget or the browser. The merged record is checked as before (law 2).
+  - Approach:
+    - Skills to Use:
+      - `surgical-patch` — narrow fixes for each approved finding.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `plans/evidence/053-impact-analysis.md` (F1–F5); `src/store/load.ts` (`loadPlacements`, `answered`); `src/host/render.ts`, `src/host/intent.ts`, `src/host/session.ts`.
+    - Options Considered:
+      - F1: keep the chain in `Served` — rejected: `Served` is stored and handed back by the client's session, and the chain must come from the server each time.
+      - F5: add `chain` to `Store.load`'s request so a store answers overrides in the batch — rejected: it changes a custom store's contract for no correctness gain; `getOverrides` stays one call per placement, started beside the batch.
+    - Chosen Approach:
+      - Thread `chain` beside `scope`; let a chained request join the batch and choose the batch's package only when the merged widget is the stored one.
+    - API Notes and Examples:
+      ```ts
+      await renderPlacement({ ...host, placementId, catalogId, scope, chain: ["org:acme", "user:17"], viewer, context });
+      await handleIntent({ ...host, served, chain, origin, intent, viewer, context, authorize, dispatch });
+      ```
+    - Files to Create/Edit:
+      - `src/host/render.ts`, `src/host/intent.ts`, `src/host/session.ts`, `src/store/load.ts`, `src/dom/focus.ts`
+      - `src/__tests__/host-override-chain.test.ts` (new), `src/__tests__/placement-override.test.ts`
+      - `src/__tests__/conformance-dom-browser.test.ts`, `src/__tests__/fixtures/conformance-dom.ts`, `src/__tests__/fixtures/conformance-dom-client.ts`
+      - `bench/validator.bench.ts`
+      - `docs/spec.md` (§7.4 chained load, §7.7 "Override chain"), `docs/host.md`, `docs/security.md`, `docs/adopters-0.5.md`, `README.md`, `CHANGELOG.md`, `scripts/release/api/register-0.5.0.json`, `plans/evidence/049-acceptance-map.json`, `.agents/skills/liveframe-execution/references/architecture.md`
+  - Test Cases to Write:
+    - `render_placement_loads_through_the_override_chain`, `render_placements_takes_a_chain_per_request`, `handle_intent_renders_again_through_the_same_chain`, `session_render_and_intent_keep_the_chain`: each fails if its entry point drops `chain`.
+    - `chained_load_reads_through_one_store_load_and_reads_a_switched_widget_alone`: fails if a chained request leaves the batch, or if a switched widget takes the batch's package.
+    - `dom_suite_runs_the_slot_case_and_catches_a_renderer_that_ignores_fill`: fails if the `/dom` slot case is missing or passes a renderer that ignores `fill`.
+  - Notes (executed 2026-12-12):
+    - F1: `RenderArgs` and `IntentArgs` gain optional `chain`. `loadInputs` and `loadRequest` carry it, so `renderPlacement` and `renderPlacements` pass it to `loadPlacements`. `handleIntent` passes it to both of its loads (`applyState`, and `admit` before an action) through `chainOf`, and its re-render spreads `args`. `Session` keeps it in `Who` (`whoOf`), so a lost served-store write re-renders with the same chain. `host-override-chain.test.ts`: 4 tests.
+    - F5: `Records.rest(widget)` now also returns `library`. `answered` serves the batch's package and libraries only when `widget` is the stored placement's (`id` and `version`); otherwise it reads them from the store, keeping the batch's state. `loadPlacements` no longer takes chained requests out of the batch. The spec §7.4 sentence "Such a load reads separately…" is replaced.
+    - Also from the sweep: `check` skips `startBound` and `resolveBound` when the placement has no `bind`, so a plain load does no more work than at `74a2e2f`. F7's bisect found no regression to fix (see the impact analysis).
+    - F3: `conformance-dom-client.ts` serves `?slots=1` with `domSlotPageOptions` (the slot-layout catalog, proof capabilities, the agent-home manifest, the proof themes, and design systems with an empty `region.default.root.rest` recipe). `domSlotImplementations("ignore-fill")` is the mutant.
+    - F4: `slots.withUsPerNode` measured 1.355 µs/node (711 nodes, load 1.3).
+    - F2: as listed. The README's `/host` row now names `linked()`, so the 049 acceptance map cites the new wording.
+    - F8: `focusSnapshot` filters candidates with `owned` only when the scope root holds another surface's `[data-lf-ds]` element (a shadow-root surface's elements never reach `querySelectorAll`), and `owned` calls `getRootNode()` only when `parentElement` is null (`hostOf`). `focus.host1000.diffMs` went from 0.3–0.6 ms (3 runs) to 0.2–0.4 ms (4 runs) at load 1.5. `slot-fill-browser`, `dom-keys-browser` and `dom-overlay-browser` pass in Chromium, WebKit and Firefox, and so does the new `/dom` slot case.
+    - The portability scan parses `src/` as TSX, so a generic arrow (`<V>(…) =>`) reads as JSX. `chainOf` and `whoOf` are function declarations for that reason.
+    - `bun run check` (2,736 s, load 1.5–6): build, gen check, typecheck, lint and format pass; tests 3,225 pass, 6 skip, 3 fail. Two failures were this task's (the TSX scan and the acceptance-map citation), both fixed. The third, `mcp_capture_bound_defaults_and_configured_description`, hit its 5 s limit and passes alone in 1.5 s. After the fixes, `portability`, `acceptance-script`, the host tests and that MCP case pass (94 tests), and typecheck, lint and format are clean.
+
+- [x] Task 10: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/053-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists the validator, CSS switch, host load and mount bench rows before and after.
@@ -633,6 +683,12 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/053-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-12):
+    - The sweep is `plans/evidence/053-impact-analysis.md`: the twelve areas, the laws per addition with their rejection tests, the code-quality sweep, the bench rows before and after, and eight findings. §14 still excludes a layout shell, a storage backend and approval flows from the library (`docs/spec.md:2210-2211`).
+    - Dispositions (owner, 2026-12-12): F1–F4 executed as recommended; F5 executed (recommended backlog); F6 rerun now; F7 and F8 investigated now. F1–F5 and F8 landed in Task 9a. F6's quiet rerun passed all 28 stages. F7, the host A/B's `host_load_ms` verdict, did not reproduce in an isolated microbench or in a per-commit bisect, so it is closed with no change beyond Task 9a's no-`bind` shortcut. Nothing went to the backlog.
+    - Code quality: 31 register entries carry a plan 053 task, plus Task 9a's `./host RenderArgs`; `api-stability` and `migration-guide` pass. `git diff --diff-filter=MDR 74a2e2f HEAD -- conformance/` is empty (130 files added). A 0.4.1 store loads unchanged and `migrate` finds nothing to do.
+    - Benches: validator A/B against `74a2e2f`, `agent-home.compiledCpuMs` 1.006 [0.944, 1.038] (control 1.017), so no change. `slots.withUsPerNode` 1.316–1.355 µs/node against 1.5. Host A/B (a copy without the `classifyPackageChange` row the base lacks): see F7. A first full `bun run bench` at load 8–22 failed five stages, which all pass alone; a second at load 1.5–3 passed all 28.
+    - Verification (after Task 9a): `bun run check` (2,736 s) gave 3,225 pass, 6 skip and 3 fail, all three handled as Task 9a notes say, and the affected files then pass. `bun run demo:test` 157/157, `bun run guide:test` passed (4.5 s), and `bun run release:gate` passed. WebKit and Firefox runs of `slot-fill-browser`, `dom-keys-browser`, `dom-overlay-browser` and the `/dom` slot case pass. The whole `LIVEFRAME_BROWSER=webkit|firefox bun run test` sweep was not run; plan 056's release verification runs it.
 
 ## Verification (whole plan)
 
@@ -645,8 +701,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **The nested projection needs Baseline 2025.** `@scope` is outside the spec's Baseline 2024 floor, so `nested: true` is opt-in and the default output is byte-identical. A host that nests surfaces accepts the newer floor (spec §6.4).
+- **Overrides are read one `getOverrides` call per placement.** A chained page load reads placements, packages and state in one `Store.load`, but each placement's overrides in its own call, started beside the batch. Folding overrides into `Store.load` would change a custom store's contract for no correctness gain.
+- **The demo host has no live push.** A layout swap, a link or an upgrade shows on the next page load or intent answer; that is the demo's transport, not a library limit.
+- **The host A/B's `host_load_ms` verdict is unexplained.** It failed twice through `bench/ab.ts`, but neither an isolated microbench nor a per-commit bisect reproduced it (F7). Plan 056's hosted run rechecks it against `v0.4.1`.
+- **No whole-suite WebKit and Firefox run in this plan.** The browser files this plan added or changed pass in both engines; the full `LIVEFRAME_BROWSER` sweeps are left to plan 056's release verification.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **Plan 055 (LF-57):** `classifyPackageChange`, `diffPlacement` and `rebasePlacement` return plain JSON, ready for `diff` and `proposePlacement`. A proposal rendered for a customized viewer should pass `chain` through the host (Task 9a).
+- **Plan 056 (Release 0.5.0):** list `./conformance/override/*` and `conformance/corpus/{placement-override,package-change,placement-rebase}/` in the baseline coverage, recheck `host_load_ms` (F7) and the focus-continuity row (F8) in the hosted bench run, and run the full WebKit and Firefox suites.
+- No backlog entry: every finding was executed, rerun or closed in this plan.
