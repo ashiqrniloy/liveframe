@@ -7,8 +7,8 @@ import {
   streamLoopDocument,
   streamLoopValidator,
 } from "../src/__tests__/fixtures/stream-loop.ts";
-import { type Catalog, type UiTree, validatePatched } from "../src/index.ts";
-import { renderElements, streamElements } from "../src/sdk/index.ts";
+import { arr, type Catalog, compileValidator, obj, str, type UiTree, validatePatched } from "../src/index.ts";
+import { type BoundInputs, ephemeralManifest, renderElements, streamElements } from "../src/sdk/index.ts";
 import { createSurfaceCore } from "../src/surface/core.ts";
 import { budget, metric } from "./metrics.ts";
 
@@ -28,6 +28,11 @@ import { budget, metric } from "./metrics.ts";
 // not gated: each of its 4,002 updates still costs work that grows with the tree (the carried id index and id
 // set are copied, and the growing list's children are compared by identity), so its total grows with the square
 // of the document; plan 050 owns that cost. The 1,003-node rows show the growth.
+//
+// boundPerFrame (plan 054 Task 7): the same tree from a data-bound document, whose rows come from `data`
+// through one `$each` node, so the text is small and the rows are drawn when that node closes. It runs the
+// per-frame clock through the same loop with `bound` passed to `streamElements`, ends on the same tree, and is
+// gated at 4,003 nodes under the same 500 ms. Its bytes ratio is recorded only: the rows were never in the text.
 const CHUNK = 4;
 const FRAME_CHARS = 1_024;
 const BUDGET_MS = 500;
@@ -42,13 +47,59 @@ const RUNS = arg("--runs") ?? 5;
 const sizes = arg("--rows") ? [arg("--rows") as number] : [1_000, 4_000];
 
 const catalog = rawCatalog as unknown as Catalog;
-const validator = streamLoopValidator;
 const loop = await guideStreamLoop();
+
+const boundValidator = compileValidator({
+  catalog,
+  capabilities: {
+    format: "liveframe-capabilities/1",
+    sources: {
+      "session.rows": {
+        description: "The session's rows.",
+        params: obj({}),
+        result: arr(obj({ key: str({ maxLength: 16 }), text: str({ maxLength: 32 }) }), { maxItems: 10_000 }),
+      },
+    },
+    actions: {},
+  },
+  manifest: ephemeralManifest({
+    catalogId: catalog.catalogId,
+    actions: [],
+    sources: { rows: { source: "session.rows", params: {} } },
+  }),
+});
+/** `streamLoopDocument`'s tree, with its rows read from `data.rows`. */
+const boundDocument = {
+  kind: "stack",
+  props: { label: "Session" },
+  children: [
+    { kind: "text", key: "title", props: { text: "Agent session" } },
+    {
+      kind: "stack",
+      key: "rows",
+      props: {},
+      children: [
+        {
+          kind: "text",
+          $each: { in: { $path: "data.rows" }, as: "row", key: { $path: "row.key" } },
+          props: { text: { $path: "row.text" } },
+        },
+      ],
+    },
+  ],
+};
+const boundRows = (size: number): BoundInputs => ({
+  data: { rows: Array.from({ length: size }, (_, i) => ({ key: `r${i}`, text: `Row ${i}` })) },
+});
 
 type Run = { ms: number; cpuMs: number; clientMs: number; updates: number; bytes: number; final: UiTree };
 
 /** One stream of `chunks` through the guide's loop; `frameOf(chars)` is the frame the text read so far ends in. */
-async function run(chunks: readonly string[], frameOf: (chars: number) => number): Promise<Run> {
+async function run(chunks: readonly string[], frameOf: (chars: number) => number, bound?: BoundInputs): Promise<Run> {
+  const validator = bound ? boundValidator : streamLoopValidator;
+  const stream = bound
+    ? (options: Parameters<typeof streamElements>[0]) => streamElements({ ...options, bound })
+    : streamElements;
   const core = createSurfaceCore({ catalog, validator, onIntent: () => undefined });
   let client: UiTree | undefined;
   let clientMs = 0;
@@ -82,7 +133,7 @@ async function run(chunks: readonly string[], frameOf: (chars: number) => number
   const now = () => frameOf(chars) * 1_000;
   const cpu = process.cpuUsage();
   const start = performance.now();
-  await loop(validator, llm(), send, now, streamElements);
+  await loop(validator, llm(), send, now, stream);
   const ms = performance.now() - start;
   const used = process.cpuUsage(cpu);
   assert(client, "the loop must send the tree");
@@ -101,7 +152,7 @@ for (const size of sizes) {
   const nodes = size + 3;
   const text = JSON.stringify(streamLoopDocument(size));
   const chunks = chunksOf(text, CHUNK);
-  const whole = renderElements(JSON.parse(text), { validator, surfaceId: "chat-42", revision: 0 });
+  const whole = renderElements(JSON.parse(text), { validator: streamLoopValidator, surfaceId: "chat-42", revision: 0 });
   assert(whole.ok, "the document must render");
   for (const [name, frameOf] of rows) {
     await run(warm, frameOf);
@@ -129,4 +180,29 @@ for (const size of sizes) {
     budget(ms < BUDGET_MS, `streamE2e perFrame at ${nodes} nodes: ${ms.toFixed(1)} ms exceeds ${BUDGET_MS} ms`, "wall");
     budget(ratio < BYTES_BUDGET, `streamE2e perFrame bytes ${ratio.toFixed(2)}× exceed ${BYTES_BUDGET}×`, "count");
   }
+  const boundText = JSON.stringify(boundDocument);
+  const boundChunks = chunksOf(boundText, CHUNK);
+  const inputs = boundRows(size);
+  const perFrame = (chars: number) => Math.floor(chars / FRAME_CHARS);
+  await run(boundChunks, perFrame, boundRows(50));
+  const runs: Run[] = [];
+  for (let i = 0; i < RUNS; i++) runs.push(await run(boundChunks, perFrame, inputs));
+  for (const { final } of runs)
+    assert.deepEqual(final.root, whole.value.root, "the bound client must end on the same tree");
+  const ms = mid(runs.map((r) => r.ms));
+  const { updates } = runs[0] as Run;
+  const key = `streamE2e.${nodes}.boundPerFrame`;
+  metric(`${key}.ms`, ms);
+  metric(`${key}.cpuMs`, mid(runs.map((r) => r.cpuMs)));
+  metric(`${key}.clientMs`, mid(runs.map((r) => r.clientMs)));
+  metric(`${key}.updates`, updates);
+  console.log(
+    `streamE2e boundPerFrame, ${nodes} nodes (${boundText.length} chars): median of ${RUNS} ${ms.toFixed(1)} ms; ${updates} updates`,
+  );
+  if (nodes === GATED)
+    budget(
+      ms < BUDGET_MS,
+      `streamE2e boundPerFrame at ${nodes} nodes: ${ms.toFixed(1)} ms exceeds ${BUDGET_MS} ms`,
+      "wall",
+    );
 }

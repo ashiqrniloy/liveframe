@@ -1,6 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import {
+  arr,
   LiveframeFailure,
+  num,
   obj,
   sourceOutcome,
   str,
@@ -11,7 +13,14 @@ import {
 import { createAuthoring } from "@arnilo/liveframe/authoring";
 import type { PreviewBinding } from "@arnilo/liveframe/preview";
 import { inProcessRunner } from "@arnilo/liveframe/preview";
-import { generate, generateDefinitions, generateElementsSchema } from "@arnilo/liveframe/sdk/gen";
+import { ephemeralManifest } from "@arnilo/liveframe/sdk";
+import {
+  generate,
+  generateDefinitions,
+  generateDigest,
+  generateElementsSchema,
+  generateTemplateSchema,
+} from "@arnilo/liveframe/sdk/gen";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import * as sucrase from "sucrase";
@@ -310,6 +319,37 @@ test("generated_types_default_unchanged", async () => {
           },
         ],
       });
+  } finally {
+    await a.close();
+  }
+});
+
+test("generated_types_returns_the_bound_form", async () => {
+  const sales = arr(obj({ region: str({ maxLength: 32 }), total: num() }), { maxItems: 100 });
+  const capabilities = {
+    ...packageOptions.capabilities,
+    sources: { "sales.byRegion": { description: "Sales by region.", params: obj({}), result: sales } },
+  };
+  const manifest = ephemeralManifest({
+    catalogId: packageOptions.catalog.catalogId,
+    actions: [],
+    sources: { rows: { source: "sales.byRegion", params: {} } },
+  });
+  const a = createAuthoring({ ...options(), capabilities });
+  try {
+    const schema = value(await a.generatedTypes({ module: "templateSchema", manifest, bound: true }));
+    expect(schema.types).toBe(generateTemplateSchema(packageOptions.catalog, { capabilities, manifest, bound: true }));
+    expect(schema.note).toContain("bound.schema.json");
+    const digest = value(await a.generatedTypes({ module: "digest", manifest, bound: true }));
+    expect(digest.types).toBe(generateDigest(packageOptions.catalog, { capabilities, manifest, bound: true }));
+    expect(await a.generatedTypes({ module: "digest", bound: true })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer: "/manifest" }],
+    });
+    expect(await a.generatedTypes({ module: "types", manifest, bound: true })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer: "/bound" }],
+    });
   } finally {
     await a.close();
   }

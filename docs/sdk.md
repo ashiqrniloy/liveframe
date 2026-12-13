@@ -298,6 +298,27 @@ its status as for a widget. `state` defaults to the manifest's initial state.
 Freeze the document to compile it once when you render it again with new data.
 The library resolves nothing; plain element JSON still goes through `renderElements`.
 
+To draw a bound document while the agent writes it, pass the same inputs to
+`streamElements({ validator, surfaceId, bound: { data } })` and run the loop of
+[Draw agent JSON while it streams](#draw-agent-json-while-it-streams) unchanged. An
+element's shell draws once its own fields are in, with its expressions evaluated; a
+node carrying `$let`, `$if` or `$each` draws, expanded, when it closes, so a table's
+rows appear at once. `end()` returns what `renderBound` returns for the whole text.
+Resolve `data` once per stream; if it changes mid-stream, start a new stream.
+
+To tell the agent what it may read, generate the bound form: a JSON Schema whose top
+level is one node over your `data` paths, and a digest that adds the directives, each
+`data` path with its schema and the expression grammar. Neither holds a row:
+
+```sh
+bunx liveframe gen catalog.json --template-schema --bound --manifest ephemeral.manifest.json --capabilities capabilities.json --out bound.schema.json
+bunx liveframe gen catalog.json --digest --bound --manifest ephemeral.manifest.json --capabilities capabilities.json --out bound.digest.md
+```
+
+`generateTemplateSchema(catalog, { manifest, capabilities, bound: true })` and
+`generateDigest(catalog, { capabilities, manifest, bound: true })` return the same
+text; MCP `generated_types` takes `bound: true` with `manifest`.
+
 ### Describe the catalog to an agent
 
 An agent that is not on MCP needs the catalog's facts in its prompt. The digest is

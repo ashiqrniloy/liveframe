@@ -11,9 +11,6 @@ import type { UiNode, UiTree } from "../formats/tree.ts";
 import { isThenable, widgetThrown } from "../internal.ts";
 import { type Accepted, markSealed, recordAccepted } from "../validate/accepted.ts";
 import { isGated, MAX_TREE_EXPRESSION_NODES } from "../validate/bindings.ts";
-import { checkPayloads, type DragEntry, type DropEntry, dragEntry, dropEntry, payloadsHold } from "../validate/drag.ts";
-import { checkShortcuts, type ShortcutEntry, shortcutEntries, shortcutsHold } from "../validate/keys.ts";
-import { checkSlots, type SlotEntry, slotsHold } from "../validate/slots.ts";
 import {
   BIND_MEMBER_BYTES,
   BRACKET_BYTES,
@@ -38,7 +35,10 @@ import {
   propTarget,
   type ValidatorFacts,
 } from "../validate/compile.ts";
+import { checkPayloads, type DragEntry, type DropEntry, dragEntry, dropEntry, payloadsHold } from "../validate/drag.ts";
+import { checkShortcuts, type ShortcutEntry, shortcutEntries, shortcutsHold } from "../validate/keys.ts";
 import type { SchemaCheck, SchemaSink } from "../validate/schema.ts";
+import { checkSlots, type SlotEntry, slotsHold } from "../validate/slots.ts";
 import { encodeSegment, type JsonWalk, newTally, tallyKind, walkJson } from "../validate/structure.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
 import { type Element, isElement } from "./element.ts";
@@ -133,6 +133,20 @@ export function renderExpansion(
     ephemeral,
   );
   return rejected ? { ok: false, errors: rejected } : result;
+}
+
+/**
+ * Internal: the checked, frozen inputs `renderExpansion` hands `expand`, for a bound stream (spec §7.2),
+ * or undefined when the options or inputs fail its checks (the stream's end then reports them).
+ */
+export function checkedInputs(
+  inputs: Readonly<Record<string, unknown>>,
+  options: RenderOptions,
+): Readonly<Record<string, unknown>> | undefined {
+  const ctx = createContext(options, undefined, true);
+  if (!checkOptions(ctx, options)) return undefined;
+  const owned = checkInputs(ctx, inputs);
+  return ctx.errors.length ? undefined : owned;
 }
 
 /** A node a stream has opened: its own fields are checked, its children are still arriving. */

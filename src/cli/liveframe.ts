@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 import { LiveframeFailure } from "../errors.ts";
-import { validateCapabilities } from "../formats/capabilities.ts";
+import { type Capabilities, validateCapabilities } from "../formats/capabilities.ts";
 import { type Catalog, validateCatalog } from "../formats/catalog.ts";
-import { validateLocal, validateManifest } from "../formats/manifest.ts";
+import { type Manifest, validateLocal, validateManifest } from "../formats/manifest.ts";
 import { errorMessage } from "../internal.ts";
 import { checkPackages, type PackageCheck } from "../pack/check.ts";
 import { templateRunner } from "../preview/template.ts";
@@ -228,7 +228,7 @@ async function checkPackagesCommand(args: string[]): Promise<number> {
 }
 
 const genUsage =
-  "Usage: liveframe gen <catalog.json> --out <file> [--check] [--implementations | --elements-schema [--local <file>] [--capabilities <file>] | --template-schema [--manifest <file>] [--capabilities <file>] [--structured-subset] | --digest [--capabilities <file>] [--local <file>] [--budget <chars>]]";
+  "Usage: liveframe gen <catalog.json> --out <file> [--check] [--implementations | --elements-schema [--local <file>] [--capabilities <file>] | --template-schema [--manifest <file>] [--capabilities <file>] [--structured-subset] [--bound] | --digest [--capabilities <file>] [--local <file>] [--budget <chars>] [--bound --manifest <file>]]";
 
 const genBooleans = [
   "--check",
@@ -237,10 +237,12 @@ const genBooleans = [
   "--template-schema",
   "--structured-subset",
   "--digest",
+  "--bound",
 ];
 const genValued = ["--out", "--manifest", "--capabilities", "--local", "--budget"];
 
-function genFlags(flags: string[]) {
+/** The boolean flags given and the valued flags' values, each at most once. */
+function readGenFlags(flags: string[]) {
   const given = new Set<string>();
   const values = new Map<string, string>();
   for (let i = 0; i < flags.length; i++) {
@@ -251,6 +253,11 @@ function genFlags(flags: string[]) {
       values.set(flag, flags[++i] as string);
     else throw new Error(genUsage);
   }
+  return { given, values };
+}
+
+function genFlags(flags: string[]) {
+  const { given, values } = readGenFlags(flags);
   const implementations = given.has("--implementations");
   const elements = given.has("--elements-schema");
   const template = given.has("--template-schema");
@@ -259,7 +266,10 @@ function genFlags(flags: string[]) {
   const subset = given.has("--structured-subset");
   const manifest = values.get("--manifest");
   const capabilities = values.get("--capabilities");
-  if (!template && (subset || manifest)) throw new Error(genUsage);
+  const bound = given.has("--bound");
+  // `--bound` reads the ephemeral manifest's data, so it needs `--manifest` (and with it `--capabilities`).
+  if (bound && (!(template || digest) || !manifest)) throw new Error(genUsage);
+  if (!template && (subset || (manifest && !bound))) throw new Error(genUsage);
   if (!template && !digest && !elements && capabilities) throw new Error(genUsage);
   const local = values.get("--local");
   if (!elements && !digest && local) throw new Error(genUsage);
@@ -273,6 +283,7 @@ function genFlags(flags: string[]) {
     elements,
     template,
     digest,
+    bound,
     budget,
     subset,
     manifest,
@@ -281,32 +292,42 @@ function genFlags(flags: string[]) {
   };
 }
 
+type GenInputs = { readonly capabilities?: Capabilities; readonly manifest?: Manifest };
+
+/** The capabilities and manifest files `--template-schema` and `--digest --bound` narrow by, checked. */
+async function genInputs(
+  catalog: Catalog,
+  flags: { manifest: string | undefined; capabilities: string | undefined },
+): Promise<{ ok: true; value: GenInputs } | { ok: false; errors: readonly unknown[] }> {
+  if (!flags.capabilities) {
+    if (flags.manifest) throw new Error("--manifest needs --capabilities");
+    return { ok: true, value: {} };
+  }
+  const capabilities = validateCapabilities(await Bun.file(flags.capabilities).json());
+  if (!capabilities.ok) return capabilities;
+  if (!flags.manifest) return { ok: true, value: { capabilities: capabilities.value } };
+  // A manifest is checked against its capabilities, so naming one without the other cannot be validated.
+  const manifest = validateManifest(await Bun.file(flags.manifest).json(), {
+    catalog,
+    capabilities: capabilities.value,
+  });
+  if (!manifest.ok) return manifest;
+  return { ok: true, value: { capabilities: capabilities.value, manifest: manifest.value } };
+}
+
 /** `--template-schema`: the per-catalog template schema, narrowed by the optional manifest and capabilities. */
 async function templateSchema(
   catalog: Catalog,
-  flags: { subset: boolean; manifest: string | undefined; capabilities: string | undefined },
+  flags: { subset: boolean; bound: boolean; manifest: string | undefined; capabilities: string | undefined },
 ): Promise<{ ok: true; text: string } | { ok: false; errors: readonly unknown[] }> {
-  let capabilities: ReturnType<typeof validateCapabilities> | undefined;
-  if (flags.capabilities) {
-    capabilities = validateCapabilities(await Bun.file(flags.capabilities).json());
-    if (!capabilities.ok) return capabilities;
-  }
-  let manifest: ReturnType<typeof validateManifest> | undefined;
-  if (flags.manifest) {
-    // A manifest is checked against its capabilities, so naming one without the other cannot be validated.
-    if (!capabilities?.ok) throw new Error("--manifest needs --capabilities");
-    manifest = validateManifest(await Bun.file(flags.manifest).json(), {
-      catalog,
-      capabilities: capabilities.value,
-    });
-    if (!manifest.ok) return manifest;
-  }
+  const inputs = await genInputs(catalog, flags);
+  if (!inputs.ok) return inputs;
   return {
     ok: true,
     text: generateTemplateSchema(catalog, {
-      ...(manifest?.ok ? { manifest: manifest.value } : {}),
-      ...(capabilities?.ok ? { capabilities: capabilities.value } : {}),
+      ...inputs.value,
       structuredSubset: flags.subset,
+      ...(flags.bound ? { bound: true } : {}),
     }),
   };
 }
@@ -314,15 +335,22 @@ async function templateSchema(
 /** `--digest`: the agent-facing catalog description; over `--budget` it exits 1 and writes nothing. */
 async function digest(
   catalog: Catalog,
-  flags: { capabilities: string | undefined; local: string | undefined; budget: number | undefined },
+  flags: {
+    capabilities: string | undefined;
+    manifest: string | undefined;
+    bound: boolean;
+    local: string | undefined;
+    budget: number | undefined;
+  },
 ): Promise<GenOutput> {
-  const capabilities = flags.capabilities ? validateCapabilities(await Bun.file(flags.capabilities).json()) : undefined;
-  if (capabilities && !capabilities.ok) return capabilities;
+  const inputs = await genInputs(catalog, flags);
+  if (!inputs.ok) return inputs;
   const local = flags.local ? validateLocal(await Bun.file(flags.local).json()) : undefined;
   if (local && !local.ok) return local;
   try {
     const text = generateDigest(catalog, {
-      ...(capabilities ? { capabilities: capabilities.value } : {}),
+      ...inputs.value,
+      ...(flags.bound ? { bound: true } : {}),
       ...(local ? { local: local.value } : {}),
       ...(flags.budget === undefined ? {} : { budget: flags.budget }),
     });

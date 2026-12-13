@@ -1,9 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
-import { type ElementStream, renderElements, streamElements } from "@arnilo/liveframe/sdk";
+import { type ElementStream, renderBound, renderElements, streamElements } from "@arnilo/liveframe/sdk";
 import type { LiveframeError, Result } from "../errors.ts";
+import type { Capabilities } from "../formats/capabilities.ts";
 import type { UiTree } from "../formats/tree.ts";
 import { applyPatch, compileValidator, diffTrees, validatePatched } from "../index.ts";
 import { utf8Length } from "../internal.ts";
+import { arr, num, obj, str } from "../schema.ts";
 import { ephemeralManifest } from "../sdk/elements.ts";
 import * as renderModule from "../sdk/render.ts";
 import * as patchModule from "../validate/patch.ts";
@@ -730,4 +732,106 @@ test("stream_patch_removes_a_shell_the_child_rules_drop", () => {
       value: (taken[k] as Frame).tree,
     });
   expect(taken.at(-1)?.tree.root.children?.map((child) => child.id)).toEqual(["root/a", "root/b"]);
+});
+
+// Data-bound streams (spec §7.2; plan 054 Task 7).
+const sales = arr(obj({ region: str({ maxLength: 32 }), total: num() }), { maxItems: 100 });
+const boundCapabilities: Capabilities = {
+  format: "liveframe-capabilities/1",
+  sources: { "sales.byRegion": { description: "Sales by region.", params: obj({}), result: sales } },
+  actions: {},
+};
+const boundStream = {
+  validator: compileValidator({
+    catalog: catalogDocument,
+    capabilities: boundCapabilities,
+    manifest: ephemeralManifest({
+      catalogId: catalogDocument.catalogId,
+      actions: [],
+      state: { title: "Sales" },
+      sources: { rows: { source: "sales.byRegion", params: {} } },
+    }),
+  }),
+  surfaceId: "agent",
+};
+/** What the host's resolver answers as the viewer: values the document never holds. */
+const resolved = (viewer: string) => ({
+  rows: [
+    { region: `North for ${viewer}`, total: 3 },
+    { region: `South for ${viewer}`, total: 4 },
+  ],
+});
+const boundMenu = {
+  kind: "stack",
+  children: [
+    {
+      kind: "menu",
+      key: "m",
+      props: { label: { $path: "state.title" } },
+      children: [
+        {
+          kind: "menuItem",
+          $each: { in: { $path: "data.rows" }, as: "row", key: { $path: "row.region" } },
+          props: { label: { $path: "row.region" } },
+        },
+      ],
+    },
+    { kind: "text", key: "after", props: { text: "Done" } },
+  ],
+};
+
+function runBound(chunks: readonly string[], bound: object): Run {
+  const stream = streamElements({ ...boundStream, bound: bound as { data: unknown } });
+  const trees: UiTree[] = [];
+  for (const chunk of chunks) {
+    stream.push(chunk);
+    const taken = stream.take();
+    if (taken) trees.push(taken.tree);
+  }
+  return { trees, final: stream.end(), early: [] };
+}
+
+test("streamed_bound_table_draws_resolver_rows_before_end", () => {
+  const text = JSON.stringify(boundMenu);
+  expect(text).not.toContain("North");
+  const { trees, final } = runBound(pieces(text, 4), { data: resolved("ada") });
+  for (const tree of trees) expect(boundStream.validator.validateTree(tree).ok).toBe(true);
+  // A tree taken before the last sibling arrived already holds the resolver's rows under the shell.
+  const early = trees.find((tree) => tree.root.children?.[0]?.children?.length && tree.root.children.length === 1);
+  if (!early) throw new Error("Expected the rows drawn before the document ended");
+  const menu = early.root.children?.[0];
+  expect(menu?.props.label).toBe("Sales");
+  expect(menu?.children?.map((item) => item.props.label)).toEqual(["North for ada", "South for ada"]);
+  expect(final.ok && final.value.root.children?.map((child) => child.id)).toEqual(["root/m", "root/after"]);
+});
+
+test("bound_stream_end_equals_the_whole_text_render", () => {
+  const data = resolved("ada");
+  const docs: [unknown, object][] = [
+    [boundMenu, { data }],
+    [boundMenu, { data, state: { title: "Other" } }],
+    // A directive at the root, a node reading an undeclared source, data that fails its schema.
+    [{ kind: "text", $if: { $gt: [{ $len: { $path: "data.rows" } }, 1] }, props: { text: "Many" } }, { data }],
+    [{ kind: "stack", children: [{ kind: "text", props: { text: { $path: "data.orders" } } }] }, { data }],
+    [boundMenu, { data: { rows: [{ region: 7 }] } }],
+    // `$each` after `children` ends progressive drawing; a `$use` names no component.
+    [
+      {
+        kind: "stack",
+        children: [{ kind: "text", props: { text: { $path: "row.region" } } }],
+        $each: { in: { $path: "data.rows" }, as: "row", key: { $path: "row.region" } },
+      },
+      { data },
+    ],
+    [{ kind: "stack", children: [{ $use: "Row" }] }, { data }],
+  ];
+  for (const [doc, bound] of docs) {
+    const text = JSON.stringify(doc);
+    for (const size of [1, 4, 64, text.length]) {
+      const { trees, final } = runBound(pieces(text, size), bound);
+      for (const tree of trees) expect(boundStream.validator.validateTree(tree).ok).toBe(true);
+      const whole = renderBound(doc, bound as { data: unknown }, { ...boundStream, revision: trees.length + 1 });
+      expect(final, `${text} in ${size}`).toEqual(whole);
+    }
+  }
 });

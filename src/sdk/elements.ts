@@ -13,14 +13,15 @@ import type { Json, NodeRef, TreeIntent, UiTree } from "../formats/tree.ts";
 import { at } from "../internal.ts";
 import { arr, bool, type Infer, int, isRecord, type LanguageSchema, num, obj, str } from "../schema.ts";
 import { type Template, validateTemplateShape } from "../template/document.ts";
-import { renderTemplateAs, type TemplateRenderOptions } from "../template/render.ts";
+import { EXPR_LIMITS } from "../template/expr.ts";
+import { type ExpansionBudget, expandPart, renderTemplateAs, type TemplateRenderOptions } from "../template/render.ts";
 import { buildFacts } from "../validate/compile.ts";
 import { compileSchema } from "../validate/schema.ts";
 import type { Expr } from "./bindings.ts";
 import { Element } from "./element.ts";
 import { ELEMENT_KEYS, mergeSections, Reject, rejectFragmentFields, rejectUnknownFields } from "./element-node.ts";
 import { Fragment } from "./jsx-runtime.ts";
-import { type RenderOptions, renderPrepared } from "./render.ts";
+import { checkedInputs, type RenderOptions, renderPrepared } from "./render.ts";
 import type { WidgetInputs } from "./types.ts";
 
 /** JSON input for an ephemeral surface: an element tree with no ids, drawn from one catalog (spec §7.2). */
@@ -247,21 +248,67 @@ export type BoundInputs = { readonly data: unknown; readonly state?: unknown; re
 export function renderBound(input: unknown, inputs: BoundInputs, options: TemplateRenderOptions): Result<UiTree> {
   const template = checkBound(input);
   if (!template.ok) return template;
-  const state = inputs.state === undefined ? buildFacts(options.validator).initialState : inputs.state;
-  const rendered = renderTemplateAs(
-    template.value,
-    { params: {}, data: inputs.data, state, context: inputs.context ?? {} } as WidgetInputs,
-    options,
-    true,
-  );
+  const rendered = renderTemplateAs(template.value, boundInputs(inputs, options), options, true);
   return rendered.ok ? rendered : { ok: false, errors: rendered.errors.map(unwrap) };
+}
+
+/** The inputs `renderBound` renders with: `state` defaults to the manifest's initial state. */
+function boundInputs(inputs: BoundInputs, options: TemplateRenderOptions): WidgetInputs {
+  const state = inputs.state === undefined ? buildFacts(options.validator).initialState : inputs.state;
+  return { params: {}, data: inputs.data, state, context: inputs.context ?? {} } as WidgetInputs;
+}
+
+/**
+ * Internal: expands a bound document one node at a time for `streamElements` (spec §7.2). The node at
+ * `pointer` (a whole node, or a shell without `children`) becomes zero or more elements, whose source
+ * pointers go into `pointers`; undefined when it fails. Undefined in place of the expander when the
+ * inputs or the step limit fail `renderBound`'s checks, so nothing is drawn and `end()` reports them.
+ */
+export function boundExpander(
+  inputs: BoundInputs,
+  options: TemplateRenderOptions,
+):
+  | ((node: unknown, pointer: string, pointers: WeakMap<Element, string>) => readonly Element[] | undefined)
+  | undefined {
+  const { steps = EXPR_LIMITS.steps, ...limits } = options.limits ?? {};
+  if (!Number.isSafeInteger(steps) || steps < 1) return undefined;
+  const { limits: given, libraries: _, ...rest } = options;
+  const render: RenderOptions = given ? { ...rest, limits } : rest;
+  const owned = checkedInputs(boundInputs(inputs, options) as Readonly<Record<string, unknown>>, render);
+  if (!owned) return undefined;
+  const budget: ExpansionBudget = { steps, nodes: 0 };
+  return (node, pointer, pointers) => {
+    const template = checkBound(node);
+    if (!template.ok) return undefined;
+    const local = new WeakMap<Element, string>();
+    const expanded = expandPart(template.value, owned, options, budget, local);
+    if (!expanded.ok) return undefined;
+    rebase(expanded.value, local, pointers, pointer);
+    return expanded.value;
+  };
+}
+
+/** Moves template pointers (under `/root`) to where the node sits in the bound text. */
+function rebase(
+  elements: readonly unknown[],
+  local: WeakMap<Element, string>,
+  pointers: WeakMap<Element, string>,
+  base: string,
+): void {
+  for (const element of elements) {
+    if (!(element instanceof Element)) continue;
+    const pointer = local.get(element);
+    if (pointer !== undefined) pointers.set(element, base + pointer.slice(5));
+    const { children } = element.props;
+    if (Array.isArray(children)) rebase(children, local, pointers, base);
+  }
 }
 
 // A frozen document that passed keeps one frozen wrapper, so `renderTemplate` compiles it once per validator.
 const checked = new WeakMap<object, Template>();
 
-/** Wraps the node as a template with no components; checks the shape, and that it holds no `$use`. */
-function checkBound(input: unknown): Result<Template> {
+/** Internal: wraps the node as a template with no components; checks the shape, and that it holds no `$use`. */
+export function checkBound(input: unknown): Result<Template> {
   const frozen = typeof input === "object" && input !== null && Object.isFrozen(input);
   const known = frozen ? checked.get(input) : undefined;
   if (known) return { ok: true, value: known };

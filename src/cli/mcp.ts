@@ -160,7 +160,7 @@ function registerCatalogTools(sdk: Sdk, server: Server, authoring: Authoring): v
       outputSchema: sdk.fromJsonSchema(outputSchemas.generated_types),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "A generated catalog module, byte-identical to `liveframe gen` output: types (default), implementations, elementsSchema, templateSchema (a JSON Schema for template drafts, from this server's capabilities; pass `manifest` to enumerate the widget's own paths, state keys and actions) or digest (a Markdown description of the catalog and this server's capabilities for an agent that writes element JSON). With elementsSchema or digest, pass `local` to describe `when`, `bind` and local intents. The result's note names the file to save.",
+        "A generated catalog module, byte-identical to `liveframe gen` output: types (default), implementations, elementsSchema, templateSchema (a JSON Schema for template drafts, from this server's capabilities; pass `manifest` to enumerate the widget's own paths, state keys and actions) or digest (a Markdown description of the catalog and this server's capabilities for an agent that writes element JSON). With elementsSchema or digest, pass `local` to describe `when`, `bind` and local intents. With templateSchema or digest, pass `bound: true` and the ephemeral `manifest` for the data-bound surface form renderBound reads (its `data` paths, never a value). The result's note names the file to save.",
       inputSchema: sdk.fromJsonSchema<Parameters<Authoring["generatedTypes"]>[0]>({
         type: "object",
         properties: {
@@ -170,7 +170,12 @@ function registerCatalogTools(sdk: Sdk, server: Server, authoring: Authoring): v
           },
           manifest: {
             description:
-              'Optional, with module "templateSchema" only: a draft manifest. The schema then lists the `$path`s it can read and the state keys and actions it can use.',
+              'Optional, with module "templateSchema", or "digest" with `bound`: a draft manifest, or with `bound` the ephemeral manifest the host builds. The output then lists the `$path`s it can read and the state keys and actions it can use.',
+          },
+          bound: {
+            type: "boolean",
+            description:
+              'Optional, with module "templateSchema" or "digest" and a `manifest`: describe a data-bound surface (one node over `data`, no components) instead of a template or element JSON.',
           },
           local: {
             description:

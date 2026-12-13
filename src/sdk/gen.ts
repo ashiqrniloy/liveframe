@@ -9,6 +9,7 @@ import type { WidgetPackage } from "../formats/package.ts";
 import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
 import { handleForms, type LanguageSchema } from "../schema.ts";
 import { languageJsonSchema } from "../schema-json.ts";
+import { EXPR_LIMITS } from "../template/expr/types.ts";
 import { type UrlRule, urlExpected, urlPattern } from "../url.ts";
 import { MAX_BINDINGS, MAX_TREE_EXPRESSION_NODES, TREE_EXPRESSION, TREE_OPERATORS } from "../validate/bindings.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
@@ -750,6 +751,11 @@ export type TemplateSchemaOptions = {
   readonly structuredSubset?: boolean;
   /** Template libraries the widget may depend on: `$use` also lists each exported component as `<libraryId>/<Component>`. */
   readonly libraries?: readonly WidgetPackage[];
+  /**
+   * The data-bound surface form `renderBound` reads (spec §7.2): the top level is one node, with no
+   * `components`, no `$use` and no slot kind. Pass the ephemeral manifest so `$path` lists its `data`.
+   */
+  readonly bound?: boolean;
 };
 
 /** A `$use` name: a component of this template, or one a supplied template library exports (spec §7.3). */
@@ -882,14 +888,20 @@ function collectPaths(prefix: string, schema: LanguageSchema, depth: number, out
 const propertiesOf = (schema: Extract<LanguageSchema, { readonly type: "object" }>) =>
   Object.entries(schema.properties);
 
-/** The `$path`s a widget with this manifest can read, or undefined when there are too many to list. */
-function knownPaths(manifest: Manifest, capabilities: Capabilities | undefined): string[] | undefined {
-  const out = new Set<string>();
+/** The schema of each `data` alias the manifest declares, from its source's result in the capabilities. */
+function dataSchemas(manifest: Manifest, capabilities: Capabilities | undefined): Record<string, LanguageSchema> {
   const data: Record<string, LanguageSchema> = {};
   for (const [alias, declared] of Object.entries(manifest.sources)) {
     const result = capabilities?.sources[declared.source]?.result;
     if (result) data[alias] = result;
   }
+  return data;
+}
+
+/** The `$path`s a widget with this manifest can read, or undefined when there are too many to list. */
+function knownPaths(manifest: Manifest, capabilities: Capabilities | undefined): string[] | undefined {
+  const out = new Set<string>();
+  const data = dataSchemas(manifest, capabilities);
   const roots: Record<(typeof PATH_ROOTS)[number], LanguageSchema> = {
     params: manifest.params,
     state: manifest.state,
@@ -1177,7 +1189,7 @@ function structuredSubset(schema: unknown): unknown {
  * authority: this schema guides generation and cannot express scope, types or bounds.
  */
 export function generateTemplateSchema(catalog: Catalog, options: TemplateSchemaOptions = {}): string {
-  const { manifest, capabilities } = options;
+  const { manifest, capabilities, bound } = options;
   const operands = {
     ...operatorOperands(pathOperand(manifest ? knownPaths(manifest, capabilities) : undefined)),
     $len: {
@@ -1224,83 +1236,100 @@ export function generateTemplateSchema(catalog: Catalog, options: TemplateSchema
           ...directives,
         },
       },
-      {
-        type: "object",
-        description: "Expands a component in place; the component's params receive `with`.",
-        additionalProperties: false,
-        required: ["$use"],
-        properties: {
-          $use: componentUseName(options.libraries),
-          with: { type: "object", additionalProperties: expr },
-          key: expr,
-          ...directives,
-        },
-      },
-      ...iconEnums(catalog).map((definition) => templateKind(definition, styleRef)),
+      // A bound surface has no components to use.
+      ...(bound
+        ? []
+        : [
+            {
+              type: "object",
+              description: "Expands a component in place; the component's params receive `with`.",
+              additionalProperties: false,
+              required: ["$use"],
+              properties: {
+                $use: componentUseName(options.libraries),
+                with: { type: "object", additionalProperties: expr },
+                key: expr,
+                ...directives,
+              },
+            },
+          ]),
+      ...iconEnums(bound ? ephemeralKinds(catalog) : catalog).map((definition) => templateKind(definition, styleRef)),
     ],
   };
-  const document = {
-    $schema: "https://json-schema.org/draft/2020-12/schema",
-    $id: "urn:liveframe:template-schema:1",
-    title: `Liveframe template for ${catalog.catalogId}`,
-    type: "object",
-    additionalProperties: false,
-    required: ["format", "root"],
-    properties: {
-      format: { const: "liveframe-template/1" },
-      components: { type: "object", additionalProperties: ref("component") },
-      root: ref("node"),
+  const components = {
+    component: {
+      type: "object",
+      additionalProperties: false,
+      required: ["params", "root"],
+      properties: { params: ref("paramsSchema"), root: ref("node") },
     },
-    $defs: {
-      json: intents.json,
-      expr: {
-        anyOf: [
-          { type: "string" },
-          { type: "number" },
-          { type: "boolean" },
-          { type: "null" },
-          { type: "array", items: expr },
-          ref("operator"),
-          // An object constructor: no `$` key, so a misspelt operator is not one.
-          { type: "object", propertyNames: { pattern: "^[^$]" }, additionalProperties: expr },
-        ],
-      },
-      operator,
-      nodeRef: {
-        type: "object",
-        additionalProperties: false,
-        required: ["$ref"],
-        properties: { $ref: { type: "string", maxLength: 128 } },
-      },
-      let: {
-        type: "array",
-        minItems: 1,
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["as", "value"],
-          properties: { as: bindingName, value: expr },
-        },
-      },
-      each: {
-        type: "object",
-        additionalProperties: false,
-        required: ["in", "as", "key"],
-        properties: { in: expr, as: bindingName, index: bindingName, key: expr },
-      },
-      intent: templateIntent(manifest, capabilities),
-      component: {
-        type: "object",
-        additionalProperties: false,
-        required: ["params", "root"],
-        properties: { params: ref("paramsSchema"), root: ref("node") },
-      },
-      paramsSchema,
-      schemaNode,
-      ...sharedStyles,
-      node,
-    },
+    paramsSchema,
+    schemaNode,
   };
+  const defs = {
+    json: intents.json,
+    expr: {
+      anyOf: [
+        { type: "string" },
+        { type: "number" },
+        { type: "boolean" },
+        { type: "null" },
+        { type: "array", items: expr },
+        ref("operator"),
+        // An object constructor: no `$` key, so a misspelt operator is not one.
+        { type: "object", propertyNames: { pattern: "^[^$]" }, additionalProperties: expr },
+      ],
+    },
+    operator,
+    nodeRef: {
+      type: "object",
+      additionalProperties: false,
+      required: ["$ref"],
+      properties: { $ref: { type: "string", maxLength: 128 } },
+    },
+    let: {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["as", "value"],
+        properties: { as: bindingName, value: expr },
+      },
+    },
+    each: {
+      type: "object",
+      additionalProperties: false,
+      required: ["in", "as", "key"],
+      properties: { in: expr, as: bindingName, index: bindingName, key: expr },
+    },
+    intent: templateIntent(manifest, capabilities),
+    ...(bound ? {} : components),
+    ...sharedStyles,
+    node,
+  };
+  const document = bound
+    ? {
+        $schema: "https://json-schema.org/draft/2020-12/schema",
+        $id: "urn:liveframe:bound-schema:1",
+        title: `Liveframe data-bound surface for ${catalog.catalogId}`,
+        $ref: "#/$defs/node",
+        $defs: defs,
+      }
+    : {
+        $schema: "https://json-schema.org/draft/2020-12/schema",
+        $id: "urn:liveframe:template-schema:1",
+        title: `Liveframe template for ${catalog.catalogId}`,
+        type: "object",
+        additionalProperties: false,
+        required: ["format", "root"],
+        properties: {
+          format: { const: "liveframe-template/1" },
+          components: { type: "object", additionalProperties: ref("component") },
+          root: ref("node"),
+        },
+        $defs: defs,
+      };
   return `${JSON.stringify(options.structuredSubset ? structuredSubset(document) : document, null, 2)}\n`;
 }
 
@@ -1312,6 +1341,10 @@ export type DigestOptions = {
   readonly local?: ObjectSchema;
   /** The largest digest, in characters (string length). A longer one throws `LiveframeFailure`; it is never cut. */
   readonly budget?: number;
+  /** The ephemeral manifest whose `data` and `state` a bound surface reads; required with `bound`. */
+  readonly manifest?: Manifest;
+  /** Describe the data-bound surface form `renderBound` reads (spec §7.2): its `data` paths and expressions. */
+  readonly bound?: boolean;
 };
 
 function sortedEntries<T>(record: Readonly<Record<string, T>>): [string, T][] {
@@ -1590,6 +1623,11 @@ function operandText(name: string, operand: Record<string, unknown>): string {
   if (name === "$path") return "path";
   if (name === "$lit") return "json";
   if (operand.type === "null") return "null";
+  if (operand.type === "object") {
+    const required = operand.required as readonly string[];
+    const members = Object.keys(operand.properties as object).map((key) => (required.includes(key) ? key : `${key}?`));
+    return `{${members.join(", ")}}`;
+  }
   if (operand.type !== "array") return "x";
   const min = operand.minItems as number;
   const max = operand.maxItems as number | undefined;
@@ -1627,6 +1665,44 @@ function digestExpressions(local: ObjectSchema): string[] {
     "- shown: integer ≥0, how many of the element's siblings that carry `when` are drawn (an element that reads `shown` is not counted)",
     "",
     `Limits: ${TREE_EXPRESSION.depth} levels and ${TREE_EXPRESSION.nodes} nodes per expression, ${MAX_BINDINGS} \`bind\` entries per element, ${MAX_TREE_EXPRESSION_NODES} expression nodes per surface.`,
+    "",
+  ];
+}
+
+/** The bound form: directives, the paths it reads with their schemas, and the template expression grammar. */
+function digestBound(manifest: Manifest, capabilities: Capabilities | undefined): string[] {
+  const groups = new Map<string, string[]>();
+  for (const [name, operand] of Object.entries(operatorOperands({}))) {
+    const text = operandText(name, operand as Record<string, unknown>);
+    groups.set(text, [...(groups.get(text) ?? []), name]);
+  }
+  const data = sortedEntries(dataSchemas(manifest, capabilities)).map(
+    ([alias, schema]) => `- data.${alias}: ${digestType(schema)}`,
+  );
+  return [
+    "## Bound data",
+    "",
+    "The host resolves the data below as the viewer and renders the document over it. Write expressions that read",
+    "it; never copy its values into what you write. A prop value, a `key` and an intent's `value` or `args` may be an",
+    "expression. An element may also carry:",
+    "",
+    '- `"$let": [{"as", "value"}, …]`: names for the element and its children, in order.',
+    '- `"$if": <boolean expression>`: the element is emitted only when true.',
+    '- `"$each": {"in", "as", "index"?, "key"}`: one element per item of an array; `key` is required.',
+    "",
+    "Write these before `children`. An element that carries one is drawn whole once it is complete.",
+    "",
+    "An expression is a JSON literal, an array or object of expressions, or an object with one operator key:",
+    "",
+    ...[...groups].map(([text, names]) => `- ${names.join(", ")}: ${text}`),
+    "",
+    "`$path` reads:",
+    "",
+    ...data,
+    ...digestProps(manifest.state).map((entry) => `- state.${entry.replace("?:", ":")}`),
+    "- a name bound by `$let`, `$each` or an operator that binds one (`row.region`)",
+    "",
+    `Limits: ${EXPR_LIMITS.steps} evaluation steps per surface (the host may set fewer).`,
     "",
   ];
 }
@@ -1711,7 +1787,8 @@ const digestIconsShort = 16;
  * shrinks to its count and first names before the budget fails.
  */
 export function generateDigest(catalog: Catalog, options: DigestOptions = {}): string {
-  const { capabilities, local, budget } = options;
+  const { capabilities, local, budget, manifest, bound } = options;
+  if (bound && !manifest) throw new TypeError("Expected the ephemeral manifest with bound");
   const kinds = ephemeralKinds(catalog);
   const build = (icons: number) =>
     [
@@ -1726,6 +1803,7 @@ export function generateDigest(catalog: Catalog, options: DigestOptions = {}): s
       "",
       ...digestWriting(kinds, local, capabilities?.navigation),
       ...(local ? digestExpressions(local) : []),
+      ...(bound && manifest ? digestBound(manifest, capabilities) : []),
       ...digestStyle(kinds),
       ...digestIcons(kinds.vocabulary.icons, icons),
       "## Kinds",

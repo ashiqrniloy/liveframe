@@ -2,7 +2,7 @@ import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts
 import { type Capabilities, isRecord } from "../formats/capabilities.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
 import { validateJson } from "../formats/json.ts";
-import { validateLocal, validateManifest, validateManifestShape } from "../formats/manifest.ts";
+import { type Manifest, validateLocal, validateManifest, validateManifestShape } from "../formats/manifest.ts";
 import { type Scenario, validateScenario, type WidgetPackage } from "../formats/package.ts";
 import type { ActionStatus, Json, UiTree } from "../formats/tree.ts";
 import { errorMessage, pointerSegment, queue, utf8Length } from "../internal.ts";
@@ -29,10 +29,10 @@ import {
   generateTemplateSchema,
 } from "../sdk/gen.ts";
 import type { RenderLimits } from "../sdk/render.ts";
+import { hostListProblem } from "../url.ts";
 import { complete } from "../validate/complete.ts";
 import { findNode } from "../validate/patch.ts";
 import { type JsonWalk, walkJson } from "../validate/structure.ts";
-import { hostListProblem } from "../url.ts";
 import { checkAll, type ScenarioStatus } from "./checks.ts";
 import { boundedDirectoryDraft, MAX_DRAFT_BYTES } from "./draft-limits.ts";
 
@@ -283,16 +283,43 @@ function elementsSchemaModule(
 }
 
 /** `generated_types` `digest`: the catalog and this server's capabilities, described for an agent (spec §7.2). */
+/**
+ * The manifest `generated_types` narrows by: a draft manifest for `templateSchema`, or with `bound` the
+ * ephemeral manifest whose data the surface reads (`templateSchema` or `digest`). Other modules ignore it.
+ */
+function generatedManifest(
+  catalog: Catalog,
+  capabilities: Capabilities,
+  module: string,
+  manifest: unknown,
+  bound: unknown,
+): Result<Manifest | undefined> {
+  if (bound !== undefined && (typeof bound !== "boolean" || (module !== "templateSchema" && module !== "digest")))
+    return { ok: false, errors: [at("/bound", "Expected bound only with templateSchema or digest", "true")] };
+  if (bound && manifest === undefined)
+    return { ok: false, errors: [at("/manifest", "Expected the ephemeral manifest with bound")] };
+  if (manifest === undefined || (module !== "templateSchema" && bound !== true)) return success(undefined);
+  const checked = validateManifest(manifest, { catalog, capabilities });
+  return checked.ok ? checked : { ok: false, errors: rooted("/manifest", checked.errors) };
+}
+
 function digestModule(
   catalog: Catalog,
   capabilities: Capabilities,
   local: unknown,
+  bound: Manifest | undefined,
 ): Result<{ note: string; types: string }> {
   const checked = local === undefined ? undefined : validateLocal(local);
   if (checked && !checked.ok) return checked;
   return success({
-    note: "Save this as catalog.digest.md and give it to an agent that writes element JSON.",
-    types: generateDigest(catalog, { capabilities, ...(checked ? { local: checked.value } : {}) }),
+    note: bound
+      ? "Save this as bound.digest.md and give it to an agent that writes data-bound surfaces."
+      : "Save this as catalog.digest.md and give it to an agent that writes element JSON.",
+    types: generateDigest(catalog, {
+      capabilities,
+      ...(checked ? { local: checked.value } : {}),
+      ...(bound ? { manifest: bound, bound: true } : {}),
+    }),
   });
 }
 
@@ -615,27 +642,33 @@ export function createAuthoring(options: AuthoringOptions) {
       module = "types",
       manifest,
       local,
+      bound,
     }: {
       module?: "types" | "implementations" | "elementsSchema" | "templateSchema" | "digest";
       manifest?: unknown;
       local?: unknown;
+      bound?: boolean;
     } = {}) {
-      if (module === "templateSchema") {
-        // A draft manifest narrows the schema to the widget's own paths, state keys and actions.
-        const checked = manifest === undefined ? undefined : validateManifest(manifest, { catalog, capabilities });
-        if (checked && !checked.ok) return { ok: false as const, errors: rooted("/manifest", checked.errors) };
+      const checked = generatedManifest(catalog, capabilities, module, manifest, bound);
+      if (!checked.ok) return checked;
+      if (module === "templateSchema")
         return success({
-          note: "Save this as template.schema.json to validate agent-authored templates.",
-          types: generateTemplateSchema(catalog, { capabilities, ...(checked ? { manifest: checked.value } : {}) }),
+          note: bound
+            ? "Save this as bound.schema.json to validate agent-authored data-bound surfaces."
+            : "Save this as template.schema.json to validate agent-authored templates.",
+          types: generateTemplateSchema(catalog, {
+            capabilities,
+            ...(checked.value ? { manifest: checked.value } : {}),
+            ...(bound ? { bound } : {}),
+          }),
         });
-      }
       if (module === "implementations")
         return success({
           note: 'Save this as ui.definitions.gen.ts and import from "./ui.definitions.gen".',
           types: generateDefinitions(catalog),
         });
       if (module === "elementsSchema") return elementsSchemaModule(catalog, capabilities, local);
-      if (module === "digest") return digestModule(catalog, capabilities, local);
+      if (module === "digest") return digestModule(catalog, capabilities, local, checked.value);
       if (module !== "types")
         return {
           ok: false as const,

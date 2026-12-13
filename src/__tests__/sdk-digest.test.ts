@@ -3,15 +3,16 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ephemeralManifest, renderElements } from "@arnilo/liveframe/sdk";
+import { ephemeralManifest, renderBound, renderElements } from "@arnilo/liveframe/sdk";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import starterCatalogJson from "../../packages/starter/src/catalog.json" with { type: "json" };
+import type { Result } from "../errors.ts";
 import { LiveframeFailure } from "../errors.ts";
 import { validateCapabilities } from "../formats/capabilities.ts";
 import { type Catalog, validateCatalog } from "../formats/catalog.ts";
 import { compileValidator } from "../index.ts";
-import type { Result } from "../errors.ts";
-import { bool, obj, str } from "../schema.ts";
-import { generateDigest } from "../sdk/gen.ts";
+import { arr, bool, num, obj, str } from "../schema.ts";
+import { generateDigest, generateTemplateSchema } from "../sdk/gen.ts";
 import catalogJson from "./fixtures/proof/catalog.json" with { type: "json" };
 import capabilitiesJson from "./fixtures/widgets/capabilities.json" with { type: "json" };
 
@@ -182,6 +183,112 @@ test("gen_check_detects_a_stale_digest", async () => {
     expect(over.stderr.toString()).toContain("at most 100 characters");
     expect(gen("--budget", "lots").exitCode).toBe(2);
     expect(gen("--manifest", out).exitCode).toBe(2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// The bound form's generators (spec §7.2, §13; plan 054 Task 7).
+const boundCapabilities = valid(
+  validateCapabilities({
+    format: "liveframe-capabilities/1",
+    sources: {
+      "sales.byRegion": {
+        description: "Sales by region.",
+        params: obj({}),
+        result: arr(obj({ region: str({ maxLength: 32 }), total: num() }), { maxItems: 100 }),
+      },
+    },
+    actions: {},
+  }),
+);
+const boundManifest = ephemeralManifest({
+  catalogId: catalog.catalogId,
+  actions: [],
+  state: { title: "Sales" },
+  sources: { rows: { source: "sales.byRegion", params: {} } },
+});
+const boundTable = {
+  kind: "stack",
+  children: [
+    { kind: "heading", key: "title", props: { text: { $path: "state.title" }, level: 2 } },
+    {
+      kind: "text",
+      $each: { in: { $path: "data.rows" }, as: "row", key: { $path: "row.region" } },
+      props: { text: { $path: "row.region" } },
+    },
+  ],
+};
+
+test("generators_emit_the_bound_form_and_no_row_values", () => {
+  const rows = [{ region: "Northmarch", total: 918273 }];
+  const rendered = renderBound(
+    boundTable,
+    { data: { rows } },
+    {
+      validator: compileValidator({ catalog, capabilities: boundCapabilities, manifest: boundManifest }),
+      surfaceId: "agent",
+      revision: 0,
+    },
+  );
+  expect(rendered.ok && rendered.value.root.children?.[1]?.props.text).toBe("Northmarch");
+  const options = { manifest: boundManifest, capabilities: boundCapabilities, bound: true };
+  const schema = generateTemplateSchema(catalog, options);
+  const digest = generateDigest(catalog, options);
+  for (const text of [schema, digest]) {
+    expect(text).not.toContain("Northmarch");
+    expect(text).not.toContain("918273");
+  }
+  // The schema's top level is one node over `data`: no template wrapper, no components, no `$use`.
+  const parsed = JSON.parse(schema);
+  expect(parsed.$ref).toBe("#/$defs/node");
+  expect(parsed.$defs.component).toBeUndefined();
+  expect(JSON.stringify(parsed.$defs.node)).not.toContain('"$use"');
+  expect(
+    parsed.$defs.operator.anyOf.find((entry: { required: string[] }) => entry.required[0] === "$path").properties.$path
+      .anyOf[0].enum,
+  ).toEqual(expect.arrayContaining(["data.rows", "state.title"]));
+  const validate = new Ajv2020({ strict: false }).compile(parsed);
+  expect(validate(boundTable)).toBe(true);
+  expect(validate({ format: "liveframe-template/1", root: boundTable })).toBe(false);
+  expect(validate({ kind: "stack", children: [{ $use: "Row" }] })).toBe(false);
+  expect(validate({ kind: "text", props: { text: { $path: "data.orders" } } })).toBe(false);
+  // The digest lists the data paths with their schemas and the template expression grammar.
+  const bound = section(digest, "## Bound data");
+  expect(bound).toContain("- data.rows: {region: string≤32; total: number}[≤100]");
+  expect(bound).toContain("- state.title: string");
+  expect(bound).toContain("$each");
+  expect(bound).toContain("- $filter, $findIndex: {in, as, index?, where}");
+  expect(generateDigest(catalog, { capabilities: boundCapabilities })).not.toContain("## Bound data");
+  expect(() => generateDigest(catalog, { bound: true })).toThrow(TypeError);
+});
+
+test("bound_schema_fixtures_do_not_drift", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "liveframe-bound-"));
+  const sources = [
+    "--manifest",
+    "conformance/corpus/common/bound-manifest.json",
+    "--capabilities",
+    "conformance/corpus/common/bound-capabilities.json",
+  ];
+  const gen = (...flags: string[]) =>
+    Bun.spawnSync(["bun", "src/cli/liveframe.ts", "gen", "src/__tests__/fixtures/proof/catalog.json", ...flags]);
+  try {
+    for (const [mode, fixture] of [
+      ["--template-schema", "bound.schema.json"],
+      ["--digest", "bound.digest.md"],
+    ] as const) {
+      const checked = `src/__tests__/fixtures/widgets/${fixture}`;
+      expect(gen(mode, "--bound", ...sources, "--out", checked, "--check").exitCode).toBe(0);
+      const out = join(dir, fixture);
+      await Bun.write(out, (await Bun.file(checked).text()).replace("data.rows", "data.row"));
+      const stale = gen(mode, "--bound", ...sources, "--out", out, "--check");
+      expect(stale.exitCode).toBe(1);
+      expect(stale.stderr.toString()).toContain("Generated output drift");
+      // `--bound` reads the manifest's data, so it needs one.
+      expect(gen(mode, "--bound", "--out", out).exitCode).toBe(2);
+    }
+    expect(gen("--elements-schema", "--bound", ...sources, "--out", join(dir, "e.json")).exitCode).toBe(2);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

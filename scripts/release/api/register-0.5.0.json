@@ -1934,9 +1934,9 @@
     "subpath": "./sdk/gen",
     "name": "TemplateSchemaOptions",
     "change": "widened",
-    "reason": "Adds optional `libraries`: `generateTemplateSchema` then lists each component a supplied template library exports as a `$use` name `<libraryId>/<Component>` (LF-53).",
+    "reason": "Adds optional `libraries`: `generateTemplateSchema` then lists each component a supplied template library exports as a `$use` name `<libraryId>/<Component>` (LF-53). Adds optional `bound`: with the ephemeral manifest, the schema's top level is one data-bound node with no `components`, no `$use` and no slot kind, its `$path` listing the manifest's `data` paths (LF-54).",
     "hostAction": "None.",
-    "task": "054 T5"
+    "task": "054 T5, 054 T7"
   },
   {
     "subpath": "./template",
@@ -1978,5 +1978,29 @@
     "reason": "The inputs of `renderBound`: `data` as the host resolved it, optional `state` (default the manifest's `initialState`) and `context` (LF-54).",
     "hostAction": "None.",
     "task": "054 T6"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "StreamElementsOptions",
+    "change": "widened",
+    "reason": "Adds optional `bound: BoundInputs`: the stream reads a data-bound document as `renderBound` does, drawing open shells with their expressions evaluated and each `$let`, `$if` or `$each` node expanded when it closes, and `end()` returns what `renderBound` returns for the whole text. `limits` is `TemplateLimits`, whose `steps` bounds a bound document's expressions (LF-54).",
+    "hostAction": "None.",
+    "task": "054 T7"
+  },
+  {
+    "subpath": "./sdk/gen",
+    "name": "DigestOptions",
+    "change": "widened",
+    "reason": "Adds optional `manifest` and `bound`: with both, the digest adds a \"Bound data\" section with the directives, each `data` path with its schema, the `state` paths and the template expression grammar; `bound` without a manifest throws `TypeError` (LF-54).",
+    "hostAction": "None.",
+    "task": "054 T7"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "createAuthoring",
+    "change": "widened",
+    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54).",
+    "hostAction": "None.",
+    "task": "054 T7"
   }
 ]

@@ -550,6 +550,40 @@ function compile(
   return compiled;
 }
 
+/** @internal The steps left and the template nodes emitted, shared by the expansions of one bound stream. */
+export type ExpansionBudget = { steps: number; nodes: number };
+
+/** Runs the compiled root over the inputs, spending from `budget`; the elements and the run's errors. */
+function emitRoot(
+  compiled: Compiled,
+  owned: Readonly<Record<string, unknown>>,
+  budget: ExpansionBudget,
+  maxNodes: number,
+  pointers: WeakMap<Element, string>,
+  maxErrors: number,
+): { readonly run: Run; readonly out: Element[] } {
+  const run: Run = {
+    pointers,
+    errors: [],
+    maxErrors,
+    maxNodes,
+    nodes: budget.nodes,
+    path: [],
+    stopped: false,
+    bounded: false,
+  };
+  const frame: Frame = { slots: new Array<unknown>(compiled.size), steps: budget.steps };
+  ROOTS.forEach((name, slot) => {
+    frame.slots[slot] = owned[name];
+  });
+  const out: Element[] = [];
+  compiled.root(run, frame, out);
+  budget.steps = frame.steps;
+  budget.nodes = run.nodes;
+  if (run.bounded) addBoundMarker(run.errors, run.errors.at(-1)?.nodeId ?? "root");
+  return { run, out };
+}
+
 function expand(
   compiled: Compiled,
   owned: Readonly<Record<string, unknown>>,
@@ -558,13 +592,7 @@ function expand(
   pointers: WeakMap<Element, string>,
   maxErrors: number,
 ): Element | readonly LiveframeError[] {
-  const run: Run = { pointers, errors: [], maxErrors, maxNodes, nodes: 0, path: [], stopped: false, bounded: false };
-  const frame: Frame = { slots: new Array<unknown>(compiled.size), steps };
-  ROOTS.forEach((name, slot) => {
-    frame.slots[slot] = owned[name];
-  });
-  const out: Element[] = [];
-  compiled.root(run, frame, out);
+  const { run, out } = emitRoot(compiled, owned, { steps, nodes: 0 }, maxNodes, pointers, maxErrors);
   if (!run.errors.length && out.length !== 1)
     report(run, {
       kind: "invalid-children",
@@ -572,11 +600,27 @@ function expand(
       expected: "exactly one root element",
       message: "Expected exactly one root element",
     });
-  if (run.errors.length) {
-    if (run.bounded) addBoundMarker(run.errors, run.errors.at(-1)?.nodeId ?? "root");
-    return run.errors;
-  }
-  return out[0] as Element;
+  return run.errors.length ? run.errors : (out[0] as Element);
+}
+
+/**
+ * @internal One node of a bound document for `streamElements` (spec §7.2): `template.root` expanded in
+ * the root scope over inputs `renderExpansion` already checked, into zero or more elements. The steps
+ * and nodes come from `budget`, so the nodes of one stream stop where one render of them would.
+ */
+export function expandPart(
+  template: Template,
+  owned: Readonly<Record<string, unknown>>,
+  options: TemplateRenderOptions,
+  budget: ExpansionBudget,
+  pointers: WeakMap<Element, string>,
+): Result<readonly Element[]> {
+  const compiled = compile(template, options.validator, undefined);
+  if (!compiled.ok) return compiled;
+  const maxNodes = options.limits?.nodes ?? DEFAULT_LIMITS.nodes;
+  const maxErrors = options.maxErrors ?? DEFAULT_MAX_ERRORS;
+  const { run, out } = emitRoot(compiled.value, owned, budget, maxNodes, pointers, maxErrors);
+  return run.errors.length ? { ok: false, errors: run.errors } : { ok: true, value: out };
 }
 
 /**

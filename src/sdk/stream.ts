@@ -4,21 +4,37 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import type { UiNode, UiTree } from "../formats/tree.ts";
 import type { PatchOp, TreePatch } from "../formats/tree-patch.ts";
+import type { TemplateLimits } from "../template/render.ts";
 import type { CompiledValidator } from "../validate/compile.ts";
 import { diffTrees, ownChanged } from "../validate/patch.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
 import type { Element } from "./element.ts";
 import { Reject } from "./element-node.ts";
-import { convertElement, convertShell, renderElements } from "./elements.ts";
-import { type RenderLimits, type ShellTotals, type StreamBuild, type StreamNode, streamBuild } from "./render.ts";
+import {
+  type BoundInputs,
+  boundExpander,
+  checkBound,
+  convertElement,
+  convertShell,
+  renderBound,
+  renderElements,
+} from "./elements.ts";
+import { type Placed, type ShellTotals, type StreamBuild, type StreamNode, streamBuild } from "./render.ts";
 
 export type StreamElementsOptions = {
   readonly validator: CompiledValidator;
   readonly surfaceId: string;
   /** The revision before the first tree: trees are numbered `revision + 1`, `revision + 2`, … (default 0). */
   readonly revision?: number;
-  readonly limits?: RenderLimits;
+  /** `steps` bounds a bound document's expressions, as in `renderBound`; element JSON has none. */
+  readonly limits?: TemplateLimits;
   readonly maxErrors?: number;
+  /**
+   * Reads a data-bound document (spec §7.2) with these inputs, as `renderBound` does: open element
+   * shells draw with their expressions evaluated, and a `$let`, `$if` or `$each` node draws, expanded,
+   * when it closes. `data` is resolved once per stream: restart the stream when it changes.
+   */
+  readonly bound?: BoundInputs;
 };
 
 export type ElementStream = {
@@ -36,7 +52,7 @@ export type ElementStream = {
    * first take has none, and so does a take whose patch cannot be built (send the tree then).
    */
   take(): { readonly tree: UiTree; readonly patch?: TreePatch } | undefined;
-  /** Ends the document: the result `renderElements` gives the whole text. */
+  /** Ends the document: the result `renderElements` (or `renderBound`, with `bound`) gives the whole text. */
   end(): Result<UiTree>;
 };
 
@@ -55,6 +71,8 @@ const ELEMENT_DEPTH = 128;
 const CONTAINER_DEPTH = 1024;
 /** The reader keeps the document, so its size is bounded: a multiple of the tree's byte budget. */
 const INPUT_FACTOR = 4;
+/** A bound node with one of these expands as a whole, once it closes (spec §7.2). */
+const DIRECTIVES = ["$let", "$if", "$each"] as const;
 
 // Reader states: what the next structural character must be.
 const TOP = 0;
@@ -560,10 +578,15 @@ type Frame = {
 /** An element in progress: its build node, and the children completed so far that may be drawn. */
 type Opened = { readonly open: StreamNode; readonly shown: UiNode[]; readonly counts: Map<string, number> };
 
+/** A bound document's node, or a shell without `children`, expanded to elements; undefined when it failed. */
+type Expand = (node: unknown, pointer: string, pointers: WeakMap<Element, string>) => readonly Element[] | undefined;
+
 class Stream implements Sink<Frame> {
   private readonly options: StreamElementsOptions;
   private readonly reader: Reader<Frame>;
   private readonly build: StreamBuild | undefined;
+  /** Set for a bound document whose inputs passed: how its nodes become elements. */
+  private readonly expand: Expand | undefined;
   private readonly reject = new Reject(1);
   private readonly pointers = new WeakMap<Element, string>();
   /** The elements opened and not yet closed, outermost first. */
@@ -588,10 +611,14 @@ class Stream implements Sink<Frame> {
   constructor(options: StreamElementsOptions) {
     this.options = options;
     this.revision = options.revision ?? 0;
-    const { revision: _start, ...rest } = options;
-    const built = streamBuild({ ...rest, revision: this.revision + 1 }, this.pointers);
+    const { revision: _start, bound, limits, ...rest } = options;
+    const { steps: _steps, ...render } = limits ?? {};
+    const revision = this.revision + 1;
+    const built = streamBuild({ ...rest, ...(limits ? { limits: render } : {}), revision }, this.pointers);
+    this.expand = bound && boundExpander(bound, { ...rest, ...(limits ? { limits } : {}), revision });
     if (Array.isArray(built)) this.result = { ok: false, errors: built };
-    else this.build = built;
+    // A bound document whose inputs fail draws nothing, and `end()` reports them through `renderBound`.
+    else if (!bound || this.expand) this.build = built;
     this.reader = new Reader<Frame>(this, INPUT_FACTOR * (options.limits?.bytes ?? DEFAULT_LIMITS.bytes));
   }
 
@@ -637,7 +664,11 @@ class Stream implements Sink<Frame> {
     const { kind } = frame.object;
     // A fragment draws nothing of its own, and a node nested this deep is an error `end()` reports.
     if (typeof kind !== "string" || kind === "fragment" || frame.depth >= ELEMENT_DEPTH) return;
-    const element = this.checked(convertShell(frame.object, frame.pointer, this.reject, this.pointers));
+    // A directive node binds names or repeats its subtree, so it waits until it closes.
+    if (this.expand && DIRECTIVES.some((name) => Object.hasOwn(frame.object, name))) return;
+    const element = this.expand
+      ? this.expanded(frame.object, frame.pointer, true)?.[0]
+      : this.checked(convertShell(frame.object, frame.pointer, this.reject, this.pointers));
     const open = element && build.open(element, frame.parent?.opened?.open ?? null);
     if (!open) {
       this.dirty = frame.skip = true;
@@ -663,6 +694,8 @@ class Stream implements Sink<Frame> {
     if (frame.opened) {
       this.chain.pop();
       placed = build.close(frame.opened.open);
+    } else if (this.expand) {
+      placed = this.wholeBound(build, frame, parentOpen);
     } else {
       const element = this.checked(
         convertElement(frame.object, frame.pointer, frame.depth, this.reject, this.pointers),
@@ -689,6 +722,38 @@ class Stream implements Sink<Frame> {
   }
 
   // The stream's own steps.
+
+  /**
+   * A bound node expanded: a shell (its own fields, no children) must give one element; a closed node
+   * gives zero or more. Undefined when the expansion failed.
+   */
+  private expanded(object: Record<string, unknown>, pointer: string, shell: boolean): readonly Element[] | undefined {
+    const { expand } = this;
+    if (!expand) return undefined;
+    let node: Record<string, unknown> = object;
+    if (shell) {
+      const { children: _children, ...own } = object;
+      node = own;
+    }
+    const elements = expand(node, pointer, this.pointers);
+    return shell && elements?.length !== 1 ? undefined : elements;
+  }
+
+  /** A closed bound node: each element it expands to goes through `build.whole`, in order. */
+  private wholeBound(build: StreamBuild, frame: Frame, parent: StreamNode | null): Placed | undefined {
+    const elements = this.expanded(frame.object, frame.pointer, false);
+    // The root expands to exactly one element, or `renderBound` reports why at the end.
+    if (!elements || (!frame.parent && elements.length !== 1)) return undefined;
+    const nodes: UiNode[] = [];
+    let references = false;
+    for (const element of elements) {
+      const placed = build.whole(element, parent);
+      if (!placed) return undefined;
+      nodes.push(...placed.nodes);
+      references ||= placed.references;
+    }
+    return { nodes, references };
+  }
 
   /** A conversion's element, or undefined when it recorded any error. */
   private checked<T>(converted: T | undefined): T | undefined {
@@ -749,9 +814,17 @@ class Stream implements Sink<Frame> {
 
   private conclude(): Result<UiTree> {
     const revision = ++this.revision;
+    const { revision: _start, bound, ...rest } = this.options;
+    if (bound) {
+      // Each node was checked alone, so the whole document's shape (its depth, say) is checked once here.
+      const clean = this.build && this.rootPlaced && !this.dirty && !this.poisoned;
+      if (clean && checkBound(this.reader.root).ok) return (this.build as StreamBuild).finish(revision);
+      return renderBound(this.reader.root, bound, { ...rest, revision });
+    }
     if (this.build && this.rootPlaced && !this.dirty && !this.poisoned) return this.build.finish(revision);
-    const { revision: _start, ...rest } = this.options;
-    return renderElements(this.reader.root, { ...rest, revision });
+    const { limits, ...plain } = rest;
+    const { steps: _steps, ...render } = limits ?? {};
+    return renderElements(this.reader.root, { ...plain, ...(limits ? { limits: render } : {}), revision });
   }
 }
 
@@ -830,6 +903,10 @@ function lastChild(prior: readonly UiNode[], next: readonly UiNode[], ops: Patch
  * `generateElementsSchema` orders them; a member after `children` ends it and `end()` still gives
  * the right answer. An invalid node is left out of the trees and reported by `end()`. A node that
  * carries a `$ref` is drawn when the document ends, once the reference can be resolved.
+ *
+ * With `bound`, it reads a data-bound document as `renderBound` does: shells draw with their own
+ * expressions evaluated, a `$let`, `$if` or `$each` node draws, expanded, when it closes, and `end()`
+ * returns what `renderBound` returns for the whole text.
  */
 export function streamElements(options: StreamElementsOptions): ElementStream {
   const stream = new Stream(options);
