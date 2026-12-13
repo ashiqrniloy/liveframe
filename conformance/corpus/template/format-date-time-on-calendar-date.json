@@ -1,0 +1,280 @@
+{
+  "inputs": {
+    "doc": "docs/format-date-time-on-calendar-date.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/format-capabilities.json",
+    "manifest": "../common/format-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  },
+  "render": {
+    "inputs": {
+      "params": {},
+      "state": {},
+      "context": {
+        "locale": "en-US",
+        "offset": 0
+      },
+      "data": {
+        "locale": {
+          "number": {
+            "decimal": ".",
+            "group": ",",
+            "minus": "-",
+            "digits": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9"
+            ],
+            "primary": 3,
+            "secondary": 3,
+            "percent": [
+              {
+                "part": "number"
+              },
+              {
+                "part": "text",
+                "text": "%"
+              }
+            ]
+          },
+          "calendar": {
+            "months": [
+              "January",
+              "February",
+              "March",
+              "April",
+              "May",
+              "June",
+              "July",
+              "August",
+              "September",
+              "October",
+              "November",
+              "December"
+            ],
+            "monthsShort": [
+              "Jan",
+              "Feb",
+              "Mar",
+              "Apr",
+              "May",
+              "Jun",
+              "Jul",
+              "Aug",
+              "Sep",
+              "Oct",
+              "Nov",
+              "Dec"
+            ],
+            "days": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "daysShort": [
+              "Sun",
+              "Mon",
+              "Tue",
+              "Wed",
+              "Thu",
+              "Fri",
+              "Sat"
+            ],
+            "periods": [
+              "AM",
+              "PM"
+            ]
+          },
+          "date": {
+            "short": [
+              {
+                "part": "field",
+                "field": "month"
+              },
+              {
+                "part": "text",
+                "text": "/"
+              },
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": "/"
+              },
+              {
+                "part": "field",
+                "field": "year2"
+              }
+            ],
+            "medium": [
+              {
+                "part": "field",
+                "field": "monthShort"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": ", "
+              },
+              {
+                "part": "field",
+                "field": "year"
+              }
+            ],
+            "long": [
+              {
+                "part": "field",
+                "field": "monthName"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": ", "
+              },
+              {
+                "part": "field",
+                "field": "year"
+              }
+            ],
+            "full": [
+              {
+                "part": "field",
+                "field": "weekday"
+              },
+              {
+                "part": "text",
+                "text": ", "
+              },
+              {
+                "part": "field",
+                "field": "monthName"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": ", "
+              },
+              {
+                "part": "field",
+                "field": "year"
+              }
+            ]
+          },
+          "time": {
+            "short": [
+              {
+                "part": "field",
+                "field": "hour12"
+              },
+              {
+                "part": "text",
+                "text": ":"
+              },
+              {
+                "part": "field",
+                "field": "minute2"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "period"
+              }
+            ],
+            "medium": [
+              {
+                "part": "field",
+                "field": "hour12"
+              },
+              {
+                "part": "text",
+                "text": ":"
+              },
+              {
+                "part": "field",
+                "field": "minute2"
+              },
+              {
+                "part": "text",
+                "text": ":"
+              },
+              {
+                "part": "field",
+                "field": "second2"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "period"
+              }
+            ]
+          },
+          "dateTime": [
+            {
+              "part": "date"
+            },
+            {
+              "part": "text",
+              "text": ", "
+            },
+            {
+              "part": "time"
+            }
+          ]
+        },
+        "orders": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "errors": [
+        {
+          "kind": "invalid-prop",
+          "pointer": "/root/props/text/$formatDate/1/time"
+        }
+      ]
+    }
+  }
+}

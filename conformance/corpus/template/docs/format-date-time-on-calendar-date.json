@@ -1,0 +1,19 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "text",
+    "props": {
+      "text": {
+        "$formatDate": [
+          "2026-01-05",
+          {
+            "time": "short"
+          },
+          {
+            "$path": "data.locale"
+          }
+        ]
+      }
+    }
+  }
+}

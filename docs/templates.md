@@ -165,6 +165,7 @@ name may not reuse an existing name.
 | Text | `$len` (string or array; code points), `$concat`, `$join: [array, separator]`, `$text` (number/boolean/null to string), `$lower`, `$contains`, `$split: [text, separator]`, `$slice: [array or string, start, end?]` |
 | Numbers | `$add`, `$mul` (two or more), `$sub`, `$div`, `$round: [number, digits?]` (half away from zero), `$sum`, `$min`, `$max` (array of numbers; `$min` and `$max` are absent on an empty array) |
 | Collections | `$filter: { in, as, index?, where }`, `$map: { in, as, index?, value }`, `$findIndex: { in, as, index?, where }`, `$sort: { in, as?, by?, order? }`, `$groupBy: { in, as, index?, key }`, `$flat`, `$at: [array, index]`, `$get: [object, key]`, `$merge`, `$fromEntries` |
+| Formatting | `$formatNumber: [number, options, record]`, `$formatDate: [date, options, record]` (from a [locale record](localisation.md#format-in-the-template-from-a-locale-record)) |
 | Binding | `$let: { bind: [{ as, value }, …], in }` (the expression form of the node directive) |
 
 `$sort` returns the input in order of its keys: `by` (with `as`) gives each item's key,
@@ -195,9 +196,28 @@ the operand), `$eq` included, and so does a path into it (`rows.of`). A template
 cannot build one: an object with a `$handle` key is an operator, and a `$lit` holding
 a `$handle` member is `invalid-prop` where it would fill a handle prop or argument.
 
-There is no regular expression, no locale formatting, no time and no randomness:
-the same template and inputs give the same tree in every runtime. Text that needs
-cleaning belongs in the source (or in a TSX widget).
+`$formatNumber` and `$formatDate` format from a locale record, data the host answers
+through a source whose `result` is `localeRecordSchema`. The record is the last
+operand, and its static type must be that schema. The options are literals:
+`{ style?: "decimal" | "percent", minFraction?, maxFraction?, grouping? }` for a number
+(fraction digits 0–6, default 0 and 3, a percent's default 0), and
+`{ date?: "short" | "medium" | "long" | "full", time?: "short" | "medium", offset? }`
+for a date, with at least one of `date` and `time`. A date is `YYYY-MM-DD` or
+`YYYY-MM-DDTHH:MM:SS[.fff]Z`. It formats in UTC, or at `offset`, an integer expression
+of minutes from −840 to 840. Digits come from `toFixed`, which rounds the exact binary
+value: `1.005` at two digits is `1.00`. A zero is never negative. Neither operator
+reads the runtime's locale data, so one record gives one string in every runtime.
+A number at or above 1e21 in magnitude, a malformed date, a `time` on a calendar date
+and a part the record holds in the wrong place are `invalid-prop` at render. Each call
+costs 48 steps plus its output.
+
+```json
+{ "$formatNumber": [{ "$path": "row.total" }, { "minFraction": 2, "maxFraction": 2 }, { "$path": "data.locale" }] }
+```
+
+There is no regular expression, no reading of the clock or the runtime's locale data,
+and no randomness: the same template and inputs give the same tree in every runtime.
+Text that needs cleaning belongs in the source (or in a TSX widget).
 
 Install checks bound the document to 1 MiB of JSON, 10,000 template nodes,
 20,000 expression nodes, expression depth 32, 64 components and component nesting 16.
@@ -303,7 +323,7 @@ server's capabilities. The schema is JSON Schema 2020-12 with `$id`
 - with a manifest, `$path` is one of the widget's own paths (or a bound name),
   `setState` keys are the manifest's state keys, and actions are its declared
   actions, with capability argument names when capabilities are given;
-- it lists the 43 operators with their operand shapes, and its `$len` says to count
+- it lists the 45 operators with their operand shapes, and its `$len` says to count
   matching rows with `$len` over `$filter`.
 
 The schema **guides** generation; it cannot express scope, types or bounds. The

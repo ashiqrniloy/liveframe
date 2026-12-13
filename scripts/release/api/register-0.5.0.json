@@ -1889,5 +1889,29 @@
     "reason": "Adds optional `element?: boolean` so `domConformancePage({ element: true })` mounts through `<lf-surface>` in shadow mode, and optional `sheets?: readonly string[]` for primitive structural CSS adopted into the shadow root (LF-40).",
     "hostAction": "None.",
     "task": "052 T7, 052 T9"
+  },
+  {
+    "subpath": ".",
+    "name": "localeRecordSchema",
+    "change": "added",
+    "reason": "The schema-language value of a locale record (number separators, digits and grouping, calendar names, date and time patterns from closed parts), the `result` a host declares for the source that `$formatNumber` and `$formatDate` read (LF-53).",
+    "hostAction": "None.",
+    "task": "054 T4"
+  },
+  {
+    "subpath": ".",
+    "name": "LocaleRecord",
+    "change": "added",
+    "reason": "The type of a locale record, inferred from `localeRecordSchema` (LF-53).",
+    "hostAction": "None.",
+    "task": "054 T4"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "locale-record.json",
+    "change": "added",
+    "reason": "The JSON Schema of a locale record, spelled from `localeRecordSchema` (LF-53).",
+    "hostAction": "None.",
+    "task": "054 T4"
   }
 ]

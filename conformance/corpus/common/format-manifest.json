@@ -1,0 +1,54 @@
+{
+  "format": "liveframe-manifest/1",
+  "id": "orders",
+  "version": "1.0.0",
+  "catalogId": "proof.ui@1",
+  "params": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "state": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "initialState": {},
+  "context": {
+    "type": "object",
+    "properties": {
+      "locale": {
+        "maxLength": 35,
+        "type": "string"
+      },
+      "offset": {
+        "minimum": -840,
+        "maximum": 840,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "locale",
+      "offset"
+    ],
+    "additionalProperties": false
+  },
+  "sources": {
+    "locale": {
+      "source": "app.locale",
+      "params": {
+        "locale": {
+          "from": "context",
+          "path": "locale"
+        }
+      }
+    },
+    "orders": {
+      "source": "orders.list",
+      "params": {}
+    }
+  },
+  "actions": []
+}

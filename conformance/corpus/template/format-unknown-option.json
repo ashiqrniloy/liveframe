@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "doc": "docs/format-unknown-option.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/format-capabilities.json",
+    "manifest": "../common/format-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/root/props/text/$formatNumber/1/currency"
+      }
+    ]
+  }
+}

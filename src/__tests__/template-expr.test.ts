@@ -215,6 +215,13 @@ const rejected: [string, unknown, string][] = [
   ["join_not_strings", { $join: [[1, 2], ","] }, "invalid-prop@/$join/0"],
   ["text_object", { $text: lit({}) }, "invalid-prop@/$text"],
   ["lower_number", { $lower: 5 }, "invalid-prop@/$lower"],
+  ["format_number_dynamic_record", { $formatNumber: [1, {}, path("data.name")] }, "invalid-prop@/$formatNumber/2"],
+  ["format_number_arity", { $formatNumber: [1, {}] }, "invalid-document@/$formatNumber"],
+  [
+    "format_date_unknown_option",
+    { $formatDate: ["2026-01-05", { zone: "UTC" }, path("data.name")] },
+    "invalid-prop@/$formatDate/1/zone",
+  ],
   ["contains_number_in_string", { $contains: ["abc", 1] }, "invalid-prop@/$contains"],
   ["contains_array_of_arrays", { $contains: [[[1]], 1] }, "invalid-prop@/$contains/0"],
   ["split_empty_separator", { $split: ["a", ""] }, "invalid-prop@/$split/1"],
@@ -288,11 +295,14 @@ describe("operators", () => {
     };
     const accepting = names(accepted.map(([, expr]) => expr));
     const rejecting = names(rejected.map(([, expr]) => expr));
-    expect(OPERATORS.filter((op) => !accepting.has(op))).toEqual([]);
+    // A formatting operator needs a statically typed locale record, which this dynamic scope never gives;
+    // template-format.test.ts holds their accepted cases.
+    const typed = new Set(["$formatNumber", "$formatDate"]);
+    expect(OPERATORS.filter((op) => !accepting.has(op) && !typed.has(op))).toEqual([]);
     expect(OPERATORS.filter((op) => !rejecting.has(op) && op !== "$let")).toEqual([]);
     expect(rejecting.has("$let")).toBe(true);
     expect(OPERATORS.length).toBe(new Set(OPERATORS).size);
-    expect(OPERATORS.length).toBe(43); // the design's T7 table, plus plan 054's $sort, $groupBy, $min, $max and $lower
+    expect(OPERATORS.length).toBe(45); // the design's T7 table, plus plan 054's $sort, $groupBy, $min, $max, $lower, $formatNumber and $formatDate
   });
 });
 
@@ -876,7 +886,7 @@ describe("security", () => {
   test("the_modules_use_no_dynamic_code_and_no_host_api", async () => {
     const parts = [...new Bun.Glob("expr/*.ts").scanSync(new URL("../template/", import.meta.url).pathname)];
     expect(parts.length).toBeGreaterThan(0);
-    for (const file of ["expr.ts", "scope.ts", ...parts]) {
+    for (const file of ["expr.ts", "scope.ts", "format.ts", ...parts]) {
       const url = new URL(`../template/${file}`, import.meta.url);
       const source = await Bun.file(url).text();
       expect(source).not.toMatch(
@@ -886,7 +896,7 @@ describe("security", () => {
       const imports = [...source.matchAll(/from "(\.[^"]+)"/g)].map((m) => m[1] as string);
       for (const spec of imports)
         expect(new URL(spec, url).pathname.split("/src/").at(-1)).toMatch(
-          /^(errors|internal|schema|formats\/(capabilities|json|tree)|template\/(scope|expr|expr\/[a-z]+))\.ts$/,
+          /^(errors|internal|schema|formats\/(capabilities|json|tree)|template\/(scope|expr|format|expr\/[a-z]+))\.ts$/,
         );
     }
   });

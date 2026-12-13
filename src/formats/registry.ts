@@ -1,3 +1,5 @@
+import { languageJsonSchema } from "../schema-json.ts";
+import { localeRecordSchema } from "../template/format.ts";
 import { templateSchema } from "../template/schema.ts";
 import { capabilitiesSchema } from "./capabilities.ts";
 import { catalogSchema } from "./catalog.ts";
@@ -30,6 +32,8 @@ export const formats = {
   "style-record": styleRecordSchema,
   served: servedRecordSchema,
   catalog: catalogSchema,
+  /** Spelled from the schema-language source a host declares as a locale source's `result` (spec §7.6). */
+  "locale-record": languageJsonSchema(localeRecordSchema),
 } as const;
 
 export function schemaDocument(name: keyof typeof formats) {

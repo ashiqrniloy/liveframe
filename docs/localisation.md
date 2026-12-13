@@ -1,7 +1,8 @@
 # Localisation
 
-Liveframe ships no formatter and no message catalogs. The host knows the viewer's language, so
-the host passes it in and a widget draws text it was given. This guide shows how locale,
+Liveframe ships no locale data and no message catalogs. The host knows the viewer's language,
+so the host passes it in and a widget draws text it was given, or formats a number or a date
+from a locale record the host supplies. This guide shows how locale,
 direction and time zone reach a widget, where translated text comes from, and what stays
 deterministic. [Spec §7.1](spec.md#71-widgets) states the rules.
 
@@ -60,12 +61,74 @@ widget reads `data.messages.claim`. Catalogs then stay with the host's translati
 cached by the host, and need no library support. Plain text from a source is validated like any
 other data, so a translator's mistake cannot reach the tree as anything but a string.
 
+## Format in the template from a locale record
+
+A [template](templates.md) can format numbers and dates itself with `$formatNumber` and
+`$formatDate`. The library holds the arithmetic and one schema, `localeRecordSchema` (exported
+from the root and published as `schemas/locale-record.json`). The locale data is a record the
+host answers through a source: separators, digits, grouping sizes, month and day names, and date
+and time patterns built from closed parts. Declare the source with the schema as its `result`,
+and bind its `locale` parameter to `context.locale`:
+
+```ts
+import { localeRecordSchema, obj, str } from "@arnilo/liveframe";
+
+sources: {
+  "app.locale": {
+    description: "The viewer's locale record.",
+    params: obj({ locale: str({ maxLength: 35 }) }),
+    result: localeRecordSchema,
+  },
+}
+```
+
+```json
+"sources": { "locale": { "source": "app.locale", "params": { "locale": { "from": "context", "path": "locale" } } } }
+```
+
+```json
+{ "$formatDate": [{ "$path": "row.due" }, { "date": "medium" }, { "$path": "data.locale" }] }
+{ "$formatNumber": [{ "$path": "row.total" }, { "maxFraction": 2, "minFraction": 2 }, { "$path": "data.locale" }] }
+```
+
+The host's resolver builds the record from its own locale data (CLDR or its own tooling) and
+picks its own fallback: for `context.locale = "de-AT"` with no record, it may answer `de-DE`'s.
+The library never sees a locale string, so it has no fallback rule and no unknown-locale error.
+The source's `result` schema checks the record before the template expands, and `renderKey`
+covers `data`, so a changed record changes the key.
+
+A record has these members, all required:
+
+| Member | Holds |
+| --- | --- |
+| `number` | `decimal`, `group` and `minus` strings, ten `digits`, `primary` and `secondary` grouping sizes (0–9; a `primary` of 0 turns grouping off, a `secondary` of 0 repeats `primary`), and `percent` parts |
+| `calendar` | `months`, `monthsShort`, `days`, `daysShort` (Sunday first) and two `periods` (AM, PM) |
+| `date` | `short`, `medium`, `long` and `full` patterns |
+| `time` | `short` and `medium` patterns |
+| `dateTime` | how a date and a time join |
+
+A pattern is a list of parts: `{ "part": "text", "text": "…" }`, `{ "part": "field", "field": "monthName" }`
+(one of `year`, `year2`, `month`, `month2`, `monthName`, `monthShort`, `day`, `day2`, `weekday`,
+`weekdayShort`, `hour`, `hour2`, `hour12`, `minute2`, `second2`, `period`), `{ "part": "number" }`
+in `percent`, and `{ "part": "date" }` and `{ "part": "time" }` in `dateTime`. The record is data
+the formatter reads by enum, never a pattern it parses, so it cannot carry markup.
+
+Format in the host instead when the operators do not cover the case:
+
+- **Time zones.** A template formats in UTC or at a fixed `offset` in minutes. The library ships
+  no time-zone database, so pass the offset for the instant from the host, and format in the
+  source when one list crosses a daylight-saving change.
+- **Plurals and messages.** These stay in a message source, as above.
+- **Currency, compact and unit styles**, and grouping rules beyond two sizes, such as a minimum
+  of two grouping digits.
+
 ## What stays deterministic
 
 The tree is a function of `params`, `state`, `data`, `context` and `actions`, so the same inputs
 give the same tree and the same [`renderKey`](spec.md#8-interaction-synaptas-three-tiers). That
 holds for every widget that only draws what it is given, and for every [template widget](templates.md):
-templates have no locale-dependent operator, so their output is the same on every runtime.
+templates read no runtime locale data, and `$formatNumber` and `$formatDate` read only the
+locale record in `data`, so their output is the same on every runtime.
 
 A widget that calls `Intl.DateTimeFormat`, `Intl.NumberFormat`, `toLocaleString` or
 `localeCompare` formats with the locale data of the runtime it runs on. ECMA-402 leaves which

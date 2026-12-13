@@ -353,6 +353,7 @@ test("root_export_surface", () => {
       "handle",
       "int",
       "isLanguageSchema",
+      "localeRecordSchema",
       "union",
       "num",
       "obj",

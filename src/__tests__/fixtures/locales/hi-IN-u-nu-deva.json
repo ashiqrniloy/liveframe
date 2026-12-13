@@ -1,0 +1,246 @@
+{
+  "number": {
+    "decimal": ".",
+    "group": ",",
+    "minus": "-",
+    "digits": [
+      "०",
+      "१",
+      "२",
+      "३",
+      "४",
+      "५",
+      "६",
+      "७",
+      "८",
+      "९"
+    ],
+    "primary": 3,
+    "secondary": 2,
+    "percent": [
+      {
+        "part": "number"
+      },
+      {
+        "part": "text",
+        "text": "%"
+      }
+    ]
+  },
+  "calendar": {
+    "months": [
+      "जनवरी",
+      "फ़रवरी",
+      "मार्च",
+      "अप्रैल",
+      "मई",
+      "जून",
+      "जुलाई",
+      "अगस्त",
+      "सितंबर",
+      "अक्तूबर",
+      "नवंबर",
+      "दिसंबर"
+    ],
+    "monthsShort": [
+      "जन॰",
+      "फ़र॰",
+      "मार्च",
+      "अप्रैल",
+      "मई",
+      "जून",
+      "जुल॰",
+      "अग॰",
+      "सित॰",
+      "अक्तू॰",
+      "नव॰",
+      "दिस॰"
+    ],
+    "days": [
+      "रविवार",
+      "सोमवार",
+      "मंगलवार",
+      "बुधवार",
+      "गुरुवार",
+      "शुक्रवार",
+      "शनिवार"
+    ],
+    "daysShort": [
+      "रवि",
+      "सोम",
+      "मंगल",
+      "बुध",
+      "गुरु",
+      "शुक्र",
+      "शनि"
+    ],
+    "periods": [
+      "am",
+      "pm"
+    ]
+  },
+  "date": {
+    "short": [
+      {
+        "part": "field",
+        "field": "day"
+      },
+      {
+        "part": "text",
+        "text": "/"
+      },
+      {
+        "part": "field",
+        "field": "month"
+      },
+      {
+        "part": "text",
+        "text": "/"
+      },
+      {
+        "part": "field",
+        "field": "year2"
+      }
+    ],
+    "medium": [
+      {
+        "part": "field",
+        "field": "day"
+      },
+      {
+        "part": "text",
+        "text": " "
+      },
+      {
+        "part": "field",
+        "field": "monthShort"
+      },
+      {
+        "part": "text",
+        "text": " "
+      },
+      {
+        "part": "field",
+        "field": "year"
+      }
+    ],
+    "long": [
+      {
+        "part": "field",
+        "field": "day"
+      },
+      {
+        "part": "text",
+        "text": " "
+      },
+      {
+        "part": "field",
+        "field": "monthName"
+      },
+      {
+        "part": "text",
+        "text": " "
+      },
+      {
+        "part": "field",
+        "field": "year"
+      }
+    ],
+    "full": [
+      {
+        "part": "field",
+        "field": "weekday"
+      },
+      {
+        "part": "text",
+        "text": ", "
+      },
+      {
+        "part": "field",
+        "field": "day"
+      },
+      {
+        "part": "text",
+        "text": " "
+      },
+      {
+        "part": "field",
+        "field": "monthName"
+      },
+      {
+        "part": "text",
+        "text": " "
+      },
+      {
+        "part": "field",
+        "field": "year"
+      }
+    ]
+  },
+  "time": {
+    "short": [
+      {
+        "part": "field",
+        "field": "hour12"
+      },
+      {
+        "part": "text",
+        "text": ":"
+      },
+      {
+        "part": "field",
+        "field": "minute2"
+      },
+      {
+        "part": "text",
+        "text": " "
+      },
+      {
+        "part": "field",
+        "field": "period"
+      }
+    ],
+    "medium": [
+      {
+        "part": "field",
+        "field": "hour12"
+      },
+      {
+        "part": "text",
+        "text": ":"
+      },
+      {
+        "part": "field",
+        "field": "minute2"
+      },
+      {
+        "part": "text",
+        "text": ":"
+      },
+      {
+        "part": "field",
+        "field": "second2"
+      },
+      {
+        "part": "text",
+        "text": " "
+      },
+      {
+        "part": "field",
+        "field": "period"
+      }
+    ]
+  },
+  "dateTime": [
+    {
+      "part": "date"
+    },
+    {
+      "part": "text",
+      "text": ", "
+    },
+    {
+      "part": "time"
+    }
+  ]
+}

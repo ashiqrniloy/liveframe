@@ -504,6 +504,12 @@ properties and minimums not exceeding maximums; the structural meta-schema
 alone does not check those relationships. The builders produce standard JSON
 Schemas whose minimums are enforced by JSON Schema validators on values.
 
+`schemas/locale-record.json` (`$id` `urn:liveframe:locale-record:1`) is the
+JSON Schema of a locale record, spelled from `localeRecordSchema`, the
+schema-language value a host declares as a locale source's `result`. It is data a
+source answers, not a document format, and `$formatNumber` and `$formatDate` read
+it ([localisation guide](localisation.md#format-in-the-template-from-a-locale-record)).
+
 Schemas come from `src/formats/registry.ts`. To regenerate or verify them:
 
 ```sh

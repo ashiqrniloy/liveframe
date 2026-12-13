@@ -1,0 +1,311 @@
+{
+  "inputs": {
+    "doc": "docs/format-locales.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/format-capabilities.json",
+    "manifest": "../common/format-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  },
+  "render": {
+    "inputs": {
+      "params": {},
+      "state": {},
+      "context": {
+        "locale": "de-DE",
+        "offset": 60
+      },
+      "data": {
+        "locale": {
+          "number": {
+            "decimal": ",",
+            "group": ".",
+            "minus": "-",
+            "digits": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9"
+            ],
+            "primary": 3,
+            "secondary": 3,
+            "percent": [
+              {
+                "part": "number"
+              },
+              {
+                "part": "text",
+                "text": " %"
+              }
+            ]
+          },
+          "calendar": {
+            "months": [
+              "Januar",
+              "Februar",
+              "März",
+              "April",
+              "Mai",
+              "Juni",
+              "Juli",
+              "August",
+              "September",
+              "Oktober",
+              "November",
+              "Dezember"
+            ],
+            "monthsShort": [
+              "Jan.",
+              "Feb.",
+              "März",
+              "Apr.",
+              "Mai",
+              "Juni",
+              "Juli",
+              "Aug.",
+              "Sept.",
+              "Okt.",
+              "Nov.",
+              "Dez."
+            ],
+            "days": [
+              "Sonntag",
+              "Montag",
+              "Dienstag",
+              "Mittwoch",
+              "Donnerstag",
+              "Freitag",
+              "Samstag"
+            ],
+            "daysShort": [
+              "So.",
+              "Mo.",
+              "Di.",
+              "Mi.",
+              "Do.",
+              "Fr.",
+              "Sa."
+            ],
+            "periods": [
+              "AM",
+              "PM"
+            ]
+          },
+          "date": {
+            "short": [
+              {
+                "part": "field",
+                "field": "day2"
+              },
+              {
+                "part": "text",
+                "text": "."
+              },
+              {
+                "part": "field",
+                "field": "month2"
+              },
+              {
+                "part": "text",
+                "text": "."
+              },
+              {
+                "part": "field",
+                "field": "year2"
+              }
+            ],
+            "medium": [
+              {
+                "part": "field",
+                "field": "day2"
+              },
+              {
+                "part": "text",
+                "text": "."
+              },
+              {
+                "part": "field",
+                "field": "month2"
+              },
+              {
+                "part": "text",
+                "text": "."
+              },
+              {
+                "part": "field",
+                "field": "year"
+              }
+            ],
+            "long": [
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": ". "
+              },
+              {
+                "part": "field",
+                "field": "monthName"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "year"
+              }
+            ],
+            "full": [
+              {
+                "part": "field",
+                "field": "weekday"
+              },
+              {
+                "part": "text",
+                "text": ", "
+              },
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": ". "
+              },
+              {
+                "part": "field",
+                "field": "monthName"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "year"
+              }
+            ]
+          },
+          "time": {
+            "short": [
+              {
+                "part": "field",
+                "field": "hour2"
+              },
+              {
+                "part": "text",
+                "text": ":"
+              },
+              {
+                "part": "field",
+                "field": "minute2"
+              }
+            ],
+            "medium": [
+              {
+                "part": "field",
+                "field": "hour2"
+              },
+              {
+                "part": "text",
+                "text": ":"
+              },
+              {
+                "part": "field",
+                "field": "minute2"
+              },
+              {
+                "part": "text",
+                "text": ":"
+              },
+              {
+                "part": "field",
+                "field": "second2"
+              }
+            ]
+          },
+          "dateTime": [
+            {
+              "part": "date"
+            },
+            {
+              "part": "text",
+              "text": ", "
+            },
+            {
+              "part": "time"
+            }
+          ]
+        },
+        "orders": [
+          {
+            "id": "a",
+            "total": 1234567.891,
+            "share": 0.256,
+            "due": "2026-01-05T09:07:03Z"
+          },
+          {
+            "id": "b",
+            "total": -0.004,
+            "share": -0.0004,
+            "due": "2024-02-29T23:30:00.500Z"
+          },
+          {
+            "id": "c",
+            "total": 12345678.125,
+            "share": 1,
+            "due": "2000-07-15T15:45:59Z"
+          }
+        ]
+      }
+    },
+    "expect": {
+      "ok": true,
+      "value": {
+        "format": "liveframe/1",
+        "catalogId": "proof.ui@1",
+        "surfaceId": "corpus",
+        "revision": 1,
+        "root": {
+          "id": "root",
+          "kind": "stack",
+          "props": {},
+          "children": [
+            {
+              "id": "root/a",
+              "kind": "text",
+              "props": {
+                "text": "1.234.567,89 | 25,6 % | 05.01.2026, 10:07 | Montag, 5. Januar 2026"
+              }
+            },
+            {
+              "id": "root/b",
+              "kind": "text",
+              "props": {
+                "text": "0,00 | 0 % | 01.03.2024, 00:30 | Donnerstag, 29. Februar 2024"
+              }
+            },
+            {
+              "id": "root/c",
+              "kind": "text",
+              "props": {
+                "text": "12.345.678,13 | 100 % | 15.07.2000, 16:45 | Samstag, 15. Juli 2000"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,909 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:liveframe:locale-record:1",
+  "type": "object",
+  "properties": {
+    "number": {
+      "type": "object",
+      "properties": {
+        "decimal": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "group": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "minus": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "digits": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 8
+          },
+          "maxItems": 10,
+          "minItems": 10
+        },
+        "primary": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        },
+        "secondary": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        },
+        "percent": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "part": {
+                    "const": "text"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "text"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "enum": [
+                      "year",
+                      "year2",
+                      "month",
+                      "month2",
+                      "monthName",
+                      "monthShort",
+                      "day",
+                      "day2",
+                      "weekday",
+                      "weekdayShort",
+                      "hour",
+                      "hour2",
+                      "hour12",
+                      "minute2",
+                      "second2",
+                      "period"
+                    ]
+                  },
+                  "part": {
+                    "const": "field"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "field"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "date"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "time"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              }
+            ]
+          },
+          "maxItems": 8
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "decimal",
+        "group",
+        "minus",
+        "digits",
+        "primary",
+        "secondary",
+        "percent"
+      ]
+    },
+    "calendar": {
+      "type": "object",
+      "properties": {
+        "months": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 12,
+          "minItems": 12
+        },
+        "monthsShort": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 12,
+          "minItems": 12
+        },
+        "days": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 7,
+          "minItems": 7
+        },
+        "daysShort": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 7,
+          "minItems": 7
+        },
+        "periods": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "months",
+        "monthsShort",
+        "days",
+        "daysShort",
+        "periods"
+      ]
+    },
+    "date": {
+      "type": "object",
+      "properties": {
+        "short": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "part": {
+                    "const": "text"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "text"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "enum": [
+                      "year",
+                      "year2",
+                      "month",
+                      "month2",
+                      "monthName",
+                      "monthShort",
+                      "day",
+                      "day2",
+                      "weekday",
+                      "weekdayShort",
+                      "hour",
+                      "hour2",
+                      "hour12",
+                      "minute2",
+                      "second2",
+                      "period"
+                    ]
+                  },
+                  "part": {
+                    "const": "field"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "field"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "date"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "time"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              }
+            ]
+          },
+          "maxItems": 16
+        },
+        "medium": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "part": {
+                    "const": "text"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "text"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "enum": [
+                      "year",
+                      "year2",
+                      "month",
+                      "month2",
+                      "monthName",
+                      "monthShort",
+                      "day",
+                      "day2",
+                      "weekday",
+                      "weekdayShort",
+                      "hour",
+                      "hour2",
+                      "hour12",
+                      "minute2",
+                      "second2",
+                      "period"
+                    ]
+                  },
+                  "part": {
+                    "const": "field"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "field"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "date"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "time"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              }
+            ]
+          },
+          "maxItems": 16
+        },
+        "long": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "part": {
+                    "const": "text"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "text"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "enum": [
+                      "year",
+                      "year2",
+                      "month",
+                      "month2",
+                      "monthName",
+                      "monthShort",
+                      "day",
+                      "day2",
+                      "weekday",
+                      "weekdayShort",
+                      "hour",
+                      "hour2",
+                      "hour12",
+                      "minute2",
+                      "second2",
+                      "period"
+                    ]
+                  },
+                  "part": {
+                    "const": "field"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "field"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "date"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "time"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              }
+            ]
+          },
+          "maxItems": 16
+        },
+        "full": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "part": {
+                    "const": "text"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "text"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "enum": [
+                      "year",
+                      "year2",
+                      "month",
+                      "month2",
+                      "monthName",
+                      "monthShort",
+                      "day",
+                      "day2",
+                      "weekday",
+                      "weekdayShort",
+                      "hour",
+                      "hour2",
+                      "hour12",
+                      "minute2",
+                      "second2",
+                      "period"
+                    ]
+                  },
+                  "part": {
+                    "const": "field"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "field"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "date"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "time"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              }
+            ]
+          },
+          "maxItems": 16
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "short",
+        "medium",
+        "long",
+        "full"
+      ]
+    },
+    "time": {
+      "type": "object",
+      "properties": {
+        "short": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "part": {
+                    "const": "text"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "text"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "enum": [
+                      "year",
+                      "year2",
+                      "month",
+                      "month2",
+                      "monthName",
+                      "monthShort",
+                      "day",
+                      "day2",
+                      "weekday",
+                      "weekdayShort",
+                      "hour",
+                      "hour2",
+                      "hour12",
+                      "minute2",
+                      "second2",
+                      "period"
+                    ]
+                  },
+                  "part": {
+                    "const": "field"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "field"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "date"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "time"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              }
+            ]
+          },
+          "maxItems": 16
+        },
+        "medium": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "part": {
+                    "const": "text"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "text"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "enum": [
+                      "year",
+                      "year2",
+                      "month",
+                      "month2",
+                      "monthName",
+                      "monthShort",
+                      "day",
+                      "day2",
+                      "weekday",
+                      "weekdayShort",
+                      "hour",
+                      "hour2",
+                      "hour12",
+                      "minute2",
+                      "second2",
+                      "period"
+                    ]
+                  },
+                  "part": {
+                    "const": "field"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "field"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "date"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "const": "time"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "part"
+                ]
+              }
+            ]
+          },
+          "maxItems": 16
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "short",
+        "medium"
+      ]
+    },
+    "dateTime": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "maxLength": 16
+              },
+              "part": {
+                "const": "text"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "part",
+              "text"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "maxLength": 12,
+                "enum": [
+                  "year",
+                  "year2",
+                  "month",
+                  "month2",
+                  "monthName",
+                  "monthShort",
+                  "day",
+                  "day2",
+                  "weekday",
+                  "weekdayShort",
+                  "hour",
+                  "hour2",
+                  "hour12",
+                  "minute2",
+                  "second2",
+                  "period"
+                ]
+              },
+              "part": {
+                "const": "field"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "part",
+              "field"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "part": {
+                "const": "number"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "part"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "part": {
+                "const": "date"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "part"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "part": {
+                "const": "time"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "part"
+            ]
+          }
+        ]
+      },
+      "maxItems": 8
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "number",
+    "calendar",
+    "date",
+    "time",
+    "dateTime"
+  ]
+}

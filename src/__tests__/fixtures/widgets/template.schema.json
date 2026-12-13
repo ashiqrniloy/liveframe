@@ -572,6 +572,42 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "$formatNumber"
+          ],
+          "properties": {
+            "$formatNumber": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expr"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "[number, options, locale record]. Options are literals: style (decimal, percent), minFraction and maxFraction (0-6), grouping (boolean). The record is a source whose result is localeRecordSchema."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$formatDate"
+          ],
+          "properties": {
+            "$formatDate": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expr"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "[YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS[.fff]Z, options, locale record]. Options: date (short, medium, long, full) and time (short, medium) literals, at least one, and offset (integer minutes, -840 to 840; UTC without it)."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
             "$filter"
           ],
           "properties": {

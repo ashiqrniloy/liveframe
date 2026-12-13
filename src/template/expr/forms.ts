@@ -21,6 +21,16 @@ import {
   type Scope,
   typeOf,
 } from "../scope.ts";
+import {
+  type Bad,
+  type DateOptions,
+  formatDate,
+  formatNumber,
+  isLocaleRecordSchema,
+  type LocaleRecord,
+  maxFractionOf,
+  type NumberOptions,
+} from "../format.ts";
 import { EAGER, type Eager } from "./operators.ts";
 import {
   arrayOf,
@@ -40,6 +50,7 @@ import {
   lang,
   type Plain,
   RATE,
+  STR,
   type Typed,
   tick,
 } from "./types.ts";
@@ -360,6 +371,8 @@ const SPECIAL: Readonly<Record<string, Special>> = {
   $findIndex: (raw, scope, base, depth, c) => iterate("$findIndex", raw, scope, base, depth, c),
   $sort: (raw, scope, base, depth, c) => iterate("$sort", raw, scope, base, depth, c),
   $groupBy: (raw, scope, base, depth, c) => iterate("$groupBy", raw, scope, base, depth, c),
+  $formatNumber: (raw, scope, base, depth, c) => format("$formatNumber", raw, scope, base, depth, c),
+  $formatDate: (raw, scope, base, depth, c) => format("$formatDate", raw, scope, base, depth, c),
 };
 
 /** Every operator the language defines. */
@@ -384,6 +397,107 @@ function logic(name: "$and" | "$or", raw: unknown, scope: Scope, base: string, d
       tick(f, p);
       for (const fn of fns) if ((fn(f) === true) === stop) return stop;
       return !stop;
+    },
+  };
+}
+
+/** Each literal option a formatting operator takes: its test and what it expects (design N.4, N.7). */
+type Option = readonly [(v: unknown) => boolean, string];
+const fraction: Option = [
+  (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 6,
+  "an integer from 0 to 6",
+];
+const OPTIONS: Record<"$formatNumber" | "$formatDate", Readonly<Record<string, Option>>> = {
+  $formatNumber: {
+    style: [(v) => v === "decimal" || v === "percent", '"decimal" or "percent"'],
+    minFraction: fraction,
+    maxFraction: fraction,
+    grouping: [(v) => typeof v === "boolean", "a boolean"],
+  },
+  $formatDate: {
+    date: [
+      (v) => v === "short" || v === "medium" || v === "long" || v === "full",
+      '"short", "medium", "long" or "full"',
+    ],
+    time: [(v) => v === "short" || v === "medium", '"short" or "medium"'],
+  },
+};
+const MAX_OFFSET = 840;
+
+type Format = "$formatNumber" | "$formatDate";
+
+/** The literal options of a formatting operator and its `offset` expression, reported at each bad member. */
+function formatOptions(name: Format, raw: unknown, scope: Scope, op: string, depth: number, c: Checks) {
+  const fixed: Record<string, unknown> = {};
+  let offset: Fn | undefined;
+  if (!isRecord(raw) || Object.keys(raw).some((key) => key.startsWith("$"))) {
+    c.reject(op, "Expected an object of literal options", "invalid-prop", "an options object");
+    return { fixed, offset };
+  }
+  const allowed = OPTIONS[name];
+  const names = [...Object.keys(allowed), ...(name === "$formatDate" ? ["offset"] : [])].join(", ");
+  for (const [key, v] of Object.entries(raw)) {
+    const mp = at(op, key);
+    if (name === "$formatDate" && key === "offset") {
+      const typed = operand(v, "int", scope, mp, depth, c);
+      const literal = typed.type.literal;
+      if (typeof literal === "number" && !(literal >= -MAX_OFFSET && literal <= MAX_OFFSET))
+        c.reject(mp, "Expected an offset from -840 to 840 minutes", "invalid-prop", "an integer from -840 to 840");
+      offset = typed.run;
+    } else if (!Object.hasOwn(allowed, key))
+      c.reject(mp, `Unknown option "${key}"`, "invalid-prop", `one of: ${names}`);
+    else {
+      const [accepts, expected] = allowed[key] as Option;
+      if (accepts(v)) fixed[key] = v;
+      else c.reject(mp, `Expected a literal ${expected}`, "invalid-prop", expected);
+    }
+  }
+  return { fixed, offset };
+}
+
+/** Rejections that need every option: fraction digits out of order, a date with no style. */
+function formatOptionsAgree(name: Format, fixed: Record<string, unknown>, op: string, c: Checks) {
+  const min = fixed.minFraction;
+  if (name === "$formatNumber" && typeof min === "number" && min > maxFractionOf(fixed))
+    c.reject(at(op, "minFraction"), "minFraction is above maxFraction", "invalid-prop", "at most maxFraction");
+  if (name === "$formatDate" && fixed.date === undefined && fixed.time === undefined)
+    c.reject(op, "Expected a date or a time style", "invalid-prop", "an options object with date, time or both");
+}
+
+/**
+ * `$formatNumber` and `$formatDate`: `[value, options, record]`. The options are literals (a date's `offset` is an
+ * integer expression), and the record's static schema is `localeRecordSchema` (design N.1–N.3).
+ */
+function format(name: Format, raw: unknown, scope: Scope, base: string, depth: number, c: Checks): Typed {
+  const p = at(base, name);
+  const list = listOf(raw, p, 3, 3, c);
+  if (!list) return BAD;
+  const errors = c.errors.length;
+  const number = name === "$formatNumber";
+  const value = operand(list[0], number ? "num" : "str", scope, at(p, 0), depth, c);
+  const { fixed, offset } = formatOptions(name, list[1], scope, at(p, 1), depth, c);
+  if (c.errors.length === errors) formatOptionsAgree(name, fixed, at(p, 1), c);
+  const record = sub(list[2], scope, at(p, 2), depth, c);
+  const schema = lang(record.type);
+  if (c.errors.length === errors && (record.type.optional || !schema || !isLocaleRecordSchema(schema)))
+    c.reject(at(p, 2), "Expected a locale record", "invalid-prop", "the locale record schema (localeRecordSchema)");
+  if (c.errors.length > errors) return BAD;
+  const [read, readRecord] = [value.run, record.run];
+  const rate = number ? RATE.formatNumber : RATE.formatDate;
+  const bad: Bad = (i, message, member) => fail(member ? at(at(p, i), member) : at(p, i), message);
+  return {
+    type: STR,
+    run: (f) => {
+      tick(f, p);
+      const v = read(f);
+      const minutes = offset ? (offset(f) as number) : 0;
+      const locale = readRecord(f) as LocaleRecord;
+      charge(f, p, 1, rate);
+      const out = number
+        ? formatNumber(v as number, fixed as NumberOptions, locale, bad)
+        : formatDate(v as string, fixed as DateOptions, minutes, locale, bad);
+      charge(f, p, out.length * 2, RATE.stringCopy);
+      return out;
     },
   };
 }

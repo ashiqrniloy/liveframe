@@ -40,6 +40,8 @@ export const RATE = {
   groupItem: 4,
   lowerAscii: 1 / 6,
   lowerOther: 1 / 2,
+  formatNumber: 48,
+  formatDate: 48,
 } as const;
 
 /** What a compiled expression reads and spends: one value per slot, and the steps left. */

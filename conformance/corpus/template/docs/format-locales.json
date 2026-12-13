@@ -1,0 +1,87 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "children": [
+      {
+        "$each": {
+          "in": {
+            "$path": "data.orders"
+          },
+          "as": "row",
+          "key": {
+            "$path": "row.id"
+          }
+        },
+        "kind": "text",
+        "props": {
+          "text": {
+            "$concat": [
+              {
+                "$formatNumber": [
+                  {
+                    "$path": "row.total"
+                  },
+                  {
+                    "minFraction": 2,
+                    "maxFraction": 2
+                  },
+                  {
+                    "$path": "data.locale"
+                  }
+                ]
+              },
+              " | ",
+              {
+                "$formatNumber": [
+                  {
+                    "$path": "row.share"
+                  },
+                  {
+                    "style": "percent",
+                    "maxFraction": 1
+                  },
+                  {
+                    "$path": "data.locale"
+                  }
+                ]
+              },
+              " | ",
+              {
+                "$formatDate": [
+                  {
+                    "$path": "row.due"
+                  },
+                  {
+                    "date": "medium",
+                    "time": "short",
+                    "offset": {
+                      "$path": "context.offset"
+                    }
+                  },
+                  {
+                    "$path": "data.locale"
+                  }
+                ]
+              },
+              " | ",
+              {
+                "$formatDate": [
+                  {
+                    "$path": "row.due"
+                  },
+                  {
+                    "date": "full"
+                  },
+                  {
+                    "$path": "data.locale"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,11 +1,21 @@
 import { strict as assert } from "node:assert";
-import { arr, compileValidator, int, obj, str, validateCapabilities, validateCatalog } from "@arnilo/liveframe";
+import {
+  arr,
+  compileValidator,
+  int,
+  localeRecordSchema,
+  obj,
+  str,
+  validateCapabilities,
+  validateCatalog,
+} from "@arnilo/liveframe";
 import corpusCatalog from "../conformance/corpus/common/proof-catalog.json" with { type: "json" };
 import corpusCapabilities from "../conformance/corpus/common/template-capabilities.json" with { type: "json" };
 import corpusManifest from "../conformance/corpus/common/template-manifest.json" with { type: "json" };
 import { hostileTemplateInputs, hostileTemplates } from "../src/__tests__/fixtures/hostile-templates.ts";
 import catalog from "../src/__tests__/fixtures/proof/catalog.json" with { type: "json" };
 import { countNodes } from "../src/__tests__/fixtures/render-workloads.ts";
+import hiIN from "../src/__tests__/fixtures/locales/hi-IN-u-nu-deva.json" with { type: "json" };
 import { agentHomeTemplate } from "../src/__tests__/fixtures/templates/agent-home.ts";
 import capabilities from "../src/__tests__/fixtures/widgets/capabilities.json" with { type: "json" };
 import { proofWidgets } from "../src/__tests__/fixtures/widgets/index.ts";
@@ -171,10 +181,37 @@ const shuffled = (n: number) => Array.from({ length: n }, (_, i) => (i * 40_503)
     ],
     ["min", { $min: x }, (_, items) => [shuffled(items)]],
     ["max", { $max: x }, (_, items) => [shuffled(items)]],
+    // Plan 054 Task 4: one formatted table column per operator, read from a record with multi-unit digits.
+    [
+      "formatNumber",
+      { $map: { in: x, as: "i", value: { $formatNumber: [{ $path: "i" }, { minFraction: 2 }, { $path: "r" }] } } },
+      (_, items) => [Array.from({ length: items }, (_, i) => i * 1001.37 - 5e5), undefined, hiIN],
+    ],
+    [
+      "formatDate",
+      {
+        $map: {
+          in: x,
+          as: "i",
+          value: { $formatDate: [{ $path: "i" }, { date: "full", time: "medium", offset: 330 }, { $path: "r" }] },
+        },
+      },
+      (_, items) => [
+        Array.from(
+          { length: items },
+          (_, i) => `20${String(i % 100).padStart(2, "0")}-0${1 + (i % 9)}-1${i % 10}T12:34:56Z`,
+        ),
+        undefined,
+        hiIN,
+      ],
+    ],
   ];
   let worst = 0;
   for (const [name, expr, input] of cases) {
-    const scope = dynamicScope(["x", "y"]);
+    // A formatting operator needs its locale record typed; `r` follows `x` and `y`.
+    const scope = name.startsWith("format")
+      ? rootScope({ x: "dynamic", y: "dynamic", r: localeRecordSchema })
+      : dynamicScope(["x", "y"]);
     const compiled = compileExpression(expr, scope);
     assert(compiled.ok, `${name}: ${JSON.stringify(!compiled.ok && compiled.errors)}`);
     const measurements: number[] = [];

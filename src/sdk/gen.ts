@@ -6,7 +6,8 @@ import type { styleProps } from "../formats/fixed.ts";
 import { CHORD_PATTERN, MAX_NODE_SHORTCUTS, MAX_SHORTCUT_LABEL } from "../formats/keys.ts";
 import type { Manifest } from "../formats/manifest.ts";
 import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
-import { handleForms, type LanguageSchema, MAX_HANDLE_TOKEN } from "../schema.ts";
+import { handleForms, type LanguageSchema } from "../schema.ts";
+import { languageJsonSchema } from "../schema-json.ts";
 import { type UrlRule, urlExpected, urlPattern } from "../url.ts";
 import { MAX_BINDINGS, MAX_TREE_EXPRESSION_NODES, TREE_EXPRESSION, TREE_OPERATORS } from "../validate/bindings.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
@@ -550,22 +551,6 @@ function intentSchemas(
   };
 }
 
-function discriminatedSchema(
-  schema: Extract<LanguageSchema, { readonly discriminator: string }>,
-): Record<string, unknown> {
-  return {
-    oneOf: Object.entries(schema.mapping).map(([tag, entry]) => {
-      const branch = jsonSchema(entry);
-      return {
-        ...branch,
-        properties: { ...(branch.properties as Record<string, unknown>), [schema.discriminator]: { const: tag } },
-        required: [schema.discriminator, ...((branch.required as string[] | undefined) ?? [])],
-      };
-    }),
-  };
-}
-
-/** JSON Schema 2020-12 for the schema language; keywords only, no annotations a port would ignore. */
 /** `catalog.definitions` with each `icon` form spelled as an `enum` of the declared names, for the JSON Schemas. */
 function iconEnums(catalog: Catalog): Catalog["definitions"] {
   const icons = catalog.vocabulary.icons;
@@ -591,67 +576,6 @@ function iconEnums(catalog: Catalog): Catalog["definitions"] {
     return schema;
   };
   return catalog.definitions.map((d) => ({ ...d, props: spell(d.props) as ObjectSchema }));
-}
-
-function jsonSchema(schema: LanguageSchema): Record<string, unknown> {
-  const base = "discriminator" in schema ? discriminatedSchema(schema) : formSchema(schema);
-  return schema.nullable === true ? { anyOf: [base, { type: "null" }] } : base;
-}
-
-/** One non-discriminated schema form, with only the keywords it sets. */
-function formSchema(schema: Exclude<LanguageSchema, { readonly discriminator: string }>): Record<string, unknown> {
-  switch (schema.type) {
-    case "string":
-      return stringSchema(schema);
-    case "number":
-    case "integer": {
-      const out: Record<string, unknown> = { type: schema.type };
-      if (schema.minimum !== undefined) out.minimum = schema.minimum;
-      if (schema.maximum !== undefined) out.maximum = schema.maximum;
-      return out;
-    }
-    case "boolean":
-      return { type: "boolean" };
-    case "array": {
-      const out: Record<string, unknown> = {
-        type: "array",
-        items: jsonSchema(schema.items),
-        maxItems: schema.maxItems,
-      };
-      if (schema.minItems !== undefined) out.minItems = schema.minItems;
-      if (schema.uniqueItems) out.uniqueItems = true;
-      return out;
-    }
-    case "object":
-      return objectSchema(schema);
-    case "handle":
-      return {
-        type: "object",
-        properties: {
-          $handle: { type: "string", minLength: 1, maxLength: MAX_HANDLE_TOKEN },
-          of: schema.of === undefined ? { type: "string", maxLength: 128 } : { const: schema.of },
-        },
-        required: ["$handle", "of"],
-        additionalProperties: false,
-      };
-  }
-}
-
-function stringSchema(schema: Extract<LanguageSchema, { readonly type: "string" }>): Record<string, unknown> {
-  const out: Record<string, unknown> = { type: "string", maxLength: schema.maxLength };
-  if (schema.minLength !== undefined) out.minLength = schema.minLength;
-  if (schema.pattern !== undefined) out.pattern = schema.pattern;
-  if (schema.url !== undefined) out.pattern = urlPattern(schema.url);
-  if (schema.enum !== undefined) out.enum = [...schema.enum];
-  return out;
-}
-
-function objectSchema(schema: Extract<LanguageSchema, { readonly type: "object" }>): Record<string, unknown> {
-  const properties: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(schema.properties)) properties[key] = jsonSchema(child);
-  const out: Record<string, unknown> = { type: "object", properties, additionalProperties: false };
-  if (schema.required.length) out.required = [...schema.required];
-  return out;
 }
 
 /** What `generateElementsSchema` adds to the element schema. */
@@ -761,7 +685,7 @@ export function generateElementsSchema(catalog: Catalog, options: ElementsSchema
           ...(definition.variants.length ? { variant: { enum: [...definition.variants] } } : {}),
           $anchor: { type: "string" },
           props: {
-            ...jsonSchema(definition.props),
+            ...languageJsonSchema(definition.props),
             properties: Object.fromEntries(
               Object.entries(definition.props.properties).map(([name, schema]) => [
                 name,
@@ -772,7 +696,7 @@ export function generateElementsSchema(catalog: Catalog, options: ElementsSchema
                       required: ["$ref"],
                       properties: { $ref: { type: "string" } },
                     }
-                  : jsonSchema(schema),
+                  : languageJsonSchema(schema),
               ]),
             ),
           },
@@ -876,6 +800,16 @@ function operatorOperands(path: Record<string, unknown>): Record<string, unknown
     $sum: expr,
     $min: expr,
     $max: expr,
+    $formatNumber: {
+      ...exprList(3, 3),
+      description:
+        "[number, options, locale record]. Options are literals: style (decimal, percent), minFraction and maxFraction (0-6), grouping (boolean). The record is a source whose result is localeRecordSchema.",
+    },
+    $formatDate: {
+      ...exprList(3, 3),
+      description:
+        "[YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS[.fff]Z, options, locale record]. Options: date (short, medium, long, full) and time (short, medium) literals, at least one, and offset (integer minutes, -840 to 840; UTC without it).",
+    },
     $filter: binder("where"),
     $map: binder("value"),
     $findIndex: binder("where"),
@@ -1138,7 +1072,7 @@ function templateKind(
     definition.refProps?.includes(name)
       ? ref("nodeRef")
       : !("discriminator" in schema) && ["string", "number", "integer", "boolean"].includes(schema.type)
-        ? { anyOf: [jsonSchema(schema), ref("operator")] }
+        ? { anyOf: [languageJsonSchema(schema), ref("operator")] }
         : expr;
   const props = {
     type: "object",

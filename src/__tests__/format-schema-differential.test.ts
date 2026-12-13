@@ -5,6 +5,8 @@ import { validateWidgetPackageShape } from "../formats/package.ts";
 import { validatePlacement, validatePlacementOverride, validateStyleRecord } from "../formats/records.ts";
 import { validateServedRecord } from "../formats/served.ts";
 import { formats } from "../formats/registry.ts";
+import { checkValue } from "../schema.ts";
+import { localeRecordSchema } from "../template/format.ts";
 import {
   compileValidator,
   isLanguageSchema,
@@ -236,6 +238,10 @@ const checks: Record<string, { matches: (doc: Record<string, Json>) => boolean; 
     check: (doc) => validateStyleRecord(doc).ok,
   },
   served: { matches: (doc) => doc.format === "liveframe-served/1", check: (doc) => validateServedRecord(doc).ok },
+  "locale-record": {
+    matches: (doc) => "number" in doc && "calendar" in doc && "dateTime" in doc,
+    check: (doc) => checkValue(localeRecordSchema, doc).ok,
+  },
 };
 
 test("every_published_format_has_a_differential_checker", () => {

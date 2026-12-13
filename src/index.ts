@@ -69,6 +69,7 @@ export {
   str,
   union,
 } from "./schema.ts";
+export { type LocaleRecord, localeRecordSchema } from "./template/format.ts";
 export { checkUrl, type UrlRule } from "./url.ts";
 export { type CompiledValidator, type CompileValidatorOptions, compileValidator } from "./validate/compile.ts";
 export { checkOffered } from "./validate/offered.ts";

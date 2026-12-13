@@ -1,0 +1,327 @@
+{
+  "inputs": {
+    "doc": "docs/format-locales.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/format-capabilities.json",
+    "manifest": "../common/format-manifest.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  },
+  "render": {
+    "inputs": {
+      "params": {},
+      "state": {},
+      "context": {
+        "locale": "hi-IN-u-nu-deva",
+        "offset": 330
+      },
+      "data": {
+        "locale": {
+          "number": {
+            "decimal": ".",
+            "group": ",",
+            "minus": "-",
+            "digits": [
+              "०",
+              "१",
+              "२",
+              "३",
+              "४",
+              "५",
+              "६",
+              "७",
+              "८",
+              "९"
+            ],
+            "primary": 3,
+            "secondary": 2,
+            "percent": [
+              {
+                "part": "number"
+              },
+              {
+                "part": "text",
+                "text": "%"
+              }
+            ]
+          },
+          "calendar": {
+            "months": [
+              "जनवरी",
+              "फ़रवरी",
+              "मार्च",
+              "अप्रैल",
+              "मई",
+              "जून",
+              "जुलाई",
+              "अगस्त",
+              "सितंबर",
+              "अक्तूबर",
+              "नवंबर",
+              "दिसंबर"
+            ],
+            "monthsShort": [
+              "जन॰",
+              "फ़र॰",
+              "मार्च",
+              "अप्रैल",
+              "मई",
+              "जून",
+              "जुल॰",
+              "अग॰",
+              "सित॰",
+              "अक्तू॰",
+              "नव॰",
+              "दिस॰"
+            ],
+            "days": [
+              "रविवार",
+              "सोमवार",
+              "मंगलवार",
+              "बुधवार",
+              "गुरुवार",
+              "शुक्रवार",
+              "शनिवार"
+            ],
+            "daysShort": [
+              "रवि",
+              "सोम",
+              "मंगल",
+              "बुध",
+              "गुरु",
+              "शुक्र",
+              "शनि"
+            ],
+            "periods": [
+              "am",
+              "pm"
+            ]
+          },
+          "date": {
+            "short": [
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": "/"
+              },
+              {
+                "part": "field",
+                "field": "month"
+              },
+              {
+                "part": "text",
+                "text": "/"
+              },
+              {
+                "part": "field",
+                "field": "year2"
+              }
+            ],
+            "medium": [
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "monthShort"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "year"
+              }
+            ],
+            "long": [
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "monthName"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "year"
+              }
+            ],
+            "full": [
+              {
+                "part": "field",
+                "field": "weekday"
+              },
+              {
+                "part": "text",
+                "text": ", "
+              },
+              {
+                "part": "field",
+                "field": "day"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "monthName"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "year"
+              }
+            ]
+          },
+          "time": {
+            "short": [
+              {
+                "part": "field",
+                "field": "hour12"
+              },
+              {
+                "part": "text",
+                "text": ":"
+              },
+              {
+                "part": "field",
+                "field": "minute2"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "period"
+              }
+            ],
+            "medium": [
+              {
+                "part": "field",
+                "field": "hour12"
+              },
+              {
+                "part": "text",
+                "text": ":"
+              },
+              {
+                "part": "field",
+                "field": "minute2"
+              },
+              {
+                "part": "text",
+                "text": ":"
+              },
+              {
+                "part": "field",
+                "field": "second2"
+              },
+              {
+                "part": "text",
+                "text": " "
+              },
+              {
+                "part": "field",
+                "field": "period"
+              }
+            ]
+          },
+          "dateTime": [
+            {
+              "part": "date"
+            },
+            {
+              "part": "text",
+              "text": ", "
+            },
+            {
+              "part": "time"
+            }
+          ]
+        },
+        "orders": [
+          {
+            "id": "a",
+            "total": 1234567.891,
+            "share": 0.256,
+            "due": "2026-01-05T09:07:03Z"
+          },
+          {
+            "id": "b",
+            "total": -0.004,
+            "share": -0.0004,
+            "due": "2024-02-29T23:30:00.500Z"
+          },
+          {
+            "id": "c",
+            "total": 12345678.125,
+            "share": 1,
+            "due": "2000-07-15T15:45:59Z"
+          }
+        ]
+      }
+    },
+    "expect": {
+      "ok": true,
+      "value": {
+        "format": "liveframe/1",
+        "catalogId": "proof.ui@1",
+        "surfaceId": "corpus",
+        "revision": 1,
+        "root": {
+          "id": "root",
+          "kind": "stack",
+          "props": {},
+          "children": [
+            {
+              "id": "root/a",
+              "kind": "text",
+              "props": {
+                "text": "१२,३४,५६७.८९ | २५.६% | ५ जन॰ २०२६, २:३७ pm | सोमवार, ५ जनवरी २०२६"
+              }
+            },
+            {
+              "id": "root/b",
+              "kind": "text",
+              "props": {
+                "text": "०.०० | ०% | १ मार्च २०२४, ५:०० am | गुरुवार, २९ फ़रवरी २०२४"
+              }
+            },
+            {
+              "id": "root/c",
+              "kind": "text",
+              "props": {
+                "text": "१,२३,४५,६७८.१३ | १००% | १५ जुल॰ २०००, ९:१५ pm | शनिवार, १५ जुलाई २०००"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
