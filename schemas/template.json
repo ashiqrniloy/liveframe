@@ -808,8 +808,8 @@
           "additionalProperties": false
         },
         "$use": {
-          "maxLength": 64,
-          "pattern": "^[A-Z][A-Za-z0-9]{0,63}$",
+          "maxLength": 192,
+          "pattern": "^(?:[a-z][a-zA-Z0-9.-]{0,127}/)?[A-Z][A-Za-z0-9]{0,63}$",
           "type": "string"
         },
         "with": {

@@ -19,7 +19,7 @@ export type RunnerOptions = {
   /** Include bounded, untrusted widget exception text in errors. Defaults to false. */
   readonly debug?: boolean;
   /**
-   * The library packages a code package's `manifest.dependencies` pin (spec §7.5), as
+   * The library packages a package's `manifest.dependencies` pin, code or template (spec §7.5), as
    * `loadPlacement` returns them. Each is matched by `(id, version)` and must have the pinned hash
    * (`not-found`, `hash-mismatch`); nothing is fetched. Ignored by a package with no dependencies.
    */

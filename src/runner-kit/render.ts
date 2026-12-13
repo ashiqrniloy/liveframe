@@ -3,6 +3,7 @@ import type { Capabilities } from "../formats/capabilities.ts";
 import type { Catalog } from "../formats/catalog.ts";
 import { validateJson } from "../formats/json.ts";
 import type { Manifest } from "../formats/manifest.ts";
+import type { WidgetPackage } from "../formats/package.ts";
 import type { UiTree } from "../formats/tree.ts";
 import { errorMessage, widgetThrown } from "../internal.ts";
 import { canonicalJson } from "../pack/hash.ts";
@@ -24,6 +25,11 @@ export type RenderModuleOptions = {
   readonly maxErrors?: number;
   /** Include bounded, untrusted widget exception text in errors. Defaults to false. */
   readonly debug?: boolean;
+  /**
+   * The template libraries a template package's pins name (spec §7.3), already verified by the host.
+   * `renderTemplatePackage` matches each by `(id, version)` and pinned hash; `renderModule` ignores it.
+   */
+  readonly libraries?: readonly WidgetPackage[];
 };
 
 /** A manifest is immutable for a render, so its canonical text is computed once per object. */
@@ -98,12 +104,13 @@ export function renderTemplateWidget(
   key: string,
 ): Result<UiTree> {
   try {
-    const { surfaceId, revision, limits, maxErrors } = options;
+    const { surfaceId, revision, limits, maxErrors, libraries } = options;
     return renderTemplate(template, inputs, {
       validator: compiledValidator(options, key),
       surfaceId,
       revision,
       ...(limits ? { limits } : {}),
+      ...(libraries ? { libraries } : {}),
       ...(maxErrors === undefined ? {} : { maxErrors }),
     });
   } catch (error) {

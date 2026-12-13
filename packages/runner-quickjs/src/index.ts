@@ -3,7 +3,7 @@ import type { Result, UiTree } from "@arnilo/liveframe";
 import type { WidgetPackage } from "@arnilo/liveframe/pack";
 import type { RenderJob, Runner, RunnerOptions } from "@arnilo/liveframe/preview";
 import { renderTemplatePackage } from "@arnilo/liveframe/runner-kit";
-import { hashMatches, prepare } from "./load.ts";
+import { collect, hashMatches, prepare } from "./load.ts";
 import type { BatchRequest, ChildMessage, EngineFailure, Limits, RenderRequest } from "./protocol.ts";
 import { accept, engineFailure, failed } from "./result.ts";
 
@@ -424,7 +424,10 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
   };
 }
 
-/** A template is data the library evaluates in bounded steps: no author code runs, so no sandbox is needed. */
+/**
+ * A template is data the library evaluates in bounded steps: no author code runs, so no sandbox is needed.
+ * Its template libraries go through the same pin walk as a code package's (`collect`).
+ */
 function renderTemplate(
   pkg: WidgetPackage,
   template: NonNullable<WidgetPackage["template"]>,
@@ -432,8 +435,14 @@ function renderTemplate(
   options: RunnerOptions,
   defaultTimeoutMs: number,
 ): Result<UiTree> {
+  const libraries = collect(pkg, options.libraries);
+  if (!libraries.ok) return libraries;
   const timeoutMs = options.timeoutMs ?? defaultTimeoutMs;
   const start = Date.now();
-  const result = renderTemplatePackage(template, inputs, { ...options, manifest: pkg.manifest });
+  const result = renderTemplatePackage(template, inputs, {
+    ...options,
+    manifest: pkg.manifest,
+    libraries: libraries.value,
+  });
   return Date.now() - start > timeoutMs ? failed("limit-exceeded", `Render exceeded ${timeoutMs} ms`) : result;
 }

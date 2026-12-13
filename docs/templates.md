@@ -100,6 +100,7 @@ directives, which run in this order on one node:
 | `$if: <boolean expression>` | Emit the node only when true |
 | `$each: { in, as, index?, key }` | Emit one body per item of an array; `key` is required |
 | `$use: "Name"` + `with: { … }` | Expand a component in place (it leaves no node of its own) |
+| `$use: "acme.rows/TaskRow"` + `with: { … }` | Expand a component a pinned template library exports ([template libraries](packages.md#share-template-components-between-widgets)) |
 
 A node can also carry `when` and `bind`, expressions the **renderer** evaluates in the
 browser against the manifest's `local` state and the node's own props, so a filter
@@ -287,7 +288,9 @@ await runner.render(packed.value, { params, state, data, context },
 `templateRunner()` is the recommended production runner for authors you do not
 trust who only need templates: it executes no author code. `inProcessRunner()`,
 `workerRunner()` and the runner kit render template packages too, and all of them
-give byte-identical trees. The host still resolves `data` from the manifest's
+give byte-identical trees. A template that uses a template library's components
+needs the library in `pack()`'s and the runner's `libraries`, as a code widget's
+imports do ([template libraries](packages.md#share-template-components-between-widgets)). The host still resolves `data` from the manifest's
 sources and re-checks every intent (laws 1 and 4): a template names its actions
 statically and can bind their arguments, never compute which action runs.
 

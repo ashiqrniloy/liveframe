@@ -21,7 +21,12 @@ const MAX_ERRORS = 20;
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
-type Install = { catalog: Catalog; capabilities: Capabilities };
+type Install = {
+  catalog: Catalog;
+  capabilities: Capabilities;
+  /** The library packages the checked packages pin, code or template; each is verified and rendered against them. */
+  libraries?: readonly WidgetPackage[];
+};
 
 /** Renders every scenario of a verified package through `runner` and validates each tree on the host. */
 async function renderScenarios(pkg: WidgetPackage, install: Install, runner: Runner): Promise<LiveframeError[]> {
@@ -53,7 +58,8 @@ async function renderScenarios(pkg: WidgetPackage, install: Install, runner: Run
  * catalog version. Each package goes through `verifyPackage`; given a `runner`, every scenario
  * is then rendered and its tree validated on the host. It never mutates, stores or defaults a
  * runner: without one nothing renders, and a code package renders only through the runner the
- * caller trusts to run it (law 1).
+ * caller trusts to run it (law 1). With `libraries`, a package that pins libraries is verified and
+ * rendered against them (spec §7.3).
  */
 export async function checkPackages(
   packages: readonly unknown[],

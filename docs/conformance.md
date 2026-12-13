@@ -123,7 +123,7 @@ code units including non-BMP keys, escapes, non-BMP strings and rejected inputs.
 `src/__tests__/hash-vectors.test.ts` runs every vector through
 `canonicalJson` and the hash.
 
-`library-packages.json` holds the same kind of vector for a library package (its manifest declares `exports`) and a package that depends on it: the dependent's manifest carries the library's `(id, version, hash)` pin, so the hash covers it, and its code holds the `__lf_lib0` header line.
+`library-packages.json` holds the same kind of vector for a library package (its manifest declares `exports`) and a package that depends on it: the dependent's manifest carries the library's `(id, version, hash)` pin, so the hash covers it, and its code holds the `__lf_lib0` header line. `template-library-packages.json` holds a template library (its manifest declares `exports`, names of its template's components) and a template package whose `$use` names one of them, so its manifest carries the pin.
 
 `render-keys.json` holds render-key vectors: `value` is the key's input
 (`hash`, `catalogId`, `params`, `state`, `data`, `context` and `actions`), and
@@ -507,7 +507,10 @@ for (const c of runnerSuite({ runner: () => myRunner(), catalog, capabilities, p
 - The contract cases are named `runner_returns_render_tree`, `runner_refuses_hash_mismatch`,
   `runner_reports_thrown_widget`, `runner_rejects_non_function_default`,
   `runner_never_accepts_invalid_tree`, `runner_bounds_time`, `runner_loads_libraries` and
-  `runner_returns_render_tree_for_supplied_packages`.
+  `runner_returns_render_tree_for_supplied_packages`. `runner_loads_libraries` probes a code
+  library and, for a runner that accepts templates, a template library: the dependent template
+  renders with it, a library with other content under the pinned version is `hash-mismatch`, and
+  one not supplied is `not-found`.
 - `isolation: true` adds `runner_isolation_no_host_globals`, `…_no_state_between_renders`,
   `…_infinite_loop`, `…_memory_bomb`, `…_deep_recursion`, `…_native_hold`,
   `…_channel_is_not_writable` and `…_render_cannot_answer_another`. Claim it only for a runner

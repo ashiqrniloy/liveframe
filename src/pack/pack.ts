@@ -2,10 +2,12 @@ import type { LiveframeError, Result } from "../errors.ts";
 import { MAX_DIRECT_DEPENDENCIES } from "../formats/manifest.ts";
 import { validateWidgetPackageShape, type WidgetPackage } from "../formats/package.ts";
 import { freezeCopy } from "../internal.ts";
-import { parseLibrarySpecifier } from "../runner-kit/link.ts";
+import { librarySpecifier, parseLibrarySpecifier } from "../runner-kit/link.ts";
+import type { Template } from "../template/document.ts";
+import { libraryUses } from "../template/link.ts";
 import { bundleLinked, type LibraryUses } from "./bundle.ts";
 import { canonicalJson, packageHash } from "./hash.ts";
-import { exportsBySpecifier, indexLibraries, libraryKey } from "./libraries.ts";
+import { checkTemplateLinks, exportsBySpecifier, indexLibraries, libraryKey } from "./libraries.ts";
 import { checkLibraries, validatePackageInputs } from "./verify.ts";
 
 type Install = Parameters<typeof validatePackageInputs>[1] & {
@@ -69,6 +71,39 @@ function pinsFor(
 }
 
 /**
+ * A template draft: the pins are the supplied libraries its `<libraryId>/<Component>` uses name, one
+ * version of each. The template is checked against the pins first, then the graph, then once more with
+ * each imported component in place (spec §7.3).
+ */
+function packTemplate(draft: WidgetPackage, supplied: ReadonlyMap<string, WidgetPackage>, options: Install) {
+  const uses = new Map<string, ReadonlySet<string>>();
+  for (const [id, pointer] of libraryUses(draft.template as Template)) {
+    const found = [...supplied.values()].filter((lib) => lib.manifest.id === id);
+    if (found.length === 0)
+      return problem("not-found", `/template${pointer}`, `No library package was supplied for ${id}`);
+    if (found.length > 1)
+      return problem("invalid-document", "/manifest/dependencies", "Expected one version of each library");
+    const [lib] = found as [WidgetPackage];
+    uses.set(librarySpecifier(id, lib.manifest.version), new Set());
+  }
+  const pins = pinsFor(uses, supplied, draft.manifest.dependencies);
+  if (!pins.ok) return pins;
+  const { dependencies: _, ...bare } = draft.manifest;
+  const pkg = { ...draft, manifest: pins.value.length ? { ...bare, dependencies: pins.value } : bare };
+  const linked = checkTemplateLinks(pkg as WidgetPackage & { readonly template: Template });
+  if (!linked.ok) return linked;
+  const inputs = validatePackageInputs(pkg, options);
+  if (!inputs.ok) return inputs;
+  if (pins.value.length) {
+    const graph = checkLibraries(pkg, new Map(), supplied, options);
+    if (!graph.ok) return graph;
+    const typed = validatePackageInputs(pkg, options, supplied);
+    if (!typed.ok) return typed;
+  }
+  return seal(pkg);
+}
+
+/**
  * Validate fixtures and hash one package without executing widget code. A code draft links source
  * files into one module; a template draft is validated against the install documents and never
  * transpiled. Its minimum expansion must fit `options.limits.nodes` (default 5,000).
@@ -84,11 +119,11 @@ export function pack(input: CodeDraft | TemplateDraft, options: Install): Result
     hash: `sha256-${"0".repeat(64)}`,
   });
   if (!shape.ok) return shape;
-  const inputs = validatePackageInputs(shape.value, options);
-  if (!inputs.ok) return inputs;
-  if ("template" in input) return seal(inputs.value);
   const supplied = indexLibraries(options.libraries ?? []);
   if (!supplied.ok) return supplied;
+  if ("template" in input) return packTemplate(shape.value, supplied.value, options);
+  const inputs = validatePackageInputs(shape.value, options);
+  if (!inputs.ok) return inputs;
   const linked = bundleLinked({
     files: input.files,
     entry: input.entry,

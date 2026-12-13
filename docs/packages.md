@@ -661,7 +661,7 @@ home.manifest.dependencies; // [{ id: "acme.cards", version: "3.1.0", hash: card
 - Imports are named only. A default or namespace import, a re-export, a name the library does not export (`unknown-name`) and a library you did not supply (`not-found`) are rejected, with the file and line.
 - The library's code is not copied into the widget. The widget's code gets one line per library after the SDK lines, and `pack()` records `manifest.dependencies` itself: exact `{ id, version, hash }` pins, never ranges, so a widget's tree is a function of its hash and the hash covers the pins. If you write `dependencies` in the draft, it must equal what the code imports.
 - A library may import other libraries. The graph under a package holds at most 32 libraries, is at most 4 deep and has no cycle, and a package has at most 16 direct dependencies and one version of each library id.
-- `verifyPackage(pkg, { …install, libraries })` also checks each pin against the supplied library (`not-found`, `hash-mismatch`), that the names the code reads are exported, and that every library in the graph verifies. Without `libraries` it checks that the code's library lines are exactly the manifest's pins. Template packages cannot declare `exports` or `dependencies`.
+- `verifyPackage(pkg, { …install, libraries })` also checks each pin against the supplied library (`not-found`, `hash-mismatch`), that the names the code reads are exported, and that every library in the graph verifies. Without `libraries` it checks that the code's library lines are exactly the manifest's pins. A template package uses template libraries instead (below).
 - A library is data until a runner links it. `loadPlacement` reads the pinned libraries from the store and returns them as `libraries`; the reference runners load each by its hash, once, before the widget (see below).
 
 **Move a widget to a new library version** without its source:
@@ -681,6 +681,27 @@ await runner.render(loaded.package, inputs, { ...options, libraries: loaded.libr
 ```
 
 `inProcessRunner` and `workerRunner` match every pin to a supplied library (`not-found` when one is missing, `hash-mismatch` when the hash differs or a library's content no longer matches its own hash), load each library once by hash, dependencies first, and link the widget's `liveframe:lib/…` lines to those modules. Libraries count toward `maxModules` and `maxPackages`. With warm modules a widget that imports its components renders within 5% of the same widget with them bundled in. A preview session or `liveframe mcp` takes the same libraries from the host as a `libraries` option, so a draft that imports one packs and renders in preview exactly as the installed widget will ([preview](preview.md#run-a-session-on-the-backend), [MCP](mcp.md#libraries)). A runner you write links the lines itself: `linkPackage(code, resolve)` calls `resolve("liveframe:lib/<id>@<version>")` for each, and you return the module your sandbox loaded for that library (see [Build a runner with the kit](#build-a-runner-with-the-kit)).
+
+### Share template components between widgets
+
+A template package can be a library too: list in `exports` the components of its own template that it offers. It keeps its `root` and its scenarios, which render it as a gallery. Another template uses an exported component as `$use: "<libraryId>/<Component>"` and passes the library to `pack()`:
+
+```ts
+const rows = value(pack({ template: rowsTemplate, manifest: { …, id: "acme.rows", version: "1.0.0", exports: ["TaskRow"] }, scenarios }, install));
+const home = value(pack({ template: homeTemplate, manifest, scenarios }, { ...install, libraries: [rows] }));
+home.manifest.dependencies; // [{ id: "acme.rows", version: "1.0.0", hash: rows.hash }]
+```
+
+```json
+{ "$use": "acme.rows/TaskRow", "with": { "task": { "$path": "task" } } }
+```
+
+- `pack()` records one exact pin per library id the template's `$use` names name, from the libraries you supply: none supplied is `not-found` at the `$use`, two versions of one id is `invalid-document`, and a name the library does not export (its internal components included) is `unknown-name` at the `$use`. A name in `exports` that is not one of the library's components is `unknown-name` at `/manifest/exports/<i>`.
+- An imported component is checked and expanded as if declared in your template: against your catalog and manifest, seeing only its params. Its own `$use` of an internal component resolves inside its library. An error inside it is reported at your `$use`, with the library and its pointer in the message.
+- The 64-component bound covers your own components and every imported one your template reaches, and the 16-deep `$use` bound counts every hop across packages. The library graph rules above apply as for code.
+- Code and template packages do not mix: a template that pins a code library, or code that imports a template library, is `invalid-document` at `/manifest/dependencies/<i>`. A library made for another catalog is `catalog-mismatch` there.
+- A template package with no `<libraryId>/` use records no `dependencies`, so its hash is what it was.
+- `verifyPackage` without `libraries` checks that each prefixed `$use` names a pinned library (so `loadPlacement` can verify the package before it reads the libraries); with them it walks the graph and then checks each imported component in place. `loadPlacement` returns the libraries, and `templateRunner()`, `inProcessRunner()`, `workerRunner()` and `quickjsRunner()` take them as `options.libraries`, checking each pin's hash before anything expands. `checkPackages(packages, { …install, libraries, runner })` verifies and renders against them, and `generateTemplateSchema(catalog, { libraries })` lists the names an agent may `$use`.
 
 ## Choosing a runner
 

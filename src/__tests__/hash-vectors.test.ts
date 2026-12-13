@@ -135,6 +135,7 @@ test("package_hash_vectors_through_public_exports", async () => {
     ...(await read("packages.json")),
     ...(await read("template-packages.json")),
     ...(await read("library-packages.json")),
+    ...(await read("template-library-packages.json")),
   ];
   expect(vectors.length).toBeGreaterThanOrEqual(3);
   expect(vectors.some((vector) => (vector as PackageVector).package.template !== undefined)).toBe(true);

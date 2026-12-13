@@ -131,9 +131,9 @@
     "subpath": "./schemas/*",
     "name": "template.json",
     "change": "widened",
-    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). `setLocal` and its `localWrite` accept optional `op`: `set`, `add`, `remove` or `toggle` (LF-43). The intent union gains `{ type: \"navigate\", to }`, `to` an expression (LF-48). A node accepts optional `keys`, literal data as on a tree node (LF-46). A node accepts optional `drag` (`type` literal, `value` a template value) and `drop`, literal data as on a tree node (LF-47).",
+    "reason": "The schema language's `url` keyword accepts optional `hosts`, and an empty `schemes` list beside `relative: true` (a relative-only rule) (LF-20). Its `array` form accepts optional `uniqueItems: true` on an array of scalars (LF-43). `setLocal` and its `localWrite` accept optional `op`: `set`, `add`, `remove` or `toggle` (LF-43). The intent union gains `{ type: \"navigate\", to }`, `to` an expression (LF-48). A node accepts optional `keys`, literal data as on a tree node (LF-46). A node accepts optional `drag` (`type` literal, `value` a template value) and `drop`, literal data as on a tree node (LF-47). A node's `$use` also accepts `<libraryId>/<Component>`, a component a pinned template library exports (pattern `^(?:[a-z][a-zA-Z0-9.-]{0,127}/)?[A-Z][A-Za-z0-9]{0,63}$`, at most 192 characters) (LF-53).",
     "hostAction": "None.",
-    "task": "043 T7, 047 T2, 047 T3, 047 T6, 052 T2, 052 T4"
+    "task": "043 T7, 047 T2, 047 T3, 047 T6, 052 T2, 052 T4, 054 T5"
   },
   {
     "subpath": ".",
@@ -179,9 +179,9 @@
     "subpath": "./runner-kit",
     "name": "RenderModuleOptions",
     "change": "widened",
-    "reason": "Adds optional `urlHosts`; the validator cache keys by it, so two deployments never share a validator (LF-20).",
+    "reason": "Adds optional `urlHosts`; the validator cache keys by it, so two deployments never share a validator (LF-20). Adds optional `libraries`: the template libraries a template package pins, which `renderTemplatePackage` links by `(id, version)` and pinned hash (LF-53).",
     "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
-    "task": "043 T8"
+    "task": "043 T8, 054 T5"
   },
   {
     "subpath": "./preview/capture",
@@ -1913,5 +1913,54 @@
     "reason": "The JSON Schema of a locale record, spelled from `localeRecordSchema` (LF-53).",
     "hostAction": "None.",
     "task": "054 T4"
+  },
+  {
+    "subpath": "./pack",
+    "name": "pack",
+    "change": "widened",
+    "reason": "A template draft may `$use` `<libraryId>/<Component>` from a template library in `libraries`; `pack()` records one pin per library id, ascending, and checks each imported component in place. A template package may declare `exports`, names of components in its own template, and so be a template library (LF-53).",
+    "hostAction": "None.",
+    "task": "054 T5"
+  },
+  {
+    "subpath": "./pack",
+    "name": "checkPackages",
+    "change": "widened",
+    "reason": "Adds optional `libraries`: the library packages the checked packages pin, code or template; each package is verified and rendered against them (LF-53).",
+    "hostAction": "None.",
+    "task": "054 T5"
+  },
+  {
+    "subpath": "./sdk/gen",
+    "name": "TemplateSchemaOptions",
+    "change": "widened",
+    "reason": "Adds optional `libraries`: `generateTemplateSchema` then lists each component a supplied template library exports as a `$use` name `<libraryId>/<Component>` (LF-53).",
+    "hostAction": "None.",
+    "task": "054 T5"
+  },
+  {
+    "subpath": "./template",
+    "name": "TemplateRenderOptions",
+    "change": "widened",
+    "reason": "Adds optional `libraries`: the template libraries the validator's manifest pins, matched by `(id, version)` and pinned hash, whose exported components the template uses (LF-53).",
+    "hostAction": "None.",
+    "task": "054 T5"
+  },
+  {
+    "subpath": "./template",
+    "name": "validateTemplate",
+    "change": "widened",
+    "reason": "Its context takes optional `libraries` (by `id@version`): an imported component is then checked as if declared in the template; without them a prefixed `$use` is checked only against the manifest's pins (LF-53).",
+    "hostAction": "None.",
+    "task": "054 T5"
+  },
+  {
+    "subpath": "./conformance/runner/*",
+    "name": "conformance/runner/fixtures.json",
+    "change": "changed",
+    "reason": "Adds the packages `templateDependent` and the libraries `probe.rows` and `probe.rows.swapped`, and three `runner_loads_libraries` probes of kind `template`: a template renders a component of the template library it pins, a library with other content under the pinned version is `hash-mismatch`, and a library not supplied is `not-found` (LF-53).",
+    "hostAction": "Pass `options.libraries` to `renderTemplatePackage` when your runner renders a template package.",
+    "task": "054 T5",
+    "migration": "Runners pass libraries to a template package"
   }
 ]

@@ -21,13 +21,23 @@ import {
 } from "./libraries.ts";
 import { linkScan } from "./links.ts";
 
+type Libraries = ReadonlyMap<string, WidgetPackage>;
+
 export type PackageContext = { catalog: Catalog; capabilities: Capabilities } & Pick<
   Parameters<typeof validateTemplate>[1],
   "limits"
 >;
 
-/** Called only after transport validation, with installed host documents. */
-export function validatePackageInputs(pkg: WidgetPackage, options: PackageContext): Result<WidgetPackage> {
+/**
+ * Called only after transport validation, with installed host documents. Given `libraries` (by
+ * `id@version`), a template's imported components are checked as if declared in it; without them, its
+ * imported uses are checked against the pins only.
+ */
+export function validatePackageInputs(
+  pkg: WidgetPackage,
+  options: PackageContext,
+  libraries?: Libraries,
+): Result<WidgetPackage> {
   const c = documentChecks();
   const manifest = validateManifest(pkg.manifest, options);
   c.collect(manifest, "/manifest");
@@ -62,7 +72,14 @@ export function validatePackageInputs(pkg: WidgetPackage, options: PackageContex
   if (c.errors.length) return { ok: false, errors: c.errors.map((error) => ({ ...error, kind: "invalid-document" })) };
   // Template errors keep their own kinds (`unknown-name`, `invalid-prop`, …): they say what to fix.
   if (pkg.template !== undefined) {
-    const template = validateTemplate(pkg.template, { ...options, manifest: manifest.value });
+    const { catalog, capabilities, limits } = options;
+    const template = validateTemplate(pkg.template, {
+      catalog,
+      capabilities,
+      limits,
+      manifest: manifest.value,
+      ...(libraries ? { libraries } : {}),
+    });
     c.collect(template, "/template");
     if (!template.ok) return { ok: false, errors: c.errors };
   }
@@ -79,10 +96,35 @@ export type VerifyOptions = PackageContext & {
 
 /** A verified package and the length of the longest dependency chain below it. */
 type Verified = { readonly package: WidgetPackage; readonly height: number };
-type Libraries = ReadonlyMap<string, WidgetPackage>;
 
 function failure(kind: LiveframeError["kind"], pointer: string, message: string): Result<never> {
   return { ok: false, errors: [{ kind, pointer, message }] };
+}
+
+type Pin = NonNullable<WidgetPackage["manifest"]["dependencies"]>[number];
+
+/** The supplied library a pin names: with that hash, of the dependent's body, exporting every name it reads. */
+function pinnedLibrary(
+  pkg: WidgetPackage,
+  pin: Pin,
+  at: string,
+  uses: ReadonlyMap<string, ReadonlySet<string>>,
+  libraries: Libraries,
+): Result<WidgetPackage> {
+  const key = libraryKey(pin.id, pin.version);
+  const lib = libraries.get(key);
+  if (!lib) return failure("not-found", at, `No library package was supplied for ${key}`);
+  if (lib.hash !== pin.hash) return failure("hash-mismatch", `${at}/hash`, `${key} does not match the pinned hash`);
+  if ((lib.template === undefined) !== (pkg.template === undefined))
+    return failure(
+      "invalid-document",
+      at,
+      `${key} is a ${lib.template === undefined ? "code" : "template"} library; code and template packages do not mix`,
+    );
+  for (const name of uses.get(librarySpecifier(pin.id, pin.version)) ?? [])
+    if (!lib.manifest.exports?.includes(name))
+      return failure("unknown-name", "/code", `${key} does not export ${name}`);
+  return { ok: true, value: lib };
 }
 
 /**
@@ -105,12 +147,9 @@ function checkDependencies(
     const at = `/manifest/dependencies/${i}`;
     if (key === self || trail.includes(key))
       return failure("invalid-document", at, `Dependency cycle: ${[...trail, self, key].join(" → ")}`);
-    const lib = libraries.get(key);
-    if (!lib) return failure("not-found", at, `No library package was supplied for ${key}`);
-    if (lib.hash !== pin.hash) return failure("hash-mismatch", `${at}/hash`, `${key} does not match the pinned hash`);
-    for (const name of uses.get(librarySpecifier(pin.id, pin.version)) ?? [])
-      if (!lib.manifest.exports?.includes(name))
-        return failure("unknown-name", "/code", `${key} does not export ${name}`);
+    const found = pinnedLibrary(pkg, pin, at, uses, libraries);
+    if (!found.ok) return found;
+    const lib = found.value;
     let verified = seen.get(lib.hash);
     if (!verified) {
       verified = verifyWith(lib, context, libraries, [...trail, self], seen);
@@ -163,6 +202,10 @@ function verifyWith(
   if (pkg.template === undefined) {
     const code = checkModule(pkg.code as string, "/code", false, scan.visit);
     if (!code.ok) return code;
+  } else {
+    // A template's pins are checked against its uses before its hash, as a 0.4 template's pins were refused.
+    const linked = checkLinks(pkg, scan.result());
+    if (!linked.ok) return linked;
   }
   try {
     if (packageHash(pkg) !== pkg.hash)
@@ -172,12 +215,20 @@ function verifyWith(
     return failure("invalid-document", "", error.message);
   }
   const links = scan.result();
-  const linked = checkLinks(pkg, links);
-  if (!linked.ok) return linked;
+  if (pkg.template === undefined) {
+    const linked = checkLinks(pkg, links);
+    if (!linked.ok) return linked;
+  }
   const verified = freezeCopy(pkg);
   if (!libraries) return { ok: true, value: { package: verified, height: 0 } };
   const depth = checkDependencies(pkg, usesBySpecifier(links), libraries, context, trail, seen);
-  return depth.ok ? { ok: true, value: { package: verified, height: depth.value } } : depth;
+  if (!depth.ok) return depth;
+  // With its libraries verified, a dependent template is checked again with each imported component in place.
+  if (pkg.template !== undefined && pkg.manifest.dependencies?.length) {
+    const typed = validatePackageInputs(pkg, context, libraries);
+    if (!typed.ok) return typed;
+  }
+  return { ok: true, value: { package: verified, height: depth.value } };
 }
 
 /**

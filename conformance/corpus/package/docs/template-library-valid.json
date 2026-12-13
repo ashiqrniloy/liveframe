@@ -1,0 +1,109 @@
+{
+  "format": "liveframe-package/1",
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "acme.rows",
+    "version": "1.0.0",
+    "catalogId": "proof.ui@1",
+    "params": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "initialState": {},
+    "sources": {},
+    "actions": [],
+    "exports": [
+      "TaskRow"
+    ]
+  },
+  "scenarios": [
+    {
+      "name": "ready",
+      "params": {},
+      "context": {},
+      "data": {}
+    }
+  ],
+  "template": {
+    "format": "liveframe-template/1",
+    "components": {
+      "Label": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "root": {
+          "kind": "text",
+          "props": {
+            "text": {
+              "$path": "text"
+            }
+          }
+        }
+      },
+      "TaskRow": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        "root": {
+          "kind": "stack",
+          "children": [
+            {
+              "$use": "Label",
+              "with": {
+                "text": {
+                  "$path": "title"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "root": {
+      "kind": "stack",
+      "children": [
+        {
+          "$use": "TaskRow",
+          "with": {
+            "title": "Pr\u00e9view"
+          }
+        }
+      ]
+    }
+  },
+  "hash": "sha256-83006d0537268e04d5c369be364b8bc8a9098d106d6f6d78506e2228576882f7"
+}

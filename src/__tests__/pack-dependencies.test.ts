@@ -330,6 +330,8 @@ test("manifest_exports_and_dependencies_are_checked", () => {
   rejects(bad({ dependencies: [pin("a.lib"), pin("a.lib")] }), "invalid-document", /^\/manifest\/dependencies/);
 });
 
+// A template package may pin only the template libraries its `<libraryId>/<Component>` uses name, and its
+// exports must name its own components.
 test("template_with_dependencies_rejected", () => {
   const draft = (extra: Record<string, unknown>) => ({
     template: agentHomeTemplate,
@@ -338,7 +340,8 @@ test("template_with_dependencies_rejected", () => {
   });
   const pin = { id: "acme.cards", version: "1.0.0", hash: `sha256-${"0".repeat(64)}` };
   rejects(pack(draft({ dependencies: [pin] }), install), "invalid-document", "/manifest/dependencies");
-  rejects(pack(draft({ exports: ["Card"] }), install), "invalid-document", "/manifest/exports");
+  rejects(pack(draft({ exports: ["Card"] }), install), "unknown-name", "/manifest/exports/0");
+  value(pack(draft({ exports: ["QueueRow"] }), install));
   value(pack(draft({}), install));
 });
 

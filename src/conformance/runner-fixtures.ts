@@ -175,6 +175,43 @@ export default () => __lf_sdk0.jsx(__lf_sdk0.primitive("text"), { text: found.le
       { ...install, libraries: [library] },
     ),
   );
+  // A template library and a template that uses its component (spec §7.3).
+  const rowLibrary = (text: string) =>
+    value(
+      pack(
+        {
+          template: {
+            format: "liveframe-template/1",
+            components: {
+              Row: {
+                params: {
+                  type: "object",
+                  properties: { label: { type: "string", maxLength: 16 } },
+                  required: ["label"],
+                  additionalProperties: false,
+                },
+                root: { kind: "text", props: { text: text === "row" ? { $path: "label" } : text } },
+              },
+            },
+            root: { $use: "Row", with: { label: "lib" } },
+          },
+          manifest: manifest("probe.rows", { exports: ["Row"] }),
+          scenarios,
+        },
+        install,
+      ),
+    );
+  const templateLibrary = rowLibrary("row");
+  packages["templateDependent"] = value(
+    pack(
+      {
+        template: { format: "liveframe-template/1", root: { $use: "probe.rows/Row", with: { label: "row" } } },
+        manifest: manifest("probe.template-dependent"),
+        scenarios,
+      },
+      { ...install, libraries: [templateLibrary] },
+    ),
+  );
   // Tampered after hashing: the stale hash is the only thing wrong, so only verification can refuse it.
   const ok = packages["ok"] as WidgetPackage;
   const templateOk = packages["templateOk"] as WidgetPackage;
@@ -183,7 +220,12 @@ export default () => __lf_sdk0.jsx(__lf_sdk0.primitive("text"), { text: found.le
     ...templateOk,
     template: { format: "liveframe-template/1", root: { kind: "text", props: { text: "tampered" } } },
   } as WidgetPackage;
-  const libraries = { "probe.lib": library };
+  // The same id and version with other content: its hash is not the pinned one.
+  const libraries = {
+    "probe.lib": library,
+    "probe.rows": templateLibrary,
+    "probe.rows.swapped": rowLibrary("swapped"),
+  };
 
   const probe = (
     rule: string,
@@ -264,6 +306,32 @@ export default () => __lf_sdk0.jsx(__lf_sdk0.primitive("text"), { text: found.le
       "dependent",
       fails("not-found"),
       "A pinned library that was not supplied is not found",
+    ),
+    probe(
+      "runner_loads_libraries",
+      "contract",
+      "template",
+      "templateDependent",
+      text("row"),
+      "A template uses a component of the template library it pins",
+      { libraries: ["probe.rows"] },
+    ),
+    probe(
+      "runner_loads_libraries",
+      "contract",
+      "template",
+      "templateDependent",
+      fails("hash-mismatch"),
+      "A template library with other content under the pinned version is refused",
+      { libraries: ["probe.rows.swapped"] },
+    ),
+    probe(
+      "runner_loads_libraries",
+      "contract",
+      "template",
+      "templateDependent",
+      fails("not-found"),
+      "A pinned template library that was not supplied is not found",
     ),
     probe(
       "runner_isolation_no_host_globals",

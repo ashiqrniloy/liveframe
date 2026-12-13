@@ -207,6 +207,9 @@ export default {
   not a tool argument. A library whose content no longer matches its hash is `hash-mismatch`.
 - Startup checks that every entry is a library-shaped package and that two entries do not
   share one `id@version`; an invalid list prints the `LiveframeError`s and exits 2.
+- A template library works the same way: a template draft uses its exported components as
+  `$use: "<id>/<Component>"` ([template libraries](packages.md#share-template-components-between-widgets)),
+  and `pack_draft` pins it. Its `specifier` is the code import form; a template does not use it.
 - A draft that packed against these libraries pins their hashes. To publish it, the host
   installs the same libraries before the widget; the demo host does it with `POST /widgets`
   ([the demo agent](demo-agent.md)).

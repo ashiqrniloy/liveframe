@@ -5,6 +5,7 @@ import { MAX_DRAG_VALUE, MAX_DROP_ACCEPTS, MAX_TREE_DRAGS } from "../formats/dra
 import type { styleProps } from "../formats/fixed.ts";
 import { CHORD_PATTERN, MAX_NODE_SHORTCUTS, MAX_SHORTCUT_LABEL } from "../formats/keys.ts";
 import type { Manifest } from "../formats/manifest.ts";
+import type { WidgetPackage } from "../formats/package.ts";
 import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
 import { handleForms, type LanguageSchema } from "../schema.ts";
 import { languageJsonSchema } from "../schema-json.ts";
@@ -747,7 +748,18 @@ export type TemplateSchemaOptions = {
   readonly capabilities?: Capabilities;
   /** Drop the constraint keywords structured-output APIs reject (see `structuredSubset`). */
   readonly structuredSubset?: boolean;
+  /** Template libraries the widget may depend on: `$use` also lists each exported component as `<libraryId>/<Component>`. */
+  readonly libraries?: readonly WidgetPackage[];
 };
+
+/** A `$use` name: a component of this template, or one a supplied template library exports (spec §7.3). */
+function componentUseName(libraries: readonly WidgetPackage[] | undefined): Record<string, unknown> {
+  const local = { type: "string", maxLength: 64, pattern: "^[A-Z][A-Za-z0-9]{0,63}$" };
+  const imported = (libraries ?? [])
+    .filter((lib) => lib.template !== undefined)
+    .flatMap((lib) => (lib.manifest.exports ?? []).map((name) => `${lib.manifest.id}/${name}`));
+  return imported.length ? { anyOf: [local, { type: "string", enum: [...new Set(imported)].sort() }] } : local;
+}
 
 const ref = (name: string) => ({ $ref: `#/$defs/${name}` });
 const expr = ref("expr");
@@ -1218,7 +1230,7 @@ export function generateTemplateSchema(catalog: Catalog, options: TemplateSchema
         additionalProperties: false,
         required: ["$use"],
         properties: {
-          $use: { type: "string", maxLength: 64, pattern: "^[A-Z][A-Za-z0-9]{0,63}$" },
+          $use: componentUseName(options.libraries),
           with: { type: "object", additionalProperties: expr },
           key: expr,
           ...directives,

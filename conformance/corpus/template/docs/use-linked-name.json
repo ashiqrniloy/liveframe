@@ -1,0 +1,14 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "children": [
+      {
+        "$use": "acme.rows@1.0.0/TaskRow",
+        "with": {
+          "title": "x"
+        }
+      }
+    ]
+  }
+}

@@ -4,6 +4,7 @@ import type { UiTree } from "../formats/tree.ts";
 import { renderTemplateWidget } from "../runner-kit/render.ts";
 import type { WidgetInputs } from "../sdk/types.ts";
 import { verifyPackageHash } from "./cache.ts";
+import { collectLibraries } from "./dependencies.ts";
 import type { Runner, RunnerOptions } from "./runner.ts";
 
 /**
@@ -33,7 +34,8 @@ export function renderTemplateRun(
  * the library evaluates in bounded steps (spec §7.6), so this runner needs no isolation and is the
  * one to give authors you do not trust when templates are enough. A code package is refused with
  * `invalid-document` at `/code`. The package's hash is checked once per object, as in the other
- * reference runners, so still use `verifyPackage` or `loadPlacement` before rendering.
+ * reference runners, so still use `verifyPackage` or `loadPlacement` before rendering. A template
+ * package's libraries come in `options.libraries`, each matched to its pin and re-hashed once per object.
  */
 export function templateRunner(): Runner {
   return {
@@ -55,7 +57,9 @@ export function templateRunner(): Runner {
           ok: false,
           errors: [{ kind: "hash-mismatch", pointer: "/hash", message: "Package content does not match its hash" }],
         };
-      return renderTemplateRun(pkg.template, pkg, inputs, options);
+      const libraries = collectLibraries(pkg, options.libraries);
+      if (!libraries.ok) return libraries;
+      return renderTemplateRun(pkg.template, pkg, inputs, { ...options, libraries: libraries.value });
     },
   };
 }

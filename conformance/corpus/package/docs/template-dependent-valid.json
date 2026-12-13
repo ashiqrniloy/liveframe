@@ -1,0 +1,71 @@
+{
+  "format": "liveframe-package/1",
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "acme.home",
+    "version": "1.0.0",
+    "catalogId": "proof.ui@1",
+    "params": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "initialState": {},
+    "sources": {},
+    "actions": [],
+    "dependencies": [
+      {
+        "id": "acme.rows",
+        "version": "1.0.0",
+        "hash": "sha256-83006d0537268e04d5c369be364b8bc8a9098d106d6f6d78506e2228576882f7"
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "name": "ready",
+      "params": {
+        "title": "Ship the importer"
+      },
+      "context": {},
+      "data": {}
+    }
+  ],
+  "template": {
+    "format": "liveframe-template/1",
+    "root": {
+      "kind": "stack",
+      "children": [
+        {
+          "$use": "acme.rows/TaskRow",
+          "with": {
+            "title": {
+              "$path": "params.title"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "hash": "sha256-cf23946ab7457ae6386ab9982a59534328d3709676a5f7916ef94e8a8982b2d5"
+}

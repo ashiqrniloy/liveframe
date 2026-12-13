@@ -3,6 +3,7 @@
 // pass. Nothing here builds a tree node, assigns an id or checks a prop: `render()` owns those rules.
 import { addBoundMarker, DEFAULT_MAX_ERRORS, type LiveframeError, type Result } from "../errors.ts";
 import { documentChecks } from "../formats/capabilities.ts";
+import type { WidgetPackage } from "../formats/package.ts";
 import type { UiTree } from "../formats/tree.ts";
 import { at } from "../internal.ts";
 import { isRecord } from "../schema.ts";
@@ -27,6 +28,7 @@ import {
   type Frame,
   itemsOf,
 } from "./expr.ts";
+import { linkTemplate, type Origin, relocate } from "./link.ts";
 import {
   assume,
   bindName,
@@ -42,7 +44,14 @@ import {
 } from "./scope.ts";
 
 export type TemplateLimits = RenderLimits & { readonly steps?: number };
-export type TemplateRenderOptions = Omit<RenderOptions, "limits"> & { readonly limits?: TemplateLimits };
+export type TemplateRenderOptions = Omit<RenderOptions, "limits"> & {
+  readonly limits?: TemplateLimits;
+  /**
+   * The template libraries the validator's manifest pins (spec §7.3), as `loadPlacement` returns them.
+   * Each is matched by `(id, version)` and must have the pinned hash. Ignored by a template that uses none.
+   */
+  readonly libraries?: readonly WidgetPackage[];
+};
 
 type Raw = Record<string, unknown>;
 
@@ -72,6 +81,8 @@ type Component = {
 type Compiled = {
   readonly root: Emitter;
   readonly size: number;
+  /** Imported components by linked name, so a render error inside one is reported at the dependent's `$use`. */
+  readonly origins: ReadonlyMap<string, Origin>;
 };
 
 const NOTHING: Emitter = () => {};
@@ -160,7 +171,7 @@ class Compiler {
     const root = this.node(this.template.root as Raw, "/root", scope, 1);
     this.checkGraph();
     if (this.c.errors.length) return { ok: false, errors: this.c.errors };
-    return { ok: true, value: { root, size: this.budget.slots } };
+    return { ok: true, value: { root, size: this.budget.slots, origins: new Map() } };
   }
 
   /** The component graph is acyclic and shallow, so expansion cannot recurse without end. */
@@ -508,12 +519,29 @@ class Compiler {
 // A frozen template compiles once per validator; an unfrozen one could change under the cache.
 const cache = new WeakMap<object, WeakMap<CompiledValidator, Result<Compiled>>>();
 
-function compile(template: Template, validator: CompiledValidator): Result<Compiled> {
+/**
+ * The validator's pins choose each library, so once linking succeeds the result depends on the template
+ * and the validator only; a link failure (a library not supplied) is not cached.
+ */
+function compile(
+  template: Template,
+  validator: CompiledValidator,
+  libraries: readonly WidgetPackage[] | undefined,
+): Result<Compiled> {
   const frozen = typeof template === "object" && template !== null && Object.isFrozen(template);
   const cached = frozen ? cache.get(template)?.get(validator) : undefined;
   if (cached) return cached;
   const shape = validateTemplateShape(template);
-  const compiled = shape.ok ? new Compiler(shape.value, buildFacts(validator).schemas).run() : shape;
+  if (!shape.ok) return shape;
+  const facts = buildFacts(validator);
+  const supplied = new Map((libraries ?? []).map((lib) => [`${lib.manifest.id}@${lib.manifest.version}`, lib]));
+  const linked = linkTemplate(shape.value, facts.dependencies, supplied);
+  if (!linked.ok) return linked;
+  const { origins } = linked.value;
+  const run = new Compiler(linked.value.template, facts.schemas).run();
+  const compiled: Result<Compiled> = run.ok
+    ? { ok: true, value: { ...run.value, origins } }
+    : { ok: false, errors: relocate(run.errors, origins) };
   if (frozen) {
     const byValidator = cache.get(template) ?? new WeakMap<CompiledValidator, Result<Compiled>>();
     cache.set(template, byValidator);
@@ -574,16 +602,18 @@ export function renderTemplate(
         },
       ],
     };
-  const compiled = compile(template, options.validator);
+  const compiled = compile(template, options.validator, options.libraries);
   if (!compiled.ok) return compiled;
   const pointers = new WeakMap<Element, string>();
   const maxErrors = options.maxErrors ?? DEFAULT_MAX_ERRORS;
-  const { limits: given, ...rest } = options;
+  const { limits: given, libraries: _, ...rest } = options;
   const render: RenderOptions = given ? { ...rest, limits } : rest;
-  return renderExpansion(
+  const { origins } = compiled.value;
+  const rendered = renderExpansion(
     (owned) => expand(compiled.value, owned, steps, limits.nodes ?? DEFAULT_LIMITS.nodes, pointers, maxErrors),
     inputs as Readonly<Record<string, unknown>>,
     render,
     pointers,
   );
+  return rendered.ok || !origins.size ? rendered : { ok: false, errors: relocate(rendered.errors, origins) };
 }

@@ -7,7 +7,7 @@ import catalogDoc from "../src/__tests__/fixtures/proof/catalog.json" with { typ
 import capabilitiesDoc from "../src/__tests__/fixtures/widgets/capabilities.json" with { type: "json" };
 import { type Result, validateCapabilities, validateCatalog } from "../src/index.ts";
 import { pack, type WidgetPackage } from "../src/pack/index.ts";
-import { inProcessRunner } from "../src/preview/index.ts";
+import { inProcessRunner, templateRunner } from "../src/preview/index.ts";
 import { budget, metric } from "./metrics.ts";
 
 function value<T>(result: Result<T>): T {
@@ -113,6 +113,95 @@ if (!child) {
   budget(
     librariesMs <= bundledMs,
     `packing with libraries (${librariesMs.toFixed(2)} ms) costs more than bundling (${bundledMs.toFixed(2)} ms)`,
+    "ratio",
+  );
+
+  // Template libraries: the same two components declared in a template library or in the template
+  // itself. The linked components compile once per package object, so a warm render costs the same either way.
+  const templateRows = (name: string) => ({
+    params: {
+      type: "object",
+      properties: { title: { type: "string", maxLength: 64 } },
+      required: ["title"],
+      additionalProperties: false,
+    },
+    root: {
+      kind: "stack",
+      children: [
+        { kind: "heading", props: { text: { $path: "title" }, level: 2 } },
+        ...Array.from({ length: 40 }, (_, i) => ({
+          kind: "text",
+          key: `${name}${i}`,
+          props: { text: { $concat: [`${name} ${i}: `, { $path: "title" }] } },
+        })),
+      ],
+    },
+  });
+  const components = { Alpha: templateRows("Alpha"), Beta: templateRows("Beta") };
+  const templateLibrary = value(
+    pack(
+      {
+        template: { format: "liveframe-template/1", components, root: { $use: "Alpha", with: { title: "g" } } },
+        manifest: manifest("bench.rows", { exports: ["Alpha", "Beta"] }),
+        scenarios,
+      },
+      install,
+    ),
+  );
+  const uses = (prefix: string) => ({
+    kind: "stack",
+    children: ["Alpha", "Beta"].map((name) => ({ $use: `${prefix}${name}`, key: name, with: { title: name } })),
+  });
+  const ownTemplate = value(
+    pack(
+      {
+        template: { format: "liveframe-template/1", components, root: uses("") },
+        manifest: manifest("bench.own"),
+        scenarios,
+      },
+      install,
+    ),
+  );
+  const dependentTemplate = value(
+    pack(
+      {
+        template: { format: "liveframe-template/1", root: uses("bench.rows/") },
+        manifest: manifest("bench.dependent"),
+        scenarios,
+      },
+      { ...install, libraries: [templateLibrary] },
+    ),
+  );
+  const templates = templateRunner();
+  const templateOptions = { ...install, surfaceId: "bench", revision: 1, timeoutMs: 5000 };
+  const templateProps = { params: {}, state: {}, context: {}, data: {}, actions: {} };
+  const templateBatch = async (pkg: WidgetPackage, libraries: readonly WidgetPackage[] | undefined) => {
+    const start = process.cpuUsage();
+    for (let i = 0; i < 50; i++) {
+      const rendered = await templates.render(pkg, templateProps, {
+        ...templateOptions,
+        ...(libraries ? { libraries } : {}),
+      });
+      assert(rendered.ok, JSON.stringify(rendered));
+    }
+    const used = process.cpuUsage(start);
+    return (used.user + used.system) / 1000 / 50;
+  };
+  // A-B-B-A blocks, as in the code render comparison below, so neither side gains from running second.
+  const templateTimes = { own: [] as number[], library: [] as number[] };
+  for (const side of ["own", "library", "library", "own"] as const) {
+    const [pkg, libraries] = side === "own" ? [ownTemplate, undefined] : [dependentTemplate, [templateLibrary]];
+    await templateBatch(pkg, libraries);
+    for (let i = 0; i < 20; i++) templateTimes[side].push(await templateBatch(pkg, libraries));
+  }
+  const templateOwnMs = median(templateTimes.own);
+  const templateLibraryMs = median(templateTimes.library);
+  console.log(JSON.stringify({ templateOwnMs, templateLibraryMs }));
+  metric("render_template_own_ms", templateOwnMs);
+  metric("render_template_library_ms", templateLibraryMs);
+  budget(
+    templateLibraryMs <= templateOwnMs * 1.1,
+    `rendering a template with a template library (${templateLibraryMs.toFixed(3)} ms) is more than 10% above the same components declared locally (${templateOwnMs.toFixed(3)} ms)`,
     "ratio",
   );
 

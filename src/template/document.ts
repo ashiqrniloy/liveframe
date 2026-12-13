@@ -6,11 +6,12 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import { at, type Capabilities, documentChecks, isRecord, type ObjectSchema } from "../formats/capabilities.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
-import type { Drop } from "../formats/drag.ts";
-import type { Shortcut } from "../formats/keys.ts";
 import { checkFormat } from "../formats/check.ts";
+import type { Drop } from "../formats/drag.ts";
 import { validateJson } from "../formats/json.ts";
+import type { Shortcut } from "../formats/keys.ts";
 import { type Manifest, NO_LOCAL } from "../formats/manifest.ts";
+import type { WidgetPackage } from "../formats/package.ts";
 import { type Json, LOCAL_OPS, type LocalOp, MAX_NAVIGATE_TO } from "../formats/tree.ts";
 import { utf8Length } from "../internal.ts";
 import type { LanguageSchema } from "../schema.ts";
@@ -18,13 +19,14 @@ import { type ElementReject, mergeSections, rejectFragmentFields } from "../sdk/
 import { actionsSchema } from "../validate/actions.ts";
 import { type BindingCheck, compileBindings, EMBED } from "../validate/bindings.ts";
 import { dataSchema, type KindFacts, kindFacts, propTarget } from "../validate/compile.ts";
-import { type Carries, describeCarries, eventFits, localFits, objectFits } from "../validate/intent.ts";
 import { compileDrag, type DragCheck } from "../validate/drag.ts";
+import { type Carries, describeCarries, eventFits, localFits, objectFits } from "../validate/intent.ts";
 import { compileKeys, type KeysCheck } from "../validate/keys.ts";
 import { type CompiledStructure, compileStructure } from "../validate/structure.ts";
 import { compileStyles } from "../validate/style.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
 import { analyzeExpression, analyzeOperand, EXPR_LIMITS, itemsOf } from "./expr.ts";
+import { linkTemplate, relocate } from "./link.ts";
 import { TEMPLATE_BYTES, templateSchema } from "./schema.ts";
 import {
   assume,
@@ -123,6 +125,12 @@ type Context = {
   readonly capabilities: Capabilities;
   readonly manifest: Manifest;
   readonly limits?: { readonly nodes?: number } | undefined;
+  /**
+   * The template libraries the manifest's pins name, by `id@version` (spec §7.3). With them, an imported
+   * component is checked as if declared here; without them, a `<libraryId>/<Component>` use is checked
+   * only against the pins and its `with` values only as expressions.
+   */
+  readonly libraries?: ReadonlyMap<string, WidgetPackage> | undefined;
 };
 
 type Kind = { readonly definition: Definition; readonly facts: KindFacts };
@@ -186,6 +194,8 @@ class Walk {
   readonly capabilities: Capabilities;
   readonly manifest: Manifest;
   readonly maxNodes: number;
+  /** Without libraries, imported components are not linked and their uses are checked against the pins only. */
+  readonly opaque: boolean;
   nodes = 0;
   readonly bindingChecks = new Map<string, BindingCheck>();
   readonly keysChecks = new Map<string, KeysCheck>();
@@ -199,6 +209,7 @@ class Walk {
     this.facts = factsFor(context.catalog);
     this.capabilities = context.capabilities;
     this.manifest = context.manifest;
+    this.opaque = context.libraries === undefined;
     const { nodes = DEFAULT_LIMITS.nodes } = context.limits ?? {};
     this.maxNodes = nodes;
     const c = this.c;
@@ -468,6 +479,10 @@ class Walk {
         this.reject(at(pointer, field), `no ${field} on a $use node (set it in the component)`, "invalid-document");
     const name = node.$use as string;
     const component = Object.hasOwn(this.components, name) ? this.components[name] : undefined;
+    if (!component && this.opaque && name.includes("/")) {
+      this.unlinked(node, pointer, scope, name);
+      return;
+    }
     if (!component) {
       const known = expected(Object.keys(this.components));
       this.reject(at(pointer, "$use"), `a declared component: ${known}`, "unknown-name");
@@ -479,6 +494,20 @@ class Walk {
     this.params(node, pointer, scope, name, component.params);
     const root = this.rootKind(name);
     if (root && here.parentKind) this.placement(here.parentKind, root, true, pointer, "$use");
+  }
+
+  /** An imported component without its library: the library must be pinned, and `with` holds well-formed expressions. */
+  unlinked(node: Raw, pointer: string, scope: Scope, name: string): void {
+    const id = name.slice(0, name.indexOf("/"));
+    const pins = this.manifest.dependencies ?? [];
+    if (!pins.some((pin) => pin.id === id))
+      this.reject(
+        at(pointer, "$use"),
+        `a library this package depends on: ${expected(pins.map((pin) => pin.id))}`,
+        "unknown-name",
+      );
+    const given = isRecord(node.with) ? node.with : {};
+    for (const key of Object.keys(given)) this.expression(given[key], scope, at(at(pointer, "with"), key));
   }
 
   params(node: Raw, pointer: string, scope: Scope, name: string, params: ObjectSchema): void {
@@ -1006,5 +1035,10 @@ export function validateTemplateShape(doc: unknown): Result<Template> {
  */
 export function validateTemplate(doc: unknown, context: Context): Result<Template> {
   const shape = validateTemplateShape(doc);
-  return shape.ok ? new Walk(shape.value, context).run() : shape;
+  if (!shape.ok) return shape;
+  if (!context.libraries) return new Walk(shape.value, context).run();
+  const linked = linkTemplate(shape.value, context.manifest.dependencies, context.libraries);
+  if (!linked.ok) return linked;
+  const checked = new Walk(linked.value.template, context).run();
+  return checked.ok ? shape : { ok: false, errors: relocate(checked.errors, linked.value.origins) };
 }

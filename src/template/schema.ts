@@ -12,6 +12,8 @@ const json = { $ref: "#/$defs/json" } as const;
 const jsonMap = { type: "object", additionalProperties: json } as const;
 const nameForm = str({ maxLength: 32, pattern: "^[a-z][A-Za-z0-9]{0,31}$" });
 const componentName = "^[A-Z][A-Za-z0-9]{0,63}$";
+/** A component of this template, or `<libraryId>/<Component>` from a template library it depends on (spec §7.3). */
+const componentUse = "^(?:[a-z][a-zA-Z0-9.-]{0,127}/)?[A-Z][A-Za-z0-9]{0,63}$";
 const token = str({ maxLength: 64, pattern: "^[a-z][A-Za-z0-9-]*$" });
 
 export const templateSchema = {
@@ -96,7 +98,7 @@ export const templateSchema = {
           required: ["in", "as"],
           additionalProperties: false,
         },
-        $use: str({ maxLength: 64, pattern: componentName }),
+        $use: str({ maxLength: 192, pattern: componentUse }),
         with: jsonMap,
       },
       additionalProperties: false,

@@ -1,6 +1,8 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import { validateWidgetPackageShape, type WidgetPackage } from "../formats/package.ts";
 import { librarySpecifier } from "../runner-kit/link.ts";
+import type { Template } from "../template/document.ts";
+import { libraryUses } from "../template/link.ts";
 import type { Links } from "./links.ts";
 
 /** The transitive graph under one package: at most 32 libraries, at most 4 deep (spec §7.3). */
@@ -27,8 +29,8 @@ function reject(i: number, message: string, kind: LiveframeError["kind"] = "inva
 }
 
 /**
- * Supplied library packages by `id@version`. Each must pass the transport checks and be a code
- * package; two with one `(id, version)` must be the same package. Verifying them is the graph walk's job.
+ * Supplied library packages by `id@version`, code or template. Each must pass the transport checks;
+ * two with one `(id, version)` must be the same package. Verifying them is the graph walk's job.
  */
 export function indexLibraries(libraries: readonly WidgetPackage[]): Result<Map<string, WidgetPackage>> {
   const index = new Map<string, WidgetPackage>();
@@ -37,7 +39,6 @@ export function indexLibraries(libraries: readonly WidgetPackage[]): Result<Map<
     if (!shape.ok)
       return { ok: false, errors: shape.errors.map((e) => ({ ...e, pointer: `/libraries/${i}${e.pointer}` })) };
     const lib = shape.value;
-    if (lib.template !== undefined) return reject(i, "Expected a code package: a template package cannot be a library");
     const key = libraryKey(lib.manifest.id, lib.manifest.version);
     const known = index.get(key);
     if (known && known.hash !== lib.hash) return reject(i, `Two different packages supplied for ${key}`);
@@ -47,11 +48,47 @@ export function indexLibraries(libraries: readonly WidgetPackage[]): Result<Map<
 }
 
 /**
+ * A template's pins must be the libraries its `<libraryId>/<Component>` uses name, and each name its
+ * manifest exports must be one of its components (spec §7.3).
+ */
+export function checkTemplateLinks(pkg: WidgetPackage & { readonly template: Template }): Result<undefined> {
+  const used = [...libraryUses(pkg.template).keys()].sort();
+  const pinned = (pkg.manifest.dependencies ?? []).map((pin) => pin.id);
+  if (used.length !== pinned.length || used.some((id, i) => id !== pinned[i]))
+    return {
+      ok: false,
+      errors: [
+        {
+          kind: "invalid-document",
+          pointer: "/manifest/dependencies",
+          message: "Expected one dependency for each library the template uses, and no other",
+        },
+      ],
+    };
+  const components = Object.hasOwn(pkg.template, "components") ? (pkg.template.components ?? {}) : {};
+  for (const [i, name] of (pkg.manifest.exports ?? []).entries())
+    if (!Object.hasOwn(components, name))
+      return {
+        ok: false,
+        errors: [
+          {
+            kind: "unknown-name",
+            pointer: `/manifest/exports/${i}`,
+            message: `Expected a component of the template: ${Object.keys(components).join(", ") || "none"}`,
+          },
+        ],
+      };
+  return { ok: true, value: undefined };
+}
+
+/**
  * The code's library header lines must be the manifest's pins: one namespace import per
  * dependency, bound in order as `__lf_lib0…`, and the code reads libraries only through those
- * bindings. A library package must also export every name its manifest declares.
+ * bindings. A library package must also export every name its manifest declares. A template
+ * package's pins and exports are checked against its template instead.
  */
 export function checkLinks(pkg: WidgetPackage, links: Links): Result<undefined> {
+  if (pkg.template !== undefined) return checkTemplateLinks(pkg as WidgetPackage & { readonly template: Template });
   const fail = (pointer: string, message: string): Result<undefined> => ({
     ok: false,
     errors: [{ kind: "invalid-document", pointer, message }],

@@ -93,6 +93,8 @@ export type CompiledBuild = {
   readonly inputs: CompiledInputs;
   /** The same four schemas as documents, for template widgets to type their paths against. */
   readonly schemas: InputSchemas;
+  /** The manifest's library pins; a template links its imported components through them (spec §7.3). */
+  readonly dependencies: Manifest["dependencies"];
 };
 /** @internal */
 export type InputSchemas = {
@@ -538,6 +540,7 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
       catalogId: catalog.catalogId,
       kinds: facts,
       slotKind: slotKindOf(catalog),
+      dependencies: manifest.dependencies,
       structure: work.structure,
       inputs: {
         params: compileSchema(manifest.params, work.urlHosts),

@@ -28,11 +28,14 @@ export function hashMatches(pkg: WidgetPackage): boolean {
 }
 
 /**
- * The libraries `pkg` needs, dependencies first and each once: every pin must name a supplied library
+ * The libraries `pkg` needs, code or template, dependencies first and each once: every pin must name a supplied library
  * with that hash (`not-found`, `hash-mismatch`), each library's content is re-hashed, and the graph stays
  * within the bounds `verifyPackage` enforces.
  */
-function collect(pkg: WidgetPackage, supplied: readonly WidgetPackage[] | undefined): Result<readonly WidgetPackage[]> {
+export function collect(
+  pkg: WidgetPackage,
+  supplied: readonly WidgetPackage[] | undefined,
+): Result<readonly WidgetPackage[]> {
   if (!pkg.manifest.dependencies?.length) return { ok: true, value: [] };
   const byKey = new Map((supplied ?? []).map((lib) => [keyOf(lib.manifest.id, lib.manifest.version), lib]));
   const ordered = new Map<string, WidgetPackage>();

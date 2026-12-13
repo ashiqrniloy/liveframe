@@ -722,6 +722,61 @@
       "code": "import * as __lf_sdk0 from \"@arnilo/liveframe/sdk\";\nimport * as __lf_lib0 from \"liveframe:lib/probe.lib@1\";\nconst __lf_m0 = (() => {\nconst jsx = __lf_sdk0[\"jsx\"];\nconst primitive = __lf_sdk0[\"primitive\"];\nconst answer = __lf_lib0[\"answer\"];\n\n\nconst __lf_default = () => jsx(primitive(\"text\"), { text: answer });\nconst __lf_exports = { __proto__: null };\n__lf_exports[\"default\"] = __lf_default;\nreturn __lf_exports;\n})();\nexport default __lf_m0[\"default\"];",
       "hash": "sha256-22c6f6a40aa6f2a7ca528f11a15aa65e10bf1fe0756e1cdef97455f14acbb13e"
     },
+    "templateDependent": {
+      "format": "liveframe-package/1",
+      "manifest": {
+        "format": "liveframe-manifest/1",
+        "id": "probe.template-dependent",
+        "version": "1",
+        "catalogId": "conformance.runner@1",
+        "params": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "state": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "context": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "initialState": {},
+        "sources": {},
+        "actions": [],
+        "dependencies": [
+          {
+            "id": "probe.rows",
+            "version": "1",
+            "hash": "sha256-fbb591493b261a51497f07e964a820d5059d86c7614ca69cbe3c73e98a60ac7a"
+          }
+        ]
+      },
+      "scenarios": [
+        {
+          "name": "default",
+          "params": {},
+          "context": {},
+          "data": {}
+        }
+      ],
+      "template": {
+        "format": "liveframe-template/1",
+        "root": {
+          "$use": "probe.rows/Row",
+          "with": {
+            "label": "row"
+          }
+        }
+      },
+      "hash": "sha256-cb245ebe6b18257220ccfb2d5104fec6479d473cbf46f8ed71fe013470648dc1"
+    },
     "tamperedCode": {
       "format": "liveframe-package/1",
       "manifest": {
@@ -854,6 +909,156 @@
       ],
       "code": "const __lf_m0 = (() => {\n\nconst answer = \"42\"; const __lf_default = () => null;\nconst __lf_exports = { __proto__: null };\n__lf_exports[\"answer\"] = answer;\n__lf_exports[\"default\"] = __lf_default;\nreturn __lf_exports;\n})();\nexport default __lf_m0[\"default\"];\nconst __lf_x0 = __lf_m0[\"answer\"];\nexport { __lf_x0 as answer };",
       "hash": "sha256-36cd0a5bb11dcfbe9eba6ea4254ef0575fb20be83701c50f270ae2cc97903258"
+    },
+    "probe.rows": {
+      "format": "liveframe-package/1",
+      "manifest": {
+        "format": "liveframe-manifest/1",
+        "id": "probe.rows",
+        "version": "1",
+        "catalogId": "conformance.runner@1",
+        "params": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "state": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "context": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "initialState": {},
+        "sources": {},
+        "actions": [],
+        "exports": [
+          "Row"
+        ]
+      },
+      "scenarios": [
+        {
+          "name": "default",
+          "params": {},
+          "context": {},
+          "data": {}
+        }
+      ],
+      "template": {
+        "format": "liveframe-template/1",
+        "components": {
+          "Row": {
+            "params": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 16
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "additionalProperties": false
+            },
+            "root": {
+              "kind": "text",
+              "props": {
+                "text": {
+                  "$path": "label"
+                }
+              }
+            }
+          }
+        },
+        "root": {
+          "$use": "Row",
+          "with": {
+            "label": "lib"
+          }
+        }
+      },
+      "hash": "sha256-fbb591493b261a51497f07e964a820d5059d86c7614ca69cbe3c73e98a60ac7a"
+    },
+    "probe.rows.swapped": {
+      "format": "liveframe-package/1",
+      "manifest": {
+        "format": "liveframe-manifest/1",
+        "id": "probe.rows",
+        "version": "1",
+        "catalogId": "conformance.runner@1",
+        "params": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "state": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "context": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "initialState": {},
+        "sources": {},
+        "actions": [],
+        "exports": [
+          "Row"
+        ]
+      },
+      "scenarios": [
+        {
+          "name": "default",
+          "params": {},
+          "context": {},
+          "data": {}
+        }
+      ],
+      "template": {
+        "format": "liveframe-template/1",
+        "components": {
+          "Row": {
+            "params": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 16
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "additionalProperties": false
+            },
+            "root": {
+              "kind": "text",
+              "props": {
+                "text": "swapped"
+              }
+            }
+          }
+        },
+        "root": {
+          "$use": "Row",
+          "with": {
+            "label": "lib"
+          }
+        }
+      },
+      "hash": "sha256-e23f23a10546f2ed33afb46f60e19d1b0c9fba99f39c4c2293de7ebcd67e56cc"
     }
   },
   "probes": [
@@ -969,6 +1174,45 @@
         "kind": "not-found"
       },
       "note": "A pinned library that was not supplied is not found"
+    },
+    {
+      "rule": "runner_loads_libraries",
+      "tier": "contract",
+      "kind": "template",
+      "package": "templateDependent",
+      "expect": {
+        "ok": true,
+        "text": "row"
+      },
+      "note": "A template uses a component of the template library it pins",
+      "libraries": [
+        "probe.rows"
+      ]
+    },
+    {
+      "rule": "runner_loads_libraries",
+      "tier": "contract",
+      "kind": "template",
+      "package": "templateDependent",
+      "expect": {
+        "ok": false,
+        "kind": "hash-mismatch"
+      },
+      "note": "A template library with other content under the pinned version is refused",
+      "libraries": [
+        "probe.rows.swapped"
+      ]
+    },
+    {
+      "rule": "runner_loads_libraries",
+      "tier": "contract",
+      "kind": "template",
+      "package": "templateDependent",
+      "expect": {
+        "ok": false,
+        "kind": "not-found"
+      },
+      "note": "A pinned template library that was not supplied is not found"
     },
     {
       "rule": "runner_isolation_no_host_globals",

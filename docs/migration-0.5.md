@@ -470,6 +470,36 @@ Adopter checklist:
 - [ ] Check overlays whose responsive values were tuned to the window width: they now follow the surface's width.
 - [ ] If you draw a portal container yourself instead of using `<Surface>` or `mount`, drop `lf_container` from it and write `data-lf-bp` from the wrapper's width.
 
+### Runners pass libraries to a template package
+
+Before: a template package could not depend on a library, so a runner rendered
+a template from the package alone, and `runnerSuite()` checked libraries only
+for code packages.
+
+After: a template package may pin template libraries and `$use` their exported
+components as `<libraryId>/<Component>` ([template libraries](packages.md#share-template-components-between-widgets)).
+A runner that renders template packages hands the libraries the host supplies
+in `options.libraries` (as `loadPlacement` returns them) to
+`renderTemplatePackage`, after checking each pin as for a code package. The
+reference runners and the QuickJS runner do. `runnerSuite()` runs three more
+`runner_loads_libraries` probes of kind `template`, so a runner that renders
+templates without its libraries fails them with `not-found`.
+
+```ts
+import { renderTemplatePackage } from "@arnilo/liveframe/runner-kit";
+
+const tree = renderTemplatePackage(pkg.template, inputs, {
+  ...options,
+  manifest: pkg.manifest,
+  libraries: verifiedLibraries,
+});
+```
+
+Adopter checklist:
+
+- [ ] Pass `options.libraries` to `renderTemplatePackage` when your runner renders a template package.
+- [ ] Check each pin's hash before rendering, as for a code package's libraries.
+
 ## Other changes to check
 
 These are not registered breaks, but code that relied on the old behaviour notices them:
