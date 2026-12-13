@@ -595,7 +595,43 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Verification: build, `gen:check`, typecheck, lint (13 infos, none new) and format pass. The full test step ran at load 20–40 and was cut off by the 40-minute timeout inside `packages/starter`: 3,277 pass. The failures were `stream_e2e_bench_smoke` (fixed: the new metric keys), the starter `browser.test.ts` cascade Task 8 recorded under load (first case times out, every later one fails after the browser closes), and `starter_overlays_open_in_the_surface_portal_after_hydration`. `packages/` rerun alone at load ~2: 370 pass, 0 fail, including the starter browser files. `src/` and `proof/` had finished in the cut-off run with only the smoke failure.
     - Later tasks: Task 10 should weigh two findings. First, `validatePatched` rechecks every reference per patch, which dominates a reference-heavy stream on the client. Second, `take()` builds one tree per push, which dominates the stream-elements ratio with a take per push. Both are candidates for the backlog.
 
-- [ ] Task 10: Analyze architectural impact and dispose of every finding
+- [x] Task 9a: Execute impact findings F1, F2 and F8 (owner's approval 2026-12-14)
+  - Acceptance Criteria:
+    - Functional:
+      - F1: `docs/security.md`'s 0.5.0 audit gains entries for LF-53 (operators and lowering, locale records, template libraries), LF-54 and LF-58, each with the law it touches and a rejection test. `docs/security-checklist.md` gains a row for the data an agent's surface reads. The CHANGELOG summary names LF-53, LF-54 and LF-58. The adopters "Not delivered" row stops listing them. The README's root and `/sdk` rows name `localeRecordSchema` and `renderBound()`. `docs/templates.md` "When to choose TSX instead" stops sending all formatting to TSX. The architecture and SDK skill references name the new modules and the agent-written UI path.
+      - F2: `validatePatched`'s incremental path checks only the references a patch can break: every new reference, and each kept reference whose target left (by id, even if it arrived again) or gained a `when` on it or an ancestor. Its result and errors still equal the whole walk's on the tree-patch corpus and the seeded patch streams.
+      - F8: `RATE.formatNumber` and `RATE.formatDate` rise from 48 to 64. The spec, `docs/templates.md`, `docs/adopters-0.5.md`, the design note and the step-count test say 64.
+    - Performance: on a 4,000-row tree where every row holds a reference, 399 ten-row append patches cost what they cost with no references (scratch measure below). `bench/stream-e2e.bench.ts`'s `referencePerFrame` row drops accordingly. The template bench's worst operator stays clearly under its 25 ns gate (F8).
+    - Code Quality: no new module and no API change. `checkReferences` takes an optional list, `Changes` exposes the ids it added, and `seedFrom` copies its lists rather than filtering them when nothing left.
+    - Security: law 2 holds. A reference skipped on the incremental path passed on the base, and its node and target are unchanged. Any doubt still goes to the whole walk, which reports every error.
+  - Approach:
+    - Skills to Use:
+      - `surgical-patch` — the narrowest change in `acceptTouched`, bracketed by the differential tests.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `plans/evidence/054-impact-analysis.md` (F1, F2); `src/validate/patched.ts` (`acceptTouched`, `seedFrom`, `Changes`); `src/validate/tree.ts` (`checkReferences`); `src/validate/bindings.ts` (`isGated`); spec §10.
+    - Options Considered:
+      - Index kept references by target, so a removal checks only the references that name it — rejected: a second structure to carry in the record, when a patch that removes nothing (every stream patch) already skips the scan, and a removal's scan is a set lookup per reference.
+    - Chosen Approach:
+      - Profile the client side of the reference row, then skip what an accepted base already proves.
+    - API Notes and Examples:
+      - none; internal.
+    - Files to Create/Edit:
+      - `src/validate/patched.ts`, `src/validate/tree.ts`, `src/__tests__/patched.test.ts`, `docs/spec.md` (§10, the incremental path)
+      - `src/template/expr/types.ts`, `src/__tests__/template-format.test.ts`, `docs/spec.md` (§7.6 "Date formatting"), `docs/templates.md`, `docs/adopters-0.5.md`, `plans/evidence/054-template-data-stream-design.md` (N.9)
+      - `docs/security.md`, `docs/security-checklist.md`, `CHANGELOG.md`, `docs/adopters-0.5.md`, `README.md`, `docs/templates.md`, `.claude/skills/liveframe-execution/references/architecture.md`, `.claude/skills/liveframe-execution/references/sdk.md`
+  - Test Cases to Write:
+    - `kept_reference_is_rechecked_only_when_its_target_is_touched`: a kept reference fails when an ancestor of its target gains a `when` or its target is replaced by a gated node. An append that names an existing node, and a move of a target, are accepted with no whole walk. It fails if kept references are never rechecked (checked with that mutant).
+  - Notes (executed 2026-12-14):
+    - Profile (`bun --cpu-prof`, scratch script, not committed): inside `validatePatched`, the work that grew with the reference count was `Changes.has` and `isGated` from `checkReferences` over every kept reference, plus `seedFrom`'s five `filter` copies. Measured over 399 ten-row append patches on a 4,000-row tree: 108–122 ms with a reference on every row against 47–50 ms without, before; 37 ms against 34 ms after.
+    - Code. `acceptTouched` notes how many references the seed kept before the arriving walk appends to the same list. `touchedReferences` returns only the new ones when nothing left and no gate was added, and otherwise filters by the rule above. `Changes.added()` gives the gated ids the patch added. `seedFrom` slices when nothing left. A first version read the kept count after the walk, so it took new references for kept ones; `validate_patched_equals_whole_validation_on_a_fuzzed_patch_stream` caught it at step 209.
+    - Bench (load 4–6). `bun bench/ab.ts eacf428 bench/stream-e2e.bench.ts --runs 3`: `4003.referencePerFrame.ms` 0.690 [0.668, 0.784] (152.5 → 105.3 ms) and 0.741 [0.646, 0.748] (168.7 → 126.2 ms) in two runs, with cpuMs at 0.848 and 0.858, pass. The run's verdict was "fail" on `1003.everyChange.cpuMs` (1.204). A 12-round gated rerun (`--runs 6 --max-runs 12 --gate streamE2e.1003.everyChange.cpuMs`) reads 1.040 [0.950, 1.102], control 1.020, inconclusive; the 4,003-node row reads 0.971. Closed as noise (impact analysis F9).
+    - F8. The rerun at load 2.5–5 put `$formatNumber` and `$formatDate` at 23.5–24.3 ns/step for 1 MiB inputs against the 25 ns gate. At 64 two runs read 19.0/19.8 and 13.7/16.1 ns/step at 1 MiB (worst 19.8–20.9). The default budget now formats about 14,500 values, not 19,000.
+    - Docs. F1 as listed. Spec §10's incremental-path paragraph states the reference rule.
+    - Verification: `patched`, `sdk-stream`, `surface-core-work`, `offered`, `parent-kinds` and `slot-kinds` pass (107 tests), as do `docs-spec-structure`, `docs-wording`, `security-guide`, `migration-guide` and `api-stability` (48), and `template-format`, `template-expr` and `corpus` after F8 (223, with the docs tests). `bun run demo:test` (158) and `bun run guide:test` pass. `bun run check` passed (recorded in Task 10).
+
+- [x] Task 10: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/054-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition; `execute` findings become tasks above this one, `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists the template, stream-e2e and stream-elements bench rows before and after, and the worst render the default step budget allows with the new operators.
@@ -620,6 +656,13 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/054-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-14):
+    - Sweep: [`plans/evidence/054-impact-analysis.md`](evidence/054-impact-analysis.md). It covers all twelve areas (styling `None`: no addition reads or writes a theme, recipe, style prop or projected CSS), a law table per addition with the rejection test that holds each, the code-quality sweep and the bench rows before and after.
+    - Dispositions (owner, 2026-12-14): F1 executed. F2 executed (recommended backlog). F3–F6 to the backlog: two existing entries updated, two new. F7: the first bench run (load 11–62) was discarded and rerun at load 2.5–5. F8, raised from that rerun, executed (recommended backlog): the format rates went from 48 to 64. F9, an A/B row that read 1.204 in three rounds, read 1.040 [0.950, 1.102] in twelve and is closed as noise. F1, F2 and F8 landed in Task 9a.
+    - Code quality: 21 register entries carry a plan 054 task (6 `added`, 12 `widened`, 3 `changed`), and `api-stability` and `migration-guide` pass. `git diff --diff-filter=MDR 9bf6528 HEAD -- conformance/` touches only `conformance/runner/fixtures.json`, with 244 lines added and none removed. 65 files were added, and no existing corpus expectation or hash vector changed. Every format change is additive under the existing ids.
+    - Performance: the template, stream-elements and stream-e2e stages ran twice, interleaved, against a `9bf6528` worktree. No existing row moved beyond the run-to-run spread. The worst render under the default budget with the new operators is about 15 ms (`$sort` over strings) and about 20 ms (formatting at rate 64).
+    - MCP, demo host and QuickJS runner: `generated_types` takes `bound`, and `pack_draft` and `render_scenarios` handle a dependent template. The demo host is unchanged and shows none of the additions (F6). The QuickJS runner's own walk covers template packages (F4).
+    - Verification: `bun run check` passed: build, `gen:check`, typecheck, lint and format, then 3,314 tests pass, 6 skip, 0 fail across 247 files in 44 minutes. `bun run demo:test` (158 pass) and `bun run guide:test` pass. The browser-engine runs (`LIVEFRAME_BROWSER=webkit|firefox bun run test`) and `bun run release:gate` from the whole-plan verification were not run here; they belong to plan 056's release run.
 
 ## Verification (whole plan)
 
@@ -632,8 +675,21 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- `$count` is declined: `$len` over `$filter` counts the same rows at the same cost (Task 1, decision 2026-12-12).
+- Formatting covers numbers (decimal and percent) and dates in UTC or at a fixed offset, from a record the host supplies. IANA time zones, plurals, currency and messages stay the host's (`docs/localisation.md`). The library ships no locale data; the three test records were written by hand from CLDR 48.
+- `$lower` is the Unicode default lowercase mapping (`toLowerCase`), not case folding. Engines agree for characters whose case mapping their Unicode versions share; the spec states that residual rule.
+- Every template runner, `quickjsRunner` included, evaluates templates on the host. Cross-engine parity for templates therefore rests on the library's own sort and format arithmetic, which the tests also run inside QuickJS.
+- The 64-component bound counts all of a package's own components plus every imported one the template reaches (T.5). This is stricter only for own components that no root reaches.
+- `liveframe check-packages` verifies a dependent template package against its pins only, without libraries, as it does for code.
+- In a bound stream a fragment draws at close, and `push()` drops a shell that does not expand to exactly one element without an error; `end()` reports it (F5, backlog).
+- Streams have no conformance corpus or suite, because the library's `streamElements` is the only implementation. `end_result_is_unchanged_by_reporting` runs it over every `elements` corpus case instead.
+- `git-status` left the 0.4 stream recording (`src/__tests__/fixtures/stream-0.4-trees.json`): its fragment children now draw as they close.
+- The take-per-push ratio stays at 2.2–2.7× against its 3× gate, because `take()` builds one tree per push (F3, backlog).
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **Widen the take-per-push margin of `bench/stream-elements.bench.ts`** (P4; backlog, updated): build each taken tree from the last one so that the unchanged spine is shared. Why: reading is no longer the cost.
+- **Share the library-graph walk between the core and the QuickJS runner** (P4; backlog, updated): the runner's copy now also covers template packages. Why: two copies of a security bound drift.
+- **Draw fragments progressively in a bound stream, and report a shell that does not expand to one element** (P4; backlog, new). Why: parity with element streams, and `push()` errors complete mid-generation.
+- **Show the plan 054 template additions in the demo host** (P3; backlog, new). Why: no running example shows a locale source, a library pin and a live filter together.
+- **Plan 056:** list the new corpus and vector paths and `schemas/locale-record.json` in the baseline coverage, and recheck the format rows (F8), `1003.everyChange.cpuMs` (F9) and the take-per-push margin on the quiet hosted bench.

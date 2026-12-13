@@ -873,8 +873,8 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Isolated runner (spec §7.3, §7.5)
 - Priority: P4
-- Source: plans/031-Phase-7-Part-R-Release-0-3-0-Isolated-Runner-Conformance-And-Starter.md Task 4 (deviation 3) and Task 8, plans/evidence/031-impact-analysis.md F7
-- What: `packages/runner-quickjs/src/load.ts` repeats the core's `collectLibraries` walk and its bounds (depth 4, 32 packages, 16 direct) because they are not exported, and no test fails if the core's bounds change. Export the walk from `/runner-kit` (an added API) or add a `runnerSuite` case that builds a graph one past each bound and expects `limit-exceeded` from every runner.
+- Source: plans/031-Phase-7-Part-R-Release-0-3-0-Isolated-Runner-Conformance-And-Starter.md Task 4 (deviation 3) and Task 8, plans/evidence/031-impact-analysis.md F7; plans/054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md Task 5
+- What: `packages/runner-quickjs/src/load.ts` repeats the core's `collectLibraries` walk and its bounds (depth 4, 32 packages, 16 direct) because they are not exported, and no test fails if the core's bounds change. Since plan 054 Task 5 the copy (`collect`, now exported from that file) also runs for template packages that pin template libraries, so a drift would reach templates too (plans/evidence/054-impact-analysis.md F4). Export the walk from `/runner-kit` (an added API) or add a `runnerSuite` case that builds a graph one past each bound and expects `limit-exceeded` from every runner.
 - Why: two copies of a security bound drift. The bounds are fixed by the spec, so the risk is low until they change.
 
 ## Type-check the getting-started guide and run it in more engines
@@ -1303,8 +1303,8 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: SDK rendering (spec §7.2)
 - Priority: P4
-- Source: plans/046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md Task 5 (Further Actions)
-- What: the take-per-push row reads 2.77 to 2.90 times `renderElements` against its 3 times budget at load 9 to 16. Most of that is the 0.4 cost of building a tree per change, which the per-frame loop avoids. If the gate starts to flake, re-measure it on a quiet host (see "Re-run the full benchmark suite on a quiet host") before changing code.
+- Source: plans/046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md Task 5 (Further Actions); plans/054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md Task 9 and Task 10 (plans/evidence/054-impact-analysis.md F3)
+- What: the take-per-push row reads 2.77 to 2.90 times `renderElements` against its 3 times budget at load 9 to 16. Most of that is the 0.4 cost of building a tree per change, which the per-frame loop avoids. If the gate starts to flake, re-measure it on a quiet host (see "Re-run the full benchmark suite on a quiet host") before changing code. Plan 054 Task 9 made reading cheaper (bracket matching: 1.68–1.72× with one take, from 1.83–1.96×), but the take-per-push row stayed at 2.2–2.7×, because `take()` builds one whole tree per push and that now dominates. The way down is a cheaper take: build the tree from the last taken one, sharing the unchanged spine, rather than reading faster.
 - Why: a gate with a thin margin fails on a busy host for unchanged code, so a failure would not point at a regression.
 
 ## Make generated modules Biome-clean or exclude them from formatting
@@ -1388,3 +1388,19 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/052-Phase-7-Part-AM-Shortcuts-Drag-And-Drop-And-Embedding.md Task 3 and Task 10, plans/evidence/052-impact-analysis.md F6
 - What: in `packages/starter/src/implementations.tsx`, `<Aria.MenuItem id={node.id}>` uses `id` as the React Aria collection `Key`, so React Aria writes its own generated HTML `id` on the `[role="menuitem"]` element and `usableShortcutTarget` fails closed (`domId` not found). By contrast, `@arnilo/liveframe-starter/dom` sets `el.id = node.domId` on each drawn `menuItem`, so shortcuts work while the menu is open. Investigate whether React Aria exposes a DOM `id` hook or whether `usableShortcutTarget` should check `closest('[aria-disabled="true"]')` so an inner element carrying `domId` still honours the parent item's disabled state.
 - Why: aligns starter React and DOM behaviour when a widget binds a keyboard shortcut to an open menu item.
+
+## Draw fragments progressively in a bound stream, and report a shell that does not expand to one element
+
+- Section: SDK rendering (spec §7.2)
+- Priority: P4
+- Source: plans/054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md Task 8 and Task 9, plans/evidence/054-impact-analysis.md F5
+- What: with `bound`, `streamElements` draws a fragment only when it closes, because the bound expander has no fragment-shell path; element streams draw a fragment's children as each closes. And a bound element shell whose template expansion does not give exactly one element is dropped by `push()` without an error; `end()` reports it. Add a fragment-shell path to the bound expander, and report that shell's error from `push()` at the node's pointer, as `renderBound` gives it.
+- Why: a bound agent surface with fragments draws later than the same element document, and a model fed `push()` errors mid-generation misses that one error until the end.
+
+## Show the plan 054 template additions in the demo host
+
+- Section: Examples (spec §13)
+- Priority: P3
+- Source: plans/054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md Task 10, plans/evidence/054-impact-analysis.md F6
+- What: the demo host's six template widgets (`examples/demo-host/widgets/*/template.json`) use none of `$sort`, `$groupBy`, `$min`, `$max`, `$lower`, `$formatNumber`, `$formatDate` or a template library. Give the tasks widget a case-insensitive live filter (`$lower` in a `when`) and a sorted, grouped list. Format its dates from a locale record the demo's resolver answers for `context.locale`. Move one shared component into a template library that two widgets pin. Each gets a `bun run demo:test` case.
+- Why: the docs and corpus cover each addition, but no running example shows an adopter how a locale source, a library pin and a live filter fit together in a host.
