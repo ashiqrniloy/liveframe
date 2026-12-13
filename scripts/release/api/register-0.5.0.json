@@ -861,7 +861,7 @@
     "subpath": "./sdk",
     "name": "ElementStream",
     "change": "changed",
-    "reason": "`push(chunk)` returns `Result<{ readonly changed: boolean }>` and builds no tree, where it returned `Result<UiTree> | undefined` with a new tree per change. Adds `take()`, which builds the tree of the nodes completed so far, numbered one above the last taken tree, or returns `undefined` when nothing changed; after a successful `end()` one more `take()` gives the final tree when it differs from the last taken one. Each take after the first carries `patch`, the `liveframe/tree-patch/1` patch from the last taken tree (LF-36).",
+    "reason": "`push(chunk)` returns `Result<{ readonly changed: boolean }>` and builds no tree, where it returned `Result<UiTree> | undefined` with a new tree per change. Adds `take()`, which builds the tree of the nodes completed so far, numbered one above the last taken tree, or returns `undefined` when nothing changed; after a successful `end()` one more `take()` gives the final tree when it differs from the last taken one. Each take after the first carries `patch`, the `liveframe/tree-patch/1` patch from the last taken tree (LF-36). The step `push` returns is `StreamStep`, whose optional `errors` are the errors of the nodes the chunk dropped (LF-58).",
     "hostAction": "Call `stream.take()` where you read the tree from `push`, at most once per frame; check `push(chunk).ok` for a failure and `.value.changed` before taking. Send `frame.patch` where you diffed the last sent tree with `diffTrees`.",
     "task": "046 T5",
     "migration": "streamElements: push reports a change, take builds the tree",
@@ -1983,9 +1983,17 @@
     "subpath": "./sdk",
     "name": "StreamElementsOptions",
     "change": "widened",
-    "reason": "Adds optional `bound: BoundInputs`: the stream reads a data-bound document as `renderBound` does, drawing open shells with their expressions evaluated and each `$let`, `$if` or `$each` node expanded when it closes, and `end()` returns what `renderBound` returns for the whole text. `limits` is `TemplateLimits`, whose `steps` bounds a bound document's expressions (LF-54).",
+    "reason": "Adds optional `bound: BoundInputs`: the stream reads a data-bound document as `renderBound` does, drawing open shells with their expressions evaluated and each `$let`, `$if` or `$each` node expanded when it closes, and `end()` returns what `renderBound` returns for the whole text. `limits` is `TemplateLimits`, whose `steps` bounds a bound document's expressions (LF-54). Adds optional `onInvalid: \"continue\" | \"stop\"` (default `\"continue\"`): under `\"stop\"` the first push that reports a dropped node fails with its errors, and so do every later push and `end()`; `maxErrors` also bounds the errors pushes report over the stream (LF-58).",
     "hostAction": "None.",
-    "task": "054 T7"
+    "task": "054 T7, 054 T8"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "StreamStep",
+    "change": "added",
+    "reason": "What `ElementStream.push` returns on success: `{ changed, errors? }`, `errors` present when the chunk dropped a node, each error with the kind, pointer and `nodeId` the whole-text render gives the same node (LF-58).",
+    "hostAction": "None.",
+    "task": "054 T8"
   },
   {
     "subpath": "./sdk/gen",

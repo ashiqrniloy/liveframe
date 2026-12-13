@@ -2701,7 +2701,7 @@
     },
     "046.T5.F5": {
       "docs": [
-        "docs/spec.md :: `push(chunk)` reads the chunk and returns `{ changed }`"
+        "docs/spec.md :: `push(chunk)` reads the chunk and returns `{ changed, errors? }`"
       ]
     },
     "046.T5.F6": {

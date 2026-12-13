@@ -363,8 +363,9 @@ for the mapping, the refusal table and a worked starter mapping.
 
 An agent that writes element JSON token by token can be drawn before it finishes.
 `streamElements({ validator, surfaceId })` returns `{ push, take, end }`. Feed it each
-chunk of the text with `push`. It builds no tree: it returns `{ changed }`, true when
-the nodes that can be drawn changed since the last `take()`. Call `take()` when you
+chunk of the text with `push`. It builds no tree: it returns `{ changed, errors? }`,
+`changed` true when the nodes that can be drawn changed since the last `take()`, and
+`errors` the nodes that chunk left out (below). Call `take()` when you
 want to draw, say once per frame: it builds the tree of the nodes completed so far,
 numbered one above the last taken tree (`revision + 1`, `revision + 2`, and so on), with
 the `liveframe/tree-patch/1` patch from the last taken tree (none for the first), or
@@ -421,9 +422,34 @@ Things to know:
   which is the order `generateElementsSchema` gives. A member written after
   `children` stops further trees for that stream; `end()` is still exact.
 - **Invalid nodes.** A node that fails its checks is left out of the trees, not fatal.
-  `end()` returns the errors, as `renderElements` would, with pointers into the text.
+  The push whose chunk closed it returns its errors in `errors`, with the kind, the
+  pointer into the text and the `nodeId` `renderElements` gives the same node, so you
+  can tell the model while it is still writing (below). `end()` still returns the
+  whole text's errors, including what a push cannot know: nodes under a dropped node
+  and references that never resolve (`not-found`). At most `maxErrors` (default 20)
+  are reported over the stream, then a `limit-exceeded` marker.
+- **Stop or continue.** `onInvalid: "continue"` (the default) keeps drawing the valid
+  nodes. `onInvalid: "stop"` makes the first push that reports errors fail with them,
+  and every later `push` and `end()` return the same failure, as for malformed JSON.
 - **References.** A node with a `$ref` is drawn when the text ends, when the reference
   can be resolved.
+
+To feed a dropped node back to the model mid-generation, read `errors` from each push.
+With `"stop"`, end the generation at the first one and ask for a corrected document;
+with `"continue"`, let it finish and send the errors with the next turn:
+
+```ts
+const stream = streamElements({ validator, surfaceId: "chat-42", onInvalid: "stop" });
+for await (const chunk of llm) {
+  const pushed = stream.push(chunk);
+  if (!pushed.ok) {
+    llm.return?.(); // stop generating: a node failed (or the JSON is malformed)
+    await askTheModelToFix(pushed.errors); // each error has kind, pointer, expected
+    break;
+  }
+  if (pushed.value.changed && now() - sentAt >= FRAME_MS) flush();
+}
+```
 - **Expressions.** A shell carries its own `when` and `bind`, which are written before
   its `children`, so a filtered list is drawn filtered from its first row.
 - **Failure.** Malformed JSON is `invalid-document` at `/$stream/<offset>`, reported

@@ -1,7 +1,7 @@
 // Progressive drawing of streamed element JSON (spec §7.2). One incremental JSON
 // reader, and a driver that feeds `renderElements`'s own build steps (`streamBuild`) as nodes complete.
 
-import type { LiveframeError, Result } from "../errors.ts";
+import { addBoundMarker, DEFAULT_MAX_ERRORS, type LiveframeError, type Result } from "../errors.ts";
 import type { UiNode, UiTree } from "../formats/tree.ts";
 import type { PatchOp, TreePatch } from "../formats/tree-patch.ts";
 import type { TemplateLimits } from "../template/render.ts";
@@ -28,7 +28,14 @@ export type StreamElementsOptions = {
   readonly revision?: number;
   /** `steps` bounds a bound document's expressions, as in `renderBound`; element JSON has none. */
   readonly limits?: TemplateLimits;
+  /** Bounds the errors of a result, and the errors `push` reports over the whole stream (default 20). */
   readonly maxErrors?: number;
+  /**
+   * What a push does once it reports a dropped node (default `"continue"`): `"continue"` keeps
+   * drawing the valid nodes, and `end()` still gives the whole text's result; `"stop"` fails that
+   * push with the errors it reports, and every later push and `end()` with the same failure.
+   */
+  readonly onInvalid?: "continue" | "stop";
   /**
    * Reads a data-bound document (spec §7.2) with these inputs, as `renderBound` does: open element
    * shells draw with their expressions evaluated, and a `$let`, `$if` or `$each` node draws, expanded,
@@ -37,13 +44,25 @@ export type StreamElementsOptions = {
   readonly bound?: BoundInputs;
 };
 
+/** What a push read: whether the drawable nodes changed, and the errors of the nodes it dropped. */
+export type StreamStep = {
+  readonly changed: boolean;
+  /**
+   * Present when not empty: the errors of the nodes this chunk completed and the stream left out,
+   * each with the kind, pointer and `nodeId` the whole-text render gives the same node. A node under
+   * a dropped node is not checked, and references resolve at the end: `end()` reports those.
+   */
+  readonly errors?: readonly LiveframeError[];
+};
+
 export type ElementStream = {
   /**
    * Reads the next chunk of the JSON text. It builds no tree. `changed` is true when the nodes that
-   * can be drawn changed since the last `take()`. Returns the failure (the same one from then on)
-   * when the JSON is malformed or a limit was reached.
+   * can be drawn changed since the last `take()`; `errors` are the nodes the chunk dropped. Returns
+   * the failure (the same one from then on) when the JSON is malformed, a limit was reached, or a
+   * node was dropped under `onInvalid: "stop"`.
    */
-  push(chunk: string): Result<{ readonly changed: boolean }>;
+  push(chunk: string): Result<StreamStep>;
   /**
    * The tree of the nodes completed so far, numbered one above the last taken tree (the first is
    * `revision + 1`), or undefined when nothing changed since the last take, nothing can be drawn
@@ -56,11 +75,11 @@ export type ElementStream = {
   end(): Result<UiTree>;
 };
 
-const CHANGED: Result<{ readonly changed: boolean }> = Object.freeze({
+const CHANGED: Result<StreamStep> = Object.freeze({
   ok: true,
   value: Object.freeze({ changed: true }),
 });
-const UNCHANGED: Result<{ readonly changed: boolean }> = Object.freeze({
+const UNCHANGED: Result<StreamStep> = Object.freeze({
   ok: true,
   value: Object.freeze({ changed: false }),
 });
@@ -578,8 +597,8 @@ type Frame = {
 /** An element in progress: its build node, and the children completed so far that may be drawn. */
 type Opened = { readonly open: StreamNode; readonly shown: UiNode[]; readonly counts: Map<string, number> };
 
-/** A bound document's node, or a shell without `children`, expanded to elements; undefined when it failed. */
-type Expand = (node: unknown, pointer: string, pointers: WeakMap<Element, string>) => readonly Element[] | undefined;
+/** A bound document's node, or a shell without `children`, expanded to elements, or why it failed. */
+type Expand = (node: unknown, pointer: string, pointers: WeakMap<Element, string>) => Result<readonly Element[]>;
 
 class Stream implements Sink<Frame> {
   private readonly options: StreamElementsOptions;
@@ -587,7 +606,13 @@ class Stream implements Sink<Frame> {
   private readonly build: StreamBuild | undefined;
   /** Set for a bound document whose inputs passed: how its nodes become elements. */
   private readonly expand: Expand | undefined;
-  private readonly reject = new Reject(1);
+  private readonly reject: Reject;
+  /** The errors of the nodes dropped since the last push returned, and how many were reported in all. */
+  private readonly report: LiveframeError[] = [];
+  private reported = 0;
+  private readonly maxErrors: number;
+  /** How many of the build's errors were reported already: its errors only grow. */
+  private buildSeen = 0;
   private readonly pointers = new WeakMap<Element, string>();
   /** The elements opened and not yet closed, outermost first. */
   private readonly chain: Opened[] = [];
@@ -610,8 +635,10 @@ class Stream implements Sink<Frame> {
 
   constructor(options: StreamElementsOptions) {
     this.options = options;
+    this.maxErrors = options.maxErrors ?? DEFAULT_MAX_ERRORS;
+    this.reject = new Reject(this.maxErrors);
     this.revision = options.revision ?? 0;
-    const { revision: _start, bound, limits, ...rest } = options;
+    const { revision: _start, bound, limits, onInvalid: _policy, ...rest } = options;
     const { steps: _steps, ...render } = limits ?? {};
     const revision = this.revision + 1;
     const built = streamBuild({ ...rest, ...(limits ? { limits: render } : {}), revision }, this.pointers);
@@ -622,10 +649,15 @@ class Stream implements Sink<Frame> {
     this.reader = new Reader<Frame>(this, INPUT_FACTOR * (options.limits?.bytes ?? DEFAULT_LIMITS.bytes));
   }
 
-  push(chunk: string): Result<{ readonly changed: boolean }> {
+  push(chunk: string): Result<StreamStep> {
     if (this.result) return this.result.ok ? UNCHANGED : this.result;
     this.reader.feed(chunk);
-    return this.fatal() ?? (this.changed && !this.poisoned ? CHANGED : UNCHANGED);
+    const fatal = this.fatal() ?? this.stopped();
+    if (fatal) return fatal;
+    const changed = this.changed && !this.poisoned;
+    if (!this.report.length) return changed ? CHANGED : UNCHANGED;
+    const errors = this.report.splice(0);
+    return { ok: true, value: { changed, errors } };
   }
 
   take(): { readonly tree: UiTree; readonly patch?: TreePatch } | undefined {
@@ -640,7 +672,7 @@ class Stream implements Sink<Frame> {
   end(): Result<UiTree> {
     if (this.result) return this.result;
     this.reader.finish();
-    this.result = this.fatal() ?? this.conclude();
+    this.result = this.fatal() ?? this.stopped() ?? this.conclude();
     return this.result;
   }
 
@@ -672,6 +704,7 @@ class Stream implements Sink<Frame> {
     const open = element && build.open(element, frame.parent?.opened?.open ?? null);
     if (!open) {
       this.dirty = frame.skip = true;
+      this.dropped(build);
       return;
     }
     frame.opened = { open, shown: [], counts: new Map() };
@@ -704,6 +737,7 @@ class Stream implements Sink<Frame> {
     }
     if (!placed) {
       this.dirty = true;
+      this.dropped(build);
       return;
     }
     // Nodes still waiting on a reference are drawn when the document ends.
@@ -735,8 +769,12 @@ class Stream implements Sink<Frame> {
       const { children: _children, ...own } = object;
       node = own;
     }
-    const elements = expand(node, pointer, this.pointers);
-    return shell && elements?.length !== 1 ? undefined : elements;
+    const expanded = expand(node, pointer, this.pointers);
+    if (!expanded.ok) {
+      this.note(expanded.errors);
+      return undefined;
+    }
+    return shell && expanded.value.length !== 1 ? undefined : expanded.value;
   }
 
   /** A closed bound node: each element it expands to goes through `build.whole`, in order. */
@@ -755,12 +793,39 @@ class Stream implements Sink<Frame> {
     return { nodes, references };
   }
 
-  /** A conversion's element, or undefined when it recorded any error. */
+  /** A conversion's element, or undefined when it recorded any error, which is then reported. */
   private checked<T>(converted: T | undefined): T | undefined {
-    const clean = this.reject.errors.length === 0;
-    this.reject.errors.length = 0;
+    const { errors } = this.reject;
+    if (errors.length === 0) return converted;
+    this.note(errors);
+    errors.length = 0;
     this.reject.stopped = false;
-    return clean ? converted : undefined;
+    return undefined;
+  }
+
+  /** A node was left out: report what the build recorded about it since the last report. */
+  private dropped(build: StreamBuild): void {
+    const { errors } = build;
+    if (errors.length > this.buildSeen) this.note(errors.slice(this.buildSeen));
+    this.buildSeen = errors.length;
+  }
+
+  /** Reports errors until `maxErrors` were reported over the stream, then the bound marker once. */
+  private note(errors: readonly LiveframeError[]): void {
+    const left = this.maxErrors - this.reported;
+    if (left <= 0) return;
+    const taken = errors.length > left ? errors.slice(0, left) : errors;
+    this.report.push(...taken);
+    this.reported += taken.length;
+    if (this.reported >= this.maxErrors) addBoundMarker(this.report, taken.at(-1)?.nodeId ?? "root");
+  }
+
+  /** Under `onInvalid: "stop"`, a reported error ends the stream with what was reported. */
+  private stopped(): Failure | undefined {
+    if (this.options.onInvalid !== "stop" || !this.report.length) return undefined;
+    const failure: Failure = { ok: false, errors: this.report.splice(0) };
+    this.result = failure;
+    return failure;
   }
 
   /** A malformed document or a stopped build ends the stream where it is. */
@@ -814,7 +879,7 @@ class Stream implements Sink<Frame> {
 
   private conclude(): Result<UiTree> {
     const revision = ++this.revision;
-    const { revision: _start, bound, ...rest } = this.options;
+    const { revision: _start, bound, onInvalid: _policy, ...rest } = this.options;
     if (bound) {
       // Each node was checked alone, so the whole document's shape (its depth, say) is checked once here.
       const clean = this.build && this.rootPlaced && !this.dirty && !this.poisoned;
@@ -901,7 +966,9 @@ function lastChild(prior: readonly UiNode[], next: readonly UiNode[], ops: Patch
  *
  * Progressive drawing needs an element's `children` to come after its other members, which is how
  * `generateElementsSchema` orders them; a member after `children` ends it and `end()` still gives
- * the right answer. An invalid node is left out of the trees and reported by `end()`. A node that
+ * the right answer. An invalid node is left out of the trees; the push whose chunk closed it returns
+ * its errors, and `end()` reports it as `renderElements` does (`onInvalid: "stop"` fails the stream
+ * there instead). A node that
  * carries a `$ref` is drawn when the document ends, once the reference can be resolved.
  *
  * With `bound`, it reads a data-bound document as `renderBound` does: shells draw with their own

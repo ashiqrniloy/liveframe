@@ -835,3 +835,228 @@ test("bound_stream_end_equals_the_whole_text_render", () => {
     }
   }
 });
+
+// Errors reported from `push` (spec §7.2; plan 054 Task 8).
+const badMiddle = {
+  kind: "stack",
+  props: {},
+  children: [
+    { kind: "text", key: "a", props: { text: "fine" } },
+    { kind: "text", key: "b", props: { text: 3 } },
+    { kind: "text", key: "c", props: { text: "also fine" } },
+  ],
+};
+
+type Pushed = { readonly steps: Result<{ changed: boolean; errors?: readonly LiveframeError[] }>[]; readonly run: Run };
+
+/** Pushes each chunk, taking a tree after each, and keeps every push's result. */
+function pushAll(doc: unknown, chunks: readonly string[], overrides: object = {}): Pushed {
+  const stream = streamElements({ ...options, validator: validatorOf(doc), ...overrides });
+  const steps: Pushed["steps"] = [];
+  const trees: UiTree[] = [];
+  for (const chunk of chunks) {
+    steps.push(stream.push(chunk));
+    const taken = stream.take();
+    if (taken) trees.push(taken.tree);
+  }
+  return { steps, run: { trees, final: stream.end(), early: [] } };
+}
+
+function reportedErrors(steps: Pushed["steps"]): LiveframeError[] {
+  return steps.flatMap((step) => (step.ok ? (step.value.errors ?? []) : []));
+}
+
+test("bad_node_is_reported_at_the_chunk_that_closed_it", () => {
+  const text = JSON.stringify(badMiddle);
+  const start = text.indexOf('{"kind":"text","key":"b"');
+  const close = start + JSON.stringify(badMiddle.children[1]).length - 1;
+  const { steps } = pushAll(badMiddle, pieces(text, 4));
+  const at = steps.findIndex((step) => step.ok && step.value.errors);
+  expect(at).toBe(Math.floor(close / 4));
+  const step = steps[at];
+  expect(step?.ok && step.value.errors?.map(({ kind, pointer }) => ({ kind, pointer }))).toEqual([
+    { kind: "invalid-prop", pointer: "/children/1/props/text" },
+  ]);
+  // Reported once: no other push carries errors.
+  expect(steps.filter((s) => s.ok && s.value.errors)).toHaveLength(1);
+});
+
+test("reported_pointer_and_kind_match_render_elements", () => {
+  const docs: unknown[] = [
+    badMiddle,
+    // A conversion error: a field the element format does not define.
+    { kind: "stack", children: [{ kind: "text", key: "x", props: { text: "x" }, colour: "red" }] },
+    // An open shell refused by its own fields, before its children arrive.
+    {
+      kind: "stack",
+      children: [
+        { kind: "stack", key: "s", props: { gap: "huge" }, children: [{ kind: "text", props: { text: "in" } }] },
+      ],
+    },
+    // A node deep down, and a duplicate key.
+    {
+      kind: "stack",
+      children: [
+        { kind: "stack", key: "s", children: [{ kind: "text", key: "t", props: { text: false } }] },
+        { kind: "text", key: "u", props: { text: "ok" } },
+      ],
+    },
+    {
+      kind: "stack",
+      children: [
+        { kind: "text", key: "d", props: { text: "one" } },
+        { kind: "text", key: "d", props: { text: "two" } },
+      ],
+    },
+  ];
+  for (const doc of docs) {
+    const text = JSON.stringify(doc);
+    const whole = renderElements(doc, { ...options, revision: 1 });
+    expect(whole.ok).toBe(false);
+    for (const size of [1, 4, text.length]) {
+      const reported = reportedErrors(pushAll(doc, pieces(text, size)).steps);
+      expect(reported.length, text).toBeGreaterThan(0);
+      expect(reported, `${text} in ${size}`).toEqual(whole.ok ? [] : [...whole.errors]);
+    }
+  }
+  // A bound node whose expansion fails reports what `renderBound` reports for the whole text.
+  const data = resolved("ada");
+  const boundDocs: unknown[] = [
+    { kind: "stack", children: [{ kind: "text", props: { text: { $path: "data.orders" } } }] },
+    {
+      kind: "stack",
+      children: [
+        { kind: "text", key: "a", props: { text: "fine" } },
+        { kind: "menu", key: "m", props: { label: { $nope: 1 } }, children: [] },
+      ],
+    },
+  ];
+  for (const doc of boundDocs) {
+    const text = JSON.stringify(doc);
+    const whole = renderBound(doc, { data }, { ...boundStream, revision: 1 });
+    expect(whole.ok).toBe(false);
+    for (const size of [1, 4, text.length]) {
+      const stream = streamElements({ ...boundStream, bound: { data } });
+      const steps = pieces(text, size).map((chunk) => stream.push(chunk));
+      expect(reportedErrors(steps), `${text} in ${size}`).toEqual(whole.ok ? [] : [...whole.errors]);
+      expect(stream.end()).toEqual(whole);
+    }
+  }
+});
+
+/** Every elements conformance case, with its validator and, for a bound case, its inputs. */
+async function elementsCorpus() {
+  const dir = "conformance/corpus/elements";
+  const read = (path: string) => Bun.file(`${dir}/${path}`).json();
+  const names = [...new Bun.Glob("*.json").scanSync(dir)].sort();
+  return Promise.all(
+    names.map(async (name) => {
+      const entry = await read(name);
+      const { inputs } = entry;
+      const own = compileValidator({
+        catalog: await read(inputs.catalog),
+        capabilities: await read(inputs.capabilities),
+        manifest: await read(inputs.manifest),
+      });
+      return { name, doc: await read(inputs.doc), validator: own, bound: entry.bound as { data: unknown } | undefined };
+    }),
+  );
+}
+
+test("end_result_is_unchanged_by_reporting", async () => {
+  const corpus = await elementsCorpus();
+  expect(corpus.length).toBeGreaterThan(20);
+  for (const { name, doc, validator: own, bound } of corpus) {
+    const text = JSON.stringify(doc);
+    for (const size of [1, 7, text.length]) {
+      const base = { validator: own, surfaceId: "stream", ...(bound ? { bound } : {}) };
+      const quiet = streamElements(base);
+      const loud = streamElements({ ...base, onInvalid: "continue" });
+      const quietTrees: unknown[] = [];
+      const loudTrees: unknown[] = [];
+      for (const chunk of pieces(text, size)) {
+        const a = quiet.push(chunk);
+        const b = loud.push(chunk);
+        expect(b.ok && b.value.changed, name).toBe(a.ok && a.value.changed);
+        quietTrees.push(quiet.take());
+        loudTrees.push(loud.take());
+      }
+      const final = loud.end();
+      expect(quiet.end()).toEqual(final);
+      expect(loudTrees, name).toEqual(quietTrees);
+      const revision = loudTrees.filter(Boolean).length + 1;
+      const whole = bound ? renderBound(doc, bound, { ...base, revision }) : renderElements(doc, { ...base, revision });
+      expect(final, `${name} in ${size}`).toEqual(whole);
+    }
+  }
+});
+
+test("stop_policy_ends_the_stream_at_the_first_error", () => {
+  const text = JSON.stringify(badMiddle);
+  const { steps, run: result } = pushAll(badMiddle, pieces(text, 4), { onInvalid: "stop" });
+  const at = steps.findIndex((step) => !step.ok);
+  expect(at).toBeGreaterThan(0);
+  expect(steps.slice(0, at).every((step) => step.ok && !step.value.errors)).toBe(true);
+  const stop = steps[at];
+  expect(stop && !stop.ok && stop.errors.map((error) => error.pointer)).toEqual(["/children/1/props/text"]);
+  // Every later push is the same failure, and nothing more is drawn after it.
+  for (const later of steps.slice(at)) expect(later).toBe(stop as Result<never>);
+  expect(result.trees.every((tree) => tree.root.children?.every((child) => child.id !== "root/c") ?? true)).toBe(true);
+});
+
+test("stop_policy_end_returns_the_stop_failure", () => {
+  const stream = streamElements({ ...options, onInvalid: "stop" });
+  const steps = pieces(JSON.stringify(badMiddle), 4).map((chunk) => stream.push(chunk));
+  const stop = steps.find((step) => !step.ok);
+  expect(stop).toBeDefined();
+  expect(stream.end()).toBe(stop as Result<never>);
+  expect(stream.take()).toBeUndefined();
+});
+
+test("continue_policy_keeps_drawing_valid_nodes", () => {
+  const { steps, run: result } = pushAll(badMiddle, pieces(JSON.stringify(badMiddle), 4), {
+    onInvalid: "continue",
+  });
+  expect(steps.every((step) => step.ok)).toBe(true);
+  expect(reportedErrors(steps)).toHaveLength(1);
+  expect(result.trees.at(-1)?.root.children?.map((child) => child.id)).toEqual(["root/a", "root/c"]);
+  expect(result.final).toEqual(renderElements(badMiddle, { ...options, revision: result.trees.length + 1 }));
+});
+
+test("stream_errors_are_bounded_by_max_errors", () => {
+  const children = Array.from({ length: 30 }, (_, i) => ({ kind: "text", key: `k${i}`, props: { text: i } }));
+  const doc = { kind: "stack", children };
+  const text = JSON.stringify(doc);
+  for (const [maxErrors, size] of [
+    [5, 3],
+    [undefined, 64],
+  ] as const) {
+    const bound = maxErrors ?? 20;
+    // The build keeps the same bound and stops the stream when it is reached, as before.
+    const { steps } = pushAll(doc, pieces(text, size), maxErrors ? { maxErrors } : {});
+    const reported = reportedErrors(steps);
+    const failed = steps.find((step) => !step.ok);
+    const all = failed && !failed.ok ? failed.errors : reported;
+    expect(reported.length).toBeLessThanOrEqual(bound + 1);
+    expect(all.length).toBe(bound + 1);
+    expect(all.at(-1)?.message).toBe("Error collection limit reached");
+  }
+  // Conversion errors leave the build untouched, so the stream's own bound ends the report.
+  const strays = Array.from({ length: 30 }, (_, i) => ({ kind: "text", key: `k${i}`, props: { text: "x" }, odd: i }));
+  const stream = streamElements({ ...options, maxErrors: 4 });
+  const steps = pieces(JSON.stringify({ kind: "stack", children: strays }), 16).map((chunk) => stream.push(chunk));
+  const errors = reportedErrors(steps);
+  expect(steps.every((step) => step.ok)).toBe(true);
+  expect(errors).toHaveLength(5);
+  expect(errors.at(-1)?.message).toBe("Error collection limit reached");
+});
+
+test("build_rejections_are_reported_too", () => {
+  // The shape is valid element JSON; the catalog refuses the prop's type, which only the build checks.
+  const text = JSON.stringify(badMiddle);
+  const reported = reportedErrors(pushAll(badMiddle, pieces(text, 4)).steps);
+  expect(reported).toHaveLength(1);
+  expect(reported[0]).toMatchObject({ kind: "invalid-prop", pointer: "/children/1/props/text", nodeId: "root/b" });
+  const whole = renderElements(badMiddle, { ...options, revision: 1 });
+  expect(!whole.ok && whole.errors).toEqual(reported);
+});

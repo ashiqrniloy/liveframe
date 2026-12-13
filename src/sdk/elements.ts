@@ -261,15 +261,14 @@ function boundInputs(inputs: BoundInputs, options: TemplateRenderOptions): Widge
 /**
  * Internal: expands a bound document one node at a time for `streamElements` (spec §7.2). The node at
  * `pointer` (a whole node, or a shell without `children`) becomes zero or more elements, whose source
- * pointers go into `pointers`; undefined when it fails. Undefined in place of the expander when the
- * inputs or the step limit fail `renderBound`'s checks, so nothing is drawn and `end()` reports them.
+ * pointers go into `pointers`, or the errors that stopped it, pointing into the bound text as
+ * `renderBound`'s do. Undefined in place of the expander when the inputs or the step limit fail
+ * `renderBound`'s checks, so nothing is drawn and `end()` reports them.
  */
 export function boundExpander(
   inputs: BoundInputs,
   options: TemplateRenderOptions,
-):
-  | ((node: unknown, pointer: string, pointers: WeakMap<Element, string>) => readonly Element[] | undefined)
-  | undefined {
+): ((node: unknown, pointer: string, pointers: WeakMap<Element, string>) => Result<readonly Element[]>) | undefined {
   const { steps = EXPR_LIMITS.steps, ...limits } = options.limits ?? {};
   if (!Number.isSafeInteger(steps) || steps < 1) return undefined;
   const { limits: given, libraries: _, ...rest } = options;
@@ -279,13 +278,18 @@ export function boundExpander(
   const budget: ExpansionBudget = { steps, nodes: 0 };
   return (node, pointer, pointers) => {
     const template = checkBound(node);
-    if (!template.ok) return undefined;
+    if (!template.ok) return { ok: false, errors: template.errors.map((error) => moved(error, pointer)) };
     const local = new WeakMap<Element, string>();
     const expanded = expandPart(template.value, owned, options, budget, local);
-    if (!expanded.ok) return undefined;
+    if (!expanded.ok) return { ok: false, errors: expanded.errors.map((error) => moved(unwrap(error), pointer)) };
     rebase(expanded.value, local, pointers, pointer);
-    return expanded.value;
+    return expanded;
   };
+}
+
+/** An error relative to a node, moved to where the node sits in the bound text. */
+function moved(error: LiveframeError, base: string): LiveframeError {
+  return base ? { ...error, pointer: base + error.pointer } : error;
 }
 
 /** Moves template pointers (under `/root`) to where the node sits in the bound text. */
