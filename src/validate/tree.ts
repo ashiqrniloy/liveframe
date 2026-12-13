@@ -242,9 +242,9 @@ function collectReferences(ctx: TreeContext, props: unknown, names: readonly str
   }
 }
 
-/** @internal */
-export function checkReferences(ctx: TreeContext): void {
-  for (const reference of ctx.references) {
+/** @internal Checks `references` (by default all the walk collected) against the tree's ids and gates. */
+export function checkReferences(ctx: TreeContext, references: TreeContext["references"] = ctx.references): void {
+  for (const reference of references) {
     if (ctx.stopped) break;
     const found = ctx.ids.has(reference.target);
     // A `refProps` target may not be gated: a hidden node has no DOM id for `aria-labelledby` to resolve (spec §8).

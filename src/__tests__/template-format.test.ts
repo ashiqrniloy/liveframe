@@ -382,13 +382,13 @@ test("format_render_outcomes_are_invalid_prop_at_the_operand", () => {
 test("hostile_format_loop_hits_limit_exceeded", () => {
   // 1 for the operator, 1 for each operand read, the rate, and ⌈2·out/32⌉ for the string it builds.
   const number = withRecord({ $formatNumber: [path("x"), {}, path("r")] }, 1234.5);
-  expect(number).toEqual({ value: "1,234.5", spent: 3 + 48 + 1 });
+  expect(number).toEqual({ value: "1,234.5", spent: 3 + 64 + 1 });
   const instant = withRecord(
     { $formatDate: [path("x"), { date: "full", time: "medium" }, path("r")] },
     "2026-01-05T09:07:03Z",
   );
   expect(instant.value).toBe("Monday, January 5, 2026, 9:07:03 AM");
-  expect(instant.spent).toBe(3 + 48 + Math.ceil((2 * (instant.value as string).length) / 32));
+  expect(instant.spent).toBe(3 + 64 + Math.ceil((2 * (instant.value as string).length) / 32));
   // Formatting is charged by the call and by its output, so a loop over 65,536 items runs out of fuel.
   const xs = Array.from({ length: 65_536 }, (_, i) => i * 1001.5);
   for (const body of [

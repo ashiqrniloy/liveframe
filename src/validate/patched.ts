@@ -2,6 +2,7 @@ import type { Result } from "../errors.ts";
 import { isRecord } from "../formats/capabilities.ts";
 import type { UiNode, UiTree } from "../formats/tree.ts";
 import { type Accepted, acceptedBy, ownsSets, recordAccepted, release } from "./accepted.ts";
+import { isGated } from "./bindings.ts";
 import { type CompiledValidator, factsOf } from "./compile.ts";
 import { type Applied, applyIndexed } from "./patch.ts";
 import {
@@ -156,8 +157,8 @@ function sameOwn(base: UiNode, node: Record<string, unknown>): boolean {
  * whole walk to decide. The base's walk counts what leaves (the tree's fields and every node not kept), the
  * result's walk, seeded with the rest, counts what arrives. A rebuilt node is checked for its new place, and its
  * children member is counted from the two child counts; only children out of their base place are walked, and the
- * parent's child rules run again only when one is. References and the focus mark are checked again over the whole
- * tree (spec §10).
+ * parent's child rules run again only when one is. References are checked where the patch could break them
+ * (`touchedReferences`), and the focus mark over the whole tree (spec §10).
  */
 function acceptTouched(
   key: object,
@@ -172,9 +173,11 @@ function acceptTouched(
   try {
     const gone = leaving(key, base, limits, kinds);
     const seed = gone && seedFrom(known, gone);
+    // The walk appends the arriving references to the seed's list: those before this index were kept.
+    const kept = seed ? seed.references.length : 0;
     const ctx = seed && arriving(key, result, limits, kinds, index, seed);
     if (!seed || !ctx) return undefined;
-    checkReferences(ctx);
+    checkReferences(ctx, touchedReferences(ctx, kept, seed, gone));
     checkFocus(ctx);
     checkShortcuts(ctx);
     checkPayloads(ctx);
@@ -190,6 +193,19 @@ function acceptTouched(
     // A runtime limit (a nesting deeper than the stack) is the whole walk's to report.
     return undefined;
   }
+}
+
+/**
+ * The references that can fail on the result. A kept reference passed on the base and its node is unchanged, so
+ * it fails only if its target left (its id is among those that left, even if it arrived again) or the target, or
+ * an ancestor, gained a `when`. New references, from index `kept` on, are always checked. A patch that removes nothing and adds no gate,
+ * such as an append, checks only its own references.
+ */
+function touchedReferences(ctx: TreeContext, kept: number, seed: Seed, gone: TreeContext): TreeContext["references"] {
+  const gated = (seed.gated as Changes).added();
+  const all = ctx.references;
+  if (!gone.ids.size && !gated.size) return all.slice(kept);
+  return all.filter((r, i) => i >= kept || gone.ids.has(r.target) || isGated(gated, r.target));
 }
 
 /** The base's walk over what leaves: the tree's fields and every node not kept; `undefined` on any error. */
@@ -255,6 +271,10 @@ class Changes extends Set<string> {
     else super.delete(id);
     return had;
   }
+  /** The ids added here that the base's set did not hold. */
+  added(): ReadonlySet<string> {
+    return new Set(super.values());
+  }
   /** The base's set with the changes made: the base's own when `inPlace`, otherwise a copy. */
   commit(inPlace: boolean): Set<string> {
     const target = inPlace ? (this.#base as Set<string>) : new Set(this.#base);
@@ -270,6 +290,9 @@ function seedFrom(known: Accepted, gone: TreeContext): Seed {
   const gated = new Changes(known.gated);
   for (const id of gone.ids) ids.delete(id);
   for (const id of gone.gated) gated.delete(id);
+  // Nothing left (an append): every entry stays, and a plain copy keeps the work off the filter.
+  const kept = <T extends { readonly nodeId: string }>(list: readonly T[]): T[] =>
+    gone.ids.size ? list.filter((entry) => !gone.ids.has(entry.nodeId)) : list.slice();
   return {
     nodes: known.nodes - gone.nodes,
     bytes: known.bytes - gone.bytes,
@@ -277,11 +300,11 @@ function seedFrom(known: Accepted, gone: TreeContext): Seed {
     expressions: known.expressions - gone.sink.expressions.nodes,
     ids,
     gated,
-    references: known.references.filter((reference) => !gone.ids.has(reference.nodeId)),
-    shortcuts: known.shortcuts.filter((shortcut) => !gone.ids.has(shortcut.nodeId)),
-    drags: known.drags.filter((drag) => !gone.ids.has(drag.nodeId)),
-    drops: known.drops.filter((drop) => !gone.ids.has(drop.nodeId)),
-    slots: known.slots.filter((slot) => !gone.ids.has(slot.nodeId)),
+    references: kept(known.references),
+    shortcuts: kept(known.shortcuts),
+    drags: kept(known.drags),
+    drops: kept(known.drops),
+    slots: kept(known.slots),
   };
 }
 

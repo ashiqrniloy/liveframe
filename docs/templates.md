@@ -210,7 +210,7 @@ value: `1.005` at two digits is `1.00`. A zero is never negative. Neither operat
 reads the runtime's locale data, so one record gives one string in every runtime.
 A number at or above 1e21 in magnitude, a malformed date, a `time` on a calendar date
 and a part the record holds in the wrong place are `invalid-prop` at render. Each call
-costs 48 steps plus its output.
+costs 64 steps plus its output.
 
 ```json
 { "$formatNumber": [{ "$path": "row.total" }, { "minFraction": 2, "maxFraction": 2 }, { "$path": "data.locale" }] }
@@ -348,8 +348,9 @@ let it write JSON freely and rely on the install errors.
 ## When to choose TSX instead
 
 Choose a TSX widget when you need something a closed expression language does not
-have: text sanitised with a regular expression, `Intl` or time formatting, a
-helper shared with other code, or logic that is easier to read as a function. It
+have: text sanitised with a regular expression, formatting a locale record cannot
+express (plurals, currency, time zones by name), a helper shared with other code, or
+logic that is easier to read as a function. It
 needs an isolation runner for code you do not trust. Choose a template when the
 widget is layout, data binding, branching, loops and state, especially when an
 agent or a user authors it.

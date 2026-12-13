@@ -561,4 +561,30 @@ describe("validatePatched rejections (law 2)", () => {
     rejects(base(), [{ op: "set", id: "root/s", kind: "stack", props: {}, when }], undefined, { focus: "root/s/t" });
     rejects(base(), [], undefined, { focus: "root/missing" });
   });
+
+  test("kept_reference_is_rechecked_only_when_its_target_is_touched", () => {
+    const field = (id: string, target: string): UiNode => ({
+      id,
+      kind: "textField",
+      props: { label: "f", describedBy: target },
+    });
+    const nested = (): UiTree => {
+      const tree = base();
+      const children = [...(tree.root.children ?? []), field("root/g", "root/s/t")];
+      return known({ ...tree, root: { ...tree.root, children } });
+    };
+    // A kept reference fails when an ancestor of its target gains a `when`, or its target is replaced by a gated node.
+    rejects(nested(), [{ op: "set", id: "root/s", kind: "stack", props: {}, when }]);
+    rejects(nested(), [{ op: "set", id: "root/s/t", kind: "text", props: { text: "t" }, when }]);
+    // An append that names an existing node, and a move of a target, are accepted without a walk.
+    for (const ops of [
+      [{ op: "insert", parent: "root", index: 5, node: field("root/h", "root/a") }],
+      [{ op: "move", id: "root/a", index: 3 }],
+    ] as PatchOp[][]) {
+      const tree = nested();
+      const { result, walks } = same(tree, patchOf(tree, ops));
+      expect(result.ok).toBe(true);
+      expect(walks).toBe(0);
+    }
+  });
 });

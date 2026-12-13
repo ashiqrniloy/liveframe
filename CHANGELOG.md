@@ -4,7 +4,7 @@ All notable changes to `@arnilo/liveframe` are recorded here. The project follow
 
 ## 0.5.0 — unreleased
 
-0.5.0 answers Synapta's 0.4.0 requests LF-19, LF-20, LF-22, LF-23, LF-24, LF-26 (the explicit runner), LF-28, LF-29, LF-30, LF-31, LF-32, LF-33, LF-35, LF-36 (the pull form and the 1.5 times frame bound), LF-37, LF-38, LF-39, LF-40, LF-41, LF-42, LF-43, LF-44, LF-45, LF-46, LF-47, LF-48, LF-49, LF-50, LF-51, LF-52, LF-55, LF-56, LF-62, LF-63 and LF-64. It breaks the authoring runner default, the host contracts and four renderer behaviours, each listed under Changed with its heading in the [migration guide](docs/migration-0.5.md). It breaks no stored document, and from this release a `/1` document valid under 0.5.0 stays valid ([stored documents](docs/compatibility.md#stored-documents)). See the [adopter notes](docs/adopters-0.5.md) and [what 0.5.0 changes](docs/compatibility.md#050).
+0.5.0 answers Synapta's 0.4.0 requests LF-19, LF-20, LF-22, LF-23, LF-24, LF-26 (the explicit runner), LF-28, LF-29, LF-30, LF-31, LF-32, LF-33, LF-35, LF-36 (the pull form and the 1.5 times frame bound), LF-37, LF-38, LF-39, LF-40, LF-41, LF-42, LF-43, LF-44, LF-45, LF-46, LF-47, LF-48, LF-49, LF-50, LF-51, LF-52, LF-53, LF-54, LF-55, LF-56, LF-58, LF-62, LF-63 and LF-64. It breaks the authoring runner default, the host contracts and four renderer behaviours, each listed under Changed with its heading in the [migration guide](docs/migration-0.5.md). It breaks no stored document, and from this release a `/1` document valid under 0.5.0 stays valid ([stored documents](docs/compatibility.md#stored-documents)). See the [adopter notes](docs/adopters-0.5.md) and [what 0.5.0 changes](docs/compatibility.md#050).
 
 Changed:
 
