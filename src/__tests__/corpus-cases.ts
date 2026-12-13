@@ -22,7 +22,7 @@ import {
 import { classifyPackageChange } from "../pack/change.ts";
 import { canonicalJson } from "../pack/hash.ts";
 import { verifyPackage } from "../pack/verify.ts";
-import { renderElements } from "../sdk/elements.ts";
+import { type BoundInputs, renderBound, renderElements } from "../sdk/elements.ts";
 import type { WidgetInputs } from "../sdk/types.ts";
 import { rebasePlacement } from "../store/customize.ts";
 import { renderTemplate, type TemplateLimits, validateTemplate } from "../template/index.ts";
@@ -86,6 +86,8 @@ export type CorpusCase = {
     readonly limits?: TemplateLimits;
     readonly expect: Expectation;
   };
+  /** An `elements` case with `bound` renders its document as a data-bound surface (spec §7.2). */
+  readonly bound?: BoundInputs;
 };
 
 /** What running a case produced: its validation result, and for a template with `render`, the render result. */
@@ -161,11 +163,15 @@ function parseCase(root: string, file: string, raw: unknown): CorpusCase {
       expect: parseExpectation(`${file} render`, raw.render.expect),
     };
   }
+  const { bound } = raw;
+  if (bound !== undefined && (format !== "elements" || !record(bound) || !("data" in bound)))
+    fail(file, "bound is only valid on elements and must carry data");
   return {
     label,
     format,
     file,
     inputs,
+    ...(bound !== undefined && { bound: bound as BoundInputs }),
     doc: undefined,
     support: {},
     options: options as CorpusCase["options"],
@@ -314,13 +320,10 @@ export function runCase(corpusCase: CorpusCase): CaseOutcome {
         capabilities: support.capabilities as never,
         manifest: support.manifest as never,
       });
+      const options = { validator, surfaceId: "corpus", revision: 1, ...corpusCase.options };
+      const { bound } = corpusCase;
       return {
-        result: renderElements(corpusCase.doc, {
-          validator,
-          surfaceId: "corpus",
-          revision: 1,
-          ...corpusCase.options,
-        }),
+        result: bound ? renderBound(corpusCase.doc, bound, options) : renderElements(corpusCase.doc, options),
       };
     }
   }

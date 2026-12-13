@@ -117,6 +117,7 @@ export function renderExpansion(
   inputs: Readonly<Record<string, unknown>>,
   options: RenderOptions,
   sourcePointers: WeakMap<Element, string>,
+  ephemeral = false,
 ): Result<UiTree> {
   let rejected: readonly LiveframeError[] | undefined;
   const result = renderValue(
@@ -129,6 +130,7 @@ export function renderExpansion(
     options,
     true,
     sourcePointers,
+    ephemeral,
   );
   return rejected ? { ok: false, errors: rejected } : result;
 }

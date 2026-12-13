@@ -588,6 +588,16 @@ export function renderTemplate(
   inputs: WidgetInputs,
   options: TemplateRenderOptions,
 ): Result<UiTree> {
+  return renderTemplateAs(template, inputs, options, false);
+}
+
+/** @internal `renderTemplate`; `ephemeral` builds an agent surface, which may not name the slot kind (spec §7.2). */
+export function renderTemplateAs(
+  template: Template,
+  inputs: WidgetInputs,
+  options: TemplateRenderOptions,
+  ephemeral: boolean,
+): Result<UiTree> {
   const { steps = EXPR_LIMITS.steps, ...limits } = options.limits ?? {};
   if (!Number.isSafeInteger(steps) || steps < 1)
     return {
@@ -614,6 +624,7 @@ export function renderTemplate(
     inputs as Readonly<Record<string, unknown>>,
     render,
     pointers,
+    ephemeral,
   );
   return rendered.ok || !origins.size ? rendered : { ok: false, errors: relocate(rendered.errors, origins) };
 }

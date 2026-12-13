@@ -1,0 +1,29 @@
+{
+  "kind": "stack",
+  "children": [
+    {
+      "kind": "text",
+      "key": "title",
+      "props": {
+        "text": "Sales"
+      }
+    },
+    {
+      "kind": "text",
+      "$each": {
+        "in": {
+          "$path": "data.rows"
+        },
+        "as": "row",
+        "key": {
+          "$path": "row.region"
+        }
+      },
+      "props": {
+        "text": {
+          "$path": "row.region"
+        }
+      }
+    }
+  ]
+}

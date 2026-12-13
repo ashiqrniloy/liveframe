@@ -1,0 +1,8 @@
+{
+  "kind": "stack",
+  "children": [
+    {
+      "$use": "Row"
+    }
+  ]
+}

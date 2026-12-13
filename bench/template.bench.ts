@@ -4,6 +4,7 @@ import {
   compileValidator,
   int,
   localeRecordSchema,
+  num,
   obj,
   str,
   validateCapabilities,
@@ -22,6 +23,7 @@ import { proofWidgets } from "../src/__tests__/fixtures/widgets/index.ts";
 import { freezeCopy } from "../src/internal.ts";
 import { pack } from "../src/pack/index.ts";
 import { templateRunner } from "../src/preview/template.ts";
+import { ephemeralManifest, renderBound } from "../src/sdk/elements.ts";
 import { compileExpression, type Frame } from "../src/template/expr.ts";
 import { validateTemplate } from "../src/template/index.ts";
 import { renderTemplate } from "../src/template/render.ts";
@@ -253,6 +255,65 @@ console.log(
   `agent-home template: ${outputNodes.toFixed(1)} mean nodes; renderTemplate ${renderMs.toFixed(4)} ms, ${perNode.toFixed(3)} µs/node (budget 3)`,
 );
 budget(perNode <= 3, `agent-home template: ${perNode.toFixed(3)} µs/node exceeds the 3 µs budget`, "wall");
+
+// Plan 054 Task 6: a data-bound ephemeral surface pays the template engine's cost, under the same 3 µs/node bar.
+{
+  const sales = arr(obj({ region: str({ maxLength: 32 }), owner: str({ maxLength: 32 }), total: num() }), {
+    maxItems: 1000,
+  });
+  const boundCapabilities = {
+    format: "liveframe-capabilities/1",
+    sources: { "sales.byRegion": { description: "Sales by region.", params: obj({}), result: sales } },
+    actions: {},
+  };
+  const manifest = ephemeralManifest({
+    catalogId: catalog.catalogId,
+    actions: [],
+    sources: { rows: { source: "sales.byRegion", params: {} } },
+  });
+  const options = {
+    validator: compileValidator({ catalog, capabilities: boundCapabilities, manifest }),
+    surfaceId: "agent",
+    revision: 0,
+  };
+  const table = freezeCopy({
+    kind: "stack",
+    children: [
+      {
+        kind: "inline",
+        $each: { in: { $path: "data.rows" }, as: "row", key: { $path: "row.region" } },
+        children: [
+          { kind: "text", key: "region", props: { text: { $path: "row.region" } } },
+          { kind: "text", key: "owner", props: { text: { $path: "row.owner" } } },
+        ],
+      },
+    ],
+  });
+  const dataAt = (i: number) => ({
+    rows: Array.from({ length: 200 }, (_, r) => ({
+      region: `region-${r}`,
+      owner: `owner-${(r + i) % 9}`,
+      total: r * 7,
+    })),
+  });
+  const datasets = Array.from({ length: 50 }, (_, i) => dataAt(i));
+  const boundAt = (i: number) => {
+    const result = renderBound(table, { data: datasets[i % 50] }, options);
+    assert(result.ok, `bound table: ${JSON.stringify(!result.ok && result.errors)}`);
+    return result.value;
+  };
+  for (let i = 0; i < 200; i++) boundAt(i);
+  const boundSamples = Array.from({ length: BATCHES }, () => batch(boundAt));
+  const boundMs = middle(boundSamples.map((sample) => sample.wallMs));
+  const boundNodes = countNodes(boundAt(0).root);
+  const boundPerNode = (boundMs * 1_000) / boundNodes;
+  metric("template.bound.renderMs", boundMs);
+  metric("template.bound.usPerNode", boundPerNode);
+  console.log(
+    `bound surface: ${boundNodes} nodes; renderBound ${boundMs.toFixed(4)} ms, ${boundPerNode.toFixed(3)} µs/node (budget 3)`,
+  );
+  budget(boundPerNode <= 3, `bound surface: ${boundPerNode.toFixed(3)} µs/node exceeds the 3 µs budget`, "wall");
+}
 
 // templateRunner (plan 028 Task 5): it adds the hash check (cached for a frozen package), a validator lookup,
 // a clock read and a promise to renderTemplate. Budget: ≤ 5% over it on the same template and inputs.

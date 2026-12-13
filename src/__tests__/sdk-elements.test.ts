@@ -2,15 +2,15 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Elements, ephemeralManifest, renderElements } from "@arnilo/liveframe/sdk";
+import { type Elements, ephemeralManifest, renderBound, renderElements } from "@arnilo/liveframe/sdk";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { toElements } from "../../scripts/fixtures/elements.ts";
 import type { Capabilities } from "../formats/capabilities.ts";
 import type { Catalog } from "../formats/catalog.ts";
 import { defineComponent, validateCatalog } from "../formats/catalog.ts";
-import { validateManifest } from "../formats/manifest.ts";
-import { compileValidator } from "../index.ts";
-import { obj, str } from "../schema.ts";
+import { bindSources, validateManifest } from "../formats/manifest.ts";
+import { compileValidator, LiveframeFailure } from "../index.ts";
+import { arr, num, obj, sourceOutcome, str } from "../schema.ts";
 import { mergeSections, Reject } from "../sdk/element-node.ts";
 import { generateElementsSchema } from "../sdk/gen.ts";
 import { renderTemplate } from "../template/render.ts";
@@ -251,4 +251,139 @@ test("elements_type_and_schema_agree", () => {
   // @ts-expect-error a schema-declared prop is required in the type
   const wrongProps = { kind: "label", props: { text: 1 } } satisfies Elements<typeof small>;
   expect(validate(wrongProps)).toBe(false);
+});
+
+// Data-bound ephemeral surfaces (spec §7.2; plan 054 Task 6).
+const sales = arr(obj({ region: str({ maxLength: 32 }), total: num() }), { maxItems: 100 });
+const boundCapabilities: Capabilities = {
+  format: "liveframe-capabilities/1",
+  sources: {
+    "sales.byRegion": { description: "Sales by region.", params: obj({}), result: sales },
+    "sales.latest": { description: "Latest sales, or why not.", params: obj({}), result: sourceOutcome(sales) },
+  },
+  actions: {},
+};
+const boundManifest = ephemeralManifest({
+  catalogId: installed.value.catalogId,
+  actions: [],
+  sources: { rows: { source: "sales.byRegion", params: {} } },
+});
+const boundOptions = {
+  validator: compileValidator({ catalog: installed.value, capabilities: boundCapabilities, manifest: boundManifest }),
+  surfaceId: "agent",
+  revision: 0,
+};
+const salesTable = {
+  kind: "stack",
+  children: [
+    { kind: "heading", key: "title", props: { text: "Sales", level: 2 } },
+    {
+      kind: "text",
+      $each: { in: { $path: "data.rows" }, as: "row", key: { $path: "row.region" } },
+      props: { text: { $path: "row.region" } },
+    },
+  ],
+};
+
+function boundErrors(result: ReturnType<typeof renderBound>) {
+  if (result.ok) throw new Error("Expected errors");
+  return result.errors.map(({ kind, pointer }) => ({ kind, pointer }));
+}
+
+test("bound_surface_draws_rows_the_document_never_held", () => {
+  // The host's resolver answers as the viewer; the library resolves nothing.
+  const store: Record<string, (viewer: string) => unknown> = {
+    "sales.byRegion": (viewer) => [
+      { region: `North for ${viewer}`, total: 3 },
+      { region: `South for ${viewer}`, total: 4 },
+    ],
+  };
+  const calls = bindSources(boundManifest, boundCapabilities, { state: {} });
+  if (!calls.ok) throw new Error(JSON.stringify(calls.errors));
+  const data = Object.fromEntries(
+    Object.entries(calls.value).map(([alias, call]) => [alias, store[call.source]?.("ada")]),
+  );
+  const tree = renderBound(salesTable, { data }, boundOptions);
+  if (!tree.ok) throw new Error(JSON.stringify(tree.errors));
+  const texts = tree.value.root.children?.map((node) => node.props.text);
+  expect(texts).toEqual(["Sales", "North for ada", "South for ada"]);
+  expect(JSON.stringify(salesTable)).not.toContain("North");
+});
+
+test("document_reading_an_undeclared_source_is_refused", () => {
+  const read = { kind: "text", props: { text: { $path: "data.orders" } } };
+  const result = renderBound(read, { data: { rows: [] } }, boundOptions);
+  expect(boundErrors(result)).toEqual([{ kind: "unknown-name", pointer: "/props/text/$path" }]);
+  if (result.ok) throw new Error("Expected errors");
+  expect(result.errors[0]?.message).toBe('No property "orders" on "data"');
+});
+
+test("document_cannot_declare_or_widen_sources", () => {
+  const orders = { orders: { source: "orders.list", params: {} } };
+  const data = { rows: [] };
+  expect(boundErrors(renderBound({ ...salesTable, sources: orders }, { data }, boundOptions))).toEqual([
+    { kind: "invalid-document", pointer: "/sources" },
+  ]);
+  const nested = { kind: "stack", children: [{ kind: "text", props: { text: "x" }, sources: orders }] };
+  expect(boundErrors(renderBound(nested, { data }, boundOptions))).toEqual([
+    { kind: "invalid-document", pointer: "/children/0/sources" },
+  ]);
+  // No components either: a bound document is one node, and a `$use` names nothing.
+  const used = { kind: "stack", children: [{ $use: "Row" }] };
+  expect(boundErrors(renderBound(used, { data }, boundOptions))).toEqual([
+    { kind: "invalid-document", pointer: "/children/0/$use" },
+  ]);
+});
+
+test("ephemeral_manifest_with_an_unknown_capability_source_is_refused", () => {
+  const manifest = ephemeralManifest({
+    catalogId: installed.value.catalogId,
+    actions: [],
+    sources: { rows: { source: "sales.missing", params: {} } },
+  });
+  expect(manifest.sources).toEqual({ rows: { source: "sales.missing", params: {} } });
+  let thrown: unknown;
+  try {
+    compileValidator({ catalog: installed.value, capabilities: boundCapabilities, manifest });
+  } catch (error) {
+    thrown = error;
+  }
+  if (!(thrown instanceof LiveframeFailure)) throw new Error("Expected a LiveframeFailure");
+  expect(thrown.errors.map(({ kind, pointer }) => ({ kind, pointer }))).toEqual([
+    { kind: "unknown-name", pointer: "/sources/rows/source" },
+  ]);
+});
+
+test("bound_data_is_checked_against_the_source_schema_before_expansion", () => {
+  const malformed = { rows: [{ region: "<b>North</b>".repeat(10), total: 3 }, { region: "South" }] };
+  expect(boundErrors(renderBound(salesTable, { data: malformed }, boundOptions))).toEqual([
+    { kind: "invalid-prop", pointer: "/data/rows/0/region" },
+    { kind: "invalid-prop", pointer: "/data/rows/1/total" },
+  ]);
+  // A source that declares the outcome envelope shows its status, and a failed answer draws no rows.
+  const manifest = ephemeralManifest({
+    catalogId: installed.value.catalogId,
+    actions: [],
+    sources: { latest: { source: "sales.latest", params: {} } },
+  });
+  const options = {
+    ...boundOptions,
+    validator: compileValidator({ catalog: installed.value, capabilities: boundCapabilities, manifest }),
+  };
+  const status = { kind: "text", props: { text: { $path: "data.latest.status" } } };
+  const failed = renderBound(status, { data: { latest: { status: "failed" } } }, options);
+  if (!failed.ok) throw new Error(JSON.stringify(failed.errors));
+  expect(failed.value.root.props.text).toBe("failed");
+});
+
+test("plain_element_json_renders_byte_identically", () => {
+  // Declared sources change nothing for element JSON: an object prop with a `$`-key is never evaluated there.
+  for (const entry of cases) {
+    const workload = workloads.find((candidate) => candidate.name === entry.name);
+    if (!workload) throw new Error("Missing workload");
+    const rendered = renderElements(entry.elements, { validator: workload.validator, surfaceId: "proof", revision: 0 });
+    expect(JSON.stringify(rendered.ok && rendered.value)).toBe(JSON.stringify(workload.run(0)));
+  }
+  const literal = { kind: "text", props: { text: { $path: "data.rows" } } };
+  expect(renderElements(literal, boundOptions).ok).toBe(false);
 });

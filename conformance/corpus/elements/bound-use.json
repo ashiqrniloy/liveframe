@@ -1,0 +1,32 @@
+{
+  "inputs": {
+    "doc": "docs/bound-use.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/bound-capabilities.json",
+    "manifest": "../common/bound-manifest.json"
+  },
+  "options": {},
+  "bound": {
+    "data": {
+      "rows": [
+        {
+          "region": "North",
+          "total": 3
+        },
+        {
+          "region": "South",
+          "total": 4
+        }
+      ]
+    }
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/children/0/$use"
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 export { type Expr, ex, local, self, shown } from "./bindings.ts";
 export { type Component, type Element, primitive } from "./element.ts";
-export { type Elements, ephemeralManifest, renderElements } from "./elements.ts";
+export { type BoundInputs, type Elements, ephemeralManifest, renderBound, renderElements } from "./elements.ts";
 export { action, navigate, state } from "./intents.ts";
 export { Fragment, jsx, jsxs } from "./jsx-runtime.ts";
 export type { Drag, DragValue, Drop } from "../formats/drag.ts";

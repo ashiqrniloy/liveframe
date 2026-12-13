@@ -12,12 +12,16 @@ import type { Manifest } from "../formats/manifest.ts";
 import type { Json, NodeRef, TreeIntent, UiTree } from "../formats/tree.ts";
 import { at } from "../internal.ts";
 import { arr, bool, type Infer, int, isRecord, type LanguageSchema, num, obj, str } from "../schema.ts";
+import { type Template, validateTemplateShape } from "../template/document.ts";
+import { renderTemplateAs, type TemplateRenderOptions } from "../template/render.ts";
+import { buildFacts } from "../validate/compile.ts";
 import { compileSchema } from "../validate/schema.ts";
 import type { Expr } from "./bindings.ts";
 import { Element } from "./element.ts";
 import { ELEMENT_KEYS, mergeSections, Reject, rejectFragmentFields, rejectUnknownFields } from "./element-node.ts";
 import { Fragment } from "./jsx-runtime.ts";
 import { type RenderOptions, renderPrepared } from "./render.ts";
+import type { WidgetInputs } from "./types.ts";
 
 /** JSON input for an ephemeral surface: an element tree with no ids, drawn from one catalog (spec §7.2). */
 type ElementFor<C extends Catalog, D> = D extends Catalog["definitions"][number]
@@ -231,6 +235,62 @@ export function renderElements(input: unknown, options: RenderOptions): Result<U
   return renderPrepared(root, options, pointers);
 }
 
+/** What a bound document reads: `data` as the host resolved it, and optionally `state` and `context`. */
+export type BoundInputs = { readonly data: unknown; readonly state?: unknown; readonly context?: unknown };
+
+/**
+ * Renders a data-bound ephemeral surface (spec §7.2): one template node, without `$use`, whose expressions
+ * read `data`, `state` and `context`. It runs through `renderTemplate` with the validator's manifest, so
+ * `data` is checked against each source's result schema before expansion, and a read of a source the
+ * manifest does not declare is `unknown-name`. Errors point into `input`. The library resolves nothing.
+ */
+export function renderBound(input: unknown, inputs: BoundInputs, options: TemplateRenderOptions): Result<UiTree> {
+  const template = checkBound(input);
+  if (!template.ok) return template;
+  const state = inputs.state === undefined ? buildFacts(options.validator).initialState : inputs.state;
+  const rendered = renderTemplateAs(
+    template.value,
+    { params: {}, data: inputs.data, state, context: inputs.context ?? {} } as WidgetInputs,
+    options,
+    true,
+  );
+  return rendered.ok ? rendered : { ok: false, errors: rendered.errors.map(unwrap) };
+}
+
+// A frozen document that passed keeps one frozen wrapper, so `renderTemplate` compiles it once per validator.
+const checked = new WeakMap<object, Template>();
+
+/** Wraps the node as a template with no components; checks the shape, and that it holds no `$use`. */
+function checkBound(input: unknown): Result<Template> {
+  const frozen = typeof input === "object" && input !== null && Object.isFrozen(input);
+  const known = frozen ? checked.get(input) : undefined;
+  if (known) return { ok: true, value: known };
+  const template = { format: "liveframe-template/1", root: input } as Template;
+  const shape = validateTemplateShape(template);
+  const errors = shape.ok ? usesIn(input, "") : shape.errors;
+  if (errors.length) return { ok: false, errors: errors.map(unwrap) };
+  if (frozen) checked.set(input, Object.freeze(template));
+  return { ok: true, value: template };
+}
+
+/** A bound document has no components, so each `$use` in it is refused at its pointer. */
+function usesIn(node: unknown, pointer: string): LiveframeError[] {
+  if (!isRecord(node)) return [];
+  if (Object.hasOwn(node, "$use"))
+    return [
+      { kind: "invalid-document", pointer: at(pointer, "$use"), message: "Expected no $use in a bound document" },
+    ];
+  const children = Array.isArray(node.children) ? node.children : [];
+  return children.flatMap((child, i) => usesIn(child, at(at(pointer, "children"), i)));
+}
+
+/** Template errors point under `/root`; a bound document is that root. */
+function unwrap(error: LiveframeError): LiveframeError {
+  const { pointer } = error;
+  if (pointer === "/root") return { ...error, pointer: "" };
+  return pointer.startsWith("/root/") ? { ...error, pointer: pointer.slice(5) } : error;
+}
+
 function stateSchema(value: unknown, pointer: string, depth: number): LanguageSchema {
   if (value === null) throw new TypeError(`Expected JSON state at ${pointer}, not null`);
   if (typeof value === "string") return str({ maxLength: Math.max(STATE_MAX_LENGTH, value.length) });
@@ -261,9 +321,9 @@ function stateSchema(value: unknown, pointer: string, depth: number): LanguageSc
 }
 
 /**
- * A manifest an ephemeral surface validates against; `state` is its initial value (spec §7.2). `local` and
- * `initialLocal` are the caller's (spec §8): a document can never declare them. `compileValidator` checks
- * `local` against the local rules as for every manifest.
+ * A manifest an ephemeral surface validates against; `state` is its initial value (spec §7.2). `local`,
+ * `initialLocal` and `sources` are the caller's (spec §7.2, §8): a document can never declare them.
+ * `compileValidator` checks them as for every manifest, so a source the capabilities lack is refused there.
  */
 export function ephemeralManifest({
   catalogId,
@@ -272,10 +332,13 @@ export function ephemeralManifest({
   local,
   initialLocal,
   navigate,
+  sources = {},
 }: {
   readonly catalogId: string;
   readonly actions: readonly string[];
   readonly state?: Json;
+  /** What a bound document may read under `data`, by alias; the host resolves each as the viewer. */
+  readonly sources?: Manifest["sources"];
   readonly local?: ObjectSchema;
   readonly initialLocal?: Json;
   /** The document may navigate (spec §8): `compileValidator` then needs `capabilities.navigation`. */
@@ -295,7 +358,7 @@ export function ephemeralManifest({
     state: stateSchema(initialState, "/state", 0) as ObjectSchema,
     context: obj({}),
     initialState,
-    sources: {},
+    sources: { ...sources },
     actions: [...actions],
     ...(local === undefined ? {} : { local, initialLocal }),
     ...(navigate === true ? { navigate } : {}),

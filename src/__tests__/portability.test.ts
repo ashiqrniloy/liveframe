@@ -137,7 +137,8 @@ test("sdk_bundles_for_browser_without_host_apis", async () => {
   expect(bundle.success).toBe(true);
   expect(bundle.outputs).toHaveLength(4);
   for (const output of bundle.outputs) {
-    const source = await output.text();
+    // Relative filenames in bundle comments (`// src/template/document.ts`) are not DOM member access.
+    const source = (await output.text()).replace(/^\/\/ .*$/gm, "");
     expect(source, output.path).not.toMatch(
       /\b(?:node|bun):[a-z/]|\b(?:require|eval|Function|Worker|fetch|XMLHttpRequest)\s*\(|\bimport\s*\(/,
     );

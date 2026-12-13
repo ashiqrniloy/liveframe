@@ -1,0 +1,26 @@
+{
+  "inputs": {
+    "doc": "docs/bound-valid.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/bound-capabilities.json",
+    "manifest": "../common/bound-manifest.json"
+  },
+  "options": {},
+  "bound": {
+    "data": {
+      "rows": [
+        {
+          "region": "North",
+          "total": 3
+        },
+        {
+          "region": "South",
+          "total": 4
+        }
+      ]
+    }
+  },
+  "expect": {
+    "ok": true
+  }
+}

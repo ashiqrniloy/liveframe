@@ -51,7 +51,11 @@ corpus root. `designSystem` names a parent for a `design-system` case; the case
 document is also registered by its own `id`, so a two-document cycle can be
 exercised. `options` is `{}` for most formats; `ui-tree` and `elements` may set
 `maxErrors` and `limits`. `elements` cases always run with
-`surfaceId: "corpus"` and `revision: 1`.
+`surfaceId: "corpus"` and `revision: 1`. An `elements` case that carries
+`bound: { data, state?, context? }` renders its document as a data-bound surface
+with `renderBound` ([spec §7.2](spec.md#72-the-sdk)) instead of `renderElements`;
+the `bound-*` cases use `common/bound-capabilities.json` and
+`common/bound-manifest.json`, an ephemeral manifest that declares one source.
 
 A `template` case with a successful install expectation may also carry
 `render: { inputs, limits?, expect }`. First run `validateTemplate` and check

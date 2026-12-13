@@ -1137,9 +1137,9 @@
     "subpath": "./sdk",
     "name": "ephemeralManifest",
     "change": "widened",
-    "reason": "Optional `navigate: true`, so element JSON may navigate under the capabilities' rule (LF-48).",
+    "reason": "Optional `navigate: true`, so element JSON may navigate under the capabilities' rule (LF-48). Optional `sources`, the manifest's `sources` shape: what a bound document may read under `data`, declared by the caller; `compileValidator` refuses a source the capabilities lack (LF-54).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 054 T6"
   },
   {
     "subpath": "./sdk/gen",
@@ -1962,5 +1962,21 @@
     "hostAction": "Pass `options.libraries` to `renderTemplatePackage` when your runner renders a template package.",
     "task": "054 T5",
     "migration": "Runners pass libraries to a template package"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "renderBound",
+    "change": "added",
+    "reason": "`renderBound(document, { data, state?, context? }, options)` renders a data-bound ephemeral surface: one template node without `$use`, run through `renderTemplate` against the validator's (ephemeral) manifest, with `data` checked against each source's result schema first. A path into an undeclared source is `unknown-name` at its `$path`; a `sources` member is `invalid-document` (LF-54).",
+    "hostAction": "None.",
+    "task": "054 T6"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "BoundInputs",
+    "change": "added",
+    "reason": "The inputs of `renderBound`: `data` as the host resolved it, optional `state` (default the manifest's `initialState`) and `context` (LF-54).",
+    "hostAction": "None.",
+    "task": "054 T6"
   }
 ]

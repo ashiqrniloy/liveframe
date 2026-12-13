@@ -245,6 +245,59 @@ without it the schema is unchanged. The schema uses JSON Schema 2020-12, has the
 `/authoring` exposes no tool for this path; wire `renderElements()` into your own
 agent tool.
 
+### Bind an agent surface to data
+
+A table of real rows should not pass through the model: it is slow, costly, and
+the model can change a value as it copies it. Declare what the surface may read
+as `sources` on `ephemeralManifest`, let the agent write a bound document that
+names `data` paths, resolve the sources yourself as the viewer, and render with
+`renderBound`:
+
+```ts
+import { bindSources, compileValidator } from "@arnilo/liveframe";
+import { ephemeralManifest, renderBound } from "@arnilo/liveframe/sdk";
+
+const manifest = ephemeralManifest({
+  catalogId: catalog.catalogId,
+  actions: [],
+  sources: { rows: { source: "sales.byRegion", params: {} } },
+});
+const validator = compileValidator({ catalog, capabilities, manifest });
+
+// What the agent wrote: paths, never rows.
+const document = {
+  kind: "stack",
+  children: [
+    {
+      kind: "text",
+      $each: { in: { $path: "data.rows" }, as: "row", key: { $path: "row.region" } },
+      props: { text: { $path: "row.region" } },
+    },
+  ],
+};
+
+// Your resolver, as the viewer, exactly as for an installed widget.
+const calls = bindSources(manifest, capabilities, { state: {} });
+if (!calls.ok) throw new Error("unbound source");
+const data: Record<string, unknown> = {};
+for (const [alias, call] of Object.entries(calls.value))
+  data[alias] = await resolveAsViewer(call.source, call.params, viewer);
+
+const tree = renderBound(document, { data }, { validator, surfaceId: "chat", revision: 1 });
+```
+
+A bound document is one template node (see [templates](templates.md)): `kind`,
+`key`, `props`, `children`, `when`, `bind`, intents and `$let`, `$if` and
+`$each`, with expressions over `data`, `state` and `context`. It has no
+components, so a `$use` is `invalid-document`. The sources are yours: a `sources`
+member in the document is `invalid-document`, a path into a source you did not
+declare is `unknown-name` at that `$path`, and a source your capabilities lack
+makes `compileValidator` throw. `data` is checked against each source's result
+schema before the document expands, and an envelope source (`sourceOutcome`) shows
+its status as for a widget. `state` defaults to the manifest's initial state.
+Freeze the document to compile it once when you render it again with new data.
+The library resolves nothing; plain element JSON still goes through `renderElements`.
+
 ### Describe the catalog to an agent
 
 An agent that is not on MCP needs the catalog's facts in its prompt. The digest is
@@ -721,8 +774,8 @@ because the prop's schema rejects the value first.
 ## Public exports and executable examples
 
 `@arnilo/liveframe/sdk` exports `jsx`, `jsxs`, `Fragment`, `primitive`, `state`,
-`action`, `navigate`, `ex`, `local`, `self`, `shown`, `ref`, `render`, `renderElements`, `streamElements` and `ephemeralManifest`. Its type exports are
-`ActionStatus`, `ActionStatuses`, `Component`, `DeepReadonly`, `Element`, `ElementStream`, `Elements`, `Expr`,
+`action`, `navigate`, `ex`, `local`, `self`, `shown`, `ref`, `render`, `renderElements`, `renderBound`, `streamElements` and `ephemeralManifest`. Its type exports are
+`ActionStatus`, `ActionStatuses`, `BoundInputs`, `Component`, `DeepReadonly`, `Element`, `ElementStream`, `Elements`, `Expr`,
 `Intent`, `Json`, `LocalIntent`, `LocalWrite`, `NavigateIntent`, `RenderLimits`, `RenderOptions`, `StreamElementsOptions`, `TreeIntent`,
 `WidgetInputs` and `WidgetProps`. `/sdk/gen` exports `generate`,
 `generateDefinitions`, `generateElementsSchema` and `generateTemplateSchema`. `/sdk/jsx-runtime` exports

@@ -267,6 +267,7 @@ test("sdk_export_surface", () => {
     "primitive",
     "ref",
     "render",
+    "renderBound",
     "renderElements",
     "self",
     "shown",

@@ -1,0 +1,8 @@
+{
+  "kind": "text",
+  "props": {
+    "text": {
+      "$path": "data.orders"
+    }
+  }
+}

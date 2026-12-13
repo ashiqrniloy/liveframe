@@ -1,0 +1,28 @@
+{
+  "inputs": {
+    "doc": "docs/bound-data-mismatch.json",
+    "catalog": "../common/proof-catalog.json",
+    "capabilities": "../common/bound-capabilities.json",
+    "manifest": "../common/bound-manifest.json"
+  },
+  "options": {},
+  "bound": {
+    "data": {
+      "rows": [
+        {
+          "region": 7,
+          "total": 3
+        }
+      ]
+    }
+  },
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-prop",
+        "pointer": "/data/rows/0/region"
+      }
+    ]
+  }
+}

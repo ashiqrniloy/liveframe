@@ -95,6 +95,8 @@ export type CompiledBuild = {
   readonly schemas: InputSchemas;
   /** The manifest's library pins; a template links its imported components through them (spec §7.3). */
   readonly dependencies: Manifest["dependencies"];
+  /** The manifest's `initialState`, frozen: a bound surface's state when its caller gives none (spec §7.2). */
+  readonly initialState: Json;
 };
 /** @internal */
 export type InputSchemas = {
@@ -541,6 +543,7 @@ function compile(work: CatalogWork, manifest: Manifest): CompiledValidator {
       kinds: facts,
       slotKind: slotKindOf(catalog),
       dependencies: manifest.dependencies,
+      initialState: frozenJsonCopy(manifest.initialState as Json),
       structure: work.structure,
       inputs: {
         params: compileSchema(manifest.params, work.urlHosts),
