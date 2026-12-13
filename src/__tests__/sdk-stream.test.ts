@@ -3,6 +3,7 @@ import { type ElementStream, renderBound, renderElements, streamElements } from 
 import type { LiveframeError, Result } from "../errors.ts";
 import type { Capabilities } from "../formats/capabilities.ts";
 import type { UiTree } from "../formats/tree.ts";
+import type { TreePatch } from "../formats/tree-patch.ts";
 import { applyPatch, compileValidator, diffTrees, validatePatched } from "../index.ts";
 import { utf8Length } from "../internal.ts";
 import { arr, num, obj, str } from "../schema.ts";
@@ -277,11 +278,12 @@ test("bad_options_fail_at_the_first_call", () => {
   expect(failure(stream.end()).kind).toBe("invalid-prop");
 });
 
-test("references_draw_when_the_text_ends", () => {
+/** A validator whose `text` and `stack` kinds take a `describedBy` reference prop. */
+function referenceValidator() {
   const catalog = {
     ...catalogDocument,
     definitions: catalogDocument.definitions.map((d) =>
-      d.kind === "text"
+      d.kind === "text" || d.kind === "stack"
         ? {
             ...d,
             refProps: ["describedBy"],
@@ -294,29 +296,364 @@ test("references_draw_when_the_text_ends", () => {
     ),
   };
   const manifest = ephemeralManifest({ catalogId: catalog.catalogId, actions: [] });
-  const refs = { validator: compileValidator({ catalog, capabilities, manifest }), surfaceId: "refs" };
+  return compileValidator({ catalog, capabilities, manifest });
+}
+const refValidator = referenceValidator();
+const refs = { validator: refValidator, surfaceId: "refs" };
+const text = (key: string, extra: object = {}) => ({ kind: "text", key, props: { text: key }, ...extra });
+const describedBy = (key: string, ref: unknown) => text(key, { props: { text: key, describedBy: ref } });
+/** A stack that references `ref`, around `children`. */
+const box = (key: string, ref: unknown, children: unknown[], extra: object = {}) => ({
+  kind: "stack",
+  key,
+  props: { describedBy: ref },
+  ...extra,
+  children,
+});
+
+/** The ids of every node in a tree, in document order. */
+function ids(tree: UiTree): string[] {
+  const out: string[] = [];
+  const visit = (node: UiTree["root"]): void => {
+    out.push(node.id);
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(tree.root);
+  return out;
+}
+
+/** Pushes `text` one character at a time, taking after each: the tree each push gave, if any. */
+function perCharacter(doc: unknown, own = refValidator): { trees: (UiTree | undefined)[]; final: Result<UiTree> } {
+  const stream = streamElements({ ...refs, validator: own });
+  const trees = [...JSON.stringify(doc)].map((chunk) => pushTake(stream, chunk));
+  return { trees, final: stream.end() };
+}
+
+/** The index of the character that closes `part`'s object in `doc`'s JSON text. */
+function closeOf(doc: unknown, part: unknown): number {
+  const whole = JSON.stringify(doc);
+  const own = JSON.stringify(part);
+  const at = whole.indexOf(own);
+  if (at < 0 || whole.indexOf(own, at + 1) >= 0) throw new Error("part not found once");
+  return at + own.length - 1;
+}
+
+/** The first push whose tree holds node `id`. */
+function firstDrawn(trees: readonly (UiTree | undefined)[], id: string): number {
+  return trees.findIndex((tree) => tree !== undefined && ids(tree).includes(id));
+}
+
+test("backward_reference_draws_when_its_node_closes", () => {
+  const field = describedBy("field", { $ref: "help" });
+  const doc = { kind: "stack", props: {}, children: [text("help", { $anchor: "help" }), field, text("after")] };
+  const { trees, final } = perCharacter(doc);
+  expect(firstDrawn(trees, "root/field")).toBe(closeOf(doc, field));
+  const drawn = trees[closeOf(doc, field)] as UiTree;
+  expect(drawn.root.children?.[1]?.props.describedBy).toBe("root/help");
+  for (const tree of trees) if (tree) expect(refValidator.validateTree(tree).ok).toBe(true);
+  expect(final).toEqual(renderElements(doc, { ...refs, revision: trees.filter(Boolean).length + 1 }));
+});
+
+test("forward_reference_draws_when_its_anchor_closes", () => {
+  const hint = text("hint", { $anchor: "hint" });
   const doc = {
     kind: "stack",
     props: {},
-    children: [
-      { kind: "text", key: "plain", props: { text: "Plain" } },
-      { kind: "text", key: "field", props: { text: "Field", describedBy: { $ref: "hint" } } },
-      { kind: "text", key: "hint", $anchor: "hint", props: { text: "Hint" } },
-    ],
+    children: [text("plain"), describedBy("field", { $ref: "hint" }), text("between"), hint, text("after")],
   };
-  const text = JSON.stringify(doc);
-  const stream = streamElements(refs);
-  const seen: string[][] = [];
-  for (const chunk of chunked(text, random(4), 12)) {
-    const tree = pushTake(stream, chunk);
-    if (tree) seen.push((tree.root.children ?? []).map((child) => child.id));
-  }
-  // The node waiting on a reference is never drawn early; the anchor and the plain node are.
-  expect(seen.flat()).not.toContain("root/field");
-  expect(seen.flat()).toContain("root/plain");
-  const final = stream.end();
-  expect(final).toEqual(renderElements(doc, { ...refs, revision: seen.length + 1 }));
+  const { trees, final } = perCharacter(doc);
+  const at = closeOf(doc, hint);
+  // Not before the anchor closes, which would draw a dangling id; at that push, with its held sibling.
+  expect(firstDrawn(trees, "root/field")).toBe(at);
+  expect(firstDrawn(trees, "root/between")).toBe(at);
+  expect(firstDrawn(trees, "root/plain")).toBeLessThan(at);
+  expect((trees[at] as UiTree).root.children?.map((child) => child.id)).toEqual([
+    "root/plain",
+    "root/field",
+    "root/between",
+    "root/hint",
+  ]);
+  for (const tree of trees) if (tree) expect(refValidator.validateTree(tree).ok).toBe(true);
+  expect(final).toEqual(renderElements(doc, { ...refs, revision: trees.filter(Boolean).length + 1 }));
   expect(final.ok && final.value.root.children?.[1]?.props.describedBy).toBe("root/hint");
+});
+
+test("fragment_children_draw_as_they_close", () => {
+  const [a, b, c] = [text("a"), text("b"), text("c")];
+  const doc = {
+    kind: "stack",
+    props: {},
+    children: [text("before"), { kind: "fragment", key: "f", children: [a, b, c] }],
+  };
+  const { trees, final } = perCharacter(doc);
+  expect(firstDrawn(trees, "root/f/a")).toBe(closeOf(doc, a));
+  expect(firstDrawn(trees, "root/f/b")).toBe(closeOf(doc, b));
+  expect(firstDrawn(trees, "root/f/c")).toBe(closeOf(doc, c));
+  expect(final).toEqual(renderElements(doc, { ...refs, revision: trees.filter(Boolean).length + 1 }));
+});
+
+/** Documents that mix references, fragments and late members, valid and not. */
+const mixed: Record<string, unknown> = {
+  backward: { kind: "stack", props: {}, children: [text("h", { $anchor: "h" }), describedBy("f", { $ref: "h" })] },
+  forward: {
+    kind: "stack",
+    props: {},
+    children: [describedBy("f", { $ref: "h" }), text("x"), text("h", { $anchor: "h" })],
+  },
+  uncle: {
+    kind: "stack",
+    props: {},
+    children: [
+      { kind: "stack", key: "s", props: {}, children: [text("a"), describedBy("f", { $ref: "h" }), text("x")] },
+      text("y"),
+      text("h", { $anchor: "h" }),
+    ],
+  },
+  nephew: {
+    kind: "stack",
+    props: {},
+    children: [
+      describedBy("f", { $ref: "h" }),
+      { kind: "stack", key: "s", props: {}, children: [text("a"), text("h", { $anchor: "h" }), text("b")] },
+      text("z"),
+    ],
+  },
+  self: { kind: "stack", props: {}, children: [describedBy("f", { $ref: "me" }), text("x")] },
+  selfAnchor: {
+    kind: "stack",
+    props: {},
+    children: [text("f", { $anchor: "me", props: { text: "f", describedBy: { $ref: "me" } } })],
+  },
+  string: {
+    kind: "stack",
+    props: {},
+    children: [text("h"), describedBy("f", "root/h"), describedBy("g", "root/later"), text("later")],
+  },
+  chain: {
+    kind: "stack",
+    props: {},
+    children: [
+      describedBy("a", { $ref: "b" }),
+      text("b", { $anchor: "b", props: { text: "b", describedBy: { $ref: "c" } } }),
+      text("c", { $anchor: "c" }),
+    ],
+  },
+  missing: { kind: "stack", props: {}, children: [text("a"), describedBy("f", { $ref: "nowhere" }), text("b")] },
+  duplicateAnchor: {
+    kind: "stack",
+    props: {},
+    children: [text("a", { $anchor: "h" }), text("b", { $anchor: "h" }), describedBy("f", { $ref: "h" })],
+  },
+  droppedTarget: {
+    kind: "stack",
+    props: {},
+    children: [
+      { kind: "stack", key: "s", props: {}, children: [text("h", { $anchor: "h" }), { kind: "nope" }] },
+      describedBy("f", { $ref: "h" }),
+    ],
+  },
+  fragments: {
+    kind: "stack",
+    props: {},
+    children: [
+      {
+        kind: "fragment",
+        key: "f",
+        children: [text("a"), { kind: "fragment", key: "g", children: [text("b"), text("c")] }, text("d")],
+      },
+      { kind: "fragment", children: [text("e")] },
+      text("z"),
+    ],
+  },
+  fragmentRefs: {
+    kind: "stack",
+    props: {},
+    children: [
+      { kind: "fragment", key: "f", children: [describedBy("a", { $ref: "h" }), text("b")] },
+      { kind: "fragment", key: "g", children: [text("h", { $anchor: "h" })] },
+    ],
+  },
+  badFragment: {
+    kind: "stack",
+    props: {},
+    children: [text("a"), { kind: "fragment", key: "f", props: {}, children: [text("b")] }, text("c")],
+  },
+  duplicateFragmentKey: {
+    kind: "stack",
+    props: {},
+    children: [text("f"), { kind: "fragment", key: "f", children: [text("b")] }],
+  },
+  rootFragment: { kind: "fragment", children: [{ kind: "stack", props: {}, children: [text("a")] }] },
+  lateFragment: {
+    kind: "stack",
+    props: {},
+    children: [{ kind: "fragment", children: [text("a")], key: "k" }, text("b")],
+  },
+  shellBackward: {
+    kind: "stack",
+    props: {},
+    children: [text("h", { $anchor: "h" }), box("s", { $ref: "h" }, [text("a"), text("b")]), text("z")],
+  },
+  shellOwnChild: {
+    kind: "stack",
+    props: {},
+    children: [box("s", { $ref: "c" }, [text("a"), text("c", { $anchor: "c" })])],
+  },
+  shellGrandchild: {
+    kind: "stack",
+    props: {},
+    children: [
+      box("s", { $ref: "c" }, [
+        { kind: "stack", key: "t", props: {}, children: [text("c", { $anchor: "c" }), text("d")] },
+        text("e"),
+      ]),
+    ],
+  },
+  shellForward: {
+    kind: "stack",
+    props: {},
+    children: [box("s", { $ref: "h" }, [text("a"), text("b")]), text("x"), text("h", { $anchor: "h" })],
+  },
+  shellAncestor: {
+    kind: "stack",
+    props: {},
+    children: [box("s", { $ref: "s" }, [describedBy("a", { $ref: "s" })], { $anchor: "s" })],
+  },
+  heldInsideShell: {
+    kind: "stack",
+    props: {},
+    children: [
+      {
+        kind: "stack",
+        key: "s",
+        props: {},
+        children: [text("a"), describedBy("f", { $ref: "h" }), box("t", "root/s/a", [text("b")])],
+      },
+      text("h", { $anchor: "h" }),
+    ],
+  },
+  late: {
+    kind: "stack",
+    props: {},
+    children: [
+      describedBy("f", { $ref: "h" }),
+      { kind: "stack", props: {}, children: [text("h", { $anchor: "h" })], key: "late" },
+    ],
+  },
+};
+
+test("every_streamed_tree_validates_with_references_and_fragments", () => {
+  const docs = [
+    ...Object.entries(mixed).map(([name, doc]) => ({ name, doc, own: refValidator })),
+    ...documents.map(({ name, doc, validator: own }) => ({ name, doc, own })),
+  ];
+  for (const { name, doc, own } of docs) {
+    const whole = JSON.stringify(doc);
+    const next = random(name.length);
+    // The small mixed documents at three splits, one a character at a time; the long corpus documents at one.
+    const small = own === refValidator;
+    const splits = small ? [[...whole], chunked(whole, next, 9), chunked(whole, next, 97)] : [chunked(whole, next, 97)];
+    for (const chunks of splits) {
+      const stream = streamElements({ ...refs, validator: own });
+      let last: UiTree | undefined;
+      for (const chunk of chunks) {
+        stream.push(chunk);
+        const taken = stream.take();
+        if (!taken) continue;
+        const checked = own.validateTree(taken.tree);
+        if (!checked.ok) throw new Error(`${name}: ${JSON.stringify(checked.errors.slice(0, 2))}`);
+        if (last) expect(applyPatch(last, taken.patch), name).toEqual({ ok: true, value: taken.tree });
+        last = taken.tree;
+      }
+    }
+  }
+});
+
+test("stream_end_equals_render_elements_for_reference_and_fragment_documents", () => {
+  for (const [name, doc] of Object.entries(mixed)) {
+    const whole = JSON.stringify(doc);
+    for (const chunks of [[whole], [...whole], chunked(whole, random(name.length), 11)]) {
+      const result = run(doc, chunks, refs);
+      const expected = renderElements(doc, { ...refs, revision: result.trees.length + 1 });
+      expect(result.final, name).toEqual(expected);
+    }
+  }
+});
+
+test("unresolved_reference_is_not_found_at_end", () => {
+  const doc = mixed.missing;
+  const { trees, final } = perCharacter(doc);
+  expect(firstDrawn(trees, "root/f")).toBe(-1);
+  expect(firstDrawn(trees, "root/a")).toBeGreaterThan(-1);
+  expect(final).toEqual(renderElements(doc, { ...refs, revision: trees.filter(Boolean).length + 1 }));
+  expect(final.ok ? undefined : final.errors.map(({ kind, pointer }) => ({ kind, pointer }))).toEqual([
+    { kind: "not-found", pointer: "/children/1/props/describedBy" },
+  ]);
+});
+
+test("held_reference_keeps_patches_appends", () => {
+  for (const name of [
+    "forward",
+    "uncle",
+    "nephew",
+    "chain",
+    "fragmentRefs",
+    "string",
+    "shellBackward",
+    "shellOwnChild",
+    "shellGrandchild",
+    "shellForward",
+    "shellAncestor",
+    "heldInsideShell",
+  ]) {
+    const doc = mixed[name];
+    const stream = streamElements(refs);
+    const { value: taken, diffs } = countPatchWork(() => {
+      const out: { tree: UiTree; patch?: TreePatch }[] = [];
+      for (const chunk of JSON.stringify(doc)) {
+        stream.push(chunk);
+        const frame = stream.take();
+        if (frame) out.push(frame);
+      }
+      expect(stream.end().ok, name).toBe(true);
+      const last = stream.take();
+      if (last) out.push(last);
+      return out;
+    });
+    // No frame needed a diff, nothing was removed, and each tree's nodes extend the last one's in order.
+    expect(diffs, name).toBe(0);
+    for (let k = 1; k < taken.length; k++) {
+      const { tree, patch } = taken[k] as { tree: UiTree; patch?: TreePatch };
+      expect(
+        patch?.ops.some((op) => op.op === "remove"),
+        name,
+      ).toBe(false);
+      const before = ids((taken[k - 1] as { tree: UiTree }).tree);
+      expect(
+        ids(tree).filter((id) => before.includes(id)),
+        name,
+      ).toEqual(before);
+    }
+  }
+});
+
+test("late_member_is_reported_once_and_ends_drawing", () => {
+  const doc = mixed.late as { children: unknown[] };
+  const stream = streamElements(refs);
+  const steps = [...JSON.stringify(doc)].map((chunk) => {
+    const step = stream.push(chunk);
+    return { step, taken: stream.take() };
+  });
+  const reported = steps.flatMap(({ step }) => (step.ok && step.value.lateMember ? [step.value.lateMember] : []));
+  expect(reported).toEqual(["/children/1"]);
+  const at = steps.findIndex(({ step }) => step.ok && step.value.lateMember);
+  for (const { step, taken } of steps.slice(at)) {
+    expect(step.ok && step.value.changed).toBe(false);
+    expect(taken).toBeUndefined();
+  }
+  expect(stream.end()).toEqual(
+    renderElements(doc, { ...refs, revision: steps.filter(({ taken }) => taken).length + 1 }),
+  );
 });
 
 /** Feeds `text` in pieces of `size` and returns the first failure, as a host loop would see it. */
@@ -336,6 +673,42 @@ test("stream_nesting_stops_at_1024", () => {
   const past = firstFailure(streamElements(options), nested(1_000_000), 4096);
   expect(past.kind).toBe("limit-exceeded");
   expect(past.pointer).toStartWith("/$stream/");
+});
+
+test("bracket_matched_elements_read_as_member_by_member", () => {
+  const head = '{"kind":"stack","props":{},"children":[';
+  // A leaf is matched by brackets and parsed natively; each of these is read again member by member.
+  const valid = [
+    `${head}{"ki\\u006ed":"text","props":{"text":"escaped member name"}}]}`,
+    `${head}{"kind":"stack","props":{},"childre\\u006e":[{"kind":"text","props":{"text":"escaped children"}}]}]}`,
+    `${head}{"kind":"stack","props":{},"children":[]},{"kind":"text","props":{"text":"}]{\\"children\\":"}}]}`,
+    `${head}{"kind":"text","props":{"text":"a"},"key":"k","__proto__":{"x":1}}]}`,
+  ];
+  for (const text of valid)
+    for (const size of [1, 3, 8, text.length]) {
+      const result = run(undefined, pieces(text, size));
+      const expected = renderElements(JSON.parse(text), { ...options, revision: result.trees.length + 1 });
+      expect(result.final, `${text} in ${size}`).toEqual(expected);
+      for (const tree of result.trees) expect(validator.validateTree(tree).ok).toBe(true);
+    }
+  // Each with the text just before the character the member-by-member reader stops at.
+  const invalid: [string, string][] = [
+    [`${head}{"kind":"text","props":{"text":"a"}x]}`, '"a"}'],
+    [`${head}{"kind":"text","props":{"text":"a"},}]}`, '"a"},'],
+    [`${head}{"kind":"text","props":{"text":"a\n"}}]}`, '"text":"a'],
+    [`${head}{"kind":"text"]]}`, '"text"'],
+  ];
+  for (const [text, at] of invalid) {
+    const offset = text.indexOf(at) + at.length;
+    for (const size of [1, 5, text.length])
+      expect(firstFailure(streamElements(options), text, size), `${text} in ${size}`).toMatchObject({
+        kind: "invalid-document",
+        pointer: `/$stream/${offset}`,
+      });
+  }
+  const deep = (depth: number) => `${head}{"kind":"text","props":{"text":"a","x":${"[".repeat(depth)}`;
+  expect(firstFailure(streamElements(options), deep(1000), 4096).kind).toBe("invalid-document");
+  expect(firstFailure(streamElements(options), deep(1_000_000), 4096).kind).toBe("limit-exceeded");
 });
 
 test("stream_work_is_linear_in_open_containers", () => {
@@ -439,11 +812,16 @@ test("take_returns_each_change_once_and_numbers_from_revision", () => {
 
 test("taken_trees_equal_the_trees_the_old_push_returned", () => {
   // The recording (`fixtures/stream-0.4-trees.json`) holds, per document and chunk size, the number of
-  // trees the 0.4 `push` returned plus the final one, and a digest of their JSON.
+  // trees the 0.4 `push` returned plus the final one, and a digest of their JSON. A document with a
+  // fragment draws its children as they close since plan 054 T9, so it has no recording.
   const sha = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
   for (const { name, doc, validator: own } of documents) {
     const text = JSON.stringify(doc);
     const sizes = recorded[name as keyof typeof recorded];
+    if (!sizes) {
+      expect(text, name).toContain('"fragment"');
+      continue;
+    }
     for (const [size, expected] of Object.entries(sizes)) {
       const stream = streamElements({ ...options, validator: own });
       const trees: string[] = [];
@@ -615,24 +993,7 @@ test("stream_patch_matches_diff_trees_in_effect", () => {
   }
 });
 
-test("stream_patch_falls_back_for_a_ref_document_and_a_late_member", () => {
-  const catalog = {
-    ...catalogDocument,
-    definitions: catalogDocument.definitions.map((d) =>
-      d.kind === "text"
-        ? {
-            ...d,
-            refProps: ["describedBy"],
-            props: {
-              ...d.props,
-              properties: { ...d.props.properties, describedBy: { type: "string", maxLength: 1024 } },
-            },
-          }
-        : d,
-    ),
-  };
-  const manifest = ephemeralManifest({ catalogId: catalog.catalogId, actions: [] });
-  const refs = compileValidator({ catalog, capabilities, manifest });
+test("stream_patch_falls_back_for_a_late_member_only", () => {
   const referenced = {
     kind: "stack",
     props: {},
@@ -650,13 +1011,14 @@ test("stream_patch_falls_back_for_a_ref_document_and_a_late_member", () => {
       { kind: "stack", props: {}, children: [{ kind: "text", props: { text: "b" } }], key: "late" },
     ],
   };
-  for (const [doc, own] of [
-    [referenced, refs],
-    [late, validator],
+  // A reference document draws as appends since plan 054 T9; after a late member only the final
+  // frame is not an append: it is diffed once, and still a patch.
+  for (const [doc, own, expected] of [
+    [referenced, refValidator, 0],
+    [late, validator, 1],
   ] as const) {
     const { value: taken, diffs } = countPatchWork(() => frames(doc, [...JSON.stringify(doc)], 1, own));
-    // Only the final frame is not an append: it is diffed once, and still a patch.
-    expect(diffs).toBe(1);
+    expect(diffs).toBe(expected);
     const final = taken.at(-1) as Frame;
     const before = taken.at(-2) as Frame;
     expect(final.patch).toBeDefined();

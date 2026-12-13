@@ -2701,7 +2701,7 @@
     },
     "046.T5.F5": {
       "docs": [
-        "docs/spec.md :: `push(chunk)` reads the chunk and returns `{ changed, errors? }`"
+        "docs/spec.md :: `push(chunk)` reads the chunk and returns `{ changed, errors?, lateMember? }`"
       ]
     },
     "046.T5.F6": {
@@ -2761,12 +2761,12 @@
     },
     "046.T6.F4": {
       "tests": [
-        "stream_patch_falls_back_for_a_ref_document_and_a_late_member"
+        "stream_patch_falls_back_for_a_late_member_only"
       ]
     },
     "046.T6.F5": {
       "tests": [
-        "stream_patch_falls_back_for_a_ref_document_and_a_late_member",
+        "stream_patch_falls_back_for_a_late_member_only",
         "stream_patch_round_trips_through_apply_patch"
       ]
     },

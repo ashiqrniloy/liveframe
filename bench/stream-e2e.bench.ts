@@ -33,6 +33,12 @@ import { budget, metric } from "./metrics.ts";
 // through one `$each` node, so the text is small and the rows are drawn when that node closes. It runs the
 // per-frame clock through the same loop with `bound` passed to `streamElements`, ends on the same tree, and is
 // gated at 4,003 nodes under the same 500 ms. Its bytes ratio is recorded only: the rows were never in the text.
+//
+// referencePerFrame and fragmentPerFrame (plan 054 Task 9): the same rows, on the per-frame clock, gated at
+// 4,003 nodes under the same 500 ms and 1.5× bytes. In the reference document every row names a node in a
+// `describedBy` reference: an even row names the anchored odd row after it, so it is held until that row closes,
+// and an odd row names the title, drawn long before. In the fragment document the rows sit in keyed fragments of
+// ten, each row drawn as it closes.
 const CHUNK = 4;
 const FRAME_CHARS = 1_024;
 const BUDGET_MS = 500;
@@ -92,15 +98,80 @@ const boundRows = (size: number): BoundInputs => ({
   data: { rows: Array.from({ length: size }, (_, i) => ({ key: `r${i}`, text: `Row ${i}` })) },
 });
 
+/** The catalog with a `describedBy` reference prop on `text`, for the reference document. */
+const refCatalog = {
+  ...catalog,
+  definitions: catalog.definitions.map((d) =>
+    d.kind === "text"
+      ? {
+          ...d,
+          refProps: ["describedBy"],
+          props: { ...d.props, properties: { ...d.props.properties, describedBy: str({ maxLength: 1024 }) } },
+        }
+      : d,
+  ),
+} as Catalog;
+const refValidator = compileValidator({
+  catalog: refCatalog,
+  capabilities: { format: "liveframe-capabilities/1", sources: {}, actions: {} },
+  manifest: ephemeralManifest({ catalogId: catalog.catalogId, actions: [] }),
+});
+/** `streamLoopDocument`'s shape with a reference on every row: forward to the next row, or back to the title. */
+const referenceDocument = (size: number) => ({
+  kind: "stack",
+  props: { label: "Session" },
+  children: [
+    { kind: "text", key: "title", $anchor: "title", props: { text: "Agent session" } },
+    {
+      kind: "stack",
+      key: "rows",
+      props: {},
+      children: Array.from({ length: size }, (_, i) => ({
+        kind: "text",
+        key: `r${i}`,
+        ...(i % 2 ? { $anchor: `r${i}` } : {}),
+        props: { text: `Row ${i}`, describedBy: { $ref: i % 2 === 0 && i + 1 < size ? `r${i + 1}` : "title" } },
+      })),
+    },
+  ],
+});
+/** `streamLoopDocument`'s rows in keyed fragments of ten. */
+const fragmentDocument = (size: number) => ({
+  kind: "stack",
+  props: { label: "Session" },
+  children: [
+    { kind: "text", key: "title", props: { text: "Agent session" } },
+    {
+      kind: "stack",
+      key: "rows",
+      props: {},
+      children: Array.from({ length: Math.ceil(size / 10) }, (_, g) => ({
+        kind: "fragment",
+        key: `g${g}`,
+        children: Array.from({ length: Math.min(10, size - g * 10) }, (_, k) => ({
+          kind: "text",
+          key: `r${g * 10 + k}`,
+          props: { text: `Row ${g * 10 + k}` },
+        })),
+      })),
+    },
+  ],
+});
+
 type Run = { ms: number; cpuMs: number; clientMs: number; updates: number; bytes: number; final: UiTree };
 
 /** One stream of `chunks` through the guide's loop; `frameOf(chars)` is the frame the text read so far ends in. */
-async function run(chunks: readonly string[], frameOf: (chars: number) => number, bound?: BoundInputs): Promise<Run> {
-  const validator = bound ? boundValidator : streamLoopValidator;
+async function run(
+  chunks: readonly string[],
+  frameOf: (chars: number) => number,
+  bound?: BoundInputs,
+  references = false,
+): Promise<Run> {
+  const validator = bound ? boundValidator : references ? refValidator : streamLoopValidator;
   const stream = bound
     ? (options: Parameters<typeof streamElements>[0]) => streamElements({ ...options, bound })
     : streamElements;
-  const core = createSurfaceCore({ catalog, validator, onIntent: () => undefined });
+  const core = createSurfaceCore({ catalog: references ? refCatalog : catalog, validator, onIntent: () => undefined });
   let client: UiTree | undefined;
   let clientMs = 0;
   let updates = 0;
@@ -205,4 +276,37 @@ for (const size of sizes) {
       `streamE2e boundPerFrame at ${nodes} nodes: ${ms.toFixed(1)} ms exceeds ${BUDGET_MS} ms`,
       "wall",
     );
+  for (const [name, document, references] of [
+    ["referencePerFrame", referenceDocument(size), true],
+    ["fragmentPerFrame", fragmentDocument(size), false],
+  ] as const) {
+    const docText = JSON.stringify(document);
+    const docChunks = chunksOf(docText, CHUNK);
+    const validator = references ? refValidator : streamLoopValidator;
+    const expected = renderElements(document, { validator, surfaceId: "chat-42", revision: 0 });
+    assert(expected.ok, `the ${name} document must render`);
+    const docRuns: Run[] = [];
+    for (let i = 0; i < RUNS; i++) docRuns.push(await run(docChunks, perFrame, undefined, references));
+    for (const { final } of docRuns)
+      assert.deepEqual(final.root, expected.value.root, `${name} must end on the document`);
+    const docMs = mid(docRuns.map((r) => r.ms));
+    const { updates: docUpdates, bytes } = docRuns[0] as Run;
+    const ratio = bytes / docText.length;
+    const docKey = `streamE2e.${nodes}.${name}`;
+    metric(`${docKey}.ms`, docMs);
+    metric(`${docKey}.cpuMs`, mid(docRuns.map((r) => r.cpuMs)));
+    metric(`${docKey}.updates`, docUpdates);
+    metric(`${docKey}.patchBytesRatio`, ratio);
+    console.log(
+      `streamE2e ${name}, ${nodes} nodes (${docText.length} chars): median of ${RUNS} ${docMs.toFixed(1)} ms; ` +
+        `${docUpdates} updates; sent ${ratio.toFixed(2)}× the document`,
+    );
+    if (nodes !== GATED) continue;
+    budget(
+      docMs < BUDGET_MS,
+      `streamE2e ${name} at ${nodes} nodes: ${docMs.toFixed(1)} ms exceeds ${BUDGET_MS} ms`,
+      "wall",
+    );
+    budget(ratio < BYTES_BUDGET, `streamE2e ${name} bytes ${ratio.toFixed(2)}× exceed ${BYTES_BUDGET}×`, "count");
+  }
 }

@@ -151,8 +151,15 @@ export function checkedInputs(
 
 /** A node a stream has opened: its own fields are checked, its children are still arriving. */
 export type StreamNode = OpenNode;
-/** What a stream step added to its parent: the nodes, and whether any still holds an unresolved reference. */
-export type Placed = { readonly nodes: readonly UiNode[]; readonly references: boolean };
+/** Where a stream places a node: an opened node, or a keyed fragment's id scope under one. */
+export type StreamParent = Parent;
+/** A range of indexes, `[from, to)`, into one of the build's lists. */
+export type Span = readonly [number, number];
+/**
+ * What a stream step added to its parent: the nodes, and the references and deferred node checks
+ * made while they were built, as spans of the build's lists (`targets` and `settle` read them).
+ */
+export type Placed = { readonly nodes: readonly UiNode[]; readonly refs: Span; readonly checks: Span };
 
 /** What the open shells drawn in one stream tree add to the build's counts, which cover only closed nodes. */
 export type ShellTotals = { bytes: number; expressions: number };
@@ -162,9 +169,23 @@ export type StreamBuild = {
   readonly stopped: boolean;
   readonly errors: LiveframeError[];
   /** Opens a node under `parent` (null for the root) without its children; undefined after recording why. */
-  open(element: Element, parent: StreamNode | null): StreamNode | undefined;
+  open(element: Element, parent: StreamParent | null): StreamNode | undefined;
   /** Emits a complete element, children and all, under `parent`. Undefined (and nothing kept) if it was invalid. */
-  whole(element: Element, parent: StreamNode | null): Placed | undefined;
+  whole(element: Element, parent: StreamParent | null): Placed | undefined;
+  /** Checks a fragment's own fields under `parent`: the scope its children are placed in, or undefined after recording why. */
+  fragment(element: Element, parent: StreamParent): StreamParent | undefined;
+  /** The indexes of the references in `refs` not settled yet. */
+  pending(refs: Span): number[];
+  /** The node id reference `index` names now: undefined for a `$ref` whose anchor is not registered yet. */
+  target(index: number): string | undefined;
+  /**
+   * Resolves the placed nodes' references as `resolveReferences` will (spec §7.2), once the stream
+   * knows each target is drawn, and checks their deferred nodes. False when a target is gated or a
+   * node fails its check: the nodes are then never drawn, and the end reports why.
+   */
+  settle(placed: Placed): boolean;
+  /** Resolves an open node's own references into the shell that `shell` draws; false when a target is gated. */
+  drawable(node: StreamNode): boolean;
   /** Finishes an opened node once its children are all in. Undefined (and nothing kept) if it was invalid. */
   close(node: StreamNode): Placed | undefined;
   /**
@@ -221,6 +242,11 @@ export function streamBuild(
   };
   /** The digits a revision adds to the framing, which was counted for the first one. */
   const revisionBytes = (revision: number) => String(revision).length - String(options.revision).length;
+  /** What settled references and their checked nodes add before `resolveReferences` counts them at the end. */
+  const early = { bytes: 0, expressions: 0 };
+  /** The node id a reference names now: its string, or its anchor's node once the anchor is registered. */
+  const targetOf = (reference: RenderContext["references"][number]) =>
+    reference.anchor === undefined ? (reference.props[reference.name] as string) : ctx.anchors.get(reference.anchor);
   let silent = true;
   const quiet = {
     reject() {
@@ -248,13 +274,26 @@ export function streamBuild(
       const into = at.out;
       const before = into.length;
       const errors = ctx.errors.length;
-      const references = ctx.references.length;
+      const refs = ctx.references.length;
+      const checks = ctx.deferred.length;
       emit(ctx, element, at, false);
       if (ctx.errors.length > errors) {
         into.length = before;
         return undefined;
       }
-      return { nodes: into.slice(before), references: ctx.references.length > references };
+      return {
+        nodes: into.slice(before),
+        refs: [refs, ctx.references.length],
+        checks: [checks, ctx.deferred.length],
+      };
+    },
+    fragment(element, parent) {
+      if (ctx.stopped) return;
+      if (element.key !== undefined && !isValidKey(element.key)) {
+        rejectKey(ctx, sourcePointers.get(element), parent.id);
+        return;
+      }
+      return fragmentScope(ctx, element, element.key, parent, false);
     },
     close(node) {
       if (ctx.stopped) return;
@@ -266,14 +305,65 @@ export function streamBuild(
         return undefined;
       }
       // References made while the node's children arrived count too.
-      return { nodes: node.into.slice(before), references: ctx.references.length > node.referenceStart };
+      return {
+        nodes: node.into.slice(before),
+        refs: [node.referenceStart, ctx.references.length],
+        checks: [node.deferredStart, ctx.deferred.length],
+      };
+    },
+    pending([from, to]) {
+      const out: number[] = [];
+      for (let i = from; i < to; i++)
+        if (!(ctx.references[i] as RenderContext["references"][number]).settled) out.push(i);
+      return out;
+    },
+    target(index) {
+      return targetOf(ctx.references[index] as RenderContext["references"][number]);
+    },
+    settle({ refs: [from, to], checks: [checkFrom, checkTo] }) {
+      for (let i = from; i < to; i++) {
+        const reference = ctx.references[i] as RenderContext["references"][number];
+        if (!reference.settled && isGated(ctx.gated, targetOf(reference) as string)) return false;
+      }
+      for (let i = from; i < to; i++) {
+        const reference = ctx.references[i] as RenderContext["references"][number];
+        if (reference.settled) continue;
+        reference.settled = true;
+        if (reference.anchor === undefined) continue;
+        // The same value `resolveReferences` sets at the end; the bytes it adds then are counted early here.
+        const target = targetOf(reference) as string;
+        reference.props[reference.name] = target;
+        early.bytes += stringBytes(target) - 2;
+      }
+      for (let i = checkFrom; i < checkTo; i++) {
+        const entry = ctx.deferred[i] as RenderContext["deferred"][number];
+        if (entry.checked) continue;
+        scratch.length = 0;
+        scratchSink.expressions.nodes = 0;
+        if (!options.validator.checkNode(entry.node, "", scratchSink)) return false;
+        entry.checked = true;
+        early.expressions += scratchSink.expressions.nodes;
+      }
+      return true;
+    },
+    drawable(node) {
+      if (!node.hasReferences || node.drawnProps) return true;
+      const props = { ...(node.record.props as Record<string, unknown>) };
+      for (let i = node.referenceStart; i < node.referenceEnd; i++) {
+        const reference = ctx.references[i] as RenderContext["references"][number];
+        const target = targetOf(reference) as string;
+        if (isGated(ctx.gated, target)) return false;
+        props[reference.name] = target;
+      }
+      node.drawnProps = props;
+      return true;
     },
     shell(node, shown, counts, totals) {
-      if (node.hasReferences) return undefined;
+      if (node.hasReferences && !node.drawnProps) return undefined;
       if (node.fieldsValid === undefined) {
         scratch.length = 0;
         scratchSink.expressions.nodes = 0;
-        node.fieldsValid = options.validator.checkNode(node.record, "", scratchSink);
+        node.fieldsValid = options.validator.checkNode(drawnRecord(node), "", scratchSink);
         node.ownExpressions = scratchSink.expressions.nodes;
       }
       if (!node.fieldsValid) return undefined;
@@ -299,11 +389,11 @@ export function streamBuild(
         if (!node.countsValid) return undefined;
       }
       addShell(totals, node, shown.length, measure);
-      return copyNode(node.record, has ? shown : undefined);
+      return copyNode(drawnRecord(node), has ? shown : undefined);
     },
     tree(root, revision, totals) {
-      const bytes = ctx.bytes + totals.bytes + BRACKET_BYTES + revisionBytes(revision);
-      const expressions = (ctx.sink.expressions?.nodes ?? 0) + totals.expressions;
+      const bytes = ctx.bytes + early.bytes + totals.bytes + BRACKET_BYTES + revisionBytes(revision);
+      const expressions = (ctx.sink.expressions?.nodes ?? 0) + early.expressions + totals.expressions;
       if (bytes > ctx.budget.bytes || expressions > MAX_TREE_EXPRESSION_NODES) return undefined;
       // A stream only appends, so shortcuts that break the tree's rules now break the final tree too.
       if (ctx.shortcuts.length && !shortcutsHold(ctx.shortcuts, ctx.gated)) return undefined;
@@ -340,8 +430,17 @@ type RenderContext = {
   /** Ids of nodes carrying a `when`; a node is gated when it or an ancestor is in here (spec §8). */
   readonly gated: Set<string>;
   readonly anchors: Map<string, string>;
-  readonly references: { props: Record<string, unknown>; name: string; anchor?: string; id: string; pointer: string }[];
-  readonly deferred: { node: UiNode; id: string; pointer: string }[];
+  /** `settled`: a stream resolved it early (spec §7.2); `resolveReferences` still resolves and counts it at the end. */
+  readonly references: {
+    props: Record<string, unknown>;
+    name: string;
+    anchor?: string;
+    id: string;
+    pointer: string;
+    settled?: boolean;
+  }[];
+  /** `checked`: a stream checked it early to draw it; the end still checks it. */
+  readonly deferred: { node: UiNode; id: string; pointer: string; checked?: boolean }[];
   /** The element marked `focus`, and where; at most one per tree (spec §9). */
   focus: { readonly id: string; readonly pointer: string } | undefined;
   /** Every shortcut in emit order, and where its node's `keys` is; checked once the tree is built (spec §10). */
@@ -982,11 +1081,16 @@ function copyNode(record: Readonly<Record<string, unknown>>, children: readonly 
 function addShell(totals: ShellTotals, node: OpenNode, children: number, measure: JsonWalk): void {
   if (node.ownBytes === undefined) {
     measure.bytes = 0;
-    walkJson(copyNode(node.record, undefined), measure);
+    walkJson(copyNode(drawnRecord(node), undefined), measure);
     node.ownBytes = measure.bytes;
   }
   totals.bytes += node.ownBytes + (children ? childrenFramingBytes(children) : 0);
   totals.expressions += node.ownExpressions ?? 0;
+}
+
+/** The open node's fields as a stream draws them: with its own references resolved, once they can be. */
+function drawnRecord(node: OpenNode): Readonly<Record<string, unknown>> {
+  return node.drawnProps ? { ...node.record, props: node.drawnProps } : node.record;
 }
 
 /**
@@ -999,7 +1103,13 @@ type OpenNode = {
   readonly pointer: string;
   readonly record: Record<string, unknown>;
   hasReferences: boolean;
+  /** The node's own references are `[referenceStart, referenceEnd)`; its subtree's run on from `referenceStart`. */
   readonly referenceStart: number;
+  referenceEnd: number;
+  /** Where the deferred node checks of its subtree start. */
+  readonly deferredStart: number;
+  /** A stream's copy of `record.props` with the node's own references resolved, to draw its shell. */
+  drawnProps?: Record<string, unknown>;
   /** The node's level; the root is level 1. */
   readonly depth: number;
   readonly parentKind: string;
@@ -1056,6 +1166,8 @@ function openNode(
     record: { id, kind },
     hasReferences: false,
     referenceStart,
+    referenceEnd: referenceStart,
+    deferredStart: ctx.deferred.length,
     depth,
     parentKind: parent.kind,
     into: parent.out,
@@ -1063,7 +1175,8 @@ function openNode(
     siblings: new Set<string>(),
   };
   if (!classifyProps(ctx, element, definition, open)) return;
-  open.hasReferences = ctx.references.length !== referenceStart;
+  open.referenceEnd = ctx.references.length;
+  open.hasReferences = open.referenceEnd !== referenceStart;
   return open;
 }
 
@@ -1145,6 +1258,18 @@ function emitFragment(
   parent: Parent,
   requireKey: boolean,
 ): void {
+  const scope = fragmentScope(ctx, element, key, parent, requireKey);
+  if (scope) children(ctx, element.props.children, scope, element.staticChildren);
+}
+
+/** A fragment's own props and key checked: where its children go, or undefined after reporting why. */
+function fragmentScope(
+  ctx: RenderContext,
+  element: Element,
+  key: Element["key"],
+  parent: Parent,
+  requireKey: boolean,
+): Parent | undefined {
   const at = parentPointer(ctx, parent.id);
   const nodeId = parent.id ?? "root";
   for (const name in element.props) {
@@ -1165,17 +1290,15 @@ function emitFragment(
     parent.siblings.add(segment);
   }
   // A keyed fragment scopes ids without adding a primitive to the tree.
-  const scope: Parent =
-    key === undefined
-      ? parent
-      : {
-          id: parent.id === null ? null : `${parent.id}/${encodeSegment(String(key))}`,
-          kind: parent.kind,
-          depth: parent.depth,
-          siblings: new Set<string>(),
-          out: parent.out,
-        };
-  children(ctx, element.props.children, scope, element.staticChildren);
+  return key === undefined
+    ? parent
+    : {
+        id: parent.id === null ? null : `${parent.id}/${encodeSegment(String(key))}`,
+        kind: parent.kind,
+        depth: parent.depth,
+        siblings: new Set<string>(),
+        out: parent.out,
+      };
 }
 
 /** The element's catalog kind, or undefined after reporting a host element or an unknown kind at `at`. */

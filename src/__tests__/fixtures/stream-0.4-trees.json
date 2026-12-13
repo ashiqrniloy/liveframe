@@ -69,20 +69,6 @@
       "digest": "fdb32c39bd1dfa63b00d9a99bf8cc007"
     }
   },
-  "git-status": {
-    "7": {
-      "trees": 16,
-      "digest": "d55acd77ec98c24d72448013fd9adb16"
-    },
-    "64": {
-      "trees": 15,
-      "digest": "03175c192e5f8f9a5152f6f5ea984d14"
-    },
-    "1024": {
-      "trees": 12,
-      "digest": "1a31ddc22a956d08b0edcdb90f909345"
-    }
-  },
   "rack-module": {
     "7": {
       "trees": 196,

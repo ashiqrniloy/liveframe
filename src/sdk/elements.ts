@@ -190,7 +190,7 @@ function elementHead(
 
 /**
  * Internal: converts one element object's own fields, leaving `children` to the caller, for a stream
- * that has seen everything but the children (`streamElements`). Not for fragments.
+ * that has seen everything but the children (`streamElements`). A fragment gives a fragment with no children.
  */
 export function convertShell(
   value: Record<string, unknown>,
@@ -200,6 +200,12 @@ export function convertShell(
 ): Element | undefined {
   const head = elementHead(value, pointer, reject);
   if (!head) return undefined;
+  if (head.kind === "fragment") {
+    rejectFragmentFields(value, pointer, reject);
+    const fragment = new Element(Fragment, {}, head.key, true);
+    pointers.set(fragment, pointer);
+    return fragment;
+  }
   const merged = elementProps(value, pointer, reject);
   if (!merged) return undefined;
   const element = new Element(kindTag(head.kind), merged, head.key, true);

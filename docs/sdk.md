@@ -363,9 +363,10 @@ for the mapping, the refusal table and a worked starter mapping.
 
 An agent that writes element JSON token by token can be drawn before it finishes.
 `streamElements({ validator, surfaceId })` returns `{ push, take, end }`. Feed it each
-chunk of the text with `push`. It builds no tree: it returns `{ changed, errors? }`,
-`changed` true when the nodes that can be drawn changed since the last `take()`, and
-`errors` the nodes that chunk left out (below). Call `take()` when you
+chunk of the text with `push`. It builds no tree: it returns `{ changed, errors?,
+lateMember? }`, `changed` true when the nodes that can be drawn changed since the last
+`take()`, `errors` the nodes that chunk left out, and `lateMember` a member written
+after `children` (below). Call `take()` when you
 want to draw, say once per frame: it builds the tree of the nodes completed so far,
 numbered one above the last taken tree (`revision + 1`, `revision + 2`, and so on), with
 the `liveframe/tree-patch/1` patch from the last taken tree (none for the first), or
@@ -402,8 +403,8 @@ Every tree `take` returns has passed the compiled validator, and the client stil
 validates each update it receives: a patch is data, checked with `validatePatched`
 against the tree the client accepted. The stream writes its patch from what it knows:
 it only appends, so it compares the open path of the two trees and nothing to its
-left. Where the text is not an append (a member after `children`, a `$ref` resolved
-at the end) it falls back to one `diffTrees`. A take with no patch, the first or one
+left. Where the text is not an append (a member after `children`) it falls back to
+one `diffTrees`. A take with no patch, the first or one
 neither could make, sends the whole tree, so the client never falls behind. After a
 failure the loop sends nothing more.
 
@@ -420,7 +421,8 @@ Things to know:
 
 - **Order.** Progressive drawing needs `children` after the element's other members,
   which is the order `generateElementsSchema` gives. A member written after
-  `children` stops further trees for that stream; `end()` is still exact.
+  `children` stops further trees for that stream, and the push that meets it returns
+  `lateMember`, that element's JSON pointer, once; `end()` is still exact.
 - **Invalid nodes.** A node that fails its checks is left out of the trees, not fatal.
   The push whose chunk closed it returns its errors in `errors`, with the kind, the
   pointer into the text and the `nodeId` `renderElements` gives the same node, so you
@@ -431,8 +433,14 @@ Things to know:
 - **Stop or continue.** `onInvalid: "continue"` (the default) keeps drawing the valid
   nodes. `onInvalid: "stop"` makes the first push that reports errors fail with them,
   and every later `push` and `end()` return the same failure, as for malformed JSON.
-- **References.** A node with a `$ref` is drawn when the text ends, when the reference
-  can be resolved.
+- **References.** A node with a `$ref` or a reference prop is drawn once every node
+  it names is drawn: a backward reference when its own node closes, a forward one
+  when the subtree holding its anchor closes. Until then it holds the siblings after
+  it, so each tree still adds to the last. A reference that never resolves keeps its
+  node out, and `end()` reports `not-found`.
+- **Fragments.** A `fragment` inside an element draws its children as each closes. A
+  root fragment draws when it closes, because only the whole of it shows that it holds
+  one root.
 
 To feed a dropped node back to the model mid-generation, read `errors` from each push.
 With `"stop"`, end the generation at the first one and ask for a corrected document;

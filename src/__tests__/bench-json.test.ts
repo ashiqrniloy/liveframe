@@ -224,6 +224,9 @@ test("stream_e2e_bench_smoke", () => {
         ["ms", "cpuMs", "clientMs", "updates", "patchBytesRatio"].map((name) => `streamE2e.203.${row}.${name}`),
       ),
       ...["ms", "cpuMs", "clientMs", "updates"].map((name) => `streamE2e.203.boundPerFrame.${name}`),
+      ...["referencePerFrame", "fragmentPerFrame"].flatMap((row) =>
+        ["ms", "cpuMs", "updates", "patchBytesRatio"].map((name) => `streamE2e.203.${row}.${name}`),
+      ),
     ];
     expect(Object.keys(metrics).sort()).toEqual(keys.sort());
     for (const key of keys) expect(Number.isFinite(metrics[key]), `${key} must be finite`).toBe(true);

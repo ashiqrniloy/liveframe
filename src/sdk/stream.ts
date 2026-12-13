@@ -19,7 +19,14 @@ import {
   renderBound,
   renderElements,
 } from "./elements.ts";
-import { type Placed, type ShellTotals, type StreamBuild, type StreamNode, streamBuild } from "./render.ts";
+import {
+  type Placed,
+  type ShellTotals,
+  type StreamBuild,
+  type StreamNode,
+  type StreamParent,
+  streamBuild,
+} from "./render.ts";
 
 export type StreamElementsOptions = {
   readonly validator: CompiledValidator;
@@ -50,9 +57,14 @@ export type StreamStep = {
   /**
    * Present when not empty: the errors of the nodes this chunk completed and the stream left out,
    * each with the kind, pointer and `nodeId` the whole-text render gives the same node. A node under
-   * a dropped node is not checked, and references resolve at the end: `end()` reports those.
+   * a dropped node is not checked, and a reference that never resolves is `not-found`: `end()` reports those.
    */
   readonly errors?: readonly LiveframeError[];
+  /**
+   * Set once, on the push that met it: the JSON pointer of an element with a member after its
+   * `children`. Nothing more is drawn; `end()` still gives the whole text's result.
+   */
+  readonly lateMember?: string;
 };
 
 export type ElementStream = {
@@ -113,6 +125,11 @@ const NUMBER = 4;
 const LITERAL = 5;
 /** A value no element structure depends on, found by bracket matching and parsed natively. */
 const RAW = 6;
+/**
+ * An element object in a `children` array, found by bracket matching too: parsed natively when it
+ * closes with no `children` of its own, else read again member by member from its first brace.
+ */
+const ELEMENT = 7;
 
 const NUMBER_TEXT = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const ESCAPES: Readonly<Record<number, string>> = {
@@ -168,11 +185,13 @@ const NO_SINK: Sink<object> = {
 };
 
 /**
- * An incremental JSON reader: linear in the input, nothing re-read. It builds the whole document
- * (the stream needs it to answer `end()` exactly) and tells the sink where element objects begin
- * and end. Only the element objects and their `children` arrays are read character by character:
- * every other container (props, style, events) is found by matching brackets and parsed by
- * `JSON.parse`, and the exact reader runs over it only to name the offset of an error.
+ * An incremental JSON reader: linear in the input. It builds the whole document (the stream needs
+ * it to answer `end()` exactly) and tells the sink where element objects begin and end. Only the
+ * elements with `children`, and their `children` arrays, are read character by character: every
+ * other container (props, style, events, an element without `children`) is found by matching
+ * brackets and parsed by `JSON.parse`. An element read that way that turns out to have `children`
+ * (or that `JSON.parse` refuses) is read again member by member, once, from its first brace, so
+ * the sink and the errors are the same; the exact reader names the offset of an error in a value.
  */
 class Reader<F> {
   error: LiveframeError | undefined;
@@ -190,6 +209,12 @@ class Reader<F> {
   private rawStart = 0;
   private inString = false;
   private escaped = false;
+  /** In an `ELEMENT` token: a member name may start next, and where the one being read starts (or -1). */
+  private expectKey = false;
+  private keyStart = -1;
+  private keyEscaped = false;
+  /** The element object about to be read again member by member: read its first brace as an element. */
+  private replaying = false;
   private readonly sink: Sink<F>;
   private readonly maxChars: number;
   private readonly exact: boolean;
@@ -208,6 +233,13 @@ class Reader<F> {
       this.fail("limit-exceeded", this.maxChars, `a document of at most ${this.maxChars} characters`);
       return;
     }
+    this.scan(chunk);
+    this.base += n;
+  }
+
+  /** Reads `chunk`, which starts at offset `base`. */
+  private scan(chunk: string): void {
+    const n = chunk.length;
     let i = 0;
     while (i < n && !this.error) {
       if (this.token !== NONE) {
@@ -230,7 +262,6 @@ class Reader<F> {
       if (c !== 32 && c !== 10 && c !== 13 && c !== 9) this.structural(c, this.base + i);
       i++;
     }
-    this.base += n;
   }
 
   /** The end of input: a number or literal may end the document, anything else open is an error. */
@@ -302,6 +333,19 @@ class Reader<F> {
   }
 
   private startValue(c: number, offset: number): void {
+    if (c === 123 && this.current?.owner !== undefined && !this.exact && this.depth < CONTAINER_DEPTH) {
+      if (this.replaying) this.replaying = false;
+      else {
+        this.token = ELEMENT;
+        this.text = "{";
+        this.rawDepth = 1;
+        this.rawStart = offset;
+        this.inString = this.escaped = false;
+        this.expectKey = true;
+        this.keyStart = -1;
+        return;
+      }
+    }
     if ((c === 123 || c === 91) && !this.followed(c)) {
       if (c === 91 && this.current?.owner !== undefined) this.sink.stray(this.current.owner);
       this.token = RAW;
@@ -395,6 +439,8 @@ class Reader<F> {
         return this.scanString(chunk, i);
       case RAW:
         return this.scanRaw(chunk, i);
+      case ELEMENT:
+        return this.scanElement(chunk, i);
       case ESCAPE: {
         const c = chunk.charCodeAt(i);
         if (c === 117) {
@@ -464,6 +510,117 @@ class Reader<F> {
     this.escaped = escaped;
     this.text += chunk.slice(start);
     return n;
+  }
+
+  /**
+   * Matches the brackets of an element object, noting its own member names, until it closes. A
+   * member named `children`, or written with an escape, or nesting past the bound, reads the object
+   * again member by member.
+   */
+  private scanElement(chunk: string, start: number): number {
+    const n = chunk.length;
+    let depth = this.rawDepth;
+    for (let i = start; i < n; i++) {
+      if (this.inString) {
+        i = this.stringEnd(chunk, i);
+        if (i < n && this.rereads(chunk, start, i)) return this.replay(chunk, start, i);
+        continue;
+      }
+      const c = chunk.charCodeAt(i);
+      if (c === 34) {
+        this.inString = true;
+        this.stringAt(depth, i);
+      } else if (c === 44) {
+        if (depth === 1) this.expectKey = true;
+      } else if (c === 123 || c === 91) {
+        if (++depth > CONTAINER_DEPTH) return this.replay(chunk, start, i);
+      } else if ((c === 125 || c === 93) && --depth === 0) {
+        this.text += chunk.slice(start, i + 1);
+        this.token = NONE;
+        this.endElement();
+        return i + 1;
+      }
+    }
+    this.rawDepth = depth;
+    this.text += chunk.slice(start);
+    return n;
+  }
+
+  /** The closing quote of the string being read, from `i` of the chunk, or the chunk's length. */
+  private stringEnd(chunk: string, i: number): number {
+    const n = chunk.length;
+    for (let j = i; j < n; j++) {
+      const c = chunk.charCodeAt(j);
+      if (this.escaped) this.escaped = false;
+      else if (c === 92) {
+        this.escaped = true;
+        this.keyEscaped = true;
+      } else if (c === 34) {
+        this.inString = false;
+        return j;
+      }
+    }
+    return n;
+  }
+
+  /** A string starts at `i` of the chunk, `depth` brackets into the element: a member name, if one is due. */
+  private stringAt(depth: number, i: number): void {
+    this.keyEscaped = false;
+    if (depth !== 1 || !this.expectKey) return;
+    this.keyStart = this.base + i;
+    this.expectKey = false;
+  }
+
+  /** A string closed at `end`: whether it named a member that the member-by-member reader must read. */
+  private rereads(chunk: string, start: number, end: number): boolean {
+    if (this.keyStart < 0) return false;
+    const again = this.keyEscaped || this.isChildren(chunk, start, end);
+    this.keyStart = -1;
+    return again;
+  }
+
+  /** Whether the member name that closed at `end` of `chunk` is `children`. */
+  private isChildren(chunk: string, start: number, end: number): boolean {
+    const from = this.keyStart + 1;
+    if (this.base + end - from !== 8) return false;
+    const name =
+      from >= this.base + start
+        ? chunk.slice(from - this.base, end)
+        : (this.text + chunk.slice(start, end)).slice(from - this.rawStart);
+    return name === "children";
+  }
+
+  /** Reads the element object again member by member, from its first brace to `end` of `chunk`. */
+  private replay(chunk: string, start: number, end: number): number {
+    this.text += chunk.slice(start, end + 1);
+    this.again();
+    return end + 1;
+  }
+
+  /** Reads the buffered text of an element object again through the member-by-member reader. */
+  private again(): void {
+    const { text, base } = this;
+    this.token = NONE;
+    this.replaying = true;
+    this.base = this.rawStart;
+    this.scan(text);
+    this.base = base;
+  }
+
+  /** An element object without `children` closed: parsed natively, then reported as one closed element. */
+  private endElement(): void {
+    let value: Record<string, unknown>;
+    try {
+      value = JSON.parse(this.text);
+    } catch {
+      // The member-by-member reader finds the error, and its offset, as it would have.
+      this.again();
+      return;
+    }
+    const parent = this.current as Container<F>;
+    const element = this.sink.element(value, parent.owner as F, (parent.value as unknown[]).length);
+    this.sink.closed(element);
+    this.deliver(value);
   }
 
   private endRaw(): void {
@@ -586,16 +743,39 @@ type Frame = {
   readonly pointer: string;
   /** The root is level 1, as in `renderElements`. */
   readonly depth: number;
-  /** Whether the element sits on the path the stream draws: every ancestor was opened as a shell. */
+  /** Whether the element sits on the path the stream draws: every ancestor was opened. */
   readonly live: boolean;
   /** Set once the element's own fields were final and it was opened, before its children. */
   opened: Opened | undefined;
+  /** Set for an opened fragment under an element: the id scope its children are built in. */
+  scope: StreamParent | undefined;
+  /** The opened element whose drawn children this element's children join: its own, or a fragment's parent's. */
+  host: Opened | undefined;
   /** The element could not be opened (an error was recorded), so nothing under it is drawn. */
   skip: boolean;
 };
 
-/** An element in progress: its build node, and the children completed so far that may be drawn. */
-type Opened = { readonly open: StreamNode; readonly shown: UiNode[]; readonly counts: Map<string, number> };
+/**
+ * An element in progress: its build node, the children completed so far that are drawn, and the
+ * children held back until the nodes they reference are drawn, with every later sibling (spec §7.2).
+ */
+type Opened = {
+  readonly open: StreamNode;
+  readonly shown: UiNode[];
+  readonly counts: Map<string, number>;
+  readonly held: Unit[];
+  /** The ids of the nodes in `held`. */
+  readonly heldIds: Set<string>;
+  /** The references in `held` that name no node drawn or held yet, by index into the build's list. */
+  waiting: number[];
+  /** A held child failed its checks once its targets were drawn: nothing more under this element is drawn. */
+  stuck: boolean;
+  /** The element's own references resolve to drawn nodes, so its shell may be drawn. */
+  ready: boolean;
+};
+
+/** Nodes a step placed, the ids in them not drawn yet, and, for a closed element, its drawn part. */
+type Unit = { readonly placed: Placed; readonly ids: readonly string[]; readonly partial?: Opened };
 
 /** A bound document's node, or a shell without `children`, expanded to elements, or why it failed. */
 type Expand = (node: unknown, pointer: string, pointers: WeakMap<Element, string>) => Result<readonly Element[]>;
@@ -632,6 +812,15 @@ class Stream implements Sink<Frame> {
   private dirty = false;
   /** A member followed `children`, so the opened shells may be wrong: nothing more is drawn. */
   private poisoned = false;
+  /** The pointer of the element whose late member poisoned the stream, until a push returns it. */
+  private lateMember: string | undefined;
+  /**
+   * The ids of the nodes drawn, or drawn once the held nodes before them are: what a reference may
+   * name. Built from the drawn children the first time a reference is checked (`names`).
+   */
+  private visible: Set<string> | undefined;
+  /** The root, closed, while it waits on a reference that never came. */
+  private rootHeld: Unit | undefined;
 
   constructor(options: StreamElementsOptions) {
     this.options = options;
@@ -655,9 +844,14 @@ class Stream implements Sink<Frame> {
     const fatal = this.fatal() ?? this.stopped();
     if (fatal) return fatal;
     const changed = this.changed && !this.poisoned;
-    if (!this.report.length) return changed ? CHANGED : UNCHANGED;
+    const { lateMember } = this;
+    if (!this.report.length && lateMember === undefined) return changed ? CHANGED : UNCHANGED;
+    this.lateMember = undefined;
     const errors = this.report.splice(0);
-    return { ok: true, value: { changed, errors } };
+    return {
+      ok: true,
+      value: { changed, ...(errors.length ? { errors } : {}), ...(lateMember === undefined ? {} : { lateMember }) },
+    };
   }
 
   take(): { readonly tree: UiTree; readonly patch?: TreePatch } | undefined {
@@ -684,8 +878,10 @@ class Stream implements Sink<Frame> {
       parent,
       pointer: parent ? `${parent.pointer}/children/${index}` : "",
       depth: parent ? parent.depth + 1 : 1,
-      live: parent === undefined || parent.opened !== undefined,
+      live: parent === undefined || scopeOf(parent) !== undefined,
       opened: undefined,
+      scope: undefined,
+      host: undefined,
       skip: false,
     };
   }
@@ -694,25 +890,40 @@ class Stream implements Sink<Frame> {
     const { build } = this;
     if (!build || !frame.live || this.poisoned) return;
     const { kind } = frame.object;
-    // A fragment draws nothing of its own, and a node nested this deep is an error `end()` reports.
-    if (typeof kind !== "string" || kind === "fragment" || frame.depth >= ELEMENT_DEPTH) return;
+    // A node nested this deep is an error `end()` reports.
+    if (typeof kind !== "string" || frame.depth >= ELEMENT_DEPTH) return;
+    if (kind === "fragment") {
+      this.openFragment(build, frame);
+      return;
+    }
     // A directive node binds names or repeats its subtree, so it waits until it closes.
     if (this.expand && DIRECTIVES.some((name) => Object.hasOwn(frame.object, name))) return;
     const element = this.expand
       ? this.expanded(frame.object, frame.pointer, true)?.[0]
       : this.checked(convertShell(frame.object, frame.pointer, this.reject, this.pointers));
-    const open = element && build.open(element, frame.parent?.opened?.open ?? null);
+    const open = element && build.open(element, frame.parent ? (scopeOf(frame.parent) as StreamParent) : null);
     if (!open) {
       this.dirty = frame.skip = true;
       this.dropped(build);
       return;
     }
-    frame.opened = { open, shown: [], counts: new Map() };
+    frame.opened = frame.host = {
+      open,
+      shown: [],
+      counts: new Map(),
+      held: [],
+      heldIds: new Set(),
+      waiting: [],
+      stuck: false,
+      ready: false,
+    };
     this.chain.push(frame.opened);
   }
 
   late(frame: Frame): void {
-    if (frame.opened) this.poisoned = true;
+    if (this.poisoned || !(frame.opened || frame.scope)) return;
+    this.poisoned = true;
+    this.lateMember = frame.pointer;
   }
 
   stray(): void {
@@ -721,41 +932,166 @@ class Stream implements Sink<Frame> {
 
   closed(frame: Frame): void {
     const { build } = this;
-    if (!build || !frame.live || frame.skip || this.poisoned) return;
-    const parentOpen = frame.parent?.opened?.open ?? null;
+    // An opened fragment adds no node: its children were placed as each closed.
+    if (!build || !frame.live || frame.skip || frame.scope || this.poisoned) return;
+    const parentScope = frame.parent ? (scopeOf(frame.parent) as StreamParent) : null;
+    const { opened } = frame;
     let placed: ReturnType<StreamBuild["close"]>;
-    if (frame.opened) {
-      this.chain.pop();
-      placed = build.close(frame.opened.open);
-    } else if (this.expand) {
-      placed = this.wholeBound(build, frame, parentOpen);
+    if (opened) placed = build.close(opened.open);
+    else if (this.expand) {
+      placed = this.wholeBound(build, frame, parentScope);
     } else {
       const element = this.checked(
         convertElement(frame.object, frame.pointer, frame.depth, this.reject, this.pointers),
       );
-      placed = element && build.whole(element, parentOpen);
+      placed = element && build.whole(element, parentScope);
     }
+    // What references may name is read while the closing element's drawn children are on the chain.
+    if (placed && references(placed)) this.names();
+    if (opened) this.chain.pop();
     if (!placed) {
       this.dirty = true;
       this.dropped(build);
+      // The nodes drawn under a dropped element leave the tree, so nothing may reference them.
+      if (opened) this.forget(opened.open.id);
       return;
     }
-    // Nodes still waiting on a reference are drawn when the document ends.
-    if (frame.parent) {
-      const parent = frame.parent.opened;
-      if (parent && !placed.references)
-        for (const node of placed.nodes) {
-          parent.shown.push(node);
-          parent.counts.set(node.kind, (parent.counts.get(node.kind) ?? 0) + 1);
-        }
-    } else {
-      this.rootPlaced = true;
-      if (!placed.references) this.rootNode = placed.nodes[0];
-    }
     this.changed = true;
+    const host = frame.parent?.host;
+    if (host) this.placeChild(build, host, placed, opened);
+    else this.placeRoot(build, placed, opened);
   }
 
   // The stream's own steps.
+
+  /** A closed child: drawn at once when it references nothing and nothing before it is held. */
+  private placeChild(build: StreamBuild, host: Opened, placed: Placed, opened: Opened | undefined): void {
+    if (!references(placed) && !host.held.length) this.show(host, placed.nodes, opened ? [opened.open.id] : undefined);
+    else this.place(build, host, unitOf(placed, opened));
+  }
+
+  /** The closed root: drawn once every node it references is in it. */
+  private placeRoot(build: StreamBuild, placed: Placed, opened: Opened | undefined): void {
+    this.rootPlaced = true;
+    const unit = references(placed) ? unitOf(placed, opened) : undefined;
+    if (!unit || (this.within(build, unit, new Set(unit.ids)) && build.settle(placed))) this.rootNode = placed.nodes[0];
+    else this.rootHeld = unit;
+  }
+
+  /** A fragment under an element opens once its key is in: its children are drawn as each closes. */
+  private openFragment(build: StreamBuild, frame: Frame): void {
+    // A root fragment draws at close: only the whole of it shows whether it is one root. A bound one too.
+    if (!frame.parent || this.expand) return;
+    const element = this.checked(convertShell(frame.object, frame.pointer, this.reject, this.pointers));
+    const scope = element && build.fragment(element, scopeOf(frame.parent) as StreamParent);
+    if (!scope) {
+      this.dirty = frame.skip = true;
+      this.dropped(build);
+      return;
+    }
+    frame.scope = scope;
+    frame.host = frame.parent.host;
+  }
+
+  /**
+   * A placed child joins its parent's drawn children once every node it references is drawn, and
+   * after every child held before it, so each tree adds to the last (spec §7.2). Held children are
+   * drawn together: a later one may hold the node an earlier one names.
+   */
+  private place(build: StreamBuild, host: Opened, unit: Unit): void {
+    const { held, heldIds } = host;
+    held.push(unit);
+    for (const id of unit.ids) heldIds.add(id);
+    if (host.stuck) return;
+    const visible = this.names();
+    const named = (index: number) => {
+      const target = build.target(index);
+      return target !== undefined && (visible.has(target) || heldIds.has(target));
+    };
+    if (host.waiting.length) host.waiting = host.waiting.filter((index) => !named(index));
+    for (const index of build.pending(unit.placed.refs)) if (!named(index)) host.waiting.push(index);
+    if (host.waiting.length) return;
+    // An invalid document from here on: the end reports why, and nothing more under this element is drawn.
+    for (const each of held)
+      if (!build.settle(each.placed)) {
+        host.stuck = true;
+        return;
+      }
+    for (const each of held) this.show(host, each.placed.nodes, each.ids);
+    held.length = 0;
+    heldIds.clear();
+  }
+
+  /** Whether every node the unit references is drawn or among `ids`. */
+  private within(build: StreamBuild, unit: Unit, ids: ReadonlySet<string>): boolean {
+    const visible = this.names();
+    for (const index of build.pending(unit.placed.refs)) {
+      const target = build.target(index);
+      if (target === undefined || !(visible.has(target) || ids.has(target))) return false;
+    }
+    return true;
+  }
+
+  /** Adds placed nodes to the element's drawn children; `ids` are theirs, else read from the nodes. */
+  private show(host: Opened, nodes: readonly UiNode[], ids: readonly string[] | undefined): void {
+    for (const node of nodes) {
+      host.shown.push(node);
+      host.counts.set(node.kind, (host.counts.get(node.kind) ?? 0) + 1);
+    }
+    const { visible } = this;
+    if (visible) for (const id of ids ?? subtreeIds(nodes)) visible.add(id);
+  }
+
+  /** What references may name: built from the drawn children the first time it is needed. */
+  private names(): Set<string> {
+    if (this.visible) return this.visible;
+    const visible = new Set<string>();
+    for (const opened of this.chain) for (const id of subtreeIds(opened.shown)) visible.add(id);
+    this.visible = visible;
+    return visible;
+  }
+
+  /** Takes the nodes under a dropped element out of what references may name. */
+  private forget(id: string): void {
+    const { visible } = this;
+    if (visible) for (const drawn of visible) if (within(drawn, id)) visible.delete(drawn);
+  }
+
+  /** Whether the element's own references name drawn nodes outside its open child, so its shell may be drawn. */
+  private ownReady(build: StreamBuild, opened: Opened, openChild: string | undefined): boolean {
+    if (opened.ready) return true;
+    const { open } = opened;
+    if (!open.hasReferences) {
+      opened.ready = true;
+      return true;
+    }
+    const visible = this.names();
+    for (const index of build.pending([open.referenceStart, open.referenceEnd])) {
+      const target = build.target(index);
+      if (target === undefined || !visible.has(target) || (openChild !== undefined && within(target, openChild)))
+        return false;
+    }
+    opened.ready = build.drawable(open);
+    return opened.ready;
+  }
+
+  /**
+   * The element as it can be drawn: its drawn children, then the drawn part of its first held child,
+   * or, with none held, its open child. Undefined when its own references are not drawn yet.
+   */
+  private drawn(build: StreamBuild, opened: Opened, open: UiNode | undefined, openId?: string): UiNode | undefined {
+    if (!this.ownReady(build, opened, openId)) return undefined;
+    const head = opened.held[0];
+    const last = head ? head.partial && this.drawn(build, head.partial, undefined) : open;
+    const { shown, counts } = opened;
+    if (!last) return build.shell(opened.open, shown.slice(), counts, this.totals);
+    counts.set(last.kind, (counts.get(last.kind) ?? 0) + 1);
+    const children = shown.slice();
+    children.push(last);
+    const shell = build.shell(opened.open, children, counts, this.totals);
+    counts.set(last.kind, (counts.get(last.kind) as number) - 1);
+    return shell;
+  }
 
   /**
    * A bound node expanded: a shell (its own fields, no children) must give one element; a closed node
@@ -778,19 +1114,22 @@ class Stream implements Sink<Frame> {
   }
 
   /** A closed bound node: each element it expands to goes through `build.whole`, in order. */
-  private wholeBound(build: StreamBuild, frame: Frame, parent: StreamNode | null): Placed | undefined {
+  private wholeBound(build: StreamBuild, frame: Frame, parent: StreamParent | null): Placed | undefined {
     const elements = this.expanded(frame.object, frame.pointer, false);
     // The root expands to exactly one element, or `renderBound` reports why at the end.
     if (!elements || (!frame.parent && elements.length !== 1)) return undefined;
     const nodes: UiNode[] = [];
-    let references = false;
+    let first: Placed | undefined;
+    let last: Placed | undefined;
     for (const element of elements) {
       const placed = build.whole(element, parent);
       if (!placed) return undefined;
       nodes.push(...placed.nodes);
-      references ||= placed.references;
+      first ??= placed;
+      last = placed;
     }
-    return { nodes, references };
+    if (!first || !last) return { nodes, refs: [0, 0], checks: [0, 0] };
+    return { nodes, refs: [first.refs[0], last.refs[1]], checks: [first.checks[0], last.checks[1]] };
   }
 
   /** A conversion's element, or undefined when it recorded any error, which is then reported. */
@@ -843,23 +1182,15 @@ class Stream implements Sink<Frame> {
    * first. Undefined when it would pass the byte budget or the expression bound with its shells.
    */
   private snapshot(): UiTree | undefined {
-    const { build, totals } = this;
+    const { build, totals, chain } = this;
     if (!build || !this.changed || this.poisoned) return undefined;
     this.changed = false;
     totals.bytes = totals.expressions = 0;
     let child: UiNode | undefined;
-    for (let k = this.chain.length - 1; k >= 0; k--) {
-      const { open, shown, counts } = this.chain[k] as Opened;
-      if (child) {
-        counts.set(child.kind, (counts.get(child.kind) ?? 0) + 1);
-        const children = shown.slice();
-        children.push(child);
-        const shell = build.shell(open, children, counts, totals);
-        counts.set(child.kind, (counts.get(child.kind) as number) - 1);
-        child = shell;
-      } else child = build.shell(open, shown.slice(), counts, totals);
-    }
-    const root = this.chain.length ? child : this.rootNode;
+    for (let k = chain.length - 1; k >= 0; k--)
+      child = this.drawn(build, chain[k] as Opened, child, chain[k + 1]?.open.id);
+    const held = this.rootHeld?.partial;
+    const root = chain.length ? child : (this.rootNode ?? (held && this.drawn(build, held, undefined)));
     const tree = root && build.tree(root, this.revision + 1, totals);
     if (tree) this.revision++;
     return tree;
@@ -893,12 +1224,44 @@ class Stream implements Sink<Frame> {
   }
 }
 
+/** The element's parent scope: an opened element's node or an opened fragment's scope. */
+function scopeOf(frame: Frame): StreamParent | undefined {
+  return frame.opened?.open ?? frame.scope;
+}
+
+/** Placed nodes as a held unit: a closed element's ids are its own and its held children's. */
+function unitOf(placed: Placed, opened: Opened | undefined): Unit {
+  return opened
+    ? { placed, ids: [opened.open.id, ...opened.heldIds], partial: opened }
+    : { placed, ids: subtreeIds(placed.nodes) };
+}
+
+/** Whether any reference was made while the placed nodes were built. */
+function references(placed: Placed): boolean {
+  return placed.refs[0] !== placed.refs[1];
+}
+
+/** Whether node `id` is `ancestor` or sits under it. */
+function within(id: string, ancestor: string): boolean {
+  return id === ancestor || (id.startsWith(ancestor) && id.charCodeAt(ancestor.length) === 47);
+}
+
+/** Every node id in these subtrees. */
+function subtreeIds(nodes: readonly UiNode[]): string[] {
+  const ids: string[] = [];
+  const visit = (node: UiNode): void => {
+    ids.push(node.id);
+    for (const child of node.children ?? []) visit(child);
+  };
+  for (const node of nodes) visit(node);
+  return ids;
+}
+
 /**
  * The patch between two trees a stream took in order (spec §7.2). A stream only appends in document
  * order: every node left of the open path is the same object in both trees, so only the last child
  * of each node on that path is compared. When the trees are not such an append (a member after
- * `children`, a reference resolved at the end, the whole text rendered again) it diffs them once,
- * and gives no patch when that fails.
+ * `children`, the whole text rendered again) it diffs them once, and gives no patch when that fails.
  */
 function streamPatch(before: UiTree, after: UiTree): TreePatch | undefined {
   const ops: PatchOp[] = [];
@@ -966,10 +1329,13 @@ function lastChild(prior: readonly UiNode[], next: readonly UiNode[], ops: Patch
  *
  * Progressive drawing needs an element's `children` to come after its other members, which is how
  * `generateElementsSchema` orders them; a member after `children` ends it and `end()` still gives
- * the right answer. An invalid node is left out of the trees; the push whose chunk closed it returns
- * its errors, and `end()` reports it as `renderElements` does (`onInvalid: "stop"` fails the stream
- * there instead). A node that
- * carries a `$ref` is drawn when the document ends, once the reference can be resolved.
+ * the right answer, and the push that meets it returns the element's pointer as `lateMember`. An
+ * invalid node is left out of the trees; the push whose chunk closed it returns its errors, and
+ * `end()` reports it as `renderElements` does (`onInvalid: "stop"` fails the stream there instead).
+ * A node holding a `$ref` or a reference prop is drawn once every node it names is drawn (closed,
+ * checked, its own ancestors outside the referencing node's closed, and not gated); until then it
+ * and the siblings after it are held, so every tree adds to the last. A fragment under an element
+ * draws its children as each closes; a root fragment draws when it closes.
  *
  * With `bound`, it reads a data-bound document as `renderBound` does: shells draw with their own
  * expressions evaluated, a `$let`, `$if` or `$each` node draws, expanded, when it closes, and `end()`

@@ -1991,9 +1991,9 @@
     "subpath": "./sdk",
     "name": "StreamStep",
     "change": "added",
-    "reason": "What `ElementStream.push` returns on success: `{ changed, errors? }`, `errors` present when the chunk dropped a node, each error with the kind, pointer and `nodeId` the whole-text render gives the same node (LF-58).",
+    "reason": "What `ElementStream.push` returns on success: `{ changed, errors?, lateMember? }`, `errors` present when the chunk dropped a node, each error with the kind, pointer and `nodeId` the whole-text render gives the same node, and `lateMember` the JSON pointer of an element with a member after its `children`, set once on the push that met it (LF-58).",
     "hostAction": "None.",
-    "task": "054 T8"
+    "task": "054 T8, 054 T9"
   },
   {
     "subpath": "./sdk/gen",
