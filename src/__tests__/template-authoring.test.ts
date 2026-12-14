@@ -315,3 +315,51 @@ test("template_schema_cli_usage_errors", async () => {
   expect(needsCapabilities.code).toBe(2);
   expect(needsCapabilities.stderr).toContain("--manifest needs --capabilities");
 });
+
+const edit = { operations: [{ op: "set", pointer: "/root/props/semantics", value: "article" }] } as const;
+
+test("patch_sets_one_prop_and_packs_the_result", async () => {
+  const runner = templateRunner();
+  const pkg = value(createPreview({ catalog, capabilities, runner }).update(draft));
+  const authoring = createAuthoring({ catalog, capabilities, runner, loadPackage: async () => ({ package: pkg }) });
+  try {
+    expect(await authoring.patchTemplate(edit)).toMatchObject({ errors: [{ kind: "not-found" }] });
+    value(await authoring.packDraft(drafts[0]!));
+    expect(await authoring.patchTemplate(edit)).toMatchObject({
+      errors: [{ kind: "invalid-document", message: expect.stringContaining("code package") }],
+    });
+    const { id, version } = pkg.manifest;
+    const opened = authoring.open({ id, version, hash: pkg.hash });
+    const patched = authoring.patchTemplate(edit);
+    value(await opened);
+    expect(value(await patched).hash).not.toBe(pkg.hash);
+    expect(value(await authoring.renderScenarios({ scenario }))).toMatchObject({
+      root: { props: { semantics: "article" } },
+    });
+  } finally {
+    await authoring.close();
+  }
+});
+
+test("patch_that_breaks_the_template_keeps_the_previous_draft", async () => {
+  const authoring = createAuthoring({ catalog, capabilities, runner: templateRunner() });
+  try {
+    value(await authoring.packDraft(draft));
+    value(await authoring.renderScenarios({ scenario }));
+    const failed = await authoring.patchTemplate({
+      operations: [...edit.operations, { op: "set", pointer: "/root/kind", value: "absent" }],
+    });
+    expect(failed).toMatchObject({
+      ok: false,
+      errors: expect.arrayContaining([expect.objectContaining({ pointer: "/template/root/kind" })]),
+    });
+    expect(await authoring.setState({ origin: { nodeId: "missing", event: "press" } })).toMatchObject({
+      errors: [{ pointer: "/origin/nodeId" }],
+    });
+    expect(value(await authoring.renderScenarios({ scenario }))).toMatchObject({
+      root: { props: { semantics: "section" } },
+    });
+  } finally {
+    await authoring.close();
+  }
+});

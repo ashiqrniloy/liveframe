@@ -354,3 +354,31 @@ logic that is easier to read as a function. It
 needs an isolation runner for code you do not trust. Choose a template when the
 widget is layout, data binding, branching, loops and state, especially when an
 agent or a user authors it.
+
+## Structural edits
+
+After opening or packing a template, edit only the parts that changed.
+
+```ts
+await authoring.patchTemplate({
+  operations: [
+    { op: "set", pointer: "/root/children/0/props/label", value: "Claimed" },
+    { op: "insert", pointer: "/root/children/-", value: { kind: "box" } },
+    { op: "remove", pointer: "/root/children/1" },
+  ],
+});
+```
+
+Each edit sees the previous edits. Use a non-empty JSON pointer, escaping
+`~` as `~0` and `/` as `~1`. The names `__proto__`, `constructor` and
+`prototype` are forbidden. Use decimal array indices without leading zeros.
+`set` may add an object member. Only `insert` grows an array, with `-` for
+append. Missing targets point to `/operations/{index}/pointer`.
+
+The operations array must contain 1–64 edits and fit in 256 KiB of UTF-8 JSON.
+The pure `patchTemplate(template, operations, options?)` export from
+`@arnilo/liveframe/template` accepts `TemplatePatchOp` entries. Its
+`maxOperations` and `maxBytes` options can lower `TEMPLATE_PATCH_LIMITS`.
+It returns a structural copy. Validate it before use. Authoring repacks it
+with the original manifest and scenarios and reports install errors under
+`/template`. Only a successful pack changes the draft.

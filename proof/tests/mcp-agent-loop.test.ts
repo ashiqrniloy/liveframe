@@ -210,6 +210,7 @@ test("scripted_agent_writes_fixes_and_lays_out_a_widget_through_mcp_tools_only",
       "list_vocabulary",
       "open_package",
       "pack_draft",
+      "patch_template",
       "render_scenarios",
       "set_state",
     ]);

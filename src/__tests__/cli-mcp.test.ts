@@ -174,7 +174,7 @@ test("structured_content_matches_text_2025_11_25_and_output_schemas_resolve", as
     async (client) => {
       expect(client.getNegotiatedProtocolVersion()).toBe(protocolVersion);
       const tools = (await client.listTools()).tools;
-      expect(tools).toHaveLength(10);
+      expect(tools).toHaveLength(11);
       for (const tool of tools) {
         expect(tool.outputSchema).toBeDefined();
         const refs = JSON.stringify(tool.outputSchema).matchAll(/"\$ref":"([^"]+)"/g);
@@ -212,6 +212,7 @@ test("tools_list_descriptions_and_kinds", async () => {
       "list_vocabulary",
       "open_package",
       "pack_draft",
+      "patch_template",
       "render_scenarios",
       "set_state",
     ]),
@@ -220,7 +221,7 @@ test("tools_list_descriptions_and_kinds", async () => {
   expect(JSON.stringify(tools.find((tool) => tool.name === "list_primitives")?.inputSchema)).toContain('"kinds"');
 }, 30000);
 
-test("tools_list_has_the_ten_tools", async () => {
+test("tools_list_has_the_eleven_tools", async () => {
   const tools = await withClient(async (client) => (await client.listTools()).tools);
   expect(tools.map((tool) => tool.name).sort()).toEqual([
     "capture_preview",
@@ -231,6 +232,7 @@ test("tools_list_has_the_ten_tools", async () => {
     "list_vocabulary",
     "open_package",
     "pack_draft",
+    "patch_template",
     "render_scenarios",
     "set_state",
   ]);
@@ -306,6 +308,7 @@ test("tools_carry_approved_annotations", async () => {
     ["list_vocabulary", "List vocabulary", true, false, true, false],
     ["open_package", "Open package", true, false, true, false],
     ["pack_draft", "Pack draft", false, false, true, false],
+    ["patch_template", "Patch template", false, false, false, false],
     ["render_scenarios", "Render scenarios", false, false, true, false],
     ["set_state", "Apply offered state event", false, false, false, false],
   ]);
@@ -1631,4 +1634,18 @@ test("open_without_the_hook_reports_not_offered", async () => {
     },
     { config: libraryConfig },
   );
+}, 30000);
+
+test("patch_template_matches_pack_draft_output", async () => {
+  await withClient(async (client) => {
+    const packed = await call(client, "pack_draft", templateDraft);
+    const operations = [{ op: "set", pointer: "/root/props/semantics", value: "article" }];
+    const patched = await call(client, "patch_template", { operations });
+    expect(patched.isError).toBe(false);
+    expect(patched.structuredContent).toEqual(patched.json());
+    expect(patched.json()).not.toEqual(packed.json());
+    const template = JSON.parse(JSON.stringify(agentHomeTemplate));
+    template.root.props.semantics = "article";
+    expect(patched.json()).toEqual((await call(client, "pack_draft", { ...templateDraft, template })).json());
+  });
 }, 30000);

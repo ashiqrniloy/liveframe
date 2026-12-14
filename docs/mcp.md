@@ -37,7 +37,7 @@ try {
 }
 ```
 
-All ten methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `open`, `packDraft`, `renderScenarios`, `setState` and `capturePreview`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
+All eleven methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `open`, `packDraft`, `patchTemplate`, `renderScenarios`, `setState` and `capturePreview`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
 
 Authoring and the MCP tools request exception diagnostics for widget renders. Check
 `LiveframeError.debug` for up to 1,000 characters of untrusted exception text. It can
@@ -168,7 +168,7 @@ the exit-2 error both end with this second sentence (the first is unchanged):
 @arnilo/liveframe-runner-quickjs is installed: set `runner: await quickjsRunner()` in the config (import { quickjsRunner } from "@arnilo/liveframe-runner-quickjs").
 ```
 
-`pack_draft`, `render_scenarios` and `capture_preview` run one at a time, in the
+`open_package`, `pack_draft`, `patch_template`, `set_state`, `render_scenarios` and `capture_preview` run one at a time, in the
 order they arrived, because they share the session and the bound page — so a
 capture always shows the draft that packed before it, even if another call is
 queued behind. The catalog reads stay concurrent.
@@ -217,7 +217,7 @@ export default {
 
 ## The tools
 
-`tools/list` holds exactly ten tools. Each returns JSON in one text block
+`tools/list` holds exactly eleven tools. Each returns JSON in one text block
 (images excepted), and `isError: true` for a rejected call.
 
 Every tool advertises a self-contained `outputSchema`. Successful results add
@@ -238,6 +238,7 @@ and omit `structuredContent`.
 | `generated_types` | `{ module?, manifest?, local?, bound? }` | `{ note, types }`: byte-identical `liveframe gen` output for `"types"` (default), `"implementations"` (`--implementations`), `"elementsSchema"` (`--elements-schema`; `local`, the object schema the host passes to `ephemeralManifest`, gives `--local` and adds `when`, `bind` and the local intents) `"templateSchema"` (`--template-schema`; `manifest` adds the draft's own paths, state keys and actions) or `"digest"` (`--digest`, from the server's catalog and capabilities; `local` adds the expression grammar over those keys), a Markdown description to hand an agent that writes element JSON. With `"templateSchema"` or `"digest"`, `bound: true` and the ephemeral `manifest` give the data-bound surface form (`--bound`): one node over the manifest's `data` paths, never a value |
 | `open_package` | `{ id, version, hash }` | The verified reference, manifest, scenarios and either the template or code source availability |
 | `pack_draft` | `{ files, entry, manifest, scenarios }`, `{ template, manifest, scenarios }` or `{ dir, entry? }` | `{ hash, id, version, description?, scenarios }` (plus `meta` with `exposeMeta`) |
+| `patch_template` | `{ operations }` | Same summary as `pack_draft` |
 | `render_scenarios` | `{ scenario?, state?, context?, outcomes? }` | One scenario's tree (at most 256 KiB), or scenario statuses and each distinct error once; `outcomes: true` expands source outcomes and always returns statuses |
 | `set_state` | `{ origin: { nodeId, event }, value? }` | Applies an offered state event and returns its new tree (at most 256 KiB); refuses actions |
 | `capture_preview` | `{ scenarios?, widths?, themes?, designSystems?, layout?, media? }` | Each cell's coordinates, errors, accessibility snapshot and PNG, plus its box layout with `layout: true` and its media point with `media`; default 12 cells, configurable up to 48 |
@@ -245,8 +246,8 @@ and omit `structuredContent`.
 The structured values follow the Result column: `list_primitives` is a definition
 array, `list_libraries` is an array of library summaries, `list_vocabulary` is `{ catalogId, vocabulary }`, `list_capabilities` is the
 capabilities document, `generated_types` is `{ note, types }`,
-`open_package` is the opened draft without linked code, and `pack_draft`
-is the draft summary. `render_scenarios` is a UI tree or a scenario-status array;
+`open_package` is the opened draft without linked code, and both `pack_draft` and `patch_template`
+return the draft summary. `render_scenarios` is a UI tree or a scenario-status array;
 `set_state` is a UI tree. Capture's structured value is only the cell-metadata
 array (`scenario`, `width`, `theme`, `designSystem`, `errors`, and `layout` when requested); accessibility text
 and PNG image blocks stay in `content`. `exposeMeta` governs both text and
@@ -263,6 +264,7 @@ Each tool advertises a display title and four behavior hints:
 | `generated_types` | Generate catalog module | true | false | true | false |
 | `open_package` | Open package | true | false | true | false |
 | `pack_draft` | Pack draft | false | false | true | false |
+| `patch_template` | Patch template | false | false | false | false |
 | `render_scenarios` | Render scenarios | false | false | true | false |
 | `capture_preview` | Capture preview | true | false | true | false |
 | `set_state` | Apply offered state event | false | false | false | false |
@@ -314,6 +316,8 @@ includes `files` and `entry` only when repacking reproduces the hash. Otherwise
 `sourcesAvailable` is false and you can still render the package. Only supply
 files the agent may read. The hash covers linked output, so it cannot authenticate
 comments or unused files. Manifest `meta` stays hidden unless `exposeMeta: true`.
+
+Use `patch_template` or `authoring.patchTemplate({ operations })` after opening or packing a template. See [structural edits](templates.md#structural-edits) for examples. A missing draft returns `not-found` and a code draft returns `invalid-document`. A failed edit preserves the current render. After success, render again before calling `set_state`.
 
 For inline drafts, `pack_draft` and `authoring.packDraft()` accept up to 64 source
 files and 1 MiB (1,048,576 bytes) of UTF-8 source text in total. The manifest,

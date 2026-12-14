@@ -477,6 +477,25 @@ function registerDraftTools(sdk: Sdk, server: Server, authoring: Authoring): voi
     async (input) => mapped(await authoring.packDraft(input)),
   );
   server.registerTool(
+    "patch_template",
+    {
+      title: "Patch template",
+      outputSchema: sdk.fromJsonSchema(outputSchemas.pack_draft),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      description: "Edit the current template and return the pack_draft summary. Failed edits keep the previous draft.",
+      inputSchema: sdk.fromJsonSchema<Parameters<Authoring["patchTemplate"]>[0]>({
+        type: "object",
+        properties: {
+          operations: {
+            description:
+              "Required array of 1–64 edits (256 KiB total). Each has op (set, insert or remove), a non-empty JSON pointer in pointer, and value for set or insert. Insert at /- to append.",
+          },
+        },
+      }),
+    },
+    async (input) => mapped(await authoring.patchTemplate(input)),
+  );
+  server.registerTool(
     "set_state",
     {
       title: "Apply offered state event",

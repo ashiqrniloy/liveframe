@@ -150,7 +150,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Updated spec §§7.5, 10 and 13, roadmap Phase 8, MCP and adopter guides, changelog, API register, the plan 049 acceptance map and the tool lists in the guide, proof and demo tests. The API baseline comparison and packed demo MCP test passed.
     - **Owner-approved verification exception (2026-12-14).** Accepted split verification for this task. A full `bun run check` passed build, generation, typecheck, lint and formatting. Tests reported 3,318 passed, 6 skipped, 2 failed and one connection-close error after a timeout. Both failures passed separately with unchanged limits under `bun test --conditions liveframe:source src/__tests__/cli-mcp.test.ts -t 'mcp_capture_bound_defaults_and_configured_description|mcp_pack_draft_template_inline'` (2 passed, 32 assertions). Further full retries hit timeouts across unrelated suites under heavy host load. No single full run passed.
 
-- [ ] Task 3: Change a template draft with a structural patch (LF-57)
+- [x] Task 3: Change a template draft with a structural patch (LF-57)
   - Amended by Task 1 (2026-12-14): follows design `P.1–P.4`. Bounds are `TEMPLATE_PATCH_LIMITS = { operations: 64, bytes: 262_144 }` checked before cloning or walking; `pointer` must be non-empty RFC 6901 starting with `/`; `set` sets/replaces an object member or existing array element, `insert` splices into an array (`0..len` or `"-"`), `remove` deletes an existing object member or array element.
   - Acceptance Criteria:
     - Functional:
@@ -193,6 +193,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `patch_refuses_prototype_segments_and_unresolved_pointers`.
     - `patch_over_the_operation_or_byte_bound_is_limit_exceeded_before_any_work`.
     - `patch_template_matches_pack_draft_output` (MCP).
+  - Notes (executed 2026-12-14):
+    - Added `patchTemplate`, `TemplatePatchOp` and `TEMPLATE_PATCH_LIMITS` to `/template`. The helper applies ordered JSON pointer edits to a detached copy. It checks the 64-operation and 256 KiB limits before reading the template.
+    - `authoring.patchTemplate` and MCP `patch_template` share the draft queue and the packer's update and summary path. Repacking retains the manifest and scenarios, including hidden metadata. A failed edit preserves the draft and selected render. Task 4 can compare the new hash with the opened package.
+    - Updated spec §13, template, MCP and adopter guides, changelog, API register, export assertions and tool lists. The API baseline comparison, six patch tests and packed demo MCP capture passed.
+    - **Owner-approved split verification (2026-12-14).** `bun run check` passed build, generation, typecheck, lint and formatting. Tests reported 3,246 passed, 6 skipped and 80 failed. Updated the pinned template export list. Reran all 80 cases with unchanged test limits using `bun test --conditions liveframe:source` filtered by name. All passed, matched by file and test name (49 React browser, 25 renderer conformance, one each in starter browser, catalog conformance, preview libraries, SDK stream, QuickJS and exports). Browser timeouts closed shared Chromium sessions in the full run. No single full run passed.
 
 - [ ] Task 4: Compare two versions with `diff` (LF-57)
   - Amended by Task 1 (2026-12-14): follows design `D.1–D.6`. Renders shared scenarios with the same `surfaceId` and advancing revisions (`rB > rA`, required by `diffTrees`), bounds each returned patch at `MAX_TREE_BYTES` (256 KiB), checks `2 × cellsPerSide <= maxCaptureCells` before any capture, and isolates `boundSession` via a temporary session during pair capture so `state.packed`, `state.current` and `session.intents()` stay untouched. `diffPlacement` and `rebasePlacement` stay in the app's proposal hooks (`D.6`).

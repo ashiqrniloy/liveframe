@@ -36,6 +36,7 @@ import {
   generateTemplateSchema,
 } from "../sdk/gen.ts";
 import type { RenderLimits } from "../sdk/render.ts";
+import { patchTemplate, type TemplatePatchOp } from "../template/patch.ts";
 import { hostListProblem } from "../url.ts";
 import { complete } from "../validate/complete.ts";
 import { findNode } from "../validate/patch.ts";
@@ -663,6 +664,22 @@ export function createAuthoring(options: AuthoringOptions) {
   };
   const boundSession = bindSession(state);
 
+  function update(input: PackInput): Result<PackedDraft> {
+    const result = session.update(input);
+    if (!result.ok) return result;
+    state.packed = result.value;
+    state.current = undefined;
+    const { manifest, scenarios, hash } = state.packed;
+    return success({
+      hash,
+      id: manifest.id,
+      version: manifest.version,
+      ...(manifest.description === undefined ? {} : { description: manifest.description }),
+      ...(exposeMeta && manifest.meta !== undefined ? { meta: manifest.meta } : {}),
+      scenarios: scenarios.map(({ name }) => name),
+    });
+  }
+
   return {
     async listPrimitives({ kinds }: { kinds?: string[] } = {}): Promise<Result<readonly Definition[]>> {
       const known = catalog.definitions.map((definition) => definition.kind);
@@ -771,19 +788,22 @@ export function createAuthoring(options: AuthoringOptions) {
       return exclusive(async () => {
         const checked = packArguments(input);
         if (!checked.ok) return checked;
-        const result = session.update(checked.value);
-        if (!result.ok) return result;
-        state.packed = result.value;
-        state.current = undefined;
-        const { manifest, scenarios, hash } = state.packed;
-        return success({
-          hash,
-          id: manifest.id,
-          version: manifest.version,
-          ...(manifest.description === undefined ? {} : { description: manifest.description }),
-          ...(exposeMeta && manifest.meta !== undefined ? { meta: manifest.meta } : {}),
-          scenarios: scenarios.map(({ name }) => name),
-        });
+        return update(checked.value);
+      });
+    },
+    patchTemplate(input: { readonly operations: readonly TemplatePatchOp[] }): Promise<Result<PackedDraft>> {
+      return exclusive(async () => {
+        if (!state.packed) return failure("not-found", "", "Call pack_draft or open before patch_template");
+        const { template, manifest, scenarios } = state.packed;
+        if (template === undefined)
+          return failure(
+            "invalid-document",
+            "",
+            "Current draft is a code package; patch_template applies to templates only",
+          );
+        const patched = patchTemplate(template, input?.operations);
+        if (!patched.ok) return patched;
+        return update({ template: patched.value, manifest, scenarios });
       });
     },
     renderScenarios(input: RenderInput = {}): Promise<Result<UiTree | ScenarioStatus[]>> {

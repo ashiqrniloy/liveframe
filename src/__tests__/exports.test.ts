@@ -493,7 +493,14 @@ test("runner_kit_export_surface", () => {
     "renderTemplatePackage",
     "validatorFor",
   ]);
-  expect(Object.keys(template).sort()).toEqual(["checkExpression", "evaluate", "renderTemplate", "validateTemplate"]);
+  expect(Object.keys(template).sort()).toEqual([
+    "TEMPLATE_PATCH_LIMITS",
+    "checkExpression",
+    "evaluate",
+    "patchTemplate",
+    "renderTemplate",
+    "validateTemplate",
+  ]);
 });
 
 test("tree_patch_types_and_schema_are_public", () => {

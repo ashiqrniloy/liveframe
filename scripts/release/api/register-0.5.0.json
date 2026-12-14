@@ -2007,9 +2007,9 @@
     "subpath": "./authoring",
     "name": "createAuthoring",
     "change": "widened",
-    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). Adds `open(ref)` for installed packages (LF-57).",
+    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57).",
     "hostAction": "None.",
-    "task": "054 T7, 055 T2"
+    "task": "054 T7, 055 T2, 055 T3"
   },
   {
     "subpath": "./preview",
@@ -2066,5 +2066,29 @@
     "reason": "Adds adopt to verify and select an installed package (LF-57).",
     "hostAction": "Implement `adopt` on any hand-written `PreviewSession` test doubles.",
     "task": "055 T2"
+  },
+  {
+    "subpath": "./template",
+    "name": "TemplatePatchOp",
+    "change": "added",
+    "reason": "Describes set, insert and remove operations (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T3"
+  },
+  {
+    "subpath": "./template",
+    "name": "TEMPLATE_PATCH_LIMITS",
+    "change": "added",
+    "reason": "Bounds the operation count and UTF-8 payload size (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T3"
+  },
+  {
+    "subpath": "./template",
+    "name": "patchTemplate",
+    "change": "added",
+    "reason": "Applies structural edits to a detached template (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T3"
   }
 ]

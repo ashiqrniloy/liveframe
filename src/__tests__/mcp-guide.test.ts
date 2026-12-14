@@ -35,6 +35,7 @@ test("mcp_guide_config_starts_and_lists_the_tools", async () => {
       "list_vocabulary",
       "open_package",
       "pack_draft",
+      "patch_template",
       "render_scenarios",
       "set_state",
     ]);
