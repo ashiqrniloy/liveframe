@@ -1007,3 +1007,164 @@ test("open_without_the_hook_reports_not_offered", async () => {
     errors: [{ kind: "not-found" }],
   });
 });
+
+test("propose_install_passes_the_current_package_and_returns_the_apps_id", async () => {
+  const proposedPackages: import("@arnilo/liveframe/pack").WidgetPackage[] = [];
+  const proposedPlacements: { package: typeof ref; slot: string; params: unknown }[] = [];
+  const validParams = installed.scenarios[0]!.params;
+  const a = createAuthoring({
+    ...options(),
+    async proposeInstall(pkg) {
+      proposedPackages.push(pkg);
+      // Mutating the received object must not affect the session's current draft.
+      (pkg as { hash: string }).hash = "sha256-mutated";
+      return { proposalId: `inst-${proposedPackages.length}` };
+    },
+    async proposePlacement(input) {
+      proposedPlacements.push(input);
+      return { proposalId: `place-${proposedPlacements.length}` };
+    },
+  });
+  // Before any pack or open, proposeInstall fails closed without invoking the hook.
+  expect(await a.proposeInstall()).toMatchObject({ ok: false, errors: [{ kind: "not-found", pointer: "" }] });
+  expect(proposedPackages).toHaveLength(0);
+
+  const packed1 = value(
+    await a.packDraft({
+      template: agentHomeTemplate,
+      manifest: installed.manifest,
+      scenarios: installed.scenarios,
+    }),
+  );
+  const first = value(await a.proposeInstall());
+  expect(first).toEqual({
+    proposalId: "inst-1",
+    package: { id: packed1.id, version: packed1.version, hash: packed1.hash },
+  });
+  expect(proposedPackages[0]?.manifest.meta).toEqual(installed.manifest.meta);
+
+  // A failed pack keeps the previous draft current.
+  expect((await a.packDraft({ ...draft, files: { [draft.entry]: "export default (" } })).ok).toBe(false);
+  const stillFirst = value(await a.proposeInstall());
+  expect(stillFirst.package.hash).toBe(packed1.hash);
+
+  // Patching updates the draft; proposeInstall must pass the new hash, never the stale one.
+  const packed2 = value(
+    await a.patchTemplate({ operations: [{ op: "set", pointer: "/root/props/semantics", value: "article" }] }),
+  );
+  expect(packed2.hash).not.toBe(packed1.hash);
+  const second = value(await a.proposeInstall());
+  expect(second).toEqual({
+    proposalId: "inst-3",
+    package: { id: packed2.id, version: packed2.version, hash: packed2.hash },
+  });
+
+  // proposePlacement validates params against manifest.params when package matches the current draft.
+  expect(
+    await a.proposePlacement({
+      package: second.package,
+      slot: "main",
+      params: { ...(validParams as Record<string, unknown>), canAct: "not-a-boolean" },
+    }),
+  ).toMatchObject({ ok: false, errors: [{ kind: "invalid-prop", pointer: "/params/canAct" }] });
+  expect(proposedPlacements).toHaveLength(0);
+
+  const placedCurrent = value(
+    await a.proposePlacement({ package: second.package, slot: "main.panel_1", params: validParams }),
+  );
+  expect(placedCurrent).toEqual({ proposalId: "place-1" });
+  expect(proposedPlacements[0]).toEqual({ package: second.package, slot: "main.panel_1", params: validParams });
+
+  // A placement for a different package ref still validates ref, slot and JSON params, then calls the hook.
+  const placedOther = value(await a.proposePlacement({ package: ref, slot: "sidebar", params: { any: true } }));
+  expect(placedOther).toEqual({ proposalId: "place-2" });
+
+  // Malformed placement inputs are rejected before calling the hook.
+  for (const [bad, pointer] of [
+    [null, ""],
+    [{ package: ref, slot: "main", params: {}, extra: 1 }, "/extra"],
+    [{ package: { ...ref, hash: "bad" }, slot: "main", params: {} }, "/package/hash"],
+    [{ package: ref, slot: "", params: {} }, "/slot"],
+    [{ package: ref, slot: "bad/slot", params: {} }, "/slot"],
+    [{ package: ref, slot: "a".repeat(65), params: {} }, "/slot"],
+    [{ package: ref, slot: "main" }, "/params"],
+  ] as const) {
+    expect(await a.proposePlacement(bad as never)).toMatchObject({
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer }],
+    });
+  }
+  expect(proposedPlacements).toHaveLength(2);
+});
+
+test("propose_without_a_hook_reports_not_offered", async () => {
+  const a = createAuthoring(options());
+  value(
+    await a.packDraft({ template: agentHomeTemplate, manifest: installed.manifest, scenarios: installed.scenarios }),
+  );
+  expect(await a.proposeInstall()).toMatchObject({ ok: false, errors: [{ kind: "not-offered", pointer: "" }] });
+  expect(await a.proposePlacement({ package: ref, slot: "main", params: {} })).toMatchObject({
+    ok: false,
+    errors: [{ kind: "not-offered", pointer: "" }],
+  });
+});
+
+test("propose_hook_failure_returns_a_fixed_message", async () => {
+  const throwing = createAuthoring({
+    ...options(),
+    async proposeInstall() {
+      throw new Error("secret install failure");
+    },
+    async proposePlacement() {
+      throw new Error("secret placement failure");
+    },
+  });
+  value(
+    await throwing.packDraft({
+      template: agentHomeTemplate,
+      manifest: installed.manifest,
+      scenarios: installed.scenarios,
+    }),
+  );
+  const validParams = installed.scenarios[0]!.params;
+  const installErr = await throwing.proposeInstall();
+  expect(installErr).toEqual({
+    ok: false,
+    errors: [{ kind: "render-failed", pointer: "", message: "proposeInstall hook failed" }],
+  });
+  expect(JSON.stringify(installErr)).not.toContain("secret");
+  const placeErr = await throwing.proposePlacement({ package: ref, slot: "main", params: validParams });
+  expect(placeErr).toEqual({
+    ok: false,
+    errors: [{ kind: "render-failed", pointer: "", message: "proposePlacement hook failed" }],
+  });
+  expect(JSON.stringify(placeErr)).not.toContain("secret");
+
+  for (const badAnswer of [
+    undefined,
+    null,
+    "id",
+    {},
+    { proposalId: "" },
+    { proposalId: "x".repeat(257) },
+    { proposalId: "bad\uD800id" },
+    { proposalId: 123 },
+  ]) {
+    const a = createAuthoring({
+      ...options(),
+      proposeInstall: async () => badAnswer as never,
+      proposePlacement: async () => badAnswer as never,
+    });
+    value(
+      await a.packDraft({ template: agentHomeTemplate, manifest: installed.manifest, scenarios: installed.scenarios }),
+    );
+    expect(await a.proposeInstall()).toEqual({
+      ok: false,
+      errors: [{ kind: "render-failed", pointer: "", message: "proposeInstall hook failed" }],
+    });
+    expect(await a.proposePlacement({ package: ref, slot: "main", params: validParams })).toEqual({
+      ok: false,
+      errors: [{ kind: "render-failed", pointer: "", message: "proposePlacement hook failed" }],
+    });
+  }
+});

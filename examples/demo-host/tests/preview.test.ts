@@ -69,6 +69,8 @@ test("demo_mcp_lists_twelve_tools_and_captures", async () => {
       "open_package",
       "pack_draft",
       "patch_template",
+      "propose_install",
+      "propose_placement",
       "render_scenarios",
       "set_state",
     ]);

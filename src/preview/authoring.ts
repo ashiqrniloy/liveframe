@@ -15,6 +15,14 @@ export type LoadedPackage = {
 export type AuthoringHooks = {
   /** Return only packages and sources this agent is allowed to read. */
   readonly loadPackage?: (ref: PackageRef) => Promise<LoadedPackage | undefined>;
+  /** Hand a verified packed draft to the app's own proposal flow; returns an opaque proposal id. */
+  readonly proposeInstall?: (pkg: WidgetPackage) => Promise<{ readonly proposalId: string }>;
+  /** Hand a placement input to the app's own proposal flow; returns an opaque proposal id. */
+  readonly proposePlacement?: (input: {
+    readonly package: PackageRef;
+    readonly slot: string;
+    readonly params: Json;
+  }) => Promise<{ readonly proposalId: string }>;
 };
 
 /** One backend draft session (spec §7.5). */

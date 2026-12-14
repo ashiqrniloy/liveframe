@@ -1,0 +1,20 @@
+{
+  "format": "liveframe-manifest/1",
+  "id": "acceptance.status-card",
+  "version": "1.0.0",
+  "catalogId": "starter.ui@1",
+  "description": "Status card template used for the agent edit-and-propose acceptance run",
+  "params": {
+    "type": "object",
+    "properties": {
+      "title": { "type": "string", "maxLength": 80 }
+    },
+    "required": ["title"],
+    "additionalProperties": false
+  },
+  "state": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+  "context": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+  "initialState": {},
+  "sources": {},
+  "actions": ["tasks.claim"]
+}

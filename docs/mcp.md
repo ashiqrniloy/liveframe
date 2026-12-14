@@ -6,12 +6,13 @@ a draft widget, render it, and look at screenshots — all without shell access 
 your repo, your database or your preview page.
 
 **It is authoring only.** The server holds one preview session. It can pack and
-render drafts and open installed packages through your optional `loadPackage` hook.
-Your app controls access. No tool installs, places or approves a widget or runs
-an action (law 4). Draft code runs only inside your runner, on your
-backend; the browser receives validated trees (law 1). The normative contract for
-`liveframe mcp` is spec §13; sessions and pages are described in
-[the preview guide](preview.md).
+render drafts, open installed packages through your optional `loadPackage` hook,
+and hand a verified draft or placement input to your optional `proposeInstall`
+and `proposePlacement` hooks. Your app controls access and approval. No tool
+installs, places or approves a widget or runs an action (law 4). Draft code runs
+only inside your runner, on your backend; the browser receives validated trees
+(law 1). The normative contract for `liveframe mcp` is spec §13; sessions and
+pages are described in [the preview guide](preview.md).
 
 For a running demo host, the [demo agent walkthrough](demo-agent.md) supplies
 the CLI preview binding and HTTP install/place steps. MCP tools never perform
@@ -37,7 +38,7 @@ try {
 }
 ```
 
-All twelve methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `open`, `packDraft`, `patchTemplate`, `diff`, `renderScenarios`, `setState` and `capturePreview`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
+All fourteen methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `open`, `packDraft`, `patchTemplate`, `diff`, `renderScenarios`, `setState`, `capturePreview`, `proposeInstall` and `proposePlacement`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
 
 Authoring and the MCP tools request exception diagnostics for widget renders. Check
 `LiveframeError.debug` for up to 1,000 characters of untrusted exception text. It can
@@ -129,6 +130,20 @@ export default config;
   in `list_capabilities` and the manifest's `meta` in the `pack_draft` result.
   `meta` is the host's annotation, so an agent sees it only when you opt in; the
   manifest `description` is always shown.
+- `loadPackage(ref)` optionally loads an installed package `{ id, version, hash }`
+  for `open_package` and `diff_packages`. Your hook decides what this agent may
+  read; the library verifies the returned package and checks its pin before using
+  it. Without it, those operations return `not-offered`.
+- `proposeInstall(pkg)` optionally receives a copy of the current packed draft
+  from `propose_install` and returns `{ proposalId }` (1–256 characters).
+- `proposePlacement({ package, slot, params })` optionally receives a validated
+  placement proposal from `propose_placement` and returns `{ proposalId }`. When
+  `package` matches the current draft, `params` is checked against `manifest.params`
+  before your hook runs. Both proposal hooks are where your app persists proposals,
+  runs `rebasePlacement` and `diffPlacement` against its store, and drives review
+  and approval: the library installs, places and approves nothing. Without a hook,
+  each operation returns `not-offered`, and a hook error or malformed id becomes a
+  fixed `render-failed` message without leaking hook text.
 - `preview(binding)` is called once, on the first capture (or never, if you never
   capture) — one promise is shared, so concurrent callers cannot bind twice, and a
   binding that fails is retried on the next call. It gets
@@ -168,7 +183,7 @@ the exit-2 error both end with this second sentence (the first is unchanged):
 @arnilo/liveframe-runner-quickjs is installed: set `runner: await quickjsRunner()` in the config (import { quickjsRunner } from "@arnilo/liveframe-runner-quickjs").
 ```
 
-`open_package`, `pack_draft`, `patch_template`, `set_state`, `render_scenarios` and `capture_preview` run one at a time, in the
+`open_package`, `pack_draft`, `patch_template`, `diff_packages`, `set_state`, `render_scenarios`, `capture_preview`, `propose_install` and `propose_placement` run one at a time, in the
 order they arrived, because they share the session and the bound page — so a
 capture always shows the draft that packed before it, even if another call is
 queued behind. The catalog reads stay concurrent.
@@ -217,7 +232,7 @@ export default {
 
 ## The tools
 
-`tools/list` holds exactly twelve tools. Each returns JSON in one text block
+`tools/list` holds exactly fourteen tools. Each returns JSON in one text block
 (images excepted), and `isError: true` for a rejected call.
 
 Every tool advertises a self-contained `outputSchema`. Successful results add
@@ -243,6 +258,8 @@ and omit `structuredContent`.
 | `render_scenarios` | `{ scenario?, state?, context?, outcomes? }` | One scenario's tree (at most 256 KiB), or scenario statuses and each distinct error once; `outcomes: true` expands source outcomes and always returns statuses |
 | `set_state` | `{ origin: { nodeId, event }, value? }` | Applies an offered state event and returns its new tree (at most 256 KiB); refuses actions |
 | `capture_preview` | `{ scenarios?, widths?, themes?, designSystems?, layout?, media? }` | Each cell's coordinates, errors, accessibility snapshot and PNG, plus its box layout with `layout: true` and its media point with `media`; default 12 cells, configurable up to 48 |
+| `propose_install` | — | `{ proposalId, package }`: hands the current packed draft to `proposeInstall` and returns the app's opaque proposal id and package reference (`not-offered` without the hook) |
+| `propose_placement` | `{ package, slot, params }` | `{ proposalId }`: validates the placement input (and `params` against `manifest.params` when `package` matches the current draft) and hands it to `proposePlacement` (`not-offered` without the hook) |
 
 The structured values follow the Result column: `list_primitives` is a definition
 array, `list_libraries` is an array of library summaries, `list_vocabulary` is `{ catalogId, vocabulary }`, `list_capabilities` is the
@@ -253,7 +270,7 @@ where `captures` (when requested) carries `{ a, b }` cell-metadata arrays and th
 and PNG blocks for side `a` then side `b` stay in `content`. `render_scenarios` is a UI tree or a scenario-status array;
 `set_state` is a UI tree. Capture's structured value is only the cell-metadata
 array (`scenario`, `width`, `theme`, `designSystem`, `errors`, and `layout` when requested); accessibility text
-and PNG image blocks stay in `content`. `exposeMeta` governs both text and
+and PNG image blocks stay in `content`. `propose_install` returns `{ proposalId, package }` and `propose_placement` returns `{ proposalId }`. `exposeMeta` governs both text and
 structured results.
 
 Each tool advertises a display title and four behavior hints:
@@ -271,11 +288,15 @@ Each tool advertises a display title and four behavior hints:
 | `diff_packages` | Diff packages | true | false | true | false |
 | `render_scenarios` | Render scenarios | false | false | true | false |
 | `capture_preview` | Capture preview | true | false | true | false |
+| `propose_install` | Propose install | false | false | false | true |
+| `propose_placement` | Propose placement | false | false | false | true |
 | `set_state` | Apply offered state event | false | false | false | false |
 
-Annotations never change execution and are not a security boundary. All tools
-operate in the configured app's authoring environment (`openWorldHint: false`);
-the host's runner and capture backend retain their own authority. Packing replaces
+Annotations never change execution and are not a security boundary. `propose_install`
+and `propose_placement` set `openWorldHint: true` because they hand proposals to
+the app's own proposal flow; the other twelve tools operate in the configured
+app's authoring environment (`openWorldHint: false`). The host's runner, hooks
+and capture backend retain their own authority. Packing replaces
 the in-memory draft, and rendering changes the current selection. Idempotence means
 repeating the same logical operation without intervening changes, not identical
 revisions or screenshot bytes. `set_state` is conservative because rendering may

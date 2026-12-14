@@ -174,7 +174,7 @@ test("structured_content_matches_text_2025_11_25_and_output_schemas_resolve", as
     async (client) => {
       expect(client.getNegotiatedProtocolVersion()).toBe(protocolVersion);
       const tools = (await client.listTools()).tools;
-      expect(tools).toHaveLength(12);
+      expect(tools).toHaveLength(14);
       for (const tool of tools) {
         expect(tool.outputSchema).toBeDefined();
         const refs = JSON.stringify(tool.outputSchema).matchAll(/"\$ref":"([^"]+)"/g);
@@ -214,6 +214,8 @@ test("tools_list_descriptions_and_kinds", async () => {
       "open_package",
       "pack_draft",
       "patch_template",
+      "propose_install",
+      "propose_placement",
       "render_scenarios",
       "set_state",
     ]),
@@ -222,7 +224,7 @@ test("tools_list_descriptions_and_kinds", async () => {
   expect(JSON.stringify(tools.find((tool) => tool.name === "list_primitives")?.inputSchema)).toContain('"kinds"');
 }, 30000);
 
-test("tools_list_has_the_twelve_tools", async () => {
+test("tools_list_has_the_fourteen_tools", async () => {
   const tools = await withClient(async (client) => (await client.listTools()).tools);
   expect(tools.map((tool) => tool.name).sort()).toEqual([
     "capture_preview",
@@ -235,6 +237,8 @@ test("tools_list_has_the_twelve_tools", async () => {
     "open_package",
     "pack_draft",
     "patch_template",
+    "propose_install",
+    "propose_placement",
     "render_scenarios",
     "set_state",
   ]);
@@ -312,6 +316,8 @@ test("tools_carry_approved_annotations", async () => {
     ["open_package", "Open package", true, false, true, false],
     ["pack_draft", "Pack draft", false, false, true, false],
     ["patch_template", "Patch template", false, false, false, false],
+    ["propose_install", "Propose install", false, false, false, true],
+    ["propose_placement", "Propose placement", false, false, false, true],
     ["render_scenarios", "Render scenarios", false, false, true, false],
     ["set_state", "Apply offered state event", false, false, false, false],
   ]);
@@ -1675,3 +1681,89 @@ test("diff_packages_returns_manifest_and_tree_patches_and_not_offered_without_ho
     expect(missingHook.json()).toMatchObject([{ kind: "not-offered", pointer: "/a" }]);
   });
 }, 30000);
+
+const proposeConfig = `${fixtures}/mcp-propose.config.ts`;
+
+test("propose_without_a_hook_reports_not_offered", async () => {
+  await withClient(async (client) => {
+    const packed = await call(client, "pack_draft", templateDraft);
+    expect(packed.isError).toBe(false);
+    const ref = {
+      id: agentManifest.id,
+      version: agentManifest.version,
+      hash: (packed.json() as { hash: string }).hash,
+    };
+    const installMissing = await call(client, "propose_install");
+    expect(installMissing.isError).toBe(true);
+    expect(installMissing.json()).toMatchObject([{ kind: "not-offered", pointer: "" }]);
+    const placeMissing = await call(client, "propose_placement", { package: ref, slot: "main", params: {} });
+    expect(placeMissing.isError).toBe(true);
+    expect(placeMissing.json()).toMatchObject([{ kind: "not-offered", pointer: "" }]);
+  });
+}, 30000);
+
+test("propose_tools_return_ids_validate_params_and_hide_hook_errors", async () => {
+  const validParams = templateDraft.scenarios[0]!.params;
+  await withClient(
+    async (client) => {
+      const unpacked = await call(client, "propose_install");
+      expect(unpacked.isError).toBe(true);
+      expect(unpacked.json()).toMatchObject([{ kind: "not-found", pointer: "" }]);
+
+      const packed = await call(client, "pack_draft", templateDraft);
+      expect(packed.isError).toBe(false);
+      const { id, version, hash } = packed.json() as { id: string; version: string; hash: string };
+      const ref = { id, version, hash };
+
+      const proposed = await call(client, "propose_install");
+      expect(proposed.isError).toBe(false);
+      expect(proposed.json()).toEqual({ proposalId: `inst:${id}@${version}`, package: ref });
+      expect(proposed.structuredContent).toEqual(proposed.json());
+
+      const badParams = await call(client, "propose_placement", {
+        package: ref,
+        slot: "main",
+        params: { ...(validParams as Record<string, unknown>), canAct: "not-a-boolean" },
+      });
+      expect(badParams.isError).toBe(true);
+      expect(badParams.json()).toMatchObject([{ kind: "invalid-prop", pointer: "/params/canAct" }]);
+
+      const placed = await call(client, "propose_placement", {
+        package: ref,
+        slot: "main",
+        params: validParams,
+      });
+      expect(placed.isError).toBe(false);
+      expect(placed.json()).toEqual({ proposalId: `place:main:${id}` });
+      expect(placed.structuredContent).toEqual(placed.json());
+    },
+    { config: proposeConfig },
+  );
+
+  for (const mode of ["throw", "bad-id"]) {
+    await withClient(
+      async (client) => {
+        const packed = await call(client, "pack_draft", templateDraft);
+        const { id, version, hash } = packed.json() as { id: string; version: string; hash: string };
+        const installErr = await call(client, "propose_install");
+        expect(installErr.isError).toBe(true);
+        expect(installErr.json()).toEqual([
+          { kind: "render-failed", pointer: "", message: "proposeInstall hook failed" },
+        ]);
+        expect(installErr.text).not.toContain("secret");
+
+        const placeErr = await call(client, "propose_placement", {
+          package: { id, version, hash },
+          slot: "main",
+          params: validParams,
+        });
+        expect(placeErr.isError).toBe(true);
+        expect(placeErr.json()).toEqual([
+          { kind: "render-failed", pointer: "", message: "proposePlacement hook failed" },
+        ]);
+        expect(placeErr.text).not.toContain("secret");
+      },
+      { config: proposeConfig, env: { LF_PROPOSE_MODE: mode } },
+    );
+  }
+}, 45000);

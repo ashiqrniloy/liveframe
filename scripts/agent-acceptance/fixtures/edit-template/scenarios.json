@@ -1,0 +1,9 @@
+[
+  {
+    "name": "ready",
+    "params": { "title": "Incident queue" },
+    "state": {},
+    "context": {},
+    "data": {}
+  }
+]

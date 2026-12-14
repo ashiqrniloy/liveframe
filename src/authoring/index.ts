@@ -1,4 +1,4 @@
-import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
+import { DEFAULT_MAX_ERRORS, type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
 import { type Capabilities, isRecord } from "../formats/capabilities.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
 import { validateJson } from "../formats/json.ts";
@@ -40,6 +40,7 @@ import { patchTemplate, type TemplatePatchOp } from "../template/patch.ts";
 import { hostListProblem } from "../url.ts";
 import { complete } from "../validate/complete.ts";
 import { findNode } from "../validate/patch.ts";
+import { compileSchema } from "../validate/schema.ts";
 import { type JsonWalk, walkJson } from "../validate/structure.ts";
 import { checkAll, type ScenarioStatus } from "./checks.ts";
 import { type DiffInput, diffPackages, type PackageDiff } from "./diff.ts";
@@ -101,6 +102,41 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 
 const semver =
   /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const slotPattern = /^[A-Za-z0-9._-]+$/;
+
+function checkProposalId(answer: unknown, message: string): Result<string> {
+  if (!plainObject(answer)) return failure("render-failed", "", message);
+  const { proposalId } = answer;
+  if (
+    typeof proposalId !== "string" ||
+    proposalId.length < 1 ||
+    proposalId.length > 256 ||
+    loneSurrogate.test(proposalId)
+  )
+    return failure("render-failed", "", message);
+  return success(proposalId);
+}
+
+function checkPlacementProposal(input: unknown): Result<{ package: PackageRef; slot: string; params: Json }> {
+  if (!plainObject(input)) return failure("invalid-document", "", "Expected a placement proposal");
+  for (const key of Object.keys(input))
+    if (!["package", "slot", "params"].includes(key))
+      return failure("invalid-document", `/${pointerSegment(key)}`, "Unexpected placement proposal field");
+  const pkg = checkRef(input.package);
+  if (!pkg.ok) return { ok: false, errors: rooted("/package", pkg.errors) };
+  const { slot } = input;
+  if (typeof slot !== "string" || slot.length < 1 || slot.length > 64 || !slotPattern.test(slot))
+    return failure("invalid-document", "/slot", "Expected a slot name (1–64 characters of A-Z, a-z, 0-9, ., _, -)");
+  if (!Object.hasOwn(input, "params")) return failure("invalid-document", "/params", "Expected placement params");
+  const params = validateJson(input.params);
+  if (!params.ok) return { ok: false, errors: rooted("/params", params.errors) };
+  return success({
+    package: pkg.value,
+    slot,
+    params: JSON.parse(JSON.stringify(params.value)) as Json,
+  });
+}
 
 function checkRef(ref: unknown): Result<PackageRef> {
   if (!plainObject(ref)) return failure("invalid-document", "", "Expected a package reference");
@@ -868,6 +904,57 @@ export function createAuthoring(options: AuthoringOptions) {
     },
     capturePreview(input: CaptureInput = {}): Promise<Result<AuthoringCaptureCell[]>> {
       return exclusive(() => capturePreview(state, boundSession, input));
+    },
+    proposeInstall(): Promise<Result<{ readonly proposalId: string; readonly package: PackageRef }>> {
+      return exclusive(async () => {
+        if (!options.proposeInstall) return failure("not-offered", "", "This host does not offer proposeInstall");
+        if (!state.packed) return failure("not-found", "", "Call pack_draft or open before propose_install");
+        const packed = state.packed;
+        const ref: PackageRef = { id: packed.manifest.id, version: packed.manifest.version, hash: packed.hash };
+        let answer: unknown;
+        try {
+          answer = await options.proposeInstall(JSON.parse(JSON.stringify(packed)) as WidgetPackage);
+        } catch {
+          return failure("render-failed", "", "proposeInstall hook failed");
+        }
+        const checked = checkProposalId(answer, "proposeInstall hook failed");
+        if (!checked.ok) return checked;
+        return success({ proposalId: checked.value, package: ref });
+      });
+    },
+    proposePlacement(input: {
+      readonly package: PackageRef;
+      readonly slot: string;
+      readonly params: Json;
+    }): Promise<Result<{ readonly proposalId: string }>> {
+      return exclusive(async () => {
+        if (!options.proposePlacement) return failure("not-offered", "", "This host does not offer proposePlacement");
+        const checked = checkPlacementProposal(input);
+        if (!checked.ok) return checked;
+        const { package: ref, slot, params } = checked.value;
+        if (
+          state.packed &&
+          state.packed.manifest.id === ref.id &&
+          state.packed.manifest.version === ref.version &&
+          state.packed.hash === ref.hash
+        ) {
+          const errors: LiveframeError[] = [];
+          compileSchema(state.packed.manifest.params, options.urlHosts)(params, "/params", {
+            errors,
+            maxErrors: DEFAULT_MAX_ERRORS,
+          });
+          if (errors.length) return { ok: false, errors };
+        }
+        let answer: unknown;
+        try {
+          answer = await options.proposePlacement({ package: { ...ref }, slot, params });
+        } catch {
+          return failure("render-failed", "", "proposePlacement hook failed");
+        }
+        const id = checkProposalId(answer, "proposePlacement hook failed");
+        if (!id.ok) return id;
+        return success({ proposalId: id.value });
+      });
     },
     close(): Promise<void> {
       return exclusive(async () => {

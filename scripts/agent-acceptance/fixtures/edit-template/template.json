@@ -1,0 +1,20 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "props": { "label": "Status card" },
+    "style": { "gap": "space.3" },
+    "children": [
+      { "kind": "heading", "key": "title", "props": { "text": { "$path": "params.title" }, "level": 2 } },
+      { "kind": "text", "key": "summary", "props": { "text": "Waiting for assignment" } },
+      {
+        "kind": "button",
+        "key": "claim",
+        "props": { "label": "Claim" },
+        "events": {
+          "onPress": { "type": "action", "name": "tasks.claim", "args": { "id": "t1" } }
+        }
+      }
+    ]
+  }
+}

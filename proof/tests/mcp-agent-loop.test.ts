@@ -212,9 +212,103 @@ test("scripted_agent_writes_fixes_and_lays_out_a_widget_through_mcp_tools_only",
       "open_package",
       "pack_draft",
       "patch_template",
+      "propose_install",
+      "propose_placement",
       "render_scenarios",
       "set_state",
     ]);
   });
   console.log("agent loop:", (performance.now() - start).toFixed(0), "ms");
 }, 180000);
+
+test("scripted_agent_edits_one_prop_through_open_patch_and_diff", async () => {
+  const { installedBannerRef } = await import("./fixtures/mcp-edit.config.ts");
+  const client = new Client({ name: "scripted-editor", version: "0" });
+  const dir = await mkdtemp(join(tmpdir(), "liveframe-agent-edit-"));
+  const proposalLog = join(dir, "proposals.jsonl");
+  const transcript: { tool: string; arguments: Record<string, unknown> }[] = [];
+  await client.connect(
+    new StdioClientTransport({
+      command: "bun",
+      args: [
+        "--conditions",
+        "liveframe:source",
+        "src/cli/liveframe.ts",
+        "mcp",
+        "proof/tests/fixtures/mcp-edit.config.ts",
+      ],
+      env: { ...(process.env as Record<string, string>), LF_MCP_PROPOSAL_LOG: proposalLog },
+    }),
+  );
+  const ask = async (name: string, args: Record<string, unknown> = {}) => {
+    transcript.push({ tool: name, arguments: args });
+    const result = await client.callTool({ name, arguments: args });
+    if (result.isError) throw new Error(`${name} failed: ${texts(result).join(" ")}`);
+    return result;
+  };
+  try {
+    // 1. Open the installed template package.
+    const opened = json(await ask("open_package", installedBannerRef)) as {
+      kind: string;
+      hash: string;
+      template: { root: { children: { key: string; props: { text: string } }[] } };
+    };
+    expect(opened.kind).toBe("template");
+    expect(opened.hash).toBe(installedBannerRef.hash);
+    expect(opened.template.root.children[1]?.props.text).toBe("Draft status");
+
+    // 2. Change one prop with a small structural patch (never sending the whole template).
+    const patched = json(
+      await ask("patch_template", {
+        operations: [{ op: "set", pointer: "/root/children/1/props/text", value: "Live status" }],
+      }),
+    ) as { id: string; version: string; hash: string };
+    expect(patched.hash).not.toBe(installedBannerRef.hash);
+
+    // 3. Compare the installed package with the patched draft.
+    const diff = json(await ask("diff_packages", { a: installedBannerRef, b: "draft" })) as {
+      manifest: {
+        privilege: { actionsAdded: unknown[]; sourcesAdded: unknown[] };
+        content: { code: boolean };
+      };
+      scenarios: { scenario: string; patch?: { ops: unknown[] } }[];
+    };
+    expect(diff.manifest.privilege.actionsAdded).toEqual([]);
+    expect(diff.manifest.privilege.sourcesAdded).toEqual([]);
+    expect(diff.manifest.content.code).toBe(true);
+    expect(JSON.stringify(diff.scenarios)).toContain("Live status");
+
+    // 4. Hand the patched draft and a placement to the app's proposal hooks.
+    const installProposal = json(await ask("propose_install")) as {
+      proposalId: string;
+      package: { id: string; version: string; hash: string };
+    };
+    expect(installProposal.package.hash).toBe(patched.hash);
+    expect(installProposal.proposalId).toMatch(/^proposal-install-/);
+
+    const placementProposal = json(
+      await ask("propose_placement", {
+        package: installProposal.package,
+        slot: "main",
+        params: { heading: "Operations" },
+      }),
+    ) as { proposalId: string };
+    expect(placementProposal.proposalId).toBe("proposal-placement-main");
+
+    // Transcript proof: no pack_draft call and no call carrying the whole template.
+    expect(transcript.some((entry) => entry.tool === "pack_draft")).toBe(false);
+    expect(transcript.some((entry) => JSON.stringify(entry.arguments).includes("liveframe-template/1"))).toBe(false);
+
+    // Host proof: both proposal hooks received the exact patched draft hash; nothing was installed.
+    const entries = (await Bun.file(proposalLog).text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { kind: string; hash?: string; package?: { hash: string } });
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({ kind: "install", hash: patched.hash });
+    expect(entries[1]).toMatchObject({ kind: "placement", package: { hash: patched.hash } });
+  } finally {
+    await client.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 60000);

@@ -171,9 +171,9 @@
     "subpath": "./authoring",
     "name": "AuthoringOptions",
     "change": "widened",
-    "reason": "Adds optional `urlHosts`, applied to every draft render and the runner (LF-20). Also adds optional `captureAllowHosts`, checked at creation and passed to every capture (LF-20). Adds optional `loadPackage` (LF-57).",
+    "reason": "Adds optional `urlHosts`, applied to every draft render and the runner (LF-20). Also adds optional `captureAllowHosts`, checked at creation and passed to every capture (LF-20). Adds optional `loadPackage`, `proposeInstall` and `proposePlacement` (LF-57).",
     "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
-    "task": "043 T8, 043 T9, 055 T2"
+    "task": "043 T8, 043 T9, 055 T2, 055 T5"
   },
   {
     "subpath": "./runner-kit",
@@ -219,9 +219,9 @@
     "subpath": "./preview",
     "name": "AuthoringConfig",
     "change": "changed",
-    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20). Adds optional `trustDrafts`; behavior: `liveframe mcp` exits 2 at `/runner` when a config has neither `runner` nor `trustDrafts: true`, instead of running drafts in `workerRunner()` (LF-26). Adds optional `urlHosts`, passed to `createAuthoring` so drafts are checked against the deployment's hosts (LF-20). Adds optional `loadPackage` (LF-57).",
+    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20). Adds optional `trustDrafts`; behavior: `liveframe mcp` exits 2 at `/runner` when a config has neither `runner` nor `trustDrafts: true`, instead of running drafts in `workerRunner()` (LF-26). Adds optional `urlHosts`, passed to `createAuthoring` so drafts are checked against the deployment's hosts (LF-20). Adds optional `loadPackage`, `proposeInstall` and `proposePlacement` (LF-57).",
     "hostAction": "Give every `liveframe mcp` config a `runner`, or `trustDrafts: true` for an agent you trust with the server's permissions. List the hosts a preview page must reach with `captureAllowHosts`, and pass the deployment's `urlHosts`.",
-    "task": "043 T9, 043 T10, 043 T11a, 055 T2",
+    "task": "043 T9, 043 T10, 043 T11a, 055 T2, 055 T5",
     "migration": "liveframe mcp needs a runner or trustDrafts",
     "behavior": {
       "file": "src/__tests__/cli-mcp.test.ts",
@@ -2007,9 +2007,9 @@
     "subpath": "./authoring",
     "name": "createAuthoring",
     "change": "widened",
-    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57).",
+    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57). Adds `proposeInstall()` and `proposePlacement(input)` to hand drafts and placement inputs to host proposal hooks (LF-57).",
     "hostAction": "None.",
-    "task": "054 T7, 055 T2, 055 T3, 055 T4"
+    "task": "054 T7, 055 T2, 055 T3, 055 T4, 055 T5"
   },
   {
     "subpath": "./preview",
@@ -2031,9 +2031,9 @@
     "subpath": "./preview",
     "name": "AuthoringHooks",
     "change": "added",
-    "reason": "Defines the optional host loadPackage hook (LF-57).",
+    "reason": "Defines the optional host loadPackage, proposeInstall and proposePlacement hooks (LF-57).",
     "hostAction": "None.",
-    "task": "055 T2"
+    "task": "055 T2, 055 T5"
   },
   {
     "subpath": "./authoring",
@@ -2055,9 +2055,9 @@
     "subpath": "./authoring",
     "name": "AuthoringHooks",
     "change": "added",
-    "reason": "Defines the optional host loadPackage hook (LF-57).",
+    "reason": "Defines the optional host loadPackage, proposeInstall and proposePlacement hooks (LF-57).",
     "hostAction": "None.",
-    "task": "055 T2"
+    "task": "055 T2, 055 T5"
   },
   {
     "subpath": "./preview",

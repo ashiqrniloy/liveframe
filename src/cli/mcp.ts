@@ -580,6 +580,23 @@ const outputSchemas = {
     $defs: treePatchDoc.$defs,
   },
   capture_preview: captureCellsSchema,
+  propose_install: {
+    type: "object",
+    properties: {
+      proposalId: { type: "string", minLength: 1, maxLength: 256 },
+      package: packageRefSchema,
+    },
+    required: ["proposalId", "package"],
+    additionalProperties: false,
+  },
+  propose_placement: {
+    type: "object",
+    properties: {
+      proposalId: { type: "string", minLength: 1, maxLength: 256 },
+    },
+    required: ["proposalId"],
+    additionalProperties: false,
+  },
 } satisfies Record<string, Parameters<Sdk["fromJsonSchema"]>[0]>;
 
 /**
@@ -727,6 +744,39 @@ function registerDraftTools(sdk: Sdk, server: Server, authoring: Authoring): voi
       inputSchema: sdk.fromJsonSchema<RenderInput>(schema(renderSchema)),
     },
     async (input) => mapped(await authoring.renderScenarios(input)),
+  );
+  server.registerTool(
+    "propose_install",
+    {
+      title: "Propose install",
+      outputSchema: sdk.fromJsonSchema(schema(outputSchemas.propose_install)),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      description:
+        "Hand the current packed draft to the app's proposeInstall hook and return its opaque proposalId and package reference. Installs and approves nothing.",
+    },
+    async () => mapped(await authoring.proposeInstall()),
+  );
+  server.registerTool(
+    "propose_placement",
+    {
+      title: "Propose placement",
+      outputSchema: sdk.fromJsonSchema(schema(outputSchemas.propose_placement)),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      description:
+        "Hand a placement proposal ({ package, slot, params }) to the app's proposePlacement hook and return its opaque proposalId. Validates params against the current draft when package matches it. Places and approves nothing.",
+      inputSchema: sdk.fromJsonSchema<Parameters<Authoring["proposePlacement"]>[0]>(
+        schema({
+          type: "object",
+          properties: {
+            package: { description: "Required. Package reference: { id, version, hash }." },
+            slot: { description: "Required. Placement slot name (1–64 characters of A-Z, a-z, 0-9, ., _, -)." },
+            params: { description: 'Required. Placement params: any JSON value. "$defs.json" is the value schema.' },
+          },
+          $defs: { json: (packageDoc.$defs as JsonObject).json },
+        }),
+      ),
+    },
+    async (input) => mapped(await authoring.proposePlacement(input)),
   );
 }
 
@@ -910,6 +960,8 @@ export async function mcp(path: string, load: () => Promise<Sdk> = loadSdk): Pro
     renderScenarios: (input) => queued(() => authoring.renderScenarios(input)),
     setState: (input) => queued(() => authoring.setState(input)),
     capturePreview: (input) => queued(() => authoring.capturePreview(input)),
+    proposeInstall: () => queued(() => authoring.proposeInstall()),
+    proposePlacement: (input) => queued(() => authoring.proposePlacement(input)),
   };
   registerCatalogTools(sdk, server, authoring);
   registerDraftTools(sdk, server, drafts);
