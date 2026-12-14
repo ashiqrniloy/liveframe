@@ -403,24 +403,46 @@ function generatedManifest(
   return checked.ok ? checked : { ok: false, errors: rooted("/manifest", checked.errors) };
 }
 
+function digestOptionsError(module: unknown, index: unknown, kinds: unknown): LiveframeError | undefined {
+  if (index !== undefined && (typeof index !== "boolean" || module !== "digest"))
+    return at("/index", module === "digest" ? "Expected a boolean" : 'Expected index only with module "digest"');
+  if (kinds !== undefined && module !== "digest") return at("/kinds", 'Expected kinds only with module "digest"');
+  return undefined;
+}
+
 function digestModule(
   catalog: Catalog,
   capabilities: Capabilities,
   local: unknown,
   bound: Manifest | undefined,
+  kinds: readonly string[] | undefined,
+  index: boolean | undefined,
 ): Result<{ note: string; types: string }> {
   const checked = local === undefined ? undefined : validateLocal(local);
   if (checked && !checked.ok) return checked;
-  return success({
-    note: bound
-      ? "Save this as bound.digest.md and give it to an agent that writes data-bound surfaces."
-      : "Save this as catalog.digest.md and give it to an agent that writes element JSON.",
-    types: generateDigest(catalog, {
+  if (kinds !== undefined && !Array.isArray(kinds))
+    return { ok: false, errors: [at("/kinds", "Expected an array of kind names")] };
+  try {
+    const types = generateDigest(catalog, {
       capabilities,
       ...(checked ? { local: checked.value } : {}),
       ...(bound ? { manifest: bound, bound: true } : {}),
-    }),
-  });
+      ...(index ? { index: true } : {}),
+      ...(kinds !== undefined ? { kinds } : {}),
+    });
+    const note =
+      kinds !== undefined
+        ? "Per-kind catalog digest for the requested kinds."
+        : index
+          ? 'Save this as catalog.index.md and request per-kind detail with generated_types({ module: "digest", kinds: [...] }).'
+          : bound
+            ? "Save this as bound.digest.md and give it to an agent that writes data-bound surfaces."
+            : "Save this as catalog.digest.md and give it to an agent that writes element JSON.";
+    return success({ note, types });
+  } catch (error) {
+    if (error instanceof LiveframeFailure) return { ok: false, errors: error.errors };
+    throw error;
+  }
 }
 
 function success<T>(value: T): Result<T> {
@@ -779,12 +801,18 @@ export function createAuthoring(options: AuthoringOptions) {
       manifest,
       local,
       bound,
+      kinds,
+      index,
     }: {
       module?: "types" | "implementations" | "elementsSchema" | "templateSchema" | "digest";
       manifest?: unknown;
       local?: unknown;
       bound?: boolean;
+      kinds?: readonly string[];
+      index?: boolean;
     } = {}) {
+      const digestError = digestOptionsError(module, index, kinds);
+      if (digestError) return { ok: false as const, errors: [digestError] };
       const checked = generatedManifest(catalog, capabilities, module, manifest, bound);
       if (!checked.ok) return checked;
       if (module === "templateSchema")
@@ -804,7 +832,7 @@ export function createAuthoring(options: AuthoringOptions) {
           types: generateDefinitions(catalog),
         });
       if (module === "elementsSchema") return elementsSchemaModule(catalog, capabilities, local);
-      if (module === "digest") return digestModule(catalog, capabilities, local, checked.value);
+      if (module === "digest") return digestModule(catalog, capabilities, local, checked.value, kinds, index);
       if (module !== "types")
         return {
           ok: false as const,

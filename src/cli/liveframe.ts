@@ -228,7 +228,7 @@ async function checkPackagesCommand(args: string[]): Promise<number> {
 }
 
 const genUsage =
-  "Usage: liveframe gen <catalog.json> --out <file> [--check] [--implementations | --elements-schema [--local <file>] [--capabilities <file>] | --template-schema [--manifest <file>] [--capabilities <file>] [--structured-subset] [--bound] | --digest [--capabilities <file>] [--local <file>] [--budget <chars>] [--bound --manifest <file>]]";
+  "Usage: liveframe gen <catalog.json> --out <file> [--check] [--implementations | --elements-schema [--local <file>] [--capabilities <file>] | --template-schema [--manifest <file>] [--capabilities <file>] [--structured-subset] [--bound] | --digest [--capabilities <file>] [--local <file>] [--budget <chars>] [--bound --manifest <file>] [--index | --kinds <a,b,...>]]";
 
 const genBooleans = [
   "--check",
@@ -238,8 +238,9 @@ const genBooleans = [
   "--structured-subset",
   "--digest",
   "--bound",
+  "--index",
 ];
-const genValued = ["--out", "--manifest", "--capabilities", "--local", "--budget"];
+const genValued = ["--out", "--manifest", "--capabilities", "--local", "--budget", "--kinds"];
 
 /** The boolean flags given and the valued flags' values, each at most once. */
 function readGenFlags(flags: string[]) {
@@ -276,6 +277,11 @@ function genFlags(flags: string[]) {
   const budgetText = values.get("--budget");
   const budget = budgetText === undefined ? undefined : Number(budgetText);
   if (budget !== undefined && (!digest || !Number.isSafeInteger(budget) || budget < 0)) throw new Error(genUsage);
+  const index = given.has("--index");
+  const kindsText = values.get("--kinds");
+  if ((index || kindsText !== undefined) && !digest) throw new Error(genUsage);
+  if (index && kindsText !== undefined) throw new Error(genUsage);
+  const kinds = kindsText === undefined ? undefined : kindsText.split(",").map((entry) => entry.trim());
   return {
     out: values.get("--out"),
     check: given.has("--check"),
@@ -285,6 +291,8 @@ function genFlags(flags: string[]) {
     digest,
     bound,
     budget,
+    index,
+    kinds,
     subset,
     manifest,
     capabilities,
@@ -341,6 +349,8 @@ async function digest(
     bound: boolean;
     local: string | undefined;
     budget: number | undefined;
+    index: boolean;
+    kinds: readonly string[] | undefined;
   },
 ): Promise<GenOutput> {
   const inputs = await genInputs(catalog, flags);
@@ -353,6 +363,8 @@ async function digest(
       ...(flags.bound ? { bound: true } : {}),
       ...(local ? { local: local.value } : {}),
       ...(flags.budget === undefined ? {} : { budget: flags.budget }),
+      ...(flags.index ? { index: true } : {}),
+      ...(flags.kinds === undefined ? {} : { kinds: flags.kinds }),
     });
     return { ok: true, text };
   } catch (error) {

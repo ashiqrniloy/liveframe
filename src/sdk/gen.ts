@@ -1,13 +1,14 @@
-import { LiveframeFailure } from "../errors.ts";
+import { type LiveframeError, LiveframeFailure } from "../errors.ts";
 import { type Capabilities, keptResources, type ObjectSchema } from "../formats/capabilities.ts";
 import type { Catalog } from "../formats/catalog.ts";
 import { MAX_DRAG_VALUE, MAX_DROP_ACCEPTS, MAX_TREE_DRAGS } from "../formats/drag.ts";
+import { carriesSchema } from "../formats/events.ts";
 import type { styleProps } from "../formats/fixed.ts";
 import { CHORD_PATTERN, MAX_NODE_SHORTCUTS, MAX_SHORTCUT_LABEL } from "../formats/keys.ts";
 import type { Manifest } from "../formats/manifest.ts";
 import type { WidgetPackage } from "../formats/package.ts";
 import { LOCAL_OPS, MAX_NAVIGATE_TO } from "../formats/tree.ts";
-import { handleForms, type LanguageSchema } from "../schema.ts";
+import { handleForms, type LanguageSchema, type ResourceKind } from "../schema.ts";
 import { languageJsonSchema } from "../schema-json.ts";
 import { EXPR_LIMITS } from "../template/expr/types.ts";
 import { type UrlRule, urlExpected, urlPattern } from "../url.ts";
@@ -1345,6 +1346,10 @@ export type DigestOptions = {
   readonly manifest?: Manifest;
   /** Describe the data-bound surface form `renderBound` reads (spec §7.2): its `data` paths and expressions. */
   readonly bound?: boolean;
+  /** Emit only the named kinds using the exact same per-kind text as the whole digest. */
+  readonly kinds?: readonly string[];
+  /** Emit a short index: writing rules, style/capabilities summary, and one line per kind with no prop detail. */
+  readonly index?: boolean;
 };
 
 function sortedEntries<T>(record: Readonly<Record<string, T>>): [string, T][] {
@@ -1734,6 +1739,53 @@ function digestKind(d: Catalog["definitions"][number]): string[] {
   ];
 }
 
+function digestKindIndex(d: Catalog["definitions"][number]): string {
+  const children =
+    typeof d.children === "string" ? d.children : d.children.map((c) => `${c.kind} ${c.min}..${c.max}`).join(", ");
+  const meta = [
+    `children: ${children}`,
+    ...(d.parents ? [`parents: ${d.parents.join(", ")}`] : []),
+    ...(d.deprecated ? ["deprecated"] : []),
+  ];
+  return `- \`${d.kind}\` — ${d.description} (${meta.join("; ")})`;
+}
+
+function referencedResourceKinds(definitions: Catalog["definitions"]): ReadonlySet<ResourceKind> {
+  const referenced = new Set<ResourceKind>();
+  for (const d of definitions) {
+    for (const { form } of handleForms(d.props)) referenced.add(form.resource);
+    for (const event of Object.values(d.events)) {
+      const schema = carriesSchema(event.carries);
+      if (!schema) continue;
+      for (const { form } of handleForms(schema)) referenced.add(form.resource);
+    }
+  }
+  return referenced;
+}
+
+function digestResources(capabilities: Capabilities, onlyKinds?: ReadonlySet<ResourceKind>): string[] {
+  // A resource is listed only when a kept source or action names it, so a filtered copy lists what one manifest reaches.
+  const resources = sortedEntries(Object.fromEntries(keptResources(capabilities)))
+    .filter(([, r]) => !onlyKinds || onlyKinds.has(r.resource))
+    .map(([name, r]) => {
+      const shape =
+        r.resource === "collection"
+          ? `collection of ${digestType(r.row)}, at most ${r.maxPage} rows a page`
+          : `file, accept ${r.accept.join(", ")}, at most ${r.maxBytes} bytes`;
+      return `- ${name}: ${shape}${r.description ? `: ${r.description}` : ""}`;
+    });
+  return resources.length
+    ? [
+        "## Resources",
+        "",
+        "A handle names one of these. Pass it to a prop that takes one; its rows or bytes never enter the tree.",
+        "",
+        ...resources,
+        "",
+      ]
+    : [];
+}
+
 function digestCapabilities(capabilities: Capabilities): string[] {
   const actions = sortedEntries(capabilities.actions).map(([name, a]) => {
     const result = a.result ? ` → ${digestType(a.result)}` : "";
@@ -1742,28 +1794,35 @@ function digestCapabilities(capabilities: Capabilities): string[] {
   const sources = sortedEntries(capabilities.sources).map(
     ([name, s]) => `- ${name}(${digestProps(s.params).join("; ")}) → ${digestType(s.result)}: ${s.description}`,
   );
-  // A resource is listed only when a kept source or action names it, so a filtered copy lists what one manifest reaches.
-  const resources = sortedEntries(Object.fromEntries(keptResources(capabilities))).map(([name, r]) => {
-    const shape =
-      r.resource === "collection"
-        ? `collection of ${digestType(r.row)}, at most ${r.maxPage} rows a page`
-        : `file, accept ${r.accept.join(", ")}, at most ${r.maxBytes} bytes`;
-    return `- ${name}: ${shape}${r.description ? `: ${r.description}` : ""}`;
-  });
   return [
     ...(actions.length ? ["## Actions", "", ...actions, ""] : []),
     ...(sources.length ? ["## Sources", "", ...sources, ""] : []),
-    ...(resources.length
-      ? [
-          "## Resources",
-          "",
-          "A handle names one of these. Pass it to a prop that takes one; its rows or bytes never enter the tree.",
-          "",
-          ...resources,
-          "",
-        ]
-      : []),
+    ...digestResources(capabilities),
   ];
+}
+
+function selectDigestKinds(catalog: Catalog, requested: readonly string[]): Catalog["definitions"] {
+  if (!Array.isArray(requested) || requested.length === 0)
+    throw new LiveframeFailure([
+      { kind: "invalid-document", pointer: "/kinds", message: "Expected at least one kind" },
+    ]);
+  const known = catalog.definitions.map((d) => d.kind);
+  const allowed = new Set(known);
+  const expected = known.join(", ");
+  const errors: LiveframeError[] = [];
+  for (let i = 0; i < requested.length; i++) {
+    const kind = requested[i];
+    if (typeof kind !== "string" || !allowed.has(kind))
+      errors.push({
+        kind: "unknown-component",
+        pointer: `/kinds/${i}`,
+        message: `Unknown kind "${String(kind)}"`,
+        expected,
+      });
+  }
+  if (errors.length) throw new LiveframeFailure(errors);
+  const wanted = new Set(requested);
+  return catalog.definitions.filter((d) => wanted.has(d.kind));
 }
 
 /** The declared icon names, or over budget their count and the first `shown` of them (spec §6.5). */
@@ -1782,39 +1841,65 @@ const digestIconsShort = 16;
 /**
  * A deterministic Markdown description of a catalog for an agent that writes element JSON without MCP
  * (spec §7.2): kinds, props with bounds, variants, events and their carries, child rules, style values,
- * and, when given, expressions over `local` and the declared actions and sources. Over `budget` characters
- * it throws `LiveframeFailure` (`limit-exceeded` at `/digest`) and never truncates, except that a declared icon set
+ * and, when given, expressions over `local` and the declared actions and sources. With `index: true` it emits
+ * a short one-line-per-kind index with writing rules; with `kinds` it emits full detail for only those kinds
+ * (and any resources they reference when `capabilities` is passed). Over `budget` characters it throws
+ * `LiveframeFailure` (`limit-exceeded` at `/digest`) and never truncates, except that a declared icon set
  * shrinks to its count and first names before the budget fails.
  */
 export function generateDigest(catalog: Catalog, options: DigestOptions = {}): string {
-  const { capabilities, local, budget, manifest, bound } = options;
+  const { capabilities, local, budget, manifest, bound, kinds: requestedKinds, index } = options;
+  if (index && requestedKinds !== undefined)
+    throw new LiveframeFailure([
+      { kind: "invalid-document", pointer: "/index", message: "Cannot combine index and kinds" },
+    ]);
   if (bound && !manifest) throw new TypeError("Expected the ephemeral manifest with bound");
-  const kinds = ephemeralKinds(catalog);
-  const build = (icons: number) =>
-    [
-      `# ${kinds.catalogId}`,
-      "",
-      "Generated by `liveframe gen --digest`. Do not edit.",
-      "",
-      kinds.description,
-      "",
-      "Element JSON describes one surface as a tree of this catalog's kinds. The host validates every document before",
-      "drawing it, so anything this file does not describe is rejected.",
-      "",
-      ...digestWriting(kinds, local, capabilities?.navigation),
-      ...(local ? digestExpressions(local) : []),
-      ...(bound && manifest ? digestBound(manifest, capabilities) : []),
-      ...digestStyle(kinds),
-      ...digestIcons(kinds.vocabulary.icons, icons),
-      "## Kinds",
-      "",
-      ...kinds.definitions.flatMap(digestKind),
-      ...(capabilities ? digestCapabilities(capabilities) : []),
-    ]
-      .join("\n")
-      .replace(/\n+$/, "\n");
+  const scoped = ephemeralKinds(catalog);
+  const selected = requestedKinds !== undefined ? selectDigestKinds(scoped, requestedKinds) : undefined;
+  const build = (icons: number) => {
+    const lines = selected
+      ? [
+          `# ${scoped.catalogId}`,
+          "",
+          "Generated by `liveframe gen --digest`. Do not edit.",
+          "",
+          "## Kinds",
+          "",
+          ...selected.flatMap(digestKind),
+          ...(capabilities ? digestResources(capabilities, referencedResourceKinds(selected)) : []),
+        ]
+      : [
+          `# ${scoped.catalogId}`,
+          "",
+          "Generated by `liveframe gen --digest`. Do not edit.",
+          "",
+          scoped.description,
+          "",
+          "Element JSON describes one surface as a tree of this catalog's kinds. The host validates every document before",
+          "drawing it, so anything this file does not describe is rejected.",
+          "",
+          ...digestWriting(scoped, local, capabilities?.navigation),
+          ...(local ? digestExpressions(local) : []),
+          ...(bound && manifest ? digestBound(manifest, capabilities) : []),
+          ...digestStyle(scoped),
+          ...digestIcons(scoped.vocabulary.icons, icons),
+          "## Kinds",
+          "",
+          ...(index
+            ? [
+                'Request full prop, event and style detail for specific kinds with `liveframe gen --digest --kinds <a,b>` or MCP `generated_types({ module: "digest", kinds: [...] })`.',
+                "",
+                ...scoped.definitions.map(digestKindIndex),
+                "",
+              ]
+            : scoped.definitions.flatMap(digestKind)),
+          ...(capabilities ? digestCapabilities(capabilities) : []),
+        ];
+    return lines.join("\n").replace(/\n+$/, "\n");
+  };
   let text = build(Number.POSITIVE_INFINITY);
-  if (budget !== undefined && text.length > budget && kinds.vocabulary.icons) text = build(digestIconsShort);
+  if (budget !== undefined && text.length > budget && !selected && scoped.vocabulary.icons)
+    text = build(digestIconsShort);
   if (budget !== undefined && text.length > budget)
     throw new LiveframeFailure([
       {

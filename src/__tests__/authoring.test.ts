@@ -357,6 +357,46 @@ test("generated_types_returns_the_bound_form", async () => {
   }
 });
 
+test("generated_types_digest_supports_index_and_kinds", async () => {
+  const a = createAuthoring(options());
+  try {
+    const index = value(await a.generatedTypes({ module: "digest", index: true }));
+    expect(index.note).toContain("catalog.index.md");
+    expect(index.types).toBe(
+      generateDigest(packageOptions.catalog, { capabilities: packageOptions.capabilities, index: true }),
+    );
+    const slice = value(await a.generatedTypes({ module: "digest", kinds: ["button", "textField"] }));
+    expect(slice.types).toBe(
+      generateDigest(packageOptions.catalog, {
+        capabilities: packageOptions.capabilities,
+        kinds: ["button", "textField"],
+      }),
+    );
+    expect(await a.generatedTypes({ module: "digest", index: true, kinds: ["button"] })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer: "/index" }],
+    });
+    expect(await a.generatedTypes({ module: "digest", kinds: [] })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer: "/kinds" }],
+    });
+    expect(await a.generatedTypes({ module: "digest", kinds: ["button", "nope"] })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "unknown-component", pointer: "/kinds/1" }],
+    });
+    expect(await a.generatedTypes({ module: "types", index: true })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer: "/index" }],
+    });
+    expect(await a.generatedTypes({ module: "elementsSchema", kinds: ["button"] })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer: "/kinds" }],
+    });
+  } finally {
+    await a.close();
+  }
+});
+
 test("elements_schema_offers_navigate_under_the_servers_rule", async () => {
   // The digest names `navigate` under the server's rule, so the elements schema an agent validates against must too.
   const navigation = { schemes: [], relative: true } as const;

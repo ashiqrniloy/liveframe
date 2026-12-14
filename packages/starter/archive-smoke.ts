@@ -33,11 +33,16 @@ import { Stack as StackV2 } from "@arnilo/liveframe-starter/v2/ui";
 if (catalogDocument.catalogId !== catalog.catalogId) throw new Error("catalog.json does not match the catalog");
 const digest = await Bun.file(new URL(import.meta.resolve("@arnilo/liveframe-starter/catalog.digest.md"))).text();
 if (!digest.startsWith(`# ${catalog.catalogId}\n`)) throw new Error("catalog.digest.md does not match the catalog");
+const index = await Bun.file(new URL(import.meta.resolve("@arnilo/liveframe-starter/catalog.index.md"))).text();
+if (!index.startsWith(`# ${catalog.catalogId}\n`)) throw new Error("catalog.index.md does not match the catalog");
 if (Button.kind !== "button" || typeof Stack !== "function") throw new Error("Generated modules did not load");
 if (catalogV2Document.catalogId !== catalogV2.catalogId) throw new Error("catalog.v2.json does not match the catalog");
 const digestV2 = await Bun.file(new URL(import.meta.resolve("@arnilo/liveframe-starter/catalog.v2.digest.md"))).text();
 if (!digestV2.startsWith(`# ${catalogV2.catalogId}\n`))
   throw new Error("catalog.v2.digest.md does not match the catalog");
+const indexV2 = await Bun.file(new URL(import.meta.resolve("@arnilo/liveframe-starter/catalog.v2.index.md"))).text();
+if (!indexV2.startsWith(`# ${catalogV2.catalogId}\n`))
+  throw new Error("catalog.v2.index.md does not match the catalog");
 if (ImageV2.kind !== "image" || typeof StackV2 !== "function") throw new Error("Generated v2 modules did not load");
 if (implementationsV2.length !== catalogV2.definitions.length) throw new Error("Incomplete starter.ui@2");
 if (themes.length !== 3 || implementations.length !== catalog.definitions.length) throw new Error("Incomplete starter");

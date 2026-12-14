@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   generateDefinitions as generateDefinitionsFromSubpath,
+  generateDigest as generateDigestFromSubpath,
   generate as generateFromSubpath,
 } from "@arnilo/liveframe/sdk/gen";
 import { validateCatalog } from "../formats/catalog.ts";
@@ -98,6 +99,14 @@ test("sdk_gen_subpath_matches_cli_output", async () => {
         : generateFromSubpath(catalog.value);
       expect(emitted).toBe(await Bun.file(out).text());
     }
+    const indexOut = join(dir, "catalog.index.md");
+    expect((await run(["gen", input, "--digest", "--index", "--out", indexOut])).code).toBe(0);
+    expect(generateDigestFromSubpath(catalog.value, { index: true })).toBe(await Bun.file(indexOut).text());
+    const kindsOut = join(dir, "catalog.kinds.md");
+    expect((await run(["gen", input, "--digest", "--kinds", "button,textField", "--out", kindsOut])).code).toBe(0);
+    expect(generateDigestFromSubpath(catalog.value, { kinds: ["button", "textField"] })).toBe(
+      await Bun.file(kindsOut).text(),
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

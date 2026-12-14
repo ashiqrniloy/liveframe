@@ -343,6 +343,25 @@ cutting the text. Nothing an agent writes from it is trusted: `renderElements` s
 validates the document. `@arnilo/liveframe-starter/catalog.digest.md` is the
 starter's, without capabilities or `local`.
 
+When a product catalog outgrows one prompt, start the agent with a short index
+(one line per kind, no per-kind prop detail) and hand it full detail for only the
+kinds it picks:
+
+```sh
+bunx liveframe gen catalog.json --digest --index --budget 12000 --out catalog.index.md
+bunx liveframe gen catalog.json --digest --kinds table,tableRow,tableCell --budget 4000 --out table.digest.md
+```
+
+`generateDigest(catalog, { index: true })` and
+`generateDigest(catalog, { kinds: ["table", "tableRow", "tableCell"], capabilities })`
+return the same text; MCP `generated_types({ module: "digest", index: true })` and
+`generated_types({ module: "digest", kinds: [...] })` expose the same modes. A
+by-kind digest reuses the whole digest's exact per-kind sections (including
+`viewState` and referenced resources when `capabilities` is passed); an unknown kind
+fails with `unknown-component` at `/kinds/<index>`, and `index` and `kinds` cannot be
+combined. `@arnilo/liveframe-starter/catalog.index.md` and
+`@arnilo/liveframe-starter/catalog.v2.index.md` ship the starter's indexes.
+
 A *template widget* (data-bound, installable, no sandbox) has its own
 per-catalog schema, `liveframe gen catalog.json --template-schema`; see
 [template widgets](templates.md#a-json-schema-for-the-model).

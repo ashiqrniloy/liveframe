@@ -543,6 +543,33 @@ test("mcp_generated_types_returns_the_digest", async () => {
     expect((withLocal.json() as { types: string }).types).toContain("- local.q: string≤80");
     const refused = await call(client, "generated_types", { module: "digest", local: { type: "string" } });
     expect(refused.isError).toBe(true);
+    const index = await call(client, "generated_types", { module: "digest", index: true });
+    expect(index.isError).toBe(false);
+    expect(index.json()).toEqual({
+      note: expect.stringContaining("catalog.index.md"),
+      types: await Bun.file(`${fixtures}/widgets/catalog.index.md`).text(),
+    });
+    const slice = await call(client, "generated_types", {
+      module: "digest",
+      kinds: ["button", "textField", "select"],
+    });
+    expect(slice.isError).toBe(false);
+    expect(slice.json()).toEqual({
+      note: expect.any(String),
+      types: await Bun.file(`${fixtures}/widgets/catalog.kinds.md`).text(),
+    });
+    const both = await call(client, "generated_types", { module: "digest", index: true, kinds: ["button"] });
+    expect(both.isError).toBe(true);
+    expect(both.json()).toEqual([expect.objectContaining({ kind: "invalid-document", pointer: "/index" })]);
+    const emptyKinds = await call(client, "generated_types", { module: "digest", kinds: [] });
+    expect(emptyKinds.isError).toBe(true);
+    expect(emptyKinds.json()).toEqual([expect.objectContaining({ kind: "invalid-document", pointer: "/kinds" })]);
+    const unknownKind = await call(client, "generated_types", { module: "digest", kinds: ["button", "nope"] });
+    expect(unknownKind.isError).toBe(true);
+    expect(unknownKind.json()).toEqual([expect.objectContaining({ kind: "unknown-component", pointer: "/kinds/1" })]);
+    const wrongModule = await call(client, "generated_types", { module: "types", index: true });
+    expect(wrongModule.isError).toBe(true);
+    expect(wrongModule.json()).toEqual([expect.objectContaining({ kind: "invalid-document", pointer: "/index" })]);
   });
 }, 30000);
 

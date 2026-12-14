@@ -170,7 +170,7 @@ function registerCatalogTools(sdk: Sdk, server: Server, authoring: Authoring): v
       outputSchema: sdk.fromJsonSchema(outputSchemas.generated_types),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "A generated catalog module, byte-identical to `liveframe gen` output: types (default), implementations, elementsSchema, templateSchema (a JSON Schema for template drafts, from this server's capabilities; pass `manifest` to enumerate the widget's own paths, state keys and actions) or digest (a Markdown description of the catalog and this server's capabilities for an agent that writes element JSON). With elementsSchema or digest, pass `local` to describe `when`, `bind` and local intents. With templateSchema or digest, pass `bound: true` and the ephemeral `manifest` for the data-bound surface form renderBound reads (its `data` paths, never a value). The result's note names the file to save.",
+        "A generated catalog module, byte-identical to `liveframe gen` output: types (default), implementations, elementsSchema, templateSchema (a JSON Schema for template drafts, from this server's capabilities; pass `manifest` to enumerate the widget's own paths, state keys and actions) or digest (a Markdown description of the catalog and this server's capabilities for an agent that writes element JSON; pass `index: true` for a one-line-per-kind index or `kinds` for full detail on named kinds). With elementsSchema or digest, pass `local` to describe `when`, `bind` and local intents. With templateSchema or digest, pass `bound: true` and the ephemeral `manifest` for the data-bound surface form renderBound reads (its `data` paths, never a value). The result's note names the file to save.",
       inputSchema: sdk.fromJsonSchema<Parameters<Authoring["generatedTypes"]>[0]>({
         type: "object",
         properties: {
@@ -190,6 +190,17 @@ function registerCatalogTools(sdk: Sdk, server: Server, authoring: Authoring): v
           local: {
             description:
               'Optional, with module "elementsSchema" or "digest" only: the `local` object schema the host passes to ephemeralManifest. The output then describes `when`, `bind`, the tree expression grammar and the local intents for those keys.',
+          },
+          index: {
+            type: "boolean",
+            description:
+              'Optional, with module "digest" only: emit a short one-line-per-kind index with writing rules and no per-kind prop detail. Cannot be combined with `kinds`.',
+          },
+          kinds: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              'Optional, with module "digest" only: emit full per-kind detail only for the named kinds (and any resources they reference). Cannot be combined with `index`.',
           },
         },
       }),

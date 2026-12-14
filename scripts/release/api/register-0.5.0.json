@@ -1999,17 +1999,17 @@
     "subpath": "./sdk/gen",
     "name": "DigestOptions",
     "change": "widened",
-    "reason": "Adds optional `manifest` and `bound`: with both, the digest adds a \"Bound data\" section with the directives, each `data` path with its schema, the `state` paths and the template expression grammar; `bound` without a manifest throws `TypeError` (LF-54).",
+    "reason": "Adds optional `manifest` and `bound`: with both, the digest adds a \"Bound data\" section with the directives, each `data` path with its schema, the `state` paths and the template expression grammar; `bound` without a manifest throws `TypeError` (LF-54). Adds optional `index` (short one-line-per-kind index) and `kinds` (per-kind slice reusing `digestKind`, plus referenced `## Resources` when `capabilities` is passed); combining them or passing an empty list throws `invalid-document`, and an unknown kind throws `unknown-component` at `/kinds/<index>` (LF-59).",
     "hostAction": "None.",
-    "task": "054 T7"
+    "task": "054 T7, 055 T6"
   },
   {
     "subpath": "./authoring",
     "name": "createAuthoring",
     "change": "widened",
-    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57). Adds `proposeInstall()` and `proposePlacement(input)` to hand drafts and placement inputs to host proposal hooks (LF-57).",
+    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). `generatedTypes` also takes optional `index` and `kinds` with `module: \"digest\"`, returning the short index or per-kind digest slice (LF-59). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57). Adds `proposeInstall()` and `proposePlacement(input)` to hand drafts and placement inputs to host proposal hooks (LF-57).",
     "hostAction": "None.",
-    "task": "054 T7, 055 T2, 055 T3, 055 T4, 055 T5"
+    "task": "054 T7, 055 T2, 055 T3, 055 T4, 055 T5, 055 T6"
   },
   {
     "subpath": "./preview",
