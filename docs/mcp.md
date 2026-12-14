@@ -5,9 +5,10 @@ over stdio. Point a coding agent at it and the agent can read your catalog, writ
 a draft widget, render it, and look at screenshots — all without shell access to
 your repo, your database or your preview page.
 
-**It is authoring only.** The server holds one preview session, so it can pack and
-render drafts, but no tool installs, places or approves a widget, resolves real
-data or runs an action (law 4). Draft code runs only inside your runner, on your
+**It is authoring only.** The server holds one preview session. It can pack and
+render drafts and open installed packages through your optional `loadPackage` hook.
+Your app controls access. No tool installs, places or approves a widget or runs
+an action (law 4). Draft code runs only inside your runner, on your
 backend; the browser receives validated trees (law 1). The normative contract for
 `liveframe mcp` is spec §13; sessions and pages are described in
 [the preview guide](preview.md).
@@ -36,7 +37,7 @@ try {
 }
 ```
 
-All nine methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `packDraft`, `renderScenarios`, `setState` and `capturePreview`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
+All ten methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `open`, `packDraft`, `renderScenarios`, `setState` and `capturePreview`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
 
 Authoring and the MCP tools request exception diagnostics for widget renders. Check
 `LiveframeError.debug` for up to 1,000 characters of untrusted exception text. It can
@@ -46,7 +47,7 @@ Both `createAuthoring()` and `AuthoringConfig` accept `limits?: RenderLimits`, f
 
 Both also accept `libraries: readonly WidgetPackage[]`, the shared library packages the host supplies to drafts that import `liveframe:lib/<id>@<version>` ([Libraries](#libraries)); `listLibraries()` returns what was supplied, and `packDraft` refuses a `libraries` field.
 
-The runner is required and remains owned by your host. This subpath loads neither the MCP SDK nor Playwright. Capture needs both your `preview(binding)` factory and an injected `CaptureBackend`; missing configuration returns `not-found`. The factory starts lazily on the first capture, is reused after success and retried after failure. `close()` waits for queued draft operations and closes the bound page. The four draft methods share one queue; catalog reads stay concurrent. `exposeMeta` defaults to `false`, as in the CLI config.
+The runner is required and remains owned by your host. This subpath loads neither the MCP SDK nor Playwright. Capture needs both your `preview(binding)` factory and an injected `CaptureBackend`; missing configuration returns `not-found`. The factory starts lazily on the first capture, is reused after success and retried after failure. `close()` waits for queued draft operations and closes the bound page. The five draft methods share one queue; catalog reads stay concurrent. `exposeMeta` defaults to `false`, as in the CLI config.
 
 `renderScenarios({ outcomes: true })` checks all five outcomes (six when the source declares `pending`) of each scenario with one `sourceOutcome` source. Add `scenario` to select a single seed, and optionally `state` or `context` to override its render inputs. Scenarios with no outcome source are checked once; two outcome sources in one scenario return `invalid-document` at `/scenarios/<index>`, so split the seeds. Invalid expansion returns errors before any scenario renders. Expanded renders use the injected runner without changing the page's current selection, state, intents or packed package. With `outcomes: true` the result is always scenario statuses.
 
@@ -216,7 +217,7 @@ export default {
 
 ## The tools
 
-`tools/list` holds exactly nine tools. Each returns JSON in one text block
+`tools/list` holds exactly ten tools. Each returns JSON in one text block
 (images excepted), and `isError: true` for a rejected call.
 
 Every tool advertises a self-contained `outputSchema`. Successful results add
@@ -235,6 +236,7 @@ and omit `structuredContent`.
 | `list_capabilities` | — | Each source's params and result schema, each action's args schema, and the declared `resources` (capability `meta` only with `exposeMeta`) |
 | `list_libraries` | — | Each library the host supplied: `{ id, version, hash, exports, specifier, description? }`; empty when the host supplied none |
 | `generated_types` | `{ module?, manifest?, local?, bound? }` | `{ note, types }`: byte-identical `liveframe gen` output for `"types"` (default), `"implementations"` (`--implementations`), `"elementsSchema"` (`--elements-schema`; `local`, the object schema the host passes to `ephemeralManifest`, gives `--local` and adds `when`, `bind` and the local intents) `"templateSchema"` (`--template-schema`; `manifest` adds the draft's own paths, state keys and actions) or `"digest"` (`--digest`, from the server's catalog and capabilities; `local` adds the expression grammar over those keys), a Markdown description to hand an agent that writes element JSON. With `"templateSchema"` or `"digest"`, `bound: true` and the ephemeral `manifest` give the data-bound surface form (`--bound`): one node over the manifest's `data` paths, never a value |
+| `open_package` | `{ id, version, hash }` | The verified reference, manifest, scenarios and either the template or code source availability |
 | `pack_draft` | `{ files, entry, manifest, scenarios }`, `{ template, manifest, scenarios }` or `{ dir, entry? }` | `{ hash, id, version, description?, scenarios }` (plus `meta` with `exposeMeta`) |
 | `render_scenarios` | `{ scenario?, state?, context?, outcomes? }` | One scenario's tree (at most 256 KiB), or scenario statuses and each distinct error once; `outcomes: true` expands source outcomes and always returns statuses |
 | `set_state` | `{ origin: { nodeId, event }, value? }` | Applies an offered state event and returns its new tree (at most 256 KiB); refuses actions |
@@ -242,7 +244,8 @@ and omit `structuredContent`.
 
 The structured values follow the Result column: `list_primitives` is a definition
 array, `list_libraries` is an array of library summaries, `list_vocabulary` is `{ catalogId, vocabulary }`, `list_capabilities` is the
-capabilities document, `generated_types` is `{ note, types }`, and `pack_draft`
+capabilities document, `generated_types` is `{ note, types }`,
+`open_package` is the opened draft without linked code, and `pack_draft`
 is the draft summary. `render_scenarios` is a UI tree or a scenario-status array;
 `set_state` is a UI tree. Capture's structured value is only the cell-metadata
 array (`scenario`, `width`, `theme`, `designSystem`, `errors`, and `layout` when requested); accessibility text
@@ -258,6 +261,7 @@ Each tool advertises a display title and four behavior hints:
 | `list_capabilities` | List capabilities | true | false | true | false |
 | `list_libraries` | List libraries | true | false | true | false |
 | `generated_types` | Generate catalog module | true | false | true | false |
+| `open_package` | Open package | true | false | true | false |
 | `pack_draft` | Pack draft | false | false | true | false |
 | `render_scenarios` | Render scenarios | false | false | true | false |
 | `capture_preview` | Capture preview | true | false | true | false |
@@ -296,6 +300,20 @@ The operation shares the draft queue and returns one tree capped at 256 KiB.
 For page snapshots, call `session.render({ scenario, preserveState: true })`
 so the same scenario retains changed state/context through reload and capture.
 Explicit overrides win; choosing a different scenario starts from its initial state.
+
+To open an installed package, supply `async loadPackage(ref)` in the MCP config or
+`createAuthoring` options. Check the agent's access before returning
+`{ package, files?, entry? }`. Return `undefined` for a missing package. Without this hook,
+`open_package` and `authoring.open(ref)` return `not-offered`.
+Use the manifest id and semantic version (up to 64 characters each) and the exact
+`sha256-` hash. A successful open replaces the session draft and clears its render
+and intent log. It writes nothing to the host. A failed open leaves the draft intact.
+
+For `kind: "template"`, edit the returned `template`. For `kind: "code"`, the result
+includes `files` and `entry` only when repacking reproduces the hash. Otherwise
+`sourcesAvailable` is false and you can still render the package. Only supply
+files the agent may read. The hash covers linked output, so it cannot authenticate
+comments or unused files. Manifest `meta` stays hidden unless `exposeMeta: true`.
 
 For inline drafts, `pack_draft` and `authoring.packDraft()` accept up to 64 source
 files and 1 MiB (1,048,576 bytes) of UTF-8 source text in total. The manifest,
@@ -447,7 +465,7 @@ Its failures are typed too, so an agent can tell a typo from a limit:
 |---|---|
 | `unknown-name` | An axis value the page does not declare, or a `media` value outside its set (at `/media/<axis>`); the message lists what it does |
 | `limit-exceeded` | More than `maxCaptureCells` cells; refused before any screenshot, naming the bound, config field and every axis you can narrow. A `layout` record over 262144 bytes also fails here, at `/layout`, naming the cell |
-| `not-found` | Capturing before `pack_draft`, no `preview()` in the config, an unreachable page or one that never became ready, Playwright or Chromium missing (with the install command; these messages are fixed and carry no Playwright text, host path or URL), or a media request on a backend without `emulate` (at `/media`) |
+| `not-found` | Capturing before opening or packing a draft, no `preview()` in the config, an unreachable page or one that never became ready, Playwright or Chromium missing (with the install command; these messages are fixed and carry no Playwright text, host path or URL), or a media request on a backend without `emulate` (at `/media`) |
 | `render-failed` | Any other backend failure, such as a file-system failure while writing cells. The message is the fixed `The capture backend failed` and carries none of the backend's text |
 
 Laws 1 and 4 hold on this path too: the page gets trees, never draft code, and

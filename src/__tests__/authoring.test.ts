@@ -11,6 +11,7 @@ import {
   validateCapabilities,
 } from "@arnilo/liveframe";
 import { createAuthoring } from "@arnilo/liveframe/authoring";
+import { pack } from "@arnilo/liveframe/pack";
 import type { PreviewBinding } from "@arnilo/liveframe/preview";
 import { inProcessRunner } from "@arnilo/liveframe/preview";
 import { ephemeralManifest } from "@arnilo/liveframe/sdk";
@@ -27,6 +28,7 @@ import * as sucrase from "sucrase";
 import * as manifests from "../formats/manifest.ts";
 import { validateManifestShape } from "../formats/manifest.ts";
 import { fakeCapture } from "./fixtures/capture-backend.ts";
+import { agentHomeTemplate } from "./fixtures/templates/agent-home.ts";
 import { drafts, packageOptions, value } from "./fixtures/widgets/drafts.ts";
 
 const draft = { ...drafts[0]!, manifest: value(validateManifestShape(drafts[0]!.manifest)) };
@@ -901,4 +903,107 @@ test("custom_runner_cyclic_tree_is_rejected_not_counted", async () => {
   } finally {
     await a.close();
   }
+});
+
+const installed = value(
+  pack(
+    {
+      template: agentHomeTemplate,
+      manifest: { ...draft.manifest, meta: { private: true } },
+      scenarios: draft.scenarios,
+    },
+    packageOptions,
+  ),
+);
+const ref = { id: installed.manifest.id, version: installed.manifest.version, hash: installed.hash };
+
+test("open_returns_the_template_of_an_installed_package", async () => {
+  const loadPackage = async () => ({ package: installed });
+  const a = createAuthoring({ ...options(), loadPackage });
+  const opened = value(await a.open(ref));
+  expect(opened).toMatchObject({
+    ...ref,
+    kind: "template",
+    template: installed.template,
+    scenarios: installed.scenarios,
+  });
+  expect(opened.manifest).not.toHaveProperty("meta");
+  expect(value(await createAuthoring({ ...options(), loadPackage, exposeMeta: true }).open(ref)).manifest).toEqual(
+    installed.manifest,
+  );
+  value(await a.renderScenarios({ scenario: installed.scenarios[0]!.name }));
+});
+
+test("open_refuses_a_package_whose_hash_differs_from_the_reference", async () => {
+  const runner = inProcessRunner();
+  const spy = spyOn(runner, "render");
+  const other = value(pack(draft, packageOptions));
+  const a = createAuthoring({ ...packageOptions, runner, loadPackage: async () => ({ package: other }) });
+  value(
+    await a.packDraft({ template: agentHomeTemplate, manifest: installed.manifest, scenarios: installed.scenarios }),
+  );
+  for (const [change, pointer, kind] of [
+    [{}, "/hash", "hash-mismatch"],
+    [{ id: "other" }, "/id", "invalid-document"],
+    [{ version: "1.0.1" }, "/version", "invalid-document"],
+  ] as const) {
+    expect(await a.open({ ...ref, ...change })).toMatchObject({ ok: false, errors: [{ pointer, kind }] });
+  }
+  expect(spy).not.toHaveBeenCalled();
+  value(await a.renderScenarios({ scenario: installed.scenarios[0]!.name }));
+  expect(spy.mock.calls[0]?.[0].hash).toBe(installed.hash);
+});
+
+test("open_accepts_sources_only_when_they_pack_to_the_same_hash", async () => {
+  const pkg = value(pack(draft, packageOptions));
+  const open = async (sources: object) =>
+    value(
+      await createAuthoring({ ...options(), loadPackage: async () => ({ package: pkg, ...sources }) }).open({
+        ...ref,
+        hash: pkg.hash,
+      }),
+    );
+  const { files, entry } = draft;
+  expect(await open({ files, entry })).toMatchObject({ kind: "code", sourcesAvailable: true, files, entry });
+  for (const sources of [
+    {},
+    { entry, files: { [entry]: "export default () => null;" } },
+    { entry, files: { [entry]: 1 } },
+  ]) {
+    const opened = await open(sources);
+    expect(opened).toMatchObject({ kind: "code", sourcesAvailable: false });
+    for (const field of ["files", "entry", "code"]) expect(opened).not.toHaveProperty(field);
+  }
+});
+
+test("open_without_the_hook_reports_not_offered", async () => {
+  expect(await createAuthoring(options()).open(ref)).toMatchObject({
+    ok: false,
+    errors: [{ kind: "not-offered", pointer: "" }],
+  });
+  const a = createAuthoring({
+    ...options(),
+    loadPackage: async () => {
+      throw Error("private");
+    },
+  });
+  for (const [change, pointer] of [
+    [{ id: "Bad" }, "/id"],
+    [{ version: "bad" }, "/version"],
+    [{ version: "1.0.0-01" }, "/version"],
+    [{ hash: "bad" }, "/hash"],
+    [{ extra: true }, "/extra"],
+  ] as const)
+    expect(await a.open({ ...ref, ...change })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer }],
+    });
+  expect(await a.open(ref)).toEqual({
+    ok: false,
+    errors: [{ kind: "render-failed", pointer: "", message: "loadPackage hook failed" }],
+  });
+  expect(await createAuthoring({ ...options(), loadPackage: async () => undefined }).open(ref)).toMatchObject({
+    ok: false,
+    errors: [{ kind: "not-found" }],
+  });
 });

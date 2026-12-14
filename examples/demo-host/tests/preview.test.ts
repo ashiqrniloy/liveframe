@@ -51,7 +51,7 @@ test("demo_preview_captures_every_cell", async () => {
   );
 }, 120000);
 
-test("demo_mcp_lists_nine_tools_and_captures", async () => {
+test("demo_mcp_lists_ten_tools_and_captures", async () => {
   const client = new Client({ name: "demo", version: "0" });
   await client.connect(
     new StdioClientTransport({ command: "bun", args: [liveframe, "mcp", "mcp.config.ts"], cwd: root }),
@@ -65,6 +65,7 @@ test("demo_mcp_lists_nine_tools_and_captures", async () => {
       "list_libraries",
       "list_primitives",
       "list_vocabulary",
+      "open_package",
       "pack_draft",
       "render_scenarios",
       "set_state",

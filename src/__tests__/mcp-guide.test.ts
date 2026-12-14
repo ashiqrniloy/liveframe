@@ -33,6 +33,7 @@ test("mcp_guide_config_starts_and_lists_the_tools", async () => {
       "list_libraries",
       "list_primitives",
       "list_vocabulary",
+      "open_package",
       "pack_draft",
       "render_scenarios",
       "set_state",

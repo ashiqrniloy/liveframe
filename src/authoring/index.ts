@@ -7,7 +7,14 @@ import { type Scenario, validateScenario, type WidgetPackage } from "../formats/
 import type { ActionStatus, Json, UiTree } from "../formats/tree.ts";
 import { errorMessage, pointerSegment, queue, utf8Length } from "../internal.ts";
 import { outcomeScenarios, outcomeStatuses } from "../pack/outcome.ts";
-import type { PreviewBinding, PreviewSession } from "../preview/authoring.ts";
+import { pack } from "../pack/pack.ts";
+import type {
+  AuthoringHooks,
+  LoadedPackage,
+  PackageRef,
+  PreviewBinding,
+  PreviewSession,
+} from "../preview/authoring.ts";
 import {
   type CaptureBackend,
   type CapturedCell,
@@ -18,7 +25,7 @@ import {
   capture,
 } from "../preview/capture/index.ts";
 import type { Runner } from "../preview/runner.ts";
-import { createPreview } from "../preview/session.ts";
+import { createDraftSession } from "../preview/session.ts";
 import { compiledValidator } from "../runner-kit/cache.ts";
 import { librarySpecifier } from "../runner-kit/link.ts";
 import {
@@ -36,7 +43,9 @@ import { type JsonWalk, walkJson } from "../validate/structure.ts";
 import { checkAll, type ScenarioStatus } from "./checks.ts";
 import { boundedDirectoryDraft, MAX_DRAFT_BYTES } from "./draft-limits.ts";
 
-export type AuthoringOptions = {
+export type { AuthoringHooks, LoadedPackage, PackageRef } from "../preview/authoring.ts";
+
+export type AuthoringOptions = AuthoringHooks & {
   readonly catalog: Catalog;
   readonly capabilities: Capabilities;
   /**
@@ -74,6 +83,58 @@ export type LibrarySummary = {
   specifier: string;
   description?: string;
 };
+
+type OpenedPackage = PackageRef &
+  Pick<WidgetPackage, "manifest" | "scenarios"> &
+  (
+    | { kind: "template"; template: NonNullable<WidgetPackage["template"]> }
+    | { kind: "code"; sourcesAvailable: false }
+    | { kind: "code"; sourcesAvailable: true; files: Readonly<Record<string, string>>; entry: string }
+  );
+
+function plainObject(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && [null, Object.prototype].includes(Object.getPrototypeOf(value));
+}
+
+const semver =
+  /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+function checkRef(ref: PackageRef): Result<PackageRef> {
+  if (!plainObject(ref)) return failure("invalid-document", "", "Expected a package reference");
+  const { id, version, hash } = ref;
+  if (typeof id !== "string" || id.length > 64 || !/^[a-z][a-zA-Z0-9.-]*$/.test(id))
+    return failure("invalid-document", "/id", "Expected a package id");
+  const match = typeof version === "string" && version.length <= 64 && semver.exec(version);
+  if (!match || match[1]?.split(".").some((part) => /^0[0-9]+$/.test(part)))
+    return failure("invalid-document", "/version", "Expected a semantic version");
+  if (typeof hash !== "string" || !/^sha256-[0-9a-f]{64}$/.test(hash))
+    return failure("invalid-document", "/hash", "Expected a package hash");
+  for (const key of Object.keys(ref))
+    if (!["id", "version", "hash"].includes(key))
+      return failure("invalid-document", `/${pointerSegment(key)}`, "Unexpected package reference field");
+  return success({ id, version, hash });
+}
+
+function openedPackage(pkg: WidgetPackage, loaded: LoadedPackage, options: AuthoringOptions): OpenedPackage {
+  const { manifest, scenarios, hash, template } = pkg;
+  const { meta: _, ...visible } = manifest;
+  const common = {
+    id: manifest.id,
+    version: manifest.version,
+    hash,
+    manifest: options.exposeMeta ? manifest : visible,
+    scenarios,
+  };
+  if (template !== undefined) return { ...common, kind: "template", template };
+  const { files: supplied, entry } = loaded;
+  const files = plainObject(supplied) ? { ...supplied } : undefined;
+  if (typeof entry === "string" && files && Object.values(files).every((file) => typeof file === "string")) {
+    const packed = pack({ files, entry, manifest, scenarios }, options);
+    if (packed.ok && packed.value.hash === hash)
+      return { ...common, kind: "code", sourcesAvailable: true, files, entry };
+  }
+  return { ...common, kind: "code", sourcesAvailable: false };
+}
 
 /** Summary of the draft last packed successfully. */
 export type PackedDraft = {
@@ -577,11 +638,11 @@ export function createAuthoring(options: AuthoringOptions) {
     ]);
   const { catalog, capabilities, runner } = options;
   const exposeMeta = options.exposeMeta === true;
-  const session = createPreview(options);
+  const session = createDraftSession(options);
   options = {
     ...options,
     ...(options.limits ? { limits: Object.freeze({ ...options.limits }) } : {}),
-    // `createPreview` checked the list above.
+    // `createDraftSession` checked the list above.
     ...(options.urlHosts ? { urlHosts: Object.freeze([...options.urlHosts]) } : {}),
     ...(options.libraries ? { libraries: Object.freeze([...options.libraries]) } : {}),
     ...(options.captureAllowHosts ? { captureAllowHosts: Object.freeze([...options.captureAllowHosts]) } : {}),
@@ -683,6 +744,27 @@ export function createAuthoring(options: AuthoringOptions) {
       return success({
         note: 'Save this as ui.gen.ts beside the widget and import from "./ui.gen".',
         types: generate(catalog),
+      });
+    },
+    open(ref: PackageRef): Promise<Result<OpenedPackage>> {
+      return exclusive(async () => {
+        if (!options.loadPackage) return failure("not-offered", "", "This host does not offer loadPackage");
+        const checked = checkRef(ref);
+        if (!checked.ok) return checked;
+        let loaded: LoadedPackage | undefined;
+        try {
+          loaded = await options.loadPackage({ ...checked.value });
+        } catch {
+          return failure("render-failed", "", "loadPackage hook failed");
+        }
+        if (loaded === undefined) return failure("not-found", "", "Package not found");
+        if (!plainObject(loaded) || !Object.hasOwn(loaded, "package"))
+          return failure("invalid-document", "", "Expected an object with package");
+        const result = session.adopt(loaded.package, checked.value);
+        if (!result.ok) return result;
+        state.packed = result.value;
+        state.current = undefined;
+        return success(openedPackage(result.value, loaded, options));
       });
     },
     packDraft(input: PackInput): Promise<Result<PackedDraft>> {

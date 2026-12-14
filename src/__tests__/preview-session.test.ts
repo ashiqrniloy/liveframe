@@ -500,3 +500,20 @@ test("valid_runner_trees_are_unchanged", async () => {
   const tree = value(await session.render({ scenario: "first" }));
   expect(tree).toEqual(value(raw!));
 });
+
+test("adopt_verifies_before_replacing_the_current_selection", async () => {
+  const session = createPreview({ ...packageOptions, runner: inProcessRunner() });
+  const pkg = value(session.update(draft));
+  value(await session.render({ scenario: "first" }));
+  const intent = { type: "action", name: "tasks.claim", args: { id: "x" } } as const;
+  expect(session.adopt({ ...pkg, hash: `sha256-${"0".repeat(64)}` })).toMatchObject({
+    ok: false,
+    errors: [{ kind: "hash-mismatch" }],
+  });
+  value(await session.intent(intent));
+  expect(session.intents()).toHaveLength(1);
+  value(session.adopt(base));
+  expect(session.intents()).toEqual([]);
+  expect((await session.intent(intent)).ok).toBe(false);
+  value(await session.render({ scenario: base.scenarios[0]!.name }));
+});

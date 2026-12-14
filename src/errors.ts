@@ -15,6 +15,7 @@ export type LiveframeError = {
     | "hash-mismatch"
     | "version-conflict"
     | "stale-patch"
+    | "not-offered"
     | "not-found"
     | "host-element"
     | "unknown-component"

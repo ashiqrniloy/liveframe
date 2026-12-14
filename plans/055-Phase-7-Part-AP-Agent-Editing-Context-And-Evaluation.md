@@ -102,7 +102,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - No source change.
     - Verification: `bun run build`, `bun run gen:check`, `bun run typecheck`, `bun run lint`, `bun run format:check`, and `docs-links` / `docs-spec-structure` / `docs-wording` / `security-guide` / `acceptance-script` / `api-stability` (52/52 pass, including `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register`) all pass. Full `bun run check` passed 3,308 tests (6 skip) before `timeout 600s` killed Chromium mid-way through `src/__tests__/conformance-dom-browser.test.ts`; rerunning those 6 cases passed 6/6 (3,314/3,314 total, 0 fail).
 
-- [ ] Task 2: Open an installed package in the draft session (LF-57)
+- [x] Task 2: Open an installed package in the draft session (LF-57)
   - Amended by Task 1 (2026-12-14): follows design `A.1–A.5` and `O.1–O.3` (`plans/evidence/055-agent-authoring-design.md`, decision `2026-12-14-0908`). Adds the additive `not-offered` error kind (`src/errors.ts`, `docs/spec.md` §10), `PackageRef` / `LoadedPackage`, and `PreviewSession.adopt(pkg)`. Unproved code `files` are dropped (`sourcesAvailable: false`, never returned); `manifest.meta` is omitted from the returned object unless `exposeMeta: true` while `state.packed` keeps the full verified package.
   - Acceptance Criteria:
     - Functional:
@@ -144,6 +144,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `open_refuses_a_package_whose_hash_differs_from_the_reference`: a hook that returns other content under the same id and version; a runner spy shows no render. Fails if the reference's hash is ignored.
     - `open_accepts_sources_only_when_they_pack_to_the_same_hash`: fails if unproved files are returned.
     - `open_without_the_hook_reports_not_offered`, in `/authoring` and through MCP.
+  - Notes (executed 2026-12-14):
+    - Implemented `authoring.open(ref)`, the read-only MCP tool `open_package`, and `PreviewSession.adopt(pkg)`. The optional host hook `loadPackage` controls access. The session verifies once and checks the requested id, version and hash before replacing the draft. A refusal preserves the selection and intent log. Opening runs no widget code.
+    - The response hides manifest metadata by default. The session retains the full verified package for Task 3. Code sources are returned only when repacking reproduces the hash. The host must authorize every file because the hash covers linked output.
+    - Updated spec §§7.5, 10 and 13, roadmap Phase 8, MCP and adopter guides, changelog, API register, the plan 049 acceptance map and the tool lists in the guide, proof and demo tests. The API baseline comparison and packed demo MCP test passed.
+    - **Owner-approved verification exception (2026-12-14).** Accepted split verification for this task. A full `bun run check` passed build, generation, typecheck, lint and formatting. Tests reported 3,318 passed, 6 skipped, 2 failed and one connection-close error after a timeout. Both failures passed separately with unchanged limits under `bun test --conditions liveframe:source src/__tests__/cli-mcp.test.ts -t 'mcp_capture_bound_defaults_and_configured_description|mcp_pack_draft_template_inline'` (2 passed, 32 assertions). Further full retries hit timeouts across unrelated suites under heavy host load. No single full run passed.
 
 - [ ] Task 3: Change a template draft with a structural patch (LF-57)
   - Amended by Task 1 (2026-12-14): follows design `P.1–P.4`. Bounds are `TEMPLATE_PATCH_LIMITS = { operations: 64, bytes: 262_144 }` checked before cloning or walking; `pointer` must be non-empty RFC 6901 starting with `/`; `set` sets/replaces an object member or existing array element, `insert` splices into an array (`0..len` or `"-"`), `remove` deletes an existing object member or array element.

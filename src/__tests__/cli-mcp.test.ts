@@ -14,9 +14,9 @@ import { type Capabilities, validateCapabilities } from "../formats/capabilities
 import { type Catalog, validateCatalog } from "../formats/catalog.ts";
 import type { LiveframeError } from "../index.ts";
 import { pack } from "../pack/pack.ts";
-import { generateElementsSchema } from "../sdk/gen.ts";
 import { inProcessRunner } from "../preview/index.ts";
 import { createPreview } from "../preview/session.ts";
+import { generateElementsSchema } from "../sdk/gen.ts";
 import { libraryDraft, sharedLibrary } from "./fixtures/libraries.ts";
 import outcomesConfig from "./fixtures/mcp-outcomes.config.ts";
 import mcpTexts from "./fixtures/mcp-texts.json" with { type: "json" };
@@ -174,7 +174,7 @@ test("structured_content_matches_text_2025_11_25_and_output_schemas_resolve", as
     async (client) => {
       expect(client.getNegotiatedProtocolVersion()).toBe(protocolVersion);
       const tools = (await client.listTools()).tools;
-      expect(tools).toHaveLength(9);
+      expect(tools).toHaveLength(10);
       for (const tool of tools) {
         expect(tool.outputSchema).toBeDefined();
         const refs = JSON.stringify(tool.outputSchema).matchAll(/"\$ref":"([^"]+)"/g);
@@ -210,6 +210,7 @@ test("tools_list_descriptions_and_kinds", async () => {
       "list_capabilities",
       "list_primitives",
       "list_vocabulary",
+      "open_package",
       "pack_draft",
       "render_scenarios",
       "set_state",
@@ -219,7 +220,7 @@ test("tools_list_descriptions_and_kinds", async () => {
   expect(JSON.stringify(tools.find((tool) => tool.name === "list_primitives")?.inputSchema)).toContain('"kinds"');
 }, 30000);
 
-test("tools_list_has_the_nine_tools", async () => {
+test("tools_list_has_the_ten_tools", async () => {
   const tools = await withClient(async (client) => (await client.listTools()).tools);
   expect(tools.map((tool) => tool.name).sort()).toEqual([
     "capture_preview",
@@ -228,6 +229,7 @@ test("tools_list_has_the_nine_tools", async () => {
     "list_libraries",
     "list_primitives",
     "list_vocabulary",
+    "open_package",
     "pack_draft",
     "render_scenarios",
     "set_state",
@@ -302,6 +304,7 @@ test("tools_carry_approved_annotations", async () => {
     ["list_libraries", "List libraries", true, false, true, false],
     ["list_primitives", "List primitives", true, false, true, false],
     ["list_vocabulary", "List vocabulary", true, false, true, false],
+    ["open_package", "Open package", true, false, true, false],
     ["pack_draft", "Pack draft", false, false, true, false],
     ["render_scenarios", "Render scenarios", false, false, true, false],
     ["set_state", "Apply offered state event", false, false, false, false],
@@ -1614,3 +1617,18 @@ test("mcp_pack_draft_template_directory", async () => {
     await rm(root, { recursive: true, force: true });
   }
 }, 60000);
+
+test("open_without_the_hook_reports_not_offered", async () => {
+  const { manifest, hash, scenarios } = sharedLibrary();
+  const ref = { id: manifest.id, version: manifest.version, hash };
+  const missing = await withClient((client) => call(client, "open_package", ref));
+  expect(missing.json()).toMatchObject([{ kind: "not-offered", pointer: "" }]);
+  await withClient(
+    async (client) => {
+      const opened = await call(client, "open_package", ref);
+      expect(opened.json()).toEqual({ ...ref, manifest, scenarios, kind: "code", sourcesAvailable: false });
+      expect(opened.structuredContent).toEqual(opened.json());
+    },
+    { config: libraryConfig },
+  );
+}, 30000);

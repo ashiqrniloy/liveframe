@@ -43,9 +43,9 @@
     "subpath": ".",
     "name": "LiveframeError",
     "change": "widened",
-    "reason": "Adds the error kind `not-admitted`, returned when the host's `admit` refuses a package or library (LF-19).",
+    "reason": "Adds the error kind `not-admitted`, returned when the host's `admit` refuses a package or library (LF-19). Adds `not-offered` when a host hook is absent (LF-57).",
     "hostAction": "Handle `not-admitted` by name where you switch on `kind`; `kind` is open.",
-    "task": "043 T6"
+    "task": "043 T6, 055 T2"
   },
   {
     "subpath": ".",
@@ -163,17 +163,17 @@
     "subpath": "./preview",
     "name": "createPreview",
     "change": "widened",
-    "reason": "Accepts optional `urlHosts`, checked at creation and applied to every draft render and the runner (LF-20).",
+    "reason": "Accepts optional `urlHosts`, checked at creation and applied to every draft render and the runner (LF-20). Returns a session with `adopt` (LF-57).",
     "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
-    "task": "043 T8"
+    "task": "043 T8, 055 T2"
   },
   {
     "subpath": "./authoring",
     "name": "AuthoringOptions",
     "change": "widened",
-    "reason": "Adds optional `urlHosts`, applied to every draft render and the runner (LF-20). Also adds optional `captureAllowHosts`, checked at creation and passed to every capture (LF-20).",
+    "reason": "Adds optional `urlHosts`, applied to every draft render and the runner (LF-20). Also adds optional `captureAllowHosts`, checked at creation and passed to every capture (LF-20). Adds optional `loadPackage` (LF-57).",
     "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
-    "task": "043 T8, 043 T9"
+    "task": "043 T8, 043 T9, 055 T2"
   },
   {
     "subpath": "./runner-kit",
@@ -219,9 +219,9 @@
     "subpath": "./preview",
     "name": "AuthoringConfig",
     "change": "changed",
-    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20). Adds optional `trustDrafts`; behavior: `liveframe mcp` exits 2 at `/runner` when a config has neither `runner` nor `trustDrafts: true`, instead of running drafts in `workerRunner()` (LF-26). Adds optional `urlHosts`, passed to `createAuthoring` so drafts are checked against the deployment's hosts (LF-20).",
+    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20). Adds optional `trustDrafts`; behavior: `liveframe mcp` exits 2 at `/runner` when a config has neither `runner` nor `trustDrafts: true`, instead of running drafts in `workerRunner()` (LF-26). Adds optional `urlHosts`, passed to `createAuthoring` so drafts are checked against the deployment's hosts (LF-20). Adds optional `loadPackage` (LF-57).",
     "hostAction": "Give every `liveframe mcp` config a `runner`, or `trustDrafts: true` for an agent you trust with the server's permissions. List the hosts a preview page must reach with `captureAllowHosts`, and pass the deployment's `urlHosts`.",
-    "task": "043 T9, 043 T10, 043 T11a",
+    "task": "043 T9, 043 T10, 043 T11a, 055 T2",
     "migration": "liveframe mcp needs a runner or trustDrafts",
     "behavior": {
       "file": "src/__tests__/cli-mcp.test.ts",
@@ -2007,8 +2007,64 @@
     "subpath": "./authoring",
     "name": "createAuthoring",
     "change": "widened",
-    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54).",
+    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). Adds `open(ref)` for installed packages (LF-57).",
     "hostAction": "None.",
-    "task": "054 T7"
+    "task": "054 T7, 055 T2"
+  },
+  {
+    "subpath": "./preview",
+    "name": "PackageRef",
+    "change": "added",
+    "reason": "Identifies an installed package by id, version and hash (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T2"
+  },
+  {
+    "subpath": "./preview",
+    "name": "LoadedPackage",
+    "change": "added",
+    "reason": "Supplies a package and optional sources for verification (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T2"
+  },
+  {
+    "subpath": "./preview",
+    "name": "AuthoringHooks",
+    "change": "added",
+    "reason": "Defines the optional host loadPackage hook (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T2"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "PackageRef",
+    "change": "added",
+    "reason": "Identifies an installed package by id, version and hash (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T2"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "LoadedPackage",
+    "change": "added",
+    "reason": "Supplies a package and optional sources for verification (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T2"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "AuthoringHooks",
+    "change": "added",
+    "reason": "Defines the optional host loadPackage hook (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T2"
+  },
+  {
+    "subpath": "./preview",
+    "name": "PreviewSession",
+    "change": "widened",
+    "reason": "Adds adopt to verify and select an installed package (LF-57).",
+    "hostAction": "Implement `adopt` on any hand-written `PreviewSession` test doubles.",
+    "task": "055 T2"
   }
 ]

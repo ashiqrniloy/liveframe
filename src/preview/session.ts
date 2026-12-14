@@ -4,10 +4,11 @@ import type { Scenario, WidgetPackage } from "../formats/package.ts";
 import type { ActionStatus, Intent, IntentOrigin, Json, UiTree } from "../formats/tree.ts";
 import { indexLibraries } from "../pack/libraries.ts";
 import { pack } from "../pack/pack.ts";
+import { verifyPackage } from "../pack/verify.ts";
 import { checkValue } from "../schema.ts";
 import { type CompiledValidator, checkUrlHosts, compileValidator } from "../validate/compile.ts";
 import { checkOffered } from "../validate/offered.ts";
-import type { PreviewSession } from "./authoring.ts";
+import type { PackageRef, PreviewSession } from "./authoring.ts";
 import type { Runner, RunnerOptions } from "./runner.ts";
 
 let nextSession = 0;
@@ -17,17 +18,26 @@ let nextSession = 0;
  * packages the host supplies to drafts that import `liveframe:lib/<id>@<version>`: the host chooses
  * them, the draft only names them, exactly as `renderPlacement` resolves a placement's pins.
  */
-export function createPreview({
+export function createPreview(
+  options: Pick<RunnerOptions, "catalog" | "capabilities" | "urlHosts" | "limits"> & {
+    runner: Runner;
+    readonly libraries?: readonly WidgetPackage[];
+  },
+): PreviewSession {
+  return createDraftSession(options);
+}
+
+// Authoring checks the requested pin in the same verification pass as direct adoption.
+export function createDraftSession({
   catalog,
   capabilities,
   urlHosts,
   runner,
   limits,
   libraries,
-}: Pick<RunnerOptions, "catalog" | "capabilities" | "urlHosts" | "limits"> & {
-  runner: Runner;
-  readonly libraries?: readonly WidgetPackage[];
-}): PreviewSession {
+}: Parameters<typeof createPreview>[0]): PreviewSession & {
+  adopt(doc: unknown, ref: PackageRef): Result<WidgetPackage>;
+} {
   // Checked here so a malformed list fails at creation, not at the first draft.
   const checkedHosts = checkUrlHosts(urlHosts);
   const deployment = checkedHosts ? { urlHosts: checkedHosts } : {};
@@ -159,7 +169,31 @@ export function createPreview({
     return current?.result ?? failure("not-found", "", "No current render");
   }
 
+  function activate(result: Result<WidgetPackage>): Result<WidgetPackage> {
+    if (result.ok) {
+      pkg = result.value;
+      validator = compileValidator({ catalog, capabilities, manifest: pkg.manifest, ...deployment });
+      current = undefined;
+      log = [];
+    }
+    return result;
+  }
+
   return {
+    adopt(doc: unknown, ref?: PackageRef) {
+      const result = verifyPackage(doc, { catalog, capabilities, limits, ...(libraries ? { libraries } : {}) });
+      if (!result.ok) return result;
+      if (ref) {
+        const { manifest, hash } = result.value;
+        if (manifest.id !== ref.id)
+          return failure("invalid-document", "/id", "Package id does not match the requested reference");
+        if (manifest.version !== ref.version)
+          return failure("invalid-document", "/version", "Package version does not match the requested reference");
+        if (hash !== ref.hash)
+          return failure("hash-mismatch", "/hash", "Package hash does not match the requested reference");
+      }
+      return activate(result);
+    },
     update(draft: Parameters<typeof pack>[0]): Result<WidgetPackage> {
       const packed = pack(draft, { catalog, capabilities, limits, ...(libraries ? { libraries } : {}) });
       // `pack()` reports a missing library as not supplied; in a session the host is the supplier, not the agent.
@@ -173,13 +207,7 @@ export function createPreview({
                 : error,
             ),
           };
-      if (result.ok) {
-        pkg = result.value;
-        validator = compileValidator({ catalog, capabilities, manifest: pkg.manifest, ...deployment });
-        current = undefined;
-        log = [];
-      }
-      return result;
+      return activate(result);
     },
     async render({
       scenario,

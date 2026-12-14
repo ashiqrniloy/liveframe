@@ -6,10 +6,23 @@ import type { RenderLimits } from "../sdk/render.ts";
 import type { CaptureBackend } from "./capture/index.ts";
 import type { Runner } from "./runner.ts";
 
+export type PackageRef = { readonly id: string; readonly version: string; readonly hash: string };
+export type LoadedPackage = {
+  readonly package: unknown;
+  readonly files?: Readonly<Record<string, string>>;
+  readonly entry?: string;
+};
+export type AuthoringHooks = {
+  /** Return only packages and sources this agent is allowed to read. */
+  readonly loadPackage?: (ref: PackageRef) => Promise<LoadedPackage | undefined>;
+};
+
 /** One backend draft session (spec §7.5). */
 export type PreviewSession = {
   /** Pack a draft; on success it becomes the session's current package. */
   update(draft: Parameters<typeof pack>[0]): Result<WidgetPackage>;
+  /** Verify an installed package before replacing the current draft. */
+  adopt(pkg: WidgetPackage): Result<WidgetPackage>;
   /** Render one scenario. Opt in to retain same-scenario state/context/actions unless overridden. */
   render(options: {
     scenario: string;
@@ -34,7 +47,7 @@ export type PreviewBinding = {
 };
 
 /** The module `liveframe mcp <config-module>` default-exports (spec §13). */
-export type AuthoringConfig = {
+export type AuthoringConfig = AuthoringHooks & {
   /** A catalog document, validated on start. */
   readonly catalog: unknown;
   /** A capabilities document, validated on start. */

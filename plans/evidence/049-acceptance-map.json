@@ -705,7 +705,7 @@
       ],
       "docs": [
         "src/preview/authoring.ts :: readonly urlHosts?: readonly string[];",
-        "docs/spec.md :: `{ catalog, capabilities, runner?, trustDrafts?, urlHosts?, limits?, libraries?, preview?, capture?, captureAllowHosts?, maxCaptureCells?, exposeMeta?, draftRoot? }`"
+        "docs/spec.md :: `{ catalog, capabilities, runner?, trustDrafts?, urlHosts?, limits?, libraries?, loadPackage?, preview?, capture?, captureAllowHosts?, maxCaptureCells?, exposeMeta?, draftRoot? }`"
       ]
     },
     "043.T11a.F5": {

@@ -6,9 +6,16 @@ import pkg from "../../package.json" with { type: "json" };
 import capabilitiesDoc from "../../schemas/capabilities.json" with { type: "json" };
 import catalogDoc from "../../schemas/catalog.json" with { type: "json" };
 import manifestDoc from "../../schemas/manifest.json" with { type: "json" };
+import templateDoc from "../../schemas/template.json" with { type: "json" };
 import treeDoc from "../../schemas/ui-tree.json" with { type: "json" };
 import packageDoc from "../../schemas/widget-package.json" with { type: "json" };
-import { type CaptureInput, createAuthoring, type PackInput, type RenderInput } from "../authoring/index.ts";
+import {
+  type CaptureInput,
+  createAuthoring,
+  type PackageRef,
+  type PackInput,
+  type RenderInput,
+} from "../authoring/index.ts";
 import { type Capabilities, validateCapabilities } from "../formats/capabilities.ts";
 import { type Catalog, validateCatalog } from "../formats/catalog.ts";
 import { type LiveframeError, LiveframeFailure, type Result } from "../index.ts";
@@ -261,6 +268,44 @@ const outputSchemas = {
     required: ["note", "types"],
     additionalProperties: false,
   },
+  open_package: {
+    type: "object",
+    properties: {
+      id: manifestDoc.properties.id,
+      version: manifestDoc.properties.version,
+      hash: packageDoc.properties.hash,
+      kind: { enum: ["template", "code"] },
+      manifest: strip(manifestDoc, ["$id", "$schema", "$defs"]),
+      scenarios: packageDoc.properties.scenarios,
+      template: strip(templateDoc, ["$id", "$schema", "$defs"]),
+      sourcesAvailable: { type: "boolean" },
+      files: { type: "object", additionalProperties: stringSchema },
+      entry: stringSchema,
+    },
+    required: ["id", "version", "hash", "kind", "manifest", "scenarios"],
+    oneOf: [
+      {
+        properties: { kind: { const: "template" }, files: false, entry: false, sourcesAvailable: false },
+        required: ["template"],
+      },
+      {
+        properties: { kind: { const: "code" }, template: false, sourcesAvailable: { const: true } },
+        required: ["sourcesAvailable", "files", "entry"],
+      },
+      {
+        properties: {
+          kind: { const: "code" },
+          template: false,
+          sourcesAvailable: { const: false },
+          files: false,
+          entry: false,
+        },
+        required: ["sourcesAvailable"],
+      },
+    ],
+    additionalProperties: false,
+    $defs: { ...manifestDoc.$defs, ...templateDoc.$defs, ...packageDoc.$defs },
+  },
   pack_draft: {
     type: "object",
     properties: {
@@ -400,6 +445,25 @@ const renderSchema = {
 
 function registerDraftTools(sdk: Sdk, server: Server, authoring: Authoring): void {
   const schema = (value: object) => value as Parameters<Sdk["fromJsonSchema"]>[0];
+  server.registerTool(
+    "open_package",
+    {
+      title: "Open package",
+      outputSchema: sdk.fromJsonSchema(schema(outputSchemas.open_package)),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      description:
+        "Open an installed package by id, semantic version and hash as the current draft. Returns the template or available verified sources.",
+      inputSchema: sdk.fromJsonSchema<PackageRef>({
+        type: "object",
+        properties: {
+          id: { description: "Manifest id (up to 64 characters)" },
+          version: { description: "Semantic version (up to 64 characters)" },
+          hash: { description: "sha256- followed by 64 lowercase hex digits" },
+        },
+      }),
+    },
+    async (input) => mapped(await authoring.open(input)),
+  );
   server.registerTool(
     "pack_draft",
     {
@@ -578,6 +642,7 @@ export async function mcp(path: string, load: () => Promise<Sdk> = loadSdk): Pro
   const queued = queue();
   const drafts: Authoring = {
     ...authoring,
+    open: (input) => queued(() => authoring.open(input)),
     packDraft: (input) =>
       queued(async () => {
         // A `libraries` argument goes straight to the authoring layer, which refuses it by name.
