@@ -2007,9 +2007,9 @@
     "subpath": "./authoring",
     "name": "createAuthoring",
     "change": "widened",
-    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57).",
+    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57).",
     "hostAction": "None.",
-    "task": "054 T7, 055 T2, 055 T3"
+    "task": "054 T7, 055 T2, 055 T3, 055 T4"
   },
   {
     "subpath": "./preview",
@@ -2090,5 +2090,37 @@
     "reason": "Applies structural edits to a detached template (LF-57).",
     "hostAction": "None.",
     "task": "055 T3"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "DiffSide",
+    "change": "added",
+    "reason": "Names one side of authoring.diff: the current draft or a package reference (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T4"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "DiffInput",
+    "change": "added",
+    "reason": "Describes the arguments to authoring.diff, including optional capture options (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T4"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "ScenarioDiff",
+    "change": "added",
+    "reason": "Reports a shared scenario's tree patch, single-side presence or render errors (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T4"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "PackageDiff",
+    "change": "added",
+    "reason": "Returns manifest, per-scenario tree and optional capture comparison results (LF-57).",
+    "hostAction": "None.",
+    "task": "055 T4"
   }
 ]

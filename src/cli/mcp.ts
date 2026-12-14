@@ -7,11 +7,14 @@ import capabilitiesDoc from "../../schemas/capabilities.json" with { type: "json
 import catalogDoc from "../../schemas/catalog.json" with { type: "json" };
 import manifestDoc from "../../schemas/manifest.json" with { type: "json" };
 import templateDoc from "../../schemas/template.json" with { type: "json" };
+import treePatchDoc from "../../schemas/tree-patch.json" with { type: "json" };
 import treeDoc from "../../schemas/ui-tree.json" with { type: "json" };
 import packageDoc from "../../schemas/widget-package.json" with { type: "json" };
 import {
+  type AuthoringCaptureCell,
   type CaptureInput,
   createAuthoring,
+  type DiffInput,
   type PackageRef,
   type PackInput,
   type RenderInput,
@@ -235,6 +238,204 @@ const statusesSchema = {
   },
 };
 
+const booleanSchema = { type: "boolean" };
+const packageRefSchema = {
+  type: "object",
+  properties: {
+    id: manifestDoc.properties.id,
+    version: manifestDoc.properties.version,
+    hash: packageDoc.properties.hash,
+  },
+  required: ["id", "version", "hash"],
+  additionalProperties: false,
+};
+const pinSchema = {
+  type: "object",
+  properties: { version: manifestDoc.properties.version, hash: packageDoc.properties.hash },
+  required: ["version", "hash"],
+  additionalProperties: false,
+};
+const schemaChangeProperties = {
+  level: { enum: ["none", "compatible", "breaking"] },
+  reasons: stringsSchema,
+};
+const schemaChangeSchema = {
+  type: "object",
+  properties: schemaChangeProperties,
+  required: ["level", "reasons"],
+  additionalProperties: false,
+};
+const addedRemovedSchema = {
+  type: "object",
+  properties: { added: stringsSchema, removed: stringsSchema },
+  required: ["added", "removed"],
+  additionalProperties: false,
+};
+const packageChangeSchema = {
+  type: "object",
+  properties: {
+    privilege: {
+      type: "object",
+      properties: {
+        actionsAdded: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { name: stringSchema, confirm: booleanSchema, irreversible: booleanSchema },
+            required: ["name", "confirm", "irreversible"],
+            additionalProperties: false,
+          },
+        },
+        actionsRemoved: stringsSchema,
+        sourcesAdded: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { alias: stringSchema, source: stringSchema },
+            required: ["alias", "source"],
+            additionalProperties: false,
+          },
+        },
+        sourcesRemoved: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { alias: stringSchema, source: stringSchema },
+            required: ["alias", "source"],
+            additionalProperties: false,
+          },
+        },
+        sourcesRebound: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              alias: stringSchema,
+              before: stringSchema,
+              after: stringSchema,
+              paramsChanged: booleanSchema,
+            },
+            required: ["alias", "before", "after", "paramsChanged"],
+            additionalProperties: false,
+          },
+        },
+        navigate: { enum: ["unchanged", "added", "removed"] },
+        dependenciesAdded: { type: "array", items: packageRefSchema },
+        dependenciesRemoved: { type: "array", items: packageRefSchema },
+        dependenciesRepinned: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { id: manifestDoc.properties.id, before: pinSchema, after: pinSchema },
+            required: ["id", "before", "after"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: [
+        "actionsAdded",
+        "actionsRemoved",
+        "sourcesAdded",
+        "sourcesRemoved",
+        "sourcesRebound",
+        "navigate",
+        "dependenciesAdded",
+        "dependenciesRemoved",
+        "dependenciesRepinned",
+      ],
+      additionalProperties: false,
+    },
+    contract: {
+      type: "object",
+      properties: {
+        params: schemaChangeSchema,
+        state: {
+          type: "object",
+          properties: { ...schemaChangeProperties, migrateState: { enum: ["declared", "absent"] } },
+          required: ["level", "reasons", "migrateState"],
+          additionalProperties: false,
+        },
+        context: schemaChangeSchema,
+        local: schemaChangeSchema,
+        urlState: addedRemovedSchema,
+        exports: addedRemovedSchema,
+      },
+      required: ["params", "state", "context", "local", "urlState", "exports"],
+      additionalProperties: false,
+    },
+    content: {
+      type: "object",
+      properties: {
+        code: booleanSchema,
+        scenarios: booleanSchema,
+        description: booleanSchema,
+        meta: booleanSchema,
+        initialState: booleanSchema,
+        initialLocal: booleanSchema,
+      },
+      required: ["code", "scenarios", "description", "meta", "initialState", "initialLocal"],
+      additionalProperties: false,
+    },
+  },
+  required: ["privilege", "contract", "content"],
+  additionalProperties: false,
+};
+const captureCellsSchema = {
+  type: "array",
+  items: {
+    type: "object",
+    properties: {
+      scenario: stringSchema,
+      width: { type: "integer" },
+      theme: stringSchema,
+      designSystem: stringSchema,
+      errors: { type: "array", items: errorSchema },
+      media: {
+        type: "object",
+        properties: {
+          textScale: { type: "number" },
+          forcedColors: { type: "string", enum: ["none", "active"] },
+          reducedMotion: { type: "string", enum: ["no-preference", "reduce"] },
+        },
+        additionalProperties: false,
+      },
+      layout: {
+        anyOf: [
+          { type: "null" },
+          {
+            type: "object",
+            properties: {
+              width: { type: "number" },
+              height: { type: "number" },
+              overflowX: { type: "boolean" },
+              overflowing: { type: "array", items: stringSchema },
+              nodes: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: stringSchema,
+                    x: { type: "number" },
+                    y: { type: "number" },
+                    width: { type: "number" },
+                    height: { type: "number" },
+                  },
+                  required: ["id", "x", "y", "width", "height"],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ["width", "height", "overflowX", "overflowing", "nodes"],
+            additionalProperties: false,
+          },
+        ],
+      },
+    },
+    required: ["scenario", "width", "theme", "designSystem", "errors"],
+    additionalProperties: false,
+  },
+};
+
 // Each output is self-contained; lift tree definitions so union branches retain local references.
 const outputSchemas = {
   list_primitives: { type: "array", items: catalogDoc.properties.definitions.items, $defs: catalogDoc.$defs },
@@ -325,61 +526,60 @@ const outputSchemas = {
     $defs: treeDoc.$defs,
   },
   set_state: strip(treeDoc, ["$id", "$schema"]),
-  capture_preview: {
-    type: "array",
-    items: {
-      type: "object",
-      properties: {
-        scenario: stringSchema,
-        width: { type: "integer" },
-        theme: stringSchema,
-        designSystem: stringSchema,
-        errors: { type: "array", items: errorSchema },
-        media: {
-          type: "object",
-          properties: {
-            textScale: { type: "number" },
-            forcedColors: { type: "string", enum: ["none", "active"] },
-            reducedMotion: { type: "string", enum: ["no-preference", "reduce"] },
-          },
-          additionalProperties: false,
-        },
-        layout: {
-          anyOf: [
-            { type: "null" },
+  diff_packages: {
+    type: "object",
+    properties: {
+      a: packageRefSchema,
+      b: packageRefSchema,
+      manifest: packageChangeSchema,
+      scenarios: {
+        type: "array",
+        items: {
+          oneOf: [
+            {
+              type: "object",
+              properties: { scenario: stringSchema, patch: strip(treePatchDoc, ["$id", "$schema", "$defs"]) },
+              required: ["scenario", "patch"],
+              additionalProperties: false,
+            },
+            {
+              type: "object",
+              properties: { scenario: stringSchema, only: { enum: ["a", "b"] } },
+              required: ["scenario", "only"],
+              additionalProperties: false,
+            },
             {
               type: "object",
               properties: {
-                width: { type: "number" },
-                height: { type: "number" },
-                overflowX: { type: "boolean" },
-                overflowing: { type: "array", items: stringSchema },
-                nodes: {
-                  type: "array",
-                  items: {
-                    type: "object",
-                    properties: {
-                      id: stringSchema,
-                      x: { type: "number" },
-                      y: { type: "number" },
-                      width: { type: "number" },
-                      height: { type: "number" },
-                    },
-                    required: ["id", "x", "y", "width", "height"],
-                    additionalProperties: false,
+                scenario: stringSchema,
+                errors: {
+                  type: "object",
+                  properties: {
+                    a: { type: "array", items: errorSchema },
+                    b: { type: "array", items: errorSchema },
                   },
+                  minProperties: 1,
+                  additionalProperties: false,
                 },
               },
-              required: ["width", "height", "overflowX", "overflowing", "nodes"],
+              required: ["scenario", "errors"],
               additionalProperties: false,
             },
           ],
         },
       },
-      required: ["scenario", "width", "theme", "designSystem", "errors"],
-      additionalProperties: false,
+      captures: {
+        type: "object",
+        properties: { a: captureCellsSchema, b: captureCellsSchema },
+        required: ["a", "b"],
+        additionalProperties: false,
+      },
     },
+    required: ["a", "b", "manifest", "scenarios"],
+    additionalProperties: false,
+    $defs: treePatchDoc.$defs,
   },
+  capture_preview: captureCellsSchema,
 } satisfies Record<string, Parameters<Sdk["fromJsonSchema"]>[0]>;
 
 /**
@@ -553,7 +753,60 @@ const captureSchema = {
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: "image/png" };
 
+const cellMetadata = ({ scenario, width, theme, designSystem, errors, layout, media }: AuthoringCaptureCell) => ({
+  scenario,
+  width,
+  theme,
+  designSystem,
+  errors,
+  ...(layout === undefined ? {} : { layout }),
+  ...(media === undefined ? {} : { media }),
+});
+
+function appendCells(content: Content[], cells: readonly AuthoringCaptureCell[], prefix = ""): void {
+  for (const cell of cells) {
+    content.push({
+      type: "text",
+      text: `${prefix}${cell.scenario} @${cell.width}px\n${cell.aria ?? ""}`,
+    });
+    content.push({ type: "image", data: Buffer.from(cell.png).toString("base64"), mimeType: "image/png" });
+  }
+}
+
 function registerCaptureTool(sdk: Sdk, server: Server, authoring: Authoring, maxCaptureCells: number): void {
+  server.registerTool(
+    "diff_packages",
+    {
+      title: "Diff packages",
+      outputSchema: sdk.fromJsonSchema(outputSchemas.diff_packages as Parameters<Sdk["fromJsonSchema"]>[0]),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      description: `Compare two versions of one widget ("draft" or { id, version, hash }) without changing the current draft. Returns the manifest delta from classifyPackageChange, one tree patch (at most 256 KiB) per shared scenario or added/removed/error entries, and an optional capture pair counting both sides together against maxCaptureCells (at most ${maxCaptureCells} total).`,
+      inputSchema: sdk.fromJsonSchema<DiffInput>({
+        type: "object",
+        properties: {
+          a: { description: 'Required. First side: "draft" or { id, version, hash }.' },
+          b: { description: 'Required. Second side: "draft" or { id, version, hash }.' },
+          capture: {
+            description: `Optional capture options ({ scenarios?, widths?, themes?, designSystems?, layout?, media? }). Both sides together count against maxCaptureCells (at most ${maxCaptureCells} total).`,
+          },
+        },
+      }),
+    },
+    async (input) => {
+      const result = await authoring.diff(input);
+      if (!result.ok) return failure(result.errors);
+      const { captures, ...rest } = result.value;
+      if (!captures) return structured(rest);
+      const response = structured({
+        ...rest,
+        captures: { a: captures.a.map(cellMetadata), b: captures.b.map(cellMetadata) },
+      });
+      const content: Content[] = response.content;
+      appendCells(content, captures.a, "a: ");
+      appendCells(content, captures.b, "b: ");
+      return { ...response, content };
+    },
+  );
   server.registerTool(
     "capture_preview",
     {
@@ -566,26 +819,9 @@ function registerCaptureTool(sdk: Sdk, server: Server, authoring: Authoring, max
     async (input) => {
       const result = await authoring.capturePreview(input);
       if (!result.ok) return failure(result.errors);
-      const response = structured(
-        result.value.map(({ scenario, width, theme, designSystem, errors, layout, media }) => ({
-          scenario,
-          width,
-          theme,
-          designSystem,
-          errors,
-          ...(layout === undefined ? {} : { layout }),
-          ...(media === undefined ? {} : { media }),
-        })),
-      );
+      const response = structured(result.value.map(cellMetadata));
       const content: Content[] = response.content;
-      for (const cell of result.value) {
-        content.push({
-          type: "text",
-          text: `${cell.scenario} @${cell.width}px
-${cell.aria ?? ""}`,
-        });
-        content.push({ type: "image", data: Buffer.from(cell.png).toString("base64"), mimeType: "image/png" });
-      }
+      appendCells(content, result.value);
       return { ...response, content };
     },
   );
@@ -669,6 +905,8 @@ export async function mcp(path: string, load: () => Promise<Sdk> = loadSdk): Pro
         const read = await readDraftDirectory(config.draftRoot, input);
         return read.ok ? authoring.packDraft(read.value) : read;
       }),
+    patchTemplate: (input) => queued(() => authoring.patchTemplate(input)),
+    diff: (input) => queued(() => authoring.diff(input)),
     renderScenarios: (input) => queued(() => authoring.renderScenarios(input)),
     setState: (input) => queued(() => authoring.setState(input)),
     capturePreview: (input) => queued(() => authoring.capturePreview(input)),

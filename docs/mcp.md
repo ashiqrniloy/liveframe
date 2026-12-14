@@ -37,7 +37,7 @@ try {
 }
 ```
 
-All eleven methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `open`, `packDraft`, `patchTemplate`, `renderScenarios`, `setState` and `capturePreview`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
+All twelve methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `open`, `packDraft`, `patchTemplate`, `diff`, `renderScenarios`, `setState` and `capturePreview`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
 
 Authoring and the MCP tools request exception diagnostics for widget renders. Check
 `LiveframeError.debug` for up to 1,000 characters of untrusted exception text. It can
@@ -47,7 +47,7 @@ Both `createAuthoring()` and `AuthoringConfig` accept `limits?: RenderLimits`, f
 
 Both also accept `libraries: readonly WidgetPackage[]`, the shared library packages the host supplies to drafts that import `liveframe:lib/<id>@<version>` ([Libraries](#libraries)); `listLibraries()` returns what was supplied, and `packDraft` refuses a `libraries` field.
 
-The runner is required and remains owned by your host. This subpath loads neither the MCP SDK nor Playwright. Capture needs both your `preview(binding)` factory and an injected `CaptureBackend`; missing configuration returns `not-found`. The factory starts lazily on the first capture, is reused after success and retried after failure. `close()` waits for queued draft operations and closes the bound page. The five draft methods share one queue; catalog reads stay concurrent. `exposeMeta` defaults to `false`, as in the CLI config.
+The runner is required and remains owned by your host. This subpath loads neither the MCP SDK nor Playwright. Capture needs both your `preview(binding)` factory and an injected `CaptureBackend`; missing configuration returns `not-found`. The factory starts lazily on the first capture, is reused after success and retried after failure. `close()` waits for queued draft operations and closes the bound page. Draft methods share one queue; catalog reads stay concurrent. `exposeMeta` defaults to `false`, as in the CLI config.
 
 `renderScenarios({ outcomes: true })` checks all five outcomes (six when the source declares `pending`) of each scenario with one `sourceOutcome` source. Add `scenario` to select a single seed, and optionally `state` or `context` to override its render inputs. Scenarios with no outcome source are checked once; two outcome sources in one scenario return `invalid-document` at `/scenarios/<index>`, so split the seeds. Invalid expansion returns errors before any scenario renders. Expanded renders use the injected runner without changing the page's current selection, state, intents or packed package. With `outcomes: true` the result is always scenario statuses.
 
@@ -217,7 +217,7 @@ export default {
 
 ## The tools
 
-`tools/list` holds exactly eleven tools. Each returns JSON in one text block
+`tools/list` holds exactly twelve tools. Each returns JSON in one text block
 (images excepted), and `isError: true` for a rejected call.
 
 Every tool advertises a self-contained `outputSchema`. Successful results add
@@ -239,6 +239,7 @@ and omit `structuredContent`.
 | `open_package` | `{ id, version, hash }` | The verified reference, manifest, scenarios and either the template or code source availability |
 | `pack_draft` | `{ files, entry, manifest, scenarios }`, `{ template, manifest, scenarios }` or `{ dir, entry? }` | `{ hash, id, version, description?, scenarios }` (plus `meta` with `exposeMeta`) |
 | `patch_template` | `{ operations }` | Same summary as `pack_draft` |
+| `diff_packages` | `{ a, b, capture? }` | Manifest delta (`classifyPackageChange`), per-scenario tree patches (at most 256 KiB each) or `only`/`errors` entries, and optional capture pair counting both sides against `maxCaptureCells` |
 | `render_scenarios` | `{ scenario?, state?, context?, outcomes? }` | One scenario's tree (at most 256 KiB), or scenario statuses and each distinct error once; `outcomes: true` expands source outcomes and always returns statuses |
 | `set_state` | `{ origin: { nodeId, event }, value? }` | Applies an offered state event and returns its new tree (at most 256 KiB); refuses actions |
 | `capture_preview` | `{ scenarios?, widths?, themes?, designSystems?, layout?, media? }` | Each cell's coordinates, errors, accessibility snapshot and PNG, plus its box layout with `layout: true` and its media point with `media`; default 12 cells, configurable up to 48 |
@@ -247,7 +248,9 @@ The structured values follow the Result column: `list_primitives` is a definitio
 array, `list_libraries` is an array of library summaries, `list_vocabulary` is `{ catalogId, vocabulary }`, `list_capabilities` is the
 capabilities document, `generated_types` is `{ note, types }`,
 `open_package` is the opened draft without linked code, and both `pack_draft` and `patch_template`
-return the draft summary. `render_scenarios` is a UI tree or a scenario-status array;
+return the draft summary. `diff_packages` returns `{ a, b, manifest, scenarios, captures? }`,
+where `captures` (when requested) carries `{ a, b }` cell-metadata arrays and the accessibility text
+and PNG blocks for side `a` then side `b` stay in `content`. `render_scenarios` is a UI tree or a scenario-status array;
 `set_state` is a UI tree. Capture's structured value is only the cell-metadata
 array (`scenario`, `width`, `theme`, `designSystem`, `errors`, and `layout` when requested); accessibility text
 and PNG image blocks stay in `content`. `exposeMeta` governs both text and
@@ -265,6 +268,7 @@ Each tool advertises a display title and four behavior hints:
 | `open_package` | Open package | true | false | true | false |
 | `pack_draft` | Pack draft | false | false | true | false |
 | `patch_template` | Patch template | false | false | false | false |
+| `diff_packages` | Diff packages | true | false | true | false |
 | `render_scenarios` | Render scenarios | false | false | true | false |
 | `capture_preview` | Capture preview | true | false | true | false |
 | `set_state` | Apply offered state event | false | false | false | false |
@@ -318,6 +322,8 @@ files the agent may read. The hash covers linked output, so it cannot authentica
 comments or unused files. Manifest `meta` stays hidden unless `exposeMeta: true`.
 
 Use `patch_template` or `authoring.patchTemplate({ operations })` after opening or packing a template. See [structural edits](templates.md#structural-edits) for examples. A missing draft returns `not-found` and a code draft returns `invalid-document`. A failed edit preserves the current render. After success, render again before calling `set_state`.
+
+Use `diff_packages` or `authoring.diff({ a, b, capture? })` to compare two versions of one widget without replacing the current draft, selection or intent log. Each side is `"draft"` or a `{ id, version, hash }` reference verified through `loadPackage` (`not-offered` at `/a` or `/b` without the hook). `manifest` is the exact `classifyPackageChange` report; `scenarios` holds one `diffTrees` patch (at most 256 KiB) per shared scenario, `{ scenario, only: "a" | "b" }` for added or removed scenarios, and `{ scenario, errors: { a?, b? } }` when a side fails while letting other scenarios compare. Optional `capture` captures shared scenarios on isolated preview sessions for `a` then `b`, counting both sides together against `maxCaptureCells` (`2 × cellsPerSide <= maxCaptureCells`, refused before any cell is captured) and labelling MCP blocks `a: <scenario> @<width>px` and `b: <scenario> @<width>px`. Authoring holds no store, so `diffPlacement` and `rebasePlacement` stay in your app's own proposal or upgrade hooks against your store.
 
 For inline drafts, `pack_draft` and `authoring.packDraft()` accept up to 64 source
 files and 1 MiB (1,048,576 bytes) of UTF-8 source text in total. The manifest,

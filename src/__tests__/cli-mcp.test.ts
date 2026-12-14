@@ -174,7 +174,7 @@ test("structured_content_matches_text_2025_11_25_and_output_schemas_resolve", as
     async (client) => {
       expect(client.getNegotiatedProtocolVersion()).toBe(protocolVersion);
       const tools = (await client.listTools()).tools;
-      expect(tools).toHaveLength(11);
+      expect(tools).toHaveLength(12);
       for (const tool of tools) {
         expect(tool.outputSchema).toBeDefined();
         const refs = JSON.stringify(tool.outputSchema).matchAll(/"\$ref":"([^"]+)"/g);
@@ -206,6 +206,7 @@ test("tools_list_descriptions_and_kinds", async () => {
   const tools = await withClient(async (client) => (await client.listTools()).tools);
   expect(tools.map((tool) => tool.name)).toEqual(
     expect.arrayContaining([
+      "diff_packages",
       "generated_types",
       "list_capabilities",
       "list_primitives",
@@ -221,10 +222,11 @@ test("tools_list_descriptions_and_kinds", async () => {
   expect(JSON.stringify(tools.find((tool) => tool.name === "list_primitives")?.inputSchema)).toContain('"kinds"');
 }, 30000);
 
-test("tools_list_has_the_eleven_tools", async () => {
+test("tools_list_has_the_twelve_tools", async () => {
   const tools = await withClient(async (client) => (await client.listTools()).tools);
   expect(tools.map((tool) => tool.name).sort()).toEqual([
     "capture_preview",
+    "diff_packages",
     "generated_types",
     "list_capabilities",
     "list_libraries",
@@ -301,6 +303,7 @@ test("tools_carry_approved_annotations", async () => {
       .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
   ).toEqual([
     ["capture_preview", "Capture preview", true, false, true, false],
+    ["diff_packages", "Diff packages", true, false, true, false],
     ["generated_types", "Generate catalog module", true, false, true, false],
     ["list_capabilities", "List capabilities", true, false, true, false],
     ["list_libraries", "List libraries", true, false, true, false],
@@ -1647,5 +1650,28 @@ test("patch_template_matches_pack_draft_output", async () => {
     const template = JSON.parse(JSON.stringify(agentHomeTemplate));
     template.root.props.semantics = "article";
     expect(patched.json()).toEqual((await call(client, "pack_draft", { ...templateDraft, template })).json());
+  });
+}, 30000);
+
+test("diff_packages_returns_manifest_and_tree_patches_and_not_offered_without_hook", async () => {
+  await withClient(async (client) => {
+    const packed = await call(client, "pack_draft", templateDraft);
+    expect(packed.isError).toBe(false);
+    const same = await call(client, "diff_packages", { a: "draft", b: "draft" });
+    expect(same.isError).toBe(false);
+    expect(same.structuredContent).toEqual(same.json());
+    expect(same.json()).toMatchObject({
+      a: { id: agentManifest.id, version: agentManifest.version },
+      b: { id: agentManifest.id, version: agentManifest.version },
+      manifest: { content: { code: false, scenarios: false } },
+    });
+    const ref = {
+      id: agentManifest.id,
+      version: agentManifest.version,
+      hash: (packed.json() as { hash: string }).hash,
+    };
+    const missingHook = await call(client, "diff_packages", { a: ref, b: "draft" });
+    expect(missingHook.isError).toBe(true);
+    expect(missingHook.json()).toMatchObject([{ kind: "not-offered", pointer: "/a" }]);
   });
 }, 30000);

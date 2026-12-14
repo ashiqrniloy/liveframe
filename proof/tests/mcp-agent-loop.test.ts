@@ -203,6 +203,7 @@ test("scripted_agent_writes_fixes_and_lays_out_a_widget_through_mcp_tools_only",
     // The whole tool surface: adding or renaming a tool needs a spec change.
     expect(await tools()).toEqual([
       "capture_preview",
+      "diff_packages",
       "generated_types",
       "list_capabilities",
       "list_libraries",

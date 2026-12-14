@@ -27,6 +27,45 @@ export function createPreview(
   return createDraftSession(options);
 }
 
+/** Verifies a package document and optional `(id, version, hash)` pin without mutating any session. */
+export function verifyPinned(
+  doc: unknown,
+  ref: PackageRef | undefined,
+  options: Parameters<typeof verifyPackage>[1],
+): Result<WidgetPackage> {
+  const result = verifyPackage(doc, options);
+  if (!result.ok) return result;
+  if (ref) {
+    const { manifest, hash } = result.value;
+    if (manifest.id !== ref.id)
+      return {
+        ok: false,
+        errors: [
+          { kind: "invalid-document", pointer: "/id", message: "Package id does not match the requested reference" },
+        ],
+      };
+    if (manifest.version !== ref.version)
+      return {
+        ok: false,
+        errors: [
+          {
+            kind: "invalid-document",
+            pointer: "/version",
+            message: "Package version does not match the requested reference",
+          },
+        ],
+      };
+    if (hash !== ref.hash)
+      return {
+        ok: false,
+        errors: [
+          { kind: "hash-mismatch", pointer: "/hash", message: "Package hash does not match the requested reference" },
+        ],
+      };
+  }
+  return result;
+}
+
 // Authoring checks the requested pin in the same verification pass as direct adoption.
 export function createDraftSession({
   catalog,
@@ -181,18 +220,7 @@ export function createDraftSession({
 
   return {
     adopt(doc: unknown, ref?: PackageRef) {
-      const result = verifyPackage(doc, { catalog, capabilities, limits, ...(libraries ? { libraries } : {}) });
-      if (!result.ok) return result;
-      if (ref) {
-        const { manifest, hash } = result.value;
-        if (manifest.id !== ref.id)
-          return failure("invalid-document", "/id", "Package id does not match the requested reference");
-        if (manifest.version !== ref.version)
-          return failure("invalid-document", "/version", "Package version does not match the requested reference");
-        if (hash !== ref.hash)
-          return failure("hash-mismatch", "/hash", "Package hash does not match the requested reference");
-      }
-      return activate(result);
+      return activate(verifyPinned(doc, ref, { catalog, capabilities, limits, ...(libraries ? { libraries } : {}) }));
     },
     update(draft: Parameters<typeof pack>[0]): Result<WidgetPackage> {
       const packed = pack(draft, { catalog, capabilities, limits, ...(libraries ? { libraries } : {}) });

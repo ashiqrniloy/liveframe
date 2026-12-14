@@ -233,7 +233,10 @@ reports it, so the cell shows a broken image rather than a capture error.
 Cell filenames come from the coordinates with unsafe characters replaced; if two
 cells sanitise to the same name, later ones get a `-2`, `-3` suffix. Read the
 paths from `index.json`, not from the coordinates. A coding agent reaches the same
-capture through the `capture_preview` tool ([agent guide](mcp.md)).
+capture through the `capture_preview` tool, and compares two package versions side
+by side through `diff_packages` / `authoring.diff({ a, b, capture })` — which
+captures both versions on isolated preview sessions without changing the active
+draft and counts both sides together against `maxCaptureCells` ([agent guide](mcp.md)).
 
 Call capture directly from a host service:
 

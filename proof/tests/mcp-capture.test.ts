@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { pack } from "@arnilo/liveframe/pack";
 import { createPreview, inProcessRunner } from "@arnilo/liveframe/preview";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -239,6 +240,62 @@ test("each_capture_uses_a_fresh_directory_and_the_binding_closes_once", async ()
       { TMPDIR: dir, LF_MCP_PREVIEW_LOG: log },
     );
     expect(await Bun.file(log).text()).toBe("open\nclose\n");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 180000);
+
+test("diff_packages_captures_both_sides_with_a_and_b_labels", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "liveframe-mcp-diff-"));
+  const installedPkg = value(pack(agentHome, packageOptions));
+  const pkgPath = join(dir, "installed.json");
+  const cfgPath = join(dir, "mcp.config.ts");
+  await Bun.write(pkgPath, JSON.stringify(installedPkg));
+  await Bun.write(
+    cfgPath,
+    `import { workerRunner } from "@arnilo/liveframe/preview/worker";
+import proofConfig from ${JSON.stringify(join(process.cwd(), proofConfig))};
+const installed = await Bun.file(${JSON.stringify(pkgPath)}).json();
+export default {
+  ...proofConfig,
+  runner: workerRunner({ timeoutMs: 2000 }),
+  loadPackage: async () => ({ package: installed }),
+};
+`,
+  );
+  try {
+    const result = await withClient(cfgPath, async (client) => {
+      expect((await call(client, "pack_draft", draftWith("DiffSecondHeading"))).isError).toBeFalsy();
+      return call(client, "diff_packages", {
+        a: { id: installedPkg.manifest.id, version: installedPkg.manifest.version, hash: installedPkg.hash },
+        b: "draft",
+        capture: { scenarios: ["ready"], widths: [360] },
+      });
+    });
+    expect(result.isError).toBeFalsy();
+    const content = result.content as Content[];
+    const parsed = JSON.parse(texts(content)[0] ?? "{}") as {
+      manifest: { content: { code: boolean } };
+      captures: { a: unknown[]; b: unknown[] };
+    };
+    expect(parsed.manifest.content.code).toBe(true);
+    expect(parsed.captures.a).toHaveLength(4);
+    expect(parsed.captures.b).toHaveLength(4);
+    expect(result.structuredContent).toEqual(parsed);
+    const snapshots = texts(content).slice(1);
+    expect(snapshots).toHaveLength(8);
+    for (const snap of snapshots.slice(0, 4)) {
+      expect(snap.startsWith("a: ready @360px\n")).toBe(true);
+      expect(snap).toContain("Queue");
+      expect(snap).not.toContain("DiffSecondHeading");
+    }
+    for (const snap of snapshots.slice(4, 8)) {
+      expect(snap.startsWith("b: ready @360px\n")).toBe(true);
+      expect(snap).toContain("DiffSecondHeading");
+    }
+    const pngs = images(content);
+    expect(pngs).toHaveLength(8);
+    for (const png of pngs) expect(png.startsWith("iVBORw0KGgo")).toBe(true);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

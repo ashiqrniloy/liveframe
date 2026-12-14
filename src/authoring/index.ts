@@ -42,9 +42,11 @@ import { complete } from "../validate/complete.ts";
 import { findNode } from "../validate/patch.ts";
 import { type JsonWalk, walkJson } from "../validate/structure.ts";
 import { checkAll, type ScenarioStatus } from "./checks.ts";
+import { type DiffInput, diffPackages, type PackageDiff } from "./diff.ts";
 import { boundedDirectoryDraft, MAX_DRAFT_BYTES } from "./draft-limits.ts";
 
 export type { AuthoringHooks, LoadedPackage, PackageRef } from "../preview/authoring.ts";
+export type { DiffInput, DiffSide, PackageDiff, ScenarioDiff } from "./diff.ts";
 
 export type AuthoringOptions = AuthoringHooks & {
   readonly catalog: Catalog;
@@ -100,7 +102,7 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 const semver =
   /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
-function checkRef(ref: PackageRef): Result<PackageRef> {
+function checkRef(ref: unknown): Result<PackageRef> {
   if (!plainObject(ref)) return failure("invalid-document", "", "Expected a package reference");
   const { id, version, hash } = ref;
   if (typeof id !== "string" || id.length > 64 || !/^[a-z][a-zA-Z0-9.-]*$/.test(id))
@@ -439,6 +441,7 @@ type AuthoringState = {
   packed: WidgetPackage | undefined;
   current: { scenario: string; tree: UiTree } | undefined;
   bound: Promise<{ readonly url: string; close(): Promise<void> }> | undefined;
+  override: { readonly session: PreviewSession; readonly pkg: WidgetPackage } | undefined;
 };
 
 function bounded(result: Result<UiTree>, scenario: string): Result<UiTree> {
@@ -471,20 +474,25 @@ async function renderOne(state: AuthoringState, input: RenderInput, scenario: st
 
 // Page snapshots advance revisions too; keep the tool's origin tied to the served tree.
 function bindSession(state: AuthoringState): PreviewSession {
-  const { session } = state;
+  const active = () => state.override?.session ?? state.session;
   return {
-    ...session,
+    adopt: (pkg) => active().adopt(pkg),
+    update: (input) => active().update(input),
     async render(input) {
-      const result = await session.render(input);
+      if (state.override) return state.override.session.render(input);
+      const result = await state.session.render(input);
       if (state.current?.scenario === input.scenario) remember(state, result, input.scenario);
       else state.current = undefined;
       return result;
     },
     async intent(intent, origin) {
-      const result = await session.intent(intent, origin);
+      if (state.override) return state.override.session.intent(intent, origin);
+      const result = await state.session.intent(intent, origin);
       if (state.current && result.ok) remember(state, result, state.current.scenario);
       return result;
     },
+    intents: () => active().intents(),
+    check: () => active().check(),
   };
 }
 
@@ -586,6 +594,32 @@ async function setState(state: AuthoringState, input: SetStateInput): Promise<Re
   return result.ok ? remember(state, result, scenario) : result;
 }
 
+async function ensureBound(
+  state: AuthoringState,
+  boundSession: PreviewSession,
+  fallback: WidgetPackage,
+): Promise<Result<string>> {
+  const { options } = state;
+  try {
+    if (!options.preview)
+      throw new Error(
+        "The config module names no preview(): add `preview: async (binding) => ({ url, close })` to serve the app's own page.",
+      );
+    // The binding outlives this call: it serves the active diff override or latest packed draft.
+    state.bound ??= options.preview({
+      session: boundSession,
+      package: () => state.override?.pkg ?? state.packed ?? fallback,
+    });
+    const bridge = await state.bound.catch((error: unknown) => {
+      state.bound = undefined;
+      throw error;
+    });
+    return success(bridge.url);
+  } catch (error) {
+    return failure("not-found", "", errorMessage(error));
+  }
+}
+
 async function capturePreview(
   state: AuthoringState,
   boundSession: PreviewSession,
@@ -596,22 +630,9 @@ async function capturePreview(
   if (!pkg) return failure("not-found", "", "Call pack_draft before capture_preview");
   if (input.layout !== undefined && typeof input.layout !== "boolean")
     return failure("invalid-document", "/layout", "Expected a boolean");
-  let url: string;
-  try {
-    if (!options.preview)
-      throw new Error(
-        "The config module names no preview(): add `preview: async (binding) => ({ url, close })` to serve the app's own page.",
-      );
-    // The binding outlives this call: it serves the latest packed draft, which is never unset.
-    state.bound ??= options.preview({ session: boundSession, package: () => state.packed ?? pkg });
-    const bridge = await state.bound.catch((error: unknown) => {
-      state.bound = undefined;
-      throw error;
-    });
-    url = bridge.url;
-  } catch (error) {
-    return failure("not-found", "", errorMessage(error));
-  }
+  const bound = await ensureBound(state, boundSession, pkg);
+  if (!bound.ok) return bound;
+  const url = bound.value;
   try {
     if (!options.capture)
       return failure("not-found", "", "No capture backend configured: inject capture in createAuthoring().");
@@ -661,6 +682,7 @@ export function createAuthoring(options: AuthoringOptions) {
     packed: undefined,
     current: undefined,
     bound: undefined,
+    override: undefined,
   };
   const boundSession = bindSession(state);
 
@@ -805,6 +827,30 @@ export function createAuthoring(options: AuthoringOptions) {
         if (!patched.ok) return patched;
         return update({ template: patched.value, manifest, scenarios });
       });
+    },
+    diff(input: DiffInput): Promise<Result<PackageDiff>> {
+      return exclusive(() =>
+        diffPackages(
+          {
+            options: state.options,
+            catalog: state.catalog,
+            capabilities: state.capabilities,
+            runner: state.runner,
+            maxCaptureCells: state.maxCaptureCells,
+            surfaceId: state.surfaceId,
+            maxTreeBytes: MAX_TREE_BYTES,
+            nextRevision: () => ++state.revision,
+            currentPacked: () => state.packed,
+            checkRef,
+            bindPreview: (fallback) => ensureBound(state, boundSession, fallback),
+            setOverride: (override) => {
+              state.override = override;
+            },
+            toCell: authoringCell,
+          },
+          input,
+        ),
+      );
     },
     renderScenarios(input: RenderInput = {}): Promise<Result<UiTree | ScenarioStatus[]>> {
       return exclusive(async () => {
