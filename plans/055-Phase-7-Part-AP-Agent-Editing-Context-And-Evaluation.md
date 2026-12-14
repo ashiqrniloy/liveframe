@@ -29,7 +29,7 @@ This plan implements the agent-authoring part of the work added to 0.5.0 in road
 
 1. **Law 4 bounds every design.** The library holds no store, no dispatcher and no credentials. Every read of installed packages or live data goes through a function the app supplies, and the app decides inside it what this agent may see. A value a hook returns is untrusted until the library has validated it.
 2. **Spec §14 rule 2 stands.** No operation and no tool installs, places or approves. A `propose` operation calls the app's function and returns the app's proposal id.
-3. **One surface, two faces.** Every operation lands in `createAuthoring()` first (`src/authoring/index.ts:468`) and the MCP server wraps it (`src/cli/mcp.ts:110`, `:395`). The two return the same values and the same `LiveframeError`s.
+3. **One surface, two faces.** Every operation lands in `createAuthoring()` first (`src/authoring/index.ts:569`) and the MCP server wraps it (`src/cli/mcp.ts:110`, `:401`). The two return the same values and the same `LiveframeError`s.
 4. **Shapes are proposals.** The shapes in Tasks 2–12 are what Task 1 puts to the owner. If the decision changes a shape, the affected task's criteria, files and tests are amended before it starts.
 5. **Register and docs.** Each declaration change has an entry in `register-0.5.0.json`, a CHANGELOG line and a row in `docs/adopters-0.5.md` in the same task.
 
@@ -37,23 +37,23 @@ This plan implements the agent-authoring part of the work added to 0.5.0 in road
 
 The sixteen plans of this family were drafted in parallel from one request document. These are the points the other plans' surveys raised that bear on this one. Settle each before the task it names starts. Where a sibling plan has changed since, its file wins and this list is amended.
 
-- **Call plan [053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md)'s functions as they stand**: `classifyPackageChange` for the manifest delta, `diffPlacement` for placements, and `rebasePlacement` for what `proposePlacement` hands the app.
-- **Describe what plans [051](051-Phase-7-Part-AL-Resource-Handles-View-State-And-Upload.md) and [054](054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md) added.** The digest by kind lists resources and each kind's `viewState`; `check_elements`, the digest and the schemas cover the LF-53 operators and the LF-54 bound form.
+- **Call plan [053](053-Phase-7-Part-AN-Layouts-As-Widgets-And-Customization-Records.md)'s functions as they stand**: `classifyPackageChange` for the manifest delta in `diff`; `diffPlacement` and `rebasePlacement` operate on stored `Placement` records, which authoring does not hold (law 4), so the app's proposal hooks call them against its store (design `D.6`).
+- **Describe what plans [051](051-Phase-7-Part-AL-Resource-Handles-View-State-And-Upload.md) and [054](054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md) added.** The digest by kind lists resources and each kind's `viewState`; `check_elements`, the digest and the schemas cover the LF-53 operators and the LF-54 bound form (with `unknown-name` for undeclared sources, per plan 054's decision).
 - **Task 10 builds on plan [048](048-Phase-7-Part-AI-Layout-Recipes-Icons-And-Overlays.md)'s overlay helpers** (LF-50) and plan [046](046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md)'s `portal` declaration.
 - **Name a package by `{ id, version, hash }`** (plan [043](043-Phase-7-Part-AD-Release-0-5-0-Scope-Stored-Documents-And-Content-Integrity.md)), and note that from 0.5.0 the MCP server refuses to start without an explicit runner or `trustDrafts`.
-- **One error kind for "the host does not offer this".** If Task 1 approves `not-offered`, record it in the decision so no other plan adds a second kind for the same thing.
+- **One error kind for "the host does not offer this".** Approved in Task 1 (`not-offered`, recorded in `decision-logs/2026-12-14-0908-agent-editing-context-and-live-preview-for-0-5-0.md`, design `A.3`).
 - **Plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md)'s readiness review reads `scripts/agent-eval/compare.ts`** and `plans/evidence/055-agent-eval.md`. Keep both names.
 - **Registers and guides come from plan [050](050-Phase-7-Part-AK-Scope-Extension-And-Host-Throughput.md) Task 1**, including the test `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register`.
 
 ## Tasks
 
-- [ ] Task 1: Design agent editing, context and live preview, record the decision and re-check this plan against the tree
+- [x] Task 1: Design agent editing, context and live preview, record the decision and re-check this plan against the tree
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/055-agent-authoring-design.md` fixes, for LF-57, LF-59, LF-60, LF-61 and both backlog items: the operation and tool names, the argument and result shapes, the limits, the error kinds, the spec text and what is declined.
       - The design settles the findings this plan records:
         1. A code package holds only its linked module (`src/formats/package.ts:44`), not its source files. `open` cannot return TSX sources from the package alone. The proposal is that the app's hook may also return the draft files, which the library accepts only if packing them gives the package's hash.
-        2. Spec §13 says the server "has no store, dispatcher or data resolver" and that no tool "resolves real data" (`docs/spec.md:1826`), and roadmap Phase 8 says the same. `open` and `resolvePreviewSource` each add a read the app implements. The decision restates that sentence or declines the item.
+        2. Spec §13 says the server "has no store, dispatcher or data resolver" and that no tool "resolves real data" (`docs/spec.md:2196`), and roadmap Phase 8 says the same. `open` and `resolvePreviewSource` each add a read the app implements. The decision restates that sentence or declines the item.
         3. Whether a missing hook is a typed error from a registered tool (the proposal: a new `not-offered` error kind) or an unregistered tool.
         4. Whether the evaluation harness may take a development dependency for a provider SDK, and which two model families the owner will run.
       - A decision log is written with `create-decision-log` only after the owner approves. It states that spec §14 rule 2 is kept and how each operation keeps it. A declined item names who owns the problem instead.
@@ -68,8 +68,8 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Library Documentation to Check Before Implementation:
       - none for the design itself. Tasks 5, 7 and 11 name their lookups.
     - Documentation Reviewed:
-      - Spec §13 (`docs/spec.md:1746-1826`), §14 rule 2 (`:1855`), §7.5 (`:1085`); `decision-logs/2026-10-22-0902-authoring-mcp-server-for-coding-agents.md`; `decision-logs/2026-10-24-2330-authoring-mcp-server-contract.md`; `decision-logs/2026-11-19-2034-agent-ui-additions-for-0-4-0.md`.
-      - `src/authoring/index.ts:36-51` (`AuthoringOptions`), `:468-615` (`createAuthoring`); `src/preview/authoring.ts:10-61` (`PreviewSession`, `AuthoringConfig`); `src/preview/session.ts:88-109`, `:135-154`.
+      - Spec §13 (`docs/spec.md:2096-2196`), §14 rule 2 (`:2240`), §7.5 (`:1118-1215`); `decision-logs/2026-10-22-0902-authoring-mcp-server-for-coding-agents.md`; `decision-logs/2026-10-24-2330-authoring-mcp-server-contract.md`; `decision-logs/2026-11-19-2034-agent-ui-additions-for-0-4-0.md`.
+      - `src/authoring/index.ts:39-65` (`AuthoringOptions`), `:569-730` (`createAuthoring`); `src/preview/authoring.ts:10-76` (`PreviewSession`, `AuthoringConfig`); `src/preview/session.ts:92-115`, `:141-160`.
       - `plans/liveframe-evaluation.md` Tier D item 11; `plans/evidence/039-agent-acceptance.md:70-73`; `plans/evidence/040-agent-acceptance.md`.
     - Options Considered:
       - Decide each item in its own task — rejected: `open`, `diff` and the hooks share one package reference and one error for a missing hook, and four separate approvals would let them drift.
@@ -92,25 +92,35 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - This plan: amended tasks after the re-check.
   - Test Cases to Write:
     - n/a — design task. The existing `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register` (plan 050) must pass.
+  - Notes (executed 2026-12-14):
+    - Design: [`plans/evidence/055-agent-authoring-design.md`](evidence/055-agent-authoring-design.md). Decision: [`decision-logs/2026-12-14-0908-agent-editing-context-and-live-preview-for-0-5-0.md`](../decision-logs/2026-12-14-0908-agent-editing-context-and-live-preview-for-0-5-0.md). The owner approved the full design (nothing declined) and all four open points:
+      1. Optional hash-verified `files`/`entry` in `loadPackage` (`sourcesAvailable: true` only when re-packing matches `hash`, else omitted with `sourcesAvailable: false`).
+      2. Restate spec §13 (`docs/spec.md:2196`) and roadmap Phase 8 to permit optional host-supplied read and proposal hooks (`loadPackage`, `proposeInstall`, `proposePlacement`, `resolvePreviewSource`) while keeping spec §14 rule 2 intact.
+      3. Register all six new MCP tools unconditionally and add one additive error kind `not-offered` (`src/errors.ts`, spec §10).
+      4. Use Bun's built-in `fetch` with zero new `devDependencies` for `scripts/agent-eval/`, targeting **Anthropic Claude** and **OpenAI**.
+    - Citations re-checked at `e93eb0e` (after plans 049–054) and corrected throughout this plan (design §16). Tasks 2–13 amended in place, including aligning Task 8's undeclared-source error kind to `unknown-name` (plan 054 decision `2026-12-12-1425`), replacing the unavailable `claude-api` skill with `find-docs` in Tasks 7, 11 and 12, clarifying `diffPlacement`/`rebasePlacement` stay in the app's proposal hooks (`D.6`), and recording capture-time `local` + per-cell CSS containment for Task 10 (`V.1–V.3`).
+    - No source change.
+    - Verification: `bun run build`, `bun run gen:check`, `bun run typecheck`, `bun run lint`, `bun run format:check`, and `docs-links` / `docs-spec-structure` / `docs-wording` / `security-guide` / `acceptance-script` / `api-stability` (52/52 pass, including `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register`) all pass. Full `bun run check` passed 3,308 tests (6 skip) before `timeout 600s` killed Chromium mid-way through `src/__tests__/conformance-dom-browser.test.ts`; rerunning those 6 cases passed 6/6 (3,314/3,314 total, 0 fail).
 
 - [ ] Task 2: Open an installed package in the draft session (LF-57)
+  - Amended by Task 1 (2026-12-14): follows design `A.1–A.5` and `O.1–O.3` (`plans/evidence/055-agent-authoring-design.md`, decision `2026-12-14-0908`). Adds the additive `not-offered` error kind (`src/errors.ts`, `docs/spec.md` §10), `PackageRef` / `LoadedPackage`, and `PreviewSession.adopt(pkg)`. Unproved code `files` are dropped (`sourcesAvailable: false`, never returned); `manifest.meta` is omitted from the returned object unless `exposeMeta: true` while `state.packed` keeps the full verified package.
   - Acceptance Criteria:
     - Functional:
-      - `authoring.open({ id, version, hash })` calls the app's `loadPackage` hook, verifies the result with `verifyPackage`, and refuses a package whose hash differs from the reference with `hash-mismatch`. On success the package becomes the session's current package, as a pack does.
-      - A template package returns its template, manifest and scenarios. A code package returns its manifest and scenarios, and its files only when the hook supplied them and packing them gives the same hash. Otherwise the result says the sources are not available.
-      - Without the hook, `open` reports that the host does not offer it. A hook that returns `undefined` is `not-found`.
-      - The MCP tool `open_package` returns the same result and is marked read-only.
+      - `authoring.open({ id, version, hash })` calls the app's `loadPackage` hook, verifies the result with `verifyPackage`, checks `id` (`/id`), `version` (`/version`), and refuses a package whose hash differs from the reference with `hash-mismatch` at `/hash`. On success the package becomes the session's current package via `session.adopt(verified)`, as a pack does.
+      - A template package returns its template, manifest and scenarios. A code package returns its manifest and scenarios, and its files (`sourcesAvailable: true`) only when the hook supplied `files` and `entry` and packing them gives the same hash. Otherwise unproved files are dropped and the result says `sourcesAvailable: false`.
+      - Without the hook, `open` reports `not-offered`. A hook that throws returns a fixed `render-failed` message; a hook that returns `undefined` is `not-found`.
+      - The MCP tool `open_package` is registered unconditionally, returns the same result, and is marked read-only.
     - Performance: one verification per `open`. No added cost on `pack_draft` or `render_scenarios`.
-    - Code Quality: `PreviewSession` gains one method that sets a verified package as current (`src/preview/session.ts:157-177` packs a draft today). `open` shares the exclusive queue at `src/authoring/index.ts:480`.
+    - Code Quality: `PreviewSession` gains `adopt(pkg)` (`src/preview/session.ts:163-183` packs a draft today). `open` shares the exclusive queue at `src/authoring/index.ts:589`.
     - Security: law 4 and law 2. The hook's package is untrusted until `verifyPackage` passes. No runner sees it before that. A test proves no code ran for a refused package.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — packages and preview references.
       - `lean-build` — reuse `verifyPackage` and the session, add no store.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/pack/verify.ts:185-194` and `src/pack/pack.ts:76-110`.
+      - none; read `src/pack/verify.ts:240-249` and `src/pack/pack.ts:112-146`.
     - Documentation Reviewed:
-      - Spec §7.3, §7.5, §13; plan 043's LF-19 (the `widget.hash` pin and the `admit` hook); `src/formats/package.ts:33-44`; `src/store/index.ts:14-30`.
+      - Spec §7.3, §7.5, §10, §13; plan 043's LF-19 (the `widget.hash` pin and the `admit` hook); `src/formats/package.ts:33-44`; `src/store/index.ts:17-30`.
     - Options Considered:
       - Read the app's `Store` directly — rejected by Rule 1.
       - Add source files to the package format — rejected: it changes what a package hash covers and enlarges every stored package for a need only authoring has.
@@ -123,11 +133,12 @@ The sixteen plans of this family were drafted in parallel from one request docum
       // { ok: true, value: { id, version, hash, kind: "template", template, manifest, scenarios } }
       ```
     - Files to Create/Edit:
-      - `src/authoring/index.ts`: `loadPackage` on `AuthoringOptions`, `open`.
-      - `src/preview/authoring.ts`, `src/preview/session.ts`: the hook on `AuthoringConfig`; a session method that adopts a verified package.
+      - `src/errors.ts`: add `"not-offered"` to `LiveframeError["kind"]`.
+      - `src/authoring/index.ts`: `PackageRef`, `LoadedPackage`, `loadPackage` on `AuthoringOptions`, `open`.
+      - `src/preview/authoring.ts`, `src/preview/session.ts`: `PackageRef`, `LoadedPackage` and `loadPackage` on `AuthoringConfig`; `PreviewSession.adopt`.
       - `src/cli/mcp.ts`: `open_package` and its output schema.
       - `src/__tests__/authoring.test.ts`, `src/__tests__/cli-mcp.test.ts`, `src/__tests__/preview-session.test.ts`: tests below.
-      - `docs/mcp.md`, `docs/spec.md` §13, `docs/adopters-0.5.md`, `CHANGELOG.md`, `scripts/release/api/register-0.5.0.json`.
+      - `docs/mcp.md`, `docs/spec.md` §10 and §13, `docs/adopters-0.5.md`, `CHANGELOG.md`, `scripts/release/api/register-0.5.0.json`.
   - Test Cases to Write:
     - `open_returns_the_template_of_an_installed_package`: fails if the session's current package is not the opened one.
     - `open_refuses_a_package_whose_hash_differs_from_the_reference`: a hook that returns other content under the same id and version; a runner spy shows no render. Fails if the reference's hash is ignored.
@@ -135,23 +146,24 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `open_without_the_hook_reports_not_offered`, in `/authoring` and through MCP.
 
 - [ ] Task 3: Change a template draft with a structural patch (LF-57)
+  - Amended by Task 1 (2026-12-14): follows design `P.1–P.4`. Bounds are `TEMPLATE_PATCH_LIMITS = { operations: 64, bytes: 262_144 }` checked before cloning or walking; `pointer` must be non-empty RFC 6901 starting with `/`; `set` sets/replaces an object member or existing array element, `insert` splices into an array (`0..len` or `"-"`), `remove` deletes an existing object member or array element.
   - Acceptance Criteria:
     - Functional:
       - `authoring.patchTemplate({ operations })` applies a bounded list of operations to the current template draft, each addressed by a JSON pointer, then packs the result through the same path as `pack_draft`. The patched template is validated like an install.
       - A patch that fails leaves the previous draft current and returns the install errors with pointers into the patched template. A pointer that does not resolve is `not-found` at the operation's index.
       - With no current template draft, the operation is `not-found`. A code draft is refused by name.
       - The MCP tool `patch_template` returns what `pack_draft` returns.
-    - Performance: applying a patch is linear in the template size. The bound on operations and bytes is checked before any work.
-    - Code Quality: one pure function in `src/template/` applies operations to a JSON value. It is host-API-free and has no knowledge of authoring.
+    - Performance: applying a patch is linear in the template size. The bound on operations (1–64) and bytes (256 KiB) is checked before any work.
+    - Code Quality: one pure function in `src/template/patch.ts` applies operations to a JSON value. It is host-API-free and has no knowledge of authoring.
     - Security: law 2. The patch is data. The only way a patched template becomes current is `pack()`, so every install check runs. `__proto__`, `constructor` and `prototype` are refused as pointer segments.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — the template reference.
       - `lean-build` — the smallest operation set that edits a prop, a child and a component.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/template/document.ts:832-859` and RFC 6901 for pointer escaping.
+      - none; read `src/template/document.ts:1012-1044` and RFC 6901 for pointer escaping.
     - Documentation Reviewed:
-      - Spec §7.6; `docs/templates.md`; `src/authoring/index.ts:573-591` (`packDraft`); `src/validate/patch.ts:185-235` (the tree patch, for contrast).
+      - Spec §7.6; `docs/templates.md`; `src/authoring/index.ts:688-706` (`packDraft`); `src/validate/patch.ts:147-155`, `:509-555` (the tree patch, for contrast).
     - Options Considered:
       - Reuse `TreePatch` — rejected: it addresses nodes by id, and a template's nodes have no ids before it renders.
       - Full RFC 6902 with `move`, `copy` and `test` — rejected: three operations cover the acceptance, and each further one is another shape an agent can get wrong.
@@ -178,6 +190,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `patch_template_matches_pack_draft_output` (MCP).
 
 - [ ] Task 4: Compare two versions with `diff` (LF-57)
+  - Amended by Task 1 (2026-12-14): follows design `D.1–D.6`. Renders shared scenarios with the same `surfaceId` and advancing revisions (`rB > rA`, required by `diffTrees`), bounds each returned patch at `MAX_TREE_BYTES` (256 KiB), checks `2 × cellsPerSide <= maxCaptureCells` before any capture, and isolates `boundSession` via a temporary session during pair capture so `state.packed`, `state.current` and `session.intents()` stay untouched. `diffPlacement` and `rebasePlacement` stay in the app's proposal hooks (`D.6`).
   - Acceptance Criteria:
     - Functional:
       - `authoring.diff({ a, b })` takes two sides, each the current draft or a package reference. It returns the manifest delta from `classifyPackageChange` (plan 053, LF-56), a tree delta per scenario, and, when `capture` is asked for, a capture pair.
@@ -186,14 +199,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - The session's current draft is the same before and after a `diff`.
     - Performance: two renders per shared scenario. No capture unless asked.
     - Code Quality: no second diff algorithm. The manifest delta is plan 053's function called as it stands.
-    - Security: law 4. A package reference side goes through Task 2's verified `open` path. Every rendered tree is validated by the session before it is compared (`src/preview/session.ts:106`).
+    - Security: law 4. A package reference side goes through Task 2's verified `open` path. Every rendered tree is validated by the session before it is compared (`src/preview/session.ts:112`).
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — preview and patch references.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/validate/patch.ts:185-235` and `src/authoring/index.ts:427-465` (`capturePreview`).
+      - none; read `src/validate/patch.ts:509-555` and `src/authoring/index.ts:527-566` (`capturePreview`).
     - Documentation Reviewed:
-      - Plan 053's LF-56 tasks for the delta's shape; spec §7.5, §9 (patches); `src/authoring/checks.ts:10-35` (`checkAll`).
+      - Plan 053's LF-56 tasks for the delta's shape (`src/pack/change.ts:173-197`); spec §7.5, §9 (patches); `src/authoring/checks.ts:10-34` (`checkAll`).
     - Options Considered:
       - A textual diff of the template or the code — rejected: it shows what changed in the source, not what changes for a viewer or in privilege.
       - Return both whole trees — rejected: `render_scenarios` already does, under a 256 KiB bound, and a reviewer needs the difference.
@@ -202,11 +215,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - API Notes and Examples:
       ```ts
       const delta = await authoring.diff({ a: { id, version: "1.2.0", hash }, b: "draft", capture: { widths: [360] } });
-      // { manifest, scenarios: [{ scenario, patch } | { scenario, only: "a" | "b" } | { scenario, errors }], captures? }
+      // { a, b, manifest, scenarios: [{ scenario, patch } | { scenario, only: "a" | "b" } | { scenario, errors }], captures? }
       ```
     - Files to Create/Edit:
       - `src/authoring/diff.ts`: new. `src/authoring/index.ts`: `diff`.
-      - `src/cli/mcp.ts`: `diff_packages`, with capture cells as image content like `capture_preview` (`:467-503`).
+      - `src/cli/mcp.ts`: `diff_packages`, with capture cells as image content like `capture_preview` (`:473-509`).
       - `src/__tests__/authoring-diff.test.ts`: new. `proof/tests/mcp-capture.test.ts`: a pair case.
       - `docs/mcp.md`, `docs/preview.md`, `docs/spec.md` §13, `docs/adopters-0.5.md`, `CHANGELOG.md`, the register.
   - Test Cases to Write:
@@ -216,15 +229,16 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `diff_capture_pair_counts_both_sides_against_the_cell_bound`.
 
 - [ ] Task 5: Hand a draft to the app as a proposal (LF-57)
+  - Amended by Task 1 (2026-12-14): follows design `R.1–R.3` and §15. `proposeInstall` returns `{ proposalId, package: { id, version, hash } }`; `proposePlacement` validates `params` against `state.packed.manifest.params` when `package` matches the current draft; `proposalId` must be 1..256 chars; missing hooks return `not-offered`; restates `docs/spec.md:2196` (§13) and `roadmap.md:111` (Phase 8) and adds the clarifying sentence to §14 rule 2.
   - Acceptance Criteria:
     - Functional:
-      - `authoring.proposeInstall()` passes the current packed draft to the app's `proposeInstall` hook and returns its proposal id. `authoring.proposePlacement({ package, slot, params })` passes its input to `proposePlacement`. The library writes nothing and calls no store.
-      - Without a hook, each operation reports that the host does not offer it, in `/authoring` and through MCP.
-      - A hook that throws or returns no id is a typed failure with a fixed message. The hook's own text is not returned.
+      - `authoring.proposeInstall()` passes the current packed draft to the app's `proposeInstall` hook and returns `{ proposalId, package }`. `authoring.proposePlacement({ package, slot, params })` passes its input to `proposePlacement` (checking `params` against `manifest.params` when `package` is the current draft). The library writes nothing and calls no store.
+      - Without a hook, each operation reports `not-offered`, in `/authoring` and through MCP.
+      - A hook that throws or returns no valid `proposalId` (1..256 chars) is a typed `render-failed` failure with a fixed message. The hook's own text is not returned.
       - An agent run changes one prop of an installed template through `open_package`, `patch_template` and `diff_packages`, then proposes it. The transcript shows no `pack_draft` that carries the whole template.
-      - Spec §14 rule 2 and §13 say in words what a proposal is and that the library installs, places and approves nothing.
+      - Spec §14 rule 2, §13 (`docs/spec.md:2196`) and roadmap Phase 8 say in words what a proposal and host hooks are and that the library installs, places and approves nothing.
     - Performance: n/a — one call to the app's function.
-    - Code Quality: the two operations are thin. Proposal state, approval and audit are the app's and have no type here beyond the id.
+    - Code Quality: the two operations are thin. Proposal state, `rebasePlacement`/`diffPlacement` against stored placements, approval and audit are the app's and have no type here beyond the id.
     - Security: law 4. Only a draft that packed and is current can be proposed, so the proposed hash is the previewed hash. A test with spy hooks proves no install or placement happens without them.
   - Approach:
     - Skills to Use:
@@ -233,7 +247,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Library Documentation to Check Before Implementation:
       - `@modelcontextprotocol/server` 2.4.0 (`/modelcontextprotocol/typescript-sdk/v2.4.0`, `docs/servers/tools.md`, checked 2026-11-22): `registerTool(name, config, handler)`; `outputSchema` with `structuredContent` is validated before the result leaves the server; arguments that fail `inputSchema` return `isError: true` and the handler never runs; `annotations` describe a tool and never change execution. The propose tools set `readOnlyHint: false` and `openWorldHint: true`. Re-check against the version in `package.json` when the task starts.
     - Documentation Reviewed:
-      - Spec §14 (`docs/spec.md:1850-1866`), §13 (`:1826`); `decision-logs/2026-10-22-0902-authoring-mcp-server-for-coding-agents.md`; `scripts/agent-acceptance/mcp-session.ts`; `proof/tests/mcp-agent-loop.test.ts`.
+      - Spec §14 (`docs/spec.md:2235-2256`), §13 (`:2196`); `decision-logs/2026-10-22-0902-authoring-mcp-server-for-coding-agents.md`; `scripts/agent-acceptance/mcp-session.ts`; `proof/tests/mcp-agent-loop.test.ts`.
     - Options Considered:
       - An `install_widget` tool that writes to a store — rejected: spec §14 rule 2.
       - Leave the step to each app's own MCP server — rejected: the agent then has no way to hand over exactly the draft it previewed.
@@ -247,7 +261,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `src/authoring/index.ts`, `src/preview/authoring.ts`, `src/cli/mcp.ts`: the hooks, `propose_install`, `propose_placement`.
       - `src/__tests__/authoring.test.ts`, `src/__tests__/cli-mcp.test.ts`: tests below. `proof/tests/mcp-agent-loop.test.ts`: the scripted edit loop.
       - `scripts/agent-acceptance/`: an edit fixture. `plans/evidence/055-agent-edit-run.md`: the recorded agent run.
-      - `docs/spec.md` §13 and §14, `docs/mcp.md`, `docs/security.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`, the register.
+      - `docs/spec.md` §13 and §14, `roadmap.md` Phase 8, `docs/mcp.md`, `docs/security.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`, the register.
   - Test Cases to Write:
     - `propose_install_passes_the_current_package_and_returns_the_apps_id`: fails if a stale or unpacked draft is proposed.
     - `propose_without_a_hook_reports_not_offered`, for both operations and both faces.
@@ -255,23 +269,24 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `scripted_agent_edits_one_prop_through_open_patch_and_diff`: fails if any call carries the whole template.
 
 - [ ] Task 6: Give agents a digest by kind and a short index (LF-59)
+  - Amended by Task 1 (2026-12-14): follows design `G.1–G.4`. `index` and `kinds` are mutually exclusive (`invalid-document` at `/index`), empty `kinds` is `invalid-document` at `/kinds`, `kinds` emits header + `## Kinds` (+ referenced `## Resources` when `capabilities` is passed) reusing `digestKind` untouched. Starter publishes `./catalog.index.md` and `./catalog.v2.index.md`. `gen:check` budgets: 10,000 (proof index), 12,000 (starter & starter v2 index), 4,000 (3-kind slice).
   - Acceptance Criteria:
     - Functional:
-      - `generateDigest(catalog, { kinds })` describes only the named kinds, with the same per-kind text as the whole digest. An unknown kind throws `LiveframeFailure` with `unknown-component` at `/kinds/<index>`.
-      - An index digest lists every kind in one line each (name, purpose, child rule) with the writing rules, and no per-kind detail. It says how to ask for detail.
+      - `generateDigest(catalog, { kinds })` describes only the named kinds, with the same per-kind text as the whole digest (including `viewState` and referenced resources). An unknown kind throws `LiveframeFailure` with `unknown-component` at `/kinds/<index>`.
+      - An index digest (`{ index: true }`) lists every kind in one line each (name, purpose, child rule) with the writing rules, and no per-kind detail. It says how to ask for detail.
       - `liveframe gen --digest` takes `--kinds` and `--index`. The MCP `generated_types` tool and `authoring.generatedTypes` take the same.
-      - `gen:check` holds a `--check` drift test for the index and for one by-kind digest, for the proof catalog and the starter.
+      - `gen:check` holds a `--check` drift test for the index (proof, starter and starter v2) and for one by-kind digest, for the proof catalog and the starter.
       - The whole digest is byte-identical to today's when neither option is given.
     - Performance: generation stays linear in the catalog. The budget applies to each form.
-    - Code Quality: `digestKind` (`src/sdk/gen.ts:1416-1435`) is reused as it stands. No second description of a kind exists.
-    - Security: n/a — generated text from an installed catalog. The digest still describes capabilities only when the caller passes them (`:1133-1140`).
+    - Code Quality: `digestKind` (`src/sdk/gen.ts:1710-1735`) is reused as it stands. No second description of a kind exists.
+    - Security: n/a — generated text from an installed catalog. The digest still describes capabilities only when the caller passes them (`:1337-1348`).
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — the SDK and codegen reference.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/sdk/gen.ts:1133-1489` and `src/cli/liveframe.ts:170-280`.
+      - none; read `src/sdk/gen.ts:1337-1828` and `src/cli/liveframe.ts:231-405`.
     - Documentation Reviewed:
-      - Spec §7.2, §14 (the agent-tooling bullet); `plans/evidence/039-agent-ui-design.md`; backlog "Gate a catalog digest built with capabilities and `local` keys" (a host's digest is at 97% of its budget); `src/__tests__/sdk-digest.test.ts`.
+      - Spec §7.2, §14 (the agent-tooling bullet); `plans/evidence/039-agent-ui-design.md`; backlog "Gate a catalog digest built with capabilities and `local` keys" (starter digest measured 23,801 / 24,000 chars and v2 23,992 / 24,000 at `e93eb0e`); `src/__tests__/sdk-digest.test.ts`.
     - Options Considered:
       - Raise the budget — rejected: the request's point is that a product catalog outgrows any one prompt.
       - Truncate over budget — rejected: the 0.4.0 design forbids a cut digest, because an agent cannot tell what is missing.
@@ -283,9 +298,9 @@ The sixteen plans of this family were drafted in parallel from one request docum
       liveframe gen catalog.json --digest --kinds table,tableRow,tableCell --out table.digest.md
       ```
     - Files to Create/Edit:
-      - `src/sdk/gen.ts`: `DigestOptions.kinds`, the index form.
+      - `src/sdk/gen.ts`: `DigestOptions.kinds`, `DigestOptions.index`.
       - `src/cli/liveframe.ts`, `src/authoring/index.ts`, `src/cli/mcp.ts`: the flags and arguments.
-      - `package.json` `gen:check`; `src/__tests__/fixtures/widgets/catalog.index.md`, `packages/starter/src/catalog.index.md`: generated fixtures.
+      - `package.json` `gen:check`; `packages/starter/package.json` (`./catalog.index.md`, `./catalog.v2.index.md`); `src/__tests__/fixtures/widgets/catalog.index.md`, `packages/starter/src/catalog.index.md`, `packages/starter/src/catalog.v2.index.md`: generated fixtures.
       - `src/__tests__/sdk-digest.test.ts`, `src/__tests__/sdk-gen.test.ts`: tests below.
       - `docs/sdk.md`, `docs/mcp.md`, `docs/spec.md` §7.2, `docs/adopters-0.5.md`, `CHANGELOG.md`, the registers (core and starter).
   - Test Cases to Write:
@@ -296,26 +311,26 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `gen:check` rows for both index files.
 
 - [ ] Task 7: Emit a schema form strict structured-output modes accept (LF-59; backlog "Make the template structured-output schema usable in strict modes")
+  - Amended by Task 1 (2026-12-14): follows design `S.1–S.3`. Providers are **Anthropic Claude** and **OpenAI** (owner's approval 2026-12-14). No `claude-api` skill is installed; use `find-docs` (`bunx ctx7@latest`) and official provider docs instead. Options are `{ strict?: boolean, depth?: number }` (`1..12`, default `6` elements / `4` templates); non-nullable optional fields encode absence as `null`, optional nullable catalog props encode absence as `{ $absent: true }`, and open maps encode as `{ $entries: [{ key, value }] }`. Normaliser exports are `normalizeStrictElements` and `normalizeStrictTemplate` in `src/sdk/strict.ts`.
   - Acceptance Criteria:
     - Functional:
-      - Before any code, the executor loads the `claude-api` skill and looks up the current structured-output rules of every provider the task names (supported keywords, recursion, optional members, union forms, size and depth limits). The rules, their source and the date go into `plans/evidence/055-strict-schema-run.md`. No limit is written from memory.
-      - `generateElementsSchema` and `generateTemplateSchema` take a strict option with a depth. The strict form has no recursive reference, every object member is required, an absent optional member has one explicit encoding, and unions use the form the looked-up rules allow.
-      - A normaliser turns a strict-form document into the ordinary form, and `renderElements` or `validateTemplate` then gives the same result as for the equivalent ordinary document. The install validator stays the authority.
-      - A recorded run shows at least one named provider accepting the strict form for elements and for templates, with the model id, the request and the response status. The generated schema's description names that provider.
+      - Before any code, the executor looks up the current structured-output rules of Anthropic Claude and OpenAI via `find-docs` and official provider docs (supported keywords, recursion, optional members, union forms, size and depth limits). The rules, their source and the date go into `plans/evidence/055-strict-schema-run.md`. No limit is written from memory.
+      - `generateElementsSchema` and `generateTemplateSchema` take `{ strict?: boolean, depth?: number }`. The strict form has no recursive reference, every object member is required, an absent optional member has one explicit encoding (`null` for non-nullable, `{ $absent: true }` for optional nullable props), open maps use `{ $entries }`, and unions use the form the looked-up rules allow.
+      - `normalizeStrictElements` and `normalizeStrictTemplate` turn a strict-form document into the ordinary form, and `renderElements` or `validateTemplate` then gives the same result as for the equivalent ordinary document. The install validator stays the authority.
+      - A recorded run shows at least one of the two named providers (Anthropic Claude or OpenAI) accepting the strict form for elements and for templates, with the model id, the request and the response status. The generated schema's description names that provider.
       - Each generated strict form has a `--check` drift test in `gen:check`.
       - The existing `--structured-subset` output is unchanged.
-    - Performance: schema size grows with depth times kinds. The task records the size at each depth for the starter and refuses a depth whose output exceeds the looked-up provider limit.
-    - Code Quality: the strict form is derived from the same per-kind schema functions (`src/sdk/gen.ts:539-614`, `:1010-1130`). `structuredSubset` (`:966-1002`) is reused for keyword removal.
+    - Performance: schema size grows with depth times kinds. The task records the size at each depth `1..12` for the starter and refuses a depth whose output exceeds the looked-up provider limit (`limit-exceeded` at `/depth`).
+    - Code Quality: the strict form is derived from the same per-kind schema functions (`src/sdk/gen.ts:662-740`, `:1191-1334`). `structuredSubset` (`:1148-1183`) is reused for keyword removal.
     - Security: law 2. A schema guides generation and proves nothing. A test feeds a strict-valid but catalog-invalid document through the normaliser and shows the validator still rejects it.
   - Approach:
     - Skills to Use:
-      - `claude-api` — current structured-output rules and model ids; required before coding.
-      - `find-docs` — each other named provider's structured-output documentation.
+      - `find-docs` — current Anthropic Claude and OpenAI structured-output rules and model ids; required before coding.
       - `typescript-advanced-types` — only if the normaliser's types need it.
     - Library Documentation to Check Before Implementation:
-      - Each named provider's structured-output documentation, looked up when the task starts. `src/sdk/gen.ts:966` says the dropped keywords were "checked against the OpenAI and Claude docs" at 0.3.0; treat that as stale.
+      - Anthropic Claude and OpenAI structured-output documentation, looked up via `find-docs` when the task starts. `src/sdk/gen.ts:1147` says the dropped keywords were "checked against the OpenAI and Claude docs" at 0.3.0; treat that as stale.
     - Documentation Reviewed:
-      - Backlog "Make the template structured-output schema usable in strict modes" (recursive schema, optional fields, `oneOf` unions; Gemini's subset never checked); `src/sdk/gen.ts:549-557`, `:594` (the elements schema is recursive, uses `oneOf` and requires only `kind`, which confirms the request's inferred claim); `docs/templates.md`; `docs/sdk.md`.
+      - Backlog "Make the template structured-output schema usable in strict modes" (recursive schema, optional fields, `oneOf` unions; Gemini's subset never checked); `src/sdk/gen.ts:676-685`, `:721` (the elements schema is recursive, uses `oneOf` and requires only `kind`, which confirms the request's inferred claim); `docs/templates.md`; `docs/sdk.md`.
     - Options Considered:
       - Keep telling hosts to use the full schema as a non-strict tool schema — rejected as the only answer: an unconstrained agent can still emit a wrong operator, and Task 12 can now measure the difference.
       - One strict form per provider — rejected unless the looked-up rules conflict: one form checked against one named provider is what the request asks for.
@@ -340,22 +355,23 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `gen:check` rows for the strict elements and template schemas.
 
 - [ ] Task 8: Check element JSON without rendering a draft (LF-59)
+  - Amended by Task 1 (2026-12-14): follows design `C.1–C.3`. An undeclared source is `unknown-name` (aligned with plan 054's decision `2026-12-12-1425`, no `undeclared-source` kind). When `sources` is provided, checks the LF-54 data-bound form via `checkBound` + `validateTemplate` (and `renderBound` when `data` is also provided).
   - Acceptance Criteria:
     - Functional:
-      - `authoring.checkElements({ elements, actions?, state?, local?, initialLocal? })` builds an ephemeral manifest and runs `renderElements` under the session's limits. It returns the node count, or the errors with pointers into the input.
-      - With plan 054's LF-54, it also takes declared `sources`, and a source the manifest does not declare is `undeclared-source`.
+      - `authoring.checkElements({ elements, actions?, state?, local?, initialLocal?, navigate?, sources?, data?, strict? })` builds an ephemeral manifest and runs `renderElements` (or, with `sources`, `checkBound` + `validateTemplate` / `renderBound`) under the session's limits. It returns `{ nodes }`, or the errors with pointers into the input.
+      - With plan 054's LF-54, it takes declared `sources`, and a source the manifest does not declare is `unknown-name` (matching plan 054).
       - It never changes the current draft, the current render or the intent log. The MCP tool `check_elements` is marked read-only and idempotent.
-      - A strict-form document is accepted when the caller says so, through Task 7's normaliser.
-    - Performance: one `renderElements` call. The result never carries the tree, so it is bounded by the error limit.
-    - Code Quality: no second validator. The operation is `ephemeralManifest` plus `renderElements` (`src/sdk/elements.ts:227-231`, `:267-298`).
-    - Security: law 2 and law 4. Actions named by the caller are checked against the session's capabilities. Nothing is resolved or dispatched.
+      - A strict-form document is accepted when `strict: true`, through Task 7's normaliser.
+    - Performance: one `renderElements` (or `validateTemplate` / `renderBound`) call. The result never carries the tree, so it is bounded by the error limit.
+    - Code Quality: no second validator. The operation is `ephemeralManifest` plus `renderElements` (`src/sdk/elements.ts:239-244`, `:385-423`) or `checkBound` / `renderBound` (`:254-260`, `:321-331`).
+    - Security: law 2 and law 4. Actions and sources named by the caller are checked against the session's capabilities. Nothing is resolved or dispatched.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — the SDK reference.
     - Library Documentation to Check Before Implementation:
-      - none; read `src/sdk/elements.ts:215-313`.
+      - none; read `src/sdk/elements.ts:231-438`.
     - Documentation Reviewed:
-      - Spec §7.2 (element JSON), §13; `src/authoring/index.ts:212-233` (how `local` is checked for the schema modules); `src/__tests__/elements-bindings.test.ts`.
+      - Spec §7.2 (element JSON), §13; `src/authoring/index.ts:268-324` (how `local` is checked for the schema modules); `src/__tests__/elements-bindings.test.ts`.
     - Options Considered:
       - Tell agents to pack a one-node template — rejected: element JSON and templates differ, and the errors would point into the wrong document.
       - Return the tree — rejected: an agent that wants the tree has a host that draws it, and the 256 KiB bound would need a second copy here.
@@ -377,24 +393,24 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `check_elements_accepts_a_strict_form_document`.
 
 - [ ] Task 9: Preview a draft against live data, read-only (LF-61)
+  - Amended by Task 1 (2026-12-14): follows design `L.1–L.5` and decision `2026-12-14-0908` (spec §13 restated; no second decision log needed). `resolvePreviewSource` returns `Promise<unknown>` validated via `validateJson`, lone-surrogate check and `compileSchema(capability.result)` at `/data/<alias>`; invalid data fails closed with typed errors and never reaches the widget; a throw returns a fixed `render-failed` at `/data/<alias>`. Combining `live: true` with `outcomes: true` is `invalid-document` at `/outcomes`. Absent hook returns `not-offered` at `/live`. `capturePreview({ live: true })` forwards through `boundSession` so existing `<Preview>` pages work unchanged.
   - Acceptance Criteria:
     - Functional:
-      - `AuthoringOptions`, `AuthoringConfig` and `createPreview` take an optional `resolvePreviewSource`. A render that asks for live data computes the draft's source calls with `bindSources` from the scenario's params, state and context, calls the hook once per call, and renders with the results in place of the scenario's `data`.
-      - Each result is validated against the capability's result schema before the widget sees it. A result that fails is that source's `failed` outcome, with a typed error.
-      - No action can dispatch from a preview session, live or not. An action intent is checked and logged as today (`src/preview/session.ts:135-154`) and the hook is never called for it.
-      - Without the hook, a live render reports that the host does not offer it. Fixture renders are unchanged.
+      - `AuthoringOptions`, `AuthoringConfig` and `createPreview` take an optional `resolvePreviewSource`. A render with `live: true` computes the draft's source calls with `bindSources` from the scenario's params, state and context, calls the hook once per call, and renders with the results in place of the scenario's `data`.
+      - Each result is validated against the capability's result schema before the widget sees it. A result that fails validation returns typed errors at `/data/<alias>` and never reaches the widget; a hook throw returns a fixed `render-failed` at `/data/<alias>`.
+      - No action can dispatch from a preview session, live or not. An action intent is checked and logged as today (`src/preview/session.ts:141-160`) and the hook is never called for it.
+      - Without the hook, a live render or live capture reports `not-offered` at `/live`. Fixture renders are unchanged.
       - `docs/security.md` says that live data reaches the agent through the tree and the capture, so the hook is where the app decides what this agent may read.
     - Performance: one hook call per bound source per render. No call on a fixture render.
-    - Code Quality: the session's `run` (`src/preview/session.ts:88-109`) gains one data argument. Source binding and result validation reuse `bindSources` (`src/formats/manifest.ts:394-428`) and the host pipeline's outcome check; nothing is copied.
+    - Code Quality: the session's `run` (`src/preview/session.ts:92-115`) gains live source resolution when `selected.live` is true. Source binding and result validation reuse `bindSources` (`src/formats/manifest.ts:427-470`) and the host pipeline's schema/surrogate checks; nothing is copied.
     - Security: law 4. The hook has no dispatch counterpart, and the config type cannot express one. The library passes no credentials: "as the viewer" is the app's choice inside the hook. A test proves a live session with an action intent calls no dispatcher and the hook only for sources.
   - Approach:
     - Skills to Use:
       - `liveframe-execution` — preview and host-pipeline references.
-      - `create-decision-log` — only if Task 1 left the §13 sentence open.
     - Library Documentation to Check Before Implementation:
       - none; read `src/host/render.ts` source resolution as it stands after plan 045.
     - Documentation Reviewed:
-      - Spec §7.5 and §13 (`docs/spec.md:1826`: "no store, dispatcher or data resolver … or resolves real data", restated in this task per Task 1); roadmap Phase 8 Scope; `plans/liveframe-evaluation.md` Tier D item 11; `docs/preview.md`.
+      - Spec §7.5 and §13 (`docs/spec.md:2196`, restated per Task 1); roadmap Phase 8 Scope; `plans/liveframe-evaluation.md` Tier D item 11; `docs/preview.md`.
     - Options Considered:
       - Let the agent paste live rows into a scenario — rejected: the data passes through the model and goes stale, which is the problem.
       - Reuse the host's `resolve` wiring — rejected: that wiring also dispatches, and a preview must not be able to.
@@ -417,14 +433,15 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `live_render_without_the_hook_reports_not_offered`.
 
 - [ ] Task 10: Capture an overlay that is open inside a preview cell (backlog "Capture overlays that are open inside a preview cell")
+  - Amended by Task 1 (2026-12-14): follows design `V.1–V.3`. `local` lives on capture options (`capturePreview`, `capture`, `<Preview local>`, URL param ≤ 16 KiB), not on stored `Scenario` records. `<Surface>`, `/dom` and `SurfaceCore` gain an optional validated `initialLocal` override. Each cell `<section data-lf-cell>` already wraps its own `<Surface>` with its own `[data-lf-portal]`; adding `position: relative; transform: translate(0); isolation: isolate` on the cell stage keeps `position: fixed` overlays inside their cell.
   - Acceptance Criteria:
     - Functional:
-      - A cell's overlays are drawn into a container that belongs to that cell, and the capture's screenshot, accessibility snapshot and layout include it.
-      - A capture may name initial local state for its cells, validated against the draft manifest's `local` schema, so an overlay whose visibility is bound to local state is open when the cell is ready. Overlays driven by widget state already open through a scenario's `state`.
+      - A cell's overlays stay contained inside that cell's own containing block and `[data-lf-portal]` container, and the capture's screenshot, accessibility snapshot and layout include an open overlay even if it extends past the cell box.
+      - A capture may name initial `local` state for its cells, validated against the draft manifest's `local` schema (`invalid-prop` at `/local` or `/local/<key>` before any cell is captured; `limit-exceeded` over 16 KiB), so an overlay whose visibility is bound to local state is open when the cell is ready. Overlays driven by widget state already open through a scenario's `state`.
       - A draft gains no authority: the value is browser-local state and reaches no host.
       - An overlay that only a primitive's own component state opens stays out of scope, and `docs/preview.md` says so.
     - Performance: no added work for a capture that names no local state. Capture stays within its cell bound.
-    - Code Quality: the cell container reuses the surface's scoped portal option. `CaptureSession` (`src/preview/capture/index.ts:54-68`) changes only if the union of two boxes cannot be captured through the existing handle.
+    - Code Quality: each cell reuses `<Surface>`'s own `[data-lf-portal]` (`src/react/renderer.tsx:599-603`) and adds optional validated `initialLocal` on `SurfaceCore` / `<Surface>` / `/dom`. `CaptureSession` (`src/preview/capture/index.ts:55-69`) changes only if the union of cell and portal boxes cannot be captured through the existing handle.
     - Security: law 4 and law 1. The local value is validated like any local write and cannot name an action or run code. A value that fails the schema is `invalid-prop` before any cell is captured.
   - Approach:
     - Skills to Use:
@@ -433,19 +450,20 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Library Documentation to Check Before Implementation:
       - Playwright at the peer floor `^1.49.0` and the installed `^1.64.1`: `locator.screenshot`, `page.screenshot({ clip })` and `locator.ariaSnapshot`. Look it up with `bunx ctx7@latest` when the task starts and record the version and calls here.
     - Documentation Reviewed:
-      - Spec §7.5 (`docs/spec.md:1085`), §11 (scoped overlay container); `src/preview/react/preview.tsx:120-157` (`data-lf-ready`, `data-lf-cell`); `src/preview/capture/playwright.ts:28-80`; `docs/renderer.md` (overlays); plan 048's LF-50 overlay helpers.
+      - Spec §7.5 (`docs/spec.md:1215`), §11 (scoped overlay container); `src/preview/react/preview.tsx:133-176` (`data-lf-ready`, `data-lf-cell`); `src/preview/capture/playwright.ts:42-130`; `src/react/renderer.tsx:571-603`; `docs/renderer.md` (overlays); plan 048's LF-50 overlay helpers (`src/dom/overlay.ts:106`).
     - Options Considered:
       - A scripted click before capture — rejected: it makes capture depend on each primitive's pointer behaviour and gives a draft a step that runs.
-      - A scenario field for local state — rejected for now: it changes the package format and every stored package's scenarios for a need capture alone has. Task 1 may choose it if the owner wants open overlays in stored scenarios.
+      - A scenario field for local state — rejected by Task 1 decision (`2026-12-14-0908`): avoids changing `liveframe-package/1` for a capture-only need.
     - Chosen Approach:
-      - Put the overlay inside what is captured, and open it with data.
+      - Contain overlays inside each cell, capture the union box if needed, and open `local`-bound overlays via validated capture-time `local`.
     - API Notes and Examples:
       ```ts
       await authoring.capturePreview({ scenarios: ["default"], widths: [360], local: { menuOpen: true } });
       ```
     - Files to Create/Edit:
-      - `src/preview/react/preview.tsx`: a per-cell overlay container and the initial local value.
-      - `src/preview/capture/index.ts`, `src/preview/capture/playwright.ts`: include the container; pass the value (tentative — depends on the Playwright lookup).
+      - `src/surface/core.ts`, `src/react/renderer.tsx`, `src/dom/index.ts`: optional validated `initialLocal` override.
+      - `src/preview/react/preview.tsx`: per-cell containing block (`position: relative; transform: translate(0); isolation: isolate`) and `local` prop / URL param.
+      - `src/preview/capture/index.ts`, `src/preview/capture/playwright.ts`: pass `local`, capture open portal union box (tentative — depends on the Playwright lookup).
       - `src/authoring/index.ts`, `src/cli/mcp.ts`, `src/cli/capture.ts`: the `local` argument.
       - `proof/tests/preview-capture.test.ts`, `src/__tests__/preview-capture.test.ts`, `src/__tests__/preview-react.test.tsx`: tests below.
       - `docs/preview.md`, `docs/mcp.md`, `docs/spec.md` §7.5, `docs/adopters-0.5.md`, `CHANGELOG.md`, the register; `plans/backlog.md`: close the entry.
@@ -456,24 +474,24 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `two_cells_never_share_an_overlay_container`.
 
 - [ ] Task 11: Build the agent evaluation harness (LF-60)
+  - Amended by Task 1 (2026-12-14): follows design `E.1`. Zero new `devDependencies`: `adapters/anthropic.ts` and `adapters/openai.ts` use Bun's built-in `fetch` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` from `process.env`). No `claude-api` skill is installed; look up current Anthropic Claude and OpenAI API references and model ids via `find-docs` before writing adapters. Turn limit default 4, max response 256 KiB; TSX tasks require isolated `quickjsRunner()`.
   - Acceptance Criteria:
     - Functional:
       - `scripts/agent-eval/tasks/` holds a task set: surfaces at three sizes for each of the three authoring paths (element JSON, template, TSX), nine tasks at least. Each task has a brief, the context the agent is given (digest or index, schema, generated types), and structural assertions on the result, so a valid but empty answer fails.
-      - `scripts/agent-eval/run.ts` drives one task through a model adapter: send the brief, check the answer with the library (`checkElements`, or `packDraft` and `renderScenarios`), return the errors as the next turn, and stop at success or a turn limit.
-      - The report gives, per path and size: first-pass validity, repair turns, input and output tokens, and errors by kind. It is written as JSON and as Markdown.
-      - TSX drafts run only under an isolated runner, because the author is a model.
+      - `scripts/agent-eval/run.ts` drives one task through a model adapter: send the brief, check the answer with the library (`checkElements`, or `packDraft` and `renderScenarios`), return the errors as the next turn, and stop at success or a turn limit (default 4, 256 KiB max response).
+      - The report gives, per path and size: first-pass validity, repair turns, input and output tokens, and errors by kind. It is written as JSON (`version: 1`) and as Markdown.
+      - TSX drafts run only under an isolated runner (`quickjsRunner()`), because the author is a model.
       - `bun run check` runs the harness with a scripted adapter and no network. A real run needs keys from the environment and is never started by `bun run check` or CI.
-      - Before writing an adapter, the executor loads the `claude-api` skill and looks up each provider's current API, model ids and structured-output rules. No model id or limit is written from memory.
+      - Before writing an adapter, the executor looks up Anthropic Claude and OpenAI current APIs, model ids and structured-output rules via `find-docs` and official docs. No model id or limit is written from memory.
     - Performance: n/a for the library. The scripted run adds under two seconds to `bun run check`, with no wall-clock assertion.
-    - Code Quality: one `ModelAdapter` interface with two methods at most. The harness lives in `scripts/`, is not published and is not imported by `src/`. Any provider SDK is a development dependency justified in this task, or the adapter uses `fetch`.
-    - Security: keys are read from the environment and never written to a report, a transcript or a log. Transcripts are local-only under `/evidence/`. Model output is untrusted input: it reaches the library only through the validating operations.
+    - Code Quality: one `ModelAdapter` interface with two readonly fields (`id`, `family`) and one method (`complete`). The harness lives in `scripts/`, is not published and is not imported by `src/`. Adapters use Bun's built-in `fetch` with zero new `devDependencies`.
+    - Security: keys are read from the environment and never written to a report, a transcript or a log. Transcripts are local-only under `/evidence/agent-eval/`. Model output is untrusted input: it reaches the library only through the validating operations.
   - Approach:
     - Skills to Use:
-      - `claude-api` — required before any adapter code: current model ids, the Messages API, structured outputs and token usage fields.
-      - `find-docs` — the second provider's API.
+      - `find-docs` — required before any adapter code: current Anthropic Claude Messages API and OpenAI API model ids, structured outputs and token usage fields.
       - `liveframe-execution` — the authoring reference.
     - Library Documentation to Check Before Implementation:
-      - Each provider's API reference, looked up when the task starts and recorded in `scripts/agent-eval/README.md` with the date.
+      - Anthropic Claude and OpenAI API references, looked up via `find-docs` when the task starts and recorded in `scripts/agent-eval/README.md` with the date.
     - Documentation Reviewed:
       - `plans/evidence/039-agent-acceptance.md:70-73` (one model family, a subagent of the authoring session); `plans/evidence/040-agent-acceptance.md` (one run per path); `scripts/agent-acceptance/digest-run.ts`, `mcp-session.ts`; plan 043's LF-26 (explicit runner).
     - Options Considered:
@@ -481,7 +499,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - Ship the harness in the package — rejected: spec §14 excludes agent tooling beyond the listed surfaces, and a model adapter would bring provider dependencies.
       - Judge answers with a second model — rejected: structural assertions are deterministic and cost nothing.
     - Chosen Approach:
-      - A small repository tool: tasks as data, one loop, one adapter interface, deterministic checks.
+      - A small repository tool: tasks as data, one loop, one adapter interface, deterministic checks, `fetch`-based adapters.
     - API Notes and Examples:
       ```ts
       type ModelAdapter = {
@@ -490,10 +508,10 @@ The sixteen plans of this family were drafted in parallel from one request docum
       };
       ```
     - Files to Create/Edit:
-      - `scripts/agent-eval/run.ts`, `report.ts`, `adapters/scripted.ts`, `adapters/<provider>.ts`, `tasks/*.json`, `README.md`: new.
+      - `scripts/agent-eval/run.ts`, `report.ts`, `adapters/scripted.ts`, `adapters/anthropic.ts`, `adapters/openai.ts`, `tasks/*.json`, `README.md`: new.
       - `src/__tests__/agent-eval.test.ts`: the scripted run.
-      - `package.json`: an `eval:agents` script; a development dependency only if Task 1 allowed one.
-      - `.gitignore`: confirm `/evidence/` covers the transcripts.
+      - `package.json`: an `eval:agents` script (no new `devDependencies`).
+      - `.gitignore`: confirm `/evidence/` covers the transcripts (confirmed in Task 1: line 6).
   - Test Cases to Write:
     - `scripted_adapter_run_reports_first_pass_validity_and_repair_turns`: fails if a repaired answer counts as first-pass.
     - `valid_but_empty_answer_fails_its_structural_assertions`.
@@ -501,18 +519,19 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `tsx_task_refuses_a_runner_that_is_not_isolated`.
 
 - [ ] Task 12: Record a run on two model families and wire the report into release evidence (LF-60)
+  - Amended by Task 1 (2026-12-14): follows design `E.2`. Model families are **Anthropic Claude** and **OpenAI** (owner's approval 2026-12-14). Uses `find-docs` (no `claude-api` skill installed).
   - Acceptance Criteria:
     - Functional:
-      - `plans/evidence/055-agent-eval.md` and `plans/evidence/055-agent-eval.json` record one full run on at least two model families, with each model id, the date, the commit and the command that regenerates it.
+      - `plans/evidence/055-agent-eval.md` and `plans/evidence/055-agent-eval.json` record one full run on Anthropic Claude and OpenAI, with each model id, the date, the commit and the command that regenerates it.
       - The run compares, for element JSON and templates, the ordinary schema against Task 7's strict form where the provider accepts it.
       - `scripts/agent-eval/compare.ts` compares a report with the previous release's and lists every path and size whose first-pass validity fell. The release readiness review of plan [056](056-Phase-7-Part-AQ-Release-0-5-0.md) includes that list.
       - `docs/adopters-0.5.md` publishes the rates and says what they do and do not show: the task set, the models and the date.
     - Performance: n/a — an operator run.
-    - Code Quality: the JSON report has a version field, so a later release can read an earlier one.
+    - Code Quality: the JSON report has a `version: 1` field, so a later release can read an earlier one.
     - Security: the evidence holds no key and no transcript. Briefs and fixtures hold no adopter data.
   - Approach:
     - Skills to Use:
-      - `claude-api` — model ids and usage accounting for the run.
+      - `find-docs` — confirm current Anthropic Claude and OpenAI model ids and usage accounting for the run.
       - `verify-and-stop` — record what ran; do not tune tasks to raise a rate.
     - Library Documentation to Check Before Implementation:
       - none beyond Task 11's lookups.
@@ -525,7 +544,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - One recorded operator run per release, compared with the last.
     - API Notes and Examples:
       ```bash
-      bun --conditions liveframe:source scripts/agent-eval/run.ts --adapters <family-a>,<family-b> --out plans/evidence/055-agent-eval.json
+      bun --conditions liveframe:source scripts/agent-eval/run.ts --adapters anthropic,openai --out plans/evidence/055-agent-eval.json
       bun scripts/agent-eval/compare.ts plans/evidence/055-agent-eval.json <next-release-report>.json
       ```
     - Files to Create/Edit:
@@ -548,7 +567,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Library Documentation to Check Before Implementation:
       - none.
     - Documentation Reviewed:
-      - `references/liveframe.md` §5; Task 1's design and decision.
+      - `.agents/skills/create-plan/references/liveframe.md` §5; Task 1's design and decision.
     - Options Considered:
       - none beyond the standard sweep.
     - Chosen Approach:
