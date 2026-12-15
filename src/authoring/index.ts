@@ -25,7 +25,7 @@ import {
   capture,
 } from "../preview/capture/index.ts";
 import type { Runner } from "../preview/runner.ts";
-import { createDraftSession } from "../preview/session.ts";
+import { createDraftSession, livePreviewError } from "../preview/session.ts";
 import { compiledValidator } from "../runner-kit/cache.ts";
 import { librarySpecifier } from "../runner-kit/link.ts";
 import { checkBoundNodes, ephemeralManifest, renderBound, renderElements } from "../sdk/elements.ts";
@@ -189,6 +189,7 @@ export type PackedDraft = {
 };
 
 export type CaptureInput = {
+  live?: boolean;
   scenarios?: string[];
   widths?: number[];
   themes?: string[];
@@ -299,6 +300,7 @@ export type RenderInput = {
   context?: Json;
   actions?: Readonly<Record<string, ActionStatus>>;
   outcomes?: boolean;
+  live?: boolean;
 };
 export type SetStateInput = { origin: { nodeId: string; event: string }; value?: Json };
 
@@ -417,6 +419,7 @@ function renderArguments(input: unknown): Result<RenderInput> {
     errors.push(at("/scenario", "Expected a scenario name"));
   if (input.outcomes !== undefined && typeof input.outcomes !== "boolean")
     errors.push(at("/outcomes", "Expected a boolean"));
+  if (input.live === true && input.outcomes === true) errors.push(at("/outcomes", "Cannot combine outcomes with live"));
   for (const name of ["state", "context", "actions"] as const) {
     const value = input[name];
     if (value === undefined) continue;
@@ -621,6 +624,7 @@ type AuthoringState = {
   current: { scenario: string; tree: UiTree } | undefined;
   bound: Promise<{ readonly url: string; close(): Promise<void> }> | undefined;
   override: { readonly session: PreviewSession; readonly pkg: WidgetPackage } | undefined;
+  captureLive: boolean;
 };
 
 function bounded(result: Result<UiTree>, scenario: string): Result<UiTree> {
@@ -659,7 +663,7 @@ function bindSession(state: AuthoringState): PreviewSession {
     update: (input) => active().update(input),
     async render(input) {
       if (state.override) return state.override.session.render(input);
-      const result = await state.session.render(input);
+      const result = await state.session.render(state.captureLive ? { ...input, live: true } : input);
       if (state.current?.scenario === input.scenario) remember(state, result, input.scenario);
       else state.current = undefined;
       return result;
@@ -671,7 +675,7 @@ function bindSession(state: AuthoringState): PreviewSession {
       return result;
     },
     intents: () => active().intents(),
-    check: () => active().check(),
+    check: (input) => active().check(state.captureLive ? { live: true } : input),
   };
 }
 
@@ -805,17 +809,19 @@ async function capturePreview(
   input: CaptureInput,
 ): Promise<Result<AuthoringCaptureCell[]>> {
   const { options, maxCaptureCells } = state;
+  const problem = livePreviewError(input.live, options.resolvePreviewSource);
+  if (problem) return { ok: false, errors: [problem] };
   const pkg = state.packed;
   if (!pkg) return failure("not-found", "", "Call pack_draft before capture_preview");
   if (input.layout !== undefined && typeof input.layout !== "boolean")
     return failure("invalid-document", "/layout", "Expected a boolean");
-  const bound = await ensureBound(state, boundSession, pkg);
-  if (!bound.ok) return bound;
-  const url = bound.value;
+  state.captureLive = input.live === true;
   try {
+    const bound = await ensureBound(state, boundSession, pkg);
+    if (!bound.ok) return bound;
     if (!options.capture)
       return failure("not-found", "", "No capture backend configured: inject capture in createAuthoring().");
-    const { index, files } = await capture(url, {
+    const { index, files } = await capture(bound.value, {
       ...input,
       backend: options.capture,
       maxCells: maxCaptureCells,
@@ -824,6 +830,8 @@ async function capturePreview(
     return success(index.cells.map((cell) => authoringCell(cell, files)));
   } catch (error) {
     return captureFailure(error, maxCaptureCells);
+  } finally {
+    state.captureLive = false;
   }
 }
 
@@ -862,6 +870,7 @@ export function createAuthoring(options: AuthoringOptions) {
     current: undefined,
     bound: undefined,
     override: undefined,
+    captureLive: false,
   };
   const boundSession = bindSession(state);
 
@@ -1064,10 +1073,12 @@ export function createAuthoring(options: AuthoringOptions) {
       return exclusive(async () => {
         const checked = renderArguments(input);
         if (!checked.ok) return checked;
+        const problem = livePreviewError(input.live, options.resolvePreviewSource);
+        if (problem) return { ok: false, errors: [problem] };
         if (!state.packed) return failure("not-found", "", "Call pack_draft before render_scenarios");
         if (input.outcomes) return renderOutcomes(state, input, state.packed);
         if (input.scenario !== undefined) return renderOne(state, input, input.scenario);
-        const results = await session.check();
+        const results = await session.check({ live: input.live === true });
         return results.ok ? success(checkAll(results.value)) : results;
       });
     },

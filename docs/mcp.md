@@ -191,6 +191,16 @@ queued behind. The catalog reads stay concurrent.
 The config module runs as host code, in the server's process, before any tool is
 registered. Log to stderr only: stdout carries the protocol.
 
+## Preview against live data
+
+Set `resolvePreviewSource: ({ source, params }) => readOnly.resolve(source, params, reviewer)`
+on the host config, then pass `live: true` to `render_scenarios` or `capture_preview`.
+The resolver supplies validated replacement data for the selected scenario's declared
+sources. A live request without the hook returns `not-offered` at `/live`. Live renders
+cannot also expand fixture outcomes with `outcomes: true`. Live capture forwards
+the flag while the bound page renders. The host controls what the agent can read
+through the [live preview access policy](security.md#read-only-live-preview).
+
 ## Libraries
 
 A widget may import shared components from a library package as
@@ -256,9 +266,9 @@ and omit `structuredContent`.
 | `pack_draft` | `{ files, entry, manifest, scenarios }`, `{ template, manifest, scenarios }` or `{ dir, entry? }` | `{ hash, id, version, description?, scenarios }` (plus `meta` with `exposeMeta`) |
 | `patch_template` | `{ operations }` | Same summary as `pack_draft` |
 | `diff_packages` | `{ a, b, capture? }` | Manifest delta (`classifyPackageChange`), per-scenario tree patches (at most 256 KiB each) or `only`/`errors` entries, and optional capture pair counting both sides against `maxCaptureCells` |
-| `render_scenarios` | `{ scenario?, state?, context?, outcomes? }` | One scenario's tree (at most 256 KiB), or scenario statuses and each distinct error once; `outcomes: true` expands source outcomes and always returns statuses |
+| `render_scenarios` | `{ scenario?, state?, context?, outcomes?, live? }` | One scenario's tree (at most 256 KiB), or scenario statuses and each distinct error once; `outcomes: true` expands source outcomes and always returns statuses |
 | `set_state` | `{ origin: { nodeId, event }, value? }` | Applies an offered state event and returns its new tree (at most 256 KiB); refuses actions |
-| `capture_preview` | `{ scenarios?, widths?, themes?, designSystems?, layout?, media? }` | Each cell's coordinates, errors, accessibility snapshot and PNG, plus its box layout with `layout: true` and its media point with `media`; default 12 cells, configurable up to 48 |
+| `capture_preview` | `{ scenarios?, widths?, themes?, designSystems?, layout?, media?, live? }` | Each cell's coordinates, errors, accessibility snapshot and PNG, plus its box layout with `layout: true` and its media point with `media`; default 12 cells, configurable up to 48 |
 | `propose_install` | — | `{ proposalId, package }`: hands the current packed draft to `proposeInstall` and returns the app's opaque proposal id and package reference (`not-offered` without the hook) |
 | `propose_placement` | `{ package, slot, params }` | `{ proposalId }`: validates the placement input (and `params` against `manifest.params` when `package` matches the current draft) and hands it to `proposePlacement` (`not-offered` without the hook) |
 
@@ -288,17 +298,16 @@ Each tool advertises a display title and four behavior hints:
 | `pack_draft` | Pack draft | false | false | true | false |
 | `patch_template` | Patch template | false | false | false | false |
 | `diff_packages` | Diff packages | true | false | true | false |
-| `render_scenarios` | Render scenarios | false | false | true | false |
-| `capture_preview` | Capture preview | true | false | true | false |
+| `render_scenarios` | Render scenarios | false | false | true | true |
+| `capture_preview` | Capture preview | true | false | true | true |
 | `propose_install` | Propose install | false | false | false | true |
 | `propose_placement` | Propose placement | false | false | false | true |
-| `set_state` | Apply offered state event | false | false | false | false |
+| `set_state` | Apply offered state event | false | false | false | true |
 
-Annotations never change execution and are not a security boundary. `propose_install`
-and `propose_placement` set `openWorldHint: true` because they hand proposals to
-the app's own proposal flow; the other thirteen tools operate in the configured
-app's authoring environment (`openWorldHint: false`). The host's runner, hooks
-and capture backend retain their own authority. Packing replaces
+Annotations describe tool behavior. Proposal tools set `openWorldHint: true`
+because they call the host's proposal flow. Scenario rendering, capture and
+state updates also set it because live preview can call the host's source resolver.
+The host's runner, hooks and capture backend retain their own authority. Packing replaces
 the in-memory draft, and rendering changes the current selection. Idempotence means
 repeating the same logical operation without intervening changes, not identical
 revisions or screenshot bytes. `set_state` is conservative because rendering may

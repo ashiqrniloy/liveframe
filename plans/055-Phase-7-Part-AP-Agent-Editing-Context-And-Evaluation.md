@@ -435,7 +435,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Ordinary elements use `renderElements`. Bound checks use `checkBound` and the same validation walk as `validateTemplate`, retaining its guaranteed node count without a second traversal. Sample data enables `renderBound` and the expanded count. Bound errors omit the template wrapper. Corrected the example to pair `local` with `initialLocal`.
     - Updated spec §13, SDK and MCP guides, adopter notes, changelog, release register and the pinned fifteen-tool lists. All five Task 8 cases passed. After earlier browser and worker timeouts, the final `bun run check` passed with unchanged test limits (3,356 pass, 6 skip, 0 fail, 482,186 assertions across 250 files).
 
-- [ ] Task 9: Preview a draft against live data, read-only (LF-61)
+- [x] Task 9: Preview a draft against live data, read-only (LF-61)
   - Amended by Task 1 (2026-12-14): follows design `L.1–L.5` and decision `2026-12-14-0908` (spec §13 restated; no second decision log needed). `resolvePreviewSource` returns `Promise<unknown>` validated via `validateJson`, lone-surrogate check and `compileSchema(capability.result)` at `/data/<alias>`; invalid data fails closed with typed errors and never reaches the widget; a throw returns a fixed `render-failed` at `/data/<alias>`. Combining `live: true` with `outcomes: true` is `invalid-document` at `/outcomes`. Absent hook returns `not-offered` at `/live`. `capturePreview({ live: true })` forwards through `boundSession` so existing `<Preview>` pages work unchanged.
   - Acceptance Criteria:
     - Functional:
@@ -474,6 +474,10 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `live_result_that_fails_its_schema_is_a_failed_outcome`: fails if unvalidated data reaches the widget.
     - `no_action_dispatches_from_a_live_preview_session`: a spy dispatcher and the hook's call log; fails if either sees the action.
     - `live_render_without_the_hook_reports_not_offered`.
+  - Notes (executed 2026-12-16)
+    - Preview sessions, in-process authoring, and MCP accept `live: true` through the optional host `resolvePreviewSource` hook. The session binds calls from effective inputs and checks JSON, Unicode, and the capability result schema before invoking the runner. State changes rebind live sources. Actions validate and log without dispatch or source reads.
+    - Live capture forwards the mode through the existing preview binding and clears it on success or failure. The MCP tools that can resolve live sources advertise `openWorldHint: true`. Updated spec §7.5 and §13, the preview, MCP and security guides, adopter notes, changelog, and API register.
+    - The five LF-61 regression tests passed. The final `bun run check` passed with unchanged per-test limits after earlier host timeouts (3,361 pass, 6 skip, 0 fail, 482,247 assertions across 250 files).
 
 - [ ] Task 10: Capture an overlay that is open inside a preview cell (backlog "Capture overlays that are open inside a preview cell")
   - Amended by Task 1 (2026-12-14): follows design `V.1–V.3`. `local` lives on capture options (`capturePreview`, `capture`, `<Preview local>`, URL param ≤ 16 KiB), not on stored `Scenario` records. `<Surface>`, `/dom` and `SurfaceCore` gain an optional validated `initialLocal` override. Each cell `<section data-lf-cell>` already wraps its own `<Surface>` with its own `[data-lf-portal]`; adding `position: relative; transform: translate(0); isolation: isolate` on the cell stage keeps `position: fixed` overlays inside their cell.

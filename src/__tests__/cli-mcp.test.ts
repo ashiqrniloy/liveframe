@@ -307,7 +307,7 @@ test("tools_carry_approved_annotations", async () => {
       ])
       .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
   ).toEqual([
-    ["capture_preview", "Capture preview", true, false, true, false],
+    ["capture_preview", "Capture preview", true, false, true, true],
     ["check_elements", "Check elements", true, false, true, false],
     ["diff_packages", "Diff packages", true, false, true, false],
     ["generated_types", "Generate catalog module", true, false, true, false],
@@ -320,8 +320,8 @@ test("tools_carry_approved_annotations", async () => {
     ["patch_template", "Patch template", false, false, false, false],
     ["propose_install", "Propose install", false, false, false, true],
     ["propose_placement", "Propose placement", false, false, false, true],
-    ["render_scenarios", "Render scenarios", false, false, true, false],
-    ["set_state", "Apply offered state event", false, false, false, false],
+    ["render_scenarios", "Render scenarios", false, false, true, true],
+    ["set_state", "Apply offered state event", false, false, false, true],
   ]);
 }, 30000);
 
@@ -360,7 +360,7 @@ test("tools_list_advertises_outcomes", async () => {
   const tools = await withClient(async (client) => (await client.listTools()).tools);
   const render = tools.find((tool) => tool.name === "render_scenarios");
   const properties = render?.inputSchema.properties;
-  expect(Object.keys(properties ?? {}).sort()).toEqual(["actions", "context", "outcomes", "scenario", "state"]);
+  expect(Object.keys(properties ?? {}).sort()).toEqual(["actions", "context", "live", "outcomes", "scenario", "state"]);
   const outcomes = properties?.outcomes as { description: string };
   for (const status of ["ok", "unauthorized", "unavailable", "stale", "failed"])
     expect(outcomes.description).toContain(status);
@@ -642,6 +642,41 @@ test("render_outcomes_rejects_non_boolean", async () => {
   const result = await withClient((client) => call(client, "render_scenarios", { outcomes: "yes" }));
   expect(result.isError).toBe(true);
   expect(result.json()).toMatchObject([{ kind: "invalid-document", pointer: "/outcomes" }]);
+}, 30000);
+
+test("mcp_live_preview_accepts_the_flag_and_reports_typed_errors", async () => {
+  await withClient(async (client) => {
+    for (const tool of ["render_scenarios", "capture_preview"]) {
+      expect((await call(client, tool, { live: true })).json()).toMatchObject([
+        { kind: "not-offered", pointer: "/live" },
+      ]);
+      expect((await call(client, tool, { live: "yes" })).json()).toMatchObject([
+        { kind: "invalid-document", pointer: "/live" },
+      ]);
+    }
+  });
+  await withClient(
+    async (client) => {
+      const manifest = {
+        ...valid(pack(drafts[0]!, { catalog: proofCatalog, capabilities: proofCapabilities })).manifest,
+        sources: { status: { source: "queue.status", params: {} } },
+      };
+      const packed = await call(client, "pack_draft", {
+        manifest,
+        template: {
+          format: "liveframe-template/1",
+          root: { kind: "text", props: { text: { $path: "data.status" } } },
+        },
+        scenarios: [{ ...drafts[0]!.scenarios[0]!, data: { status: "ready" } }],
+      });
+      expect(packed.isError).toBe(false);
+      const scenario = drafts[0]!.scenarios[0]!.name;
+      expect((await call(client, "render_scenarios", { scenario, live: true })).json()).toMatchObject({
+        root: { props: { text: "loading" } },
+      });
+    },
+    { env: { LF_TEST_LIVE: "true" } },
+  );
 }, 30000);
 
 test("render_scenarios_reports_invalid_custom_runner_tree", async () => {

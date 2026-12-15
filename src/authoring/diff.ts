@@ -21,7 +21,7 @@ export type DiffSide = "draft" | PackageRef;
 export type DiffInput = {
   readonly a: DiffSide;
   readonly b: DiffSide;
-  readonly capture?: CaptureInput;
+  readonly capture?: Omit<CaptureInput, "live">;
 };
 
 /** One scenario's comparison result inside `PackageDiff`. */

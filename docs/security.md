@@ -63,6 +63,15 @@ At the largest tree the validator accepts (about 1,200 rows each with a `when` a
 
 An agent's bound document ([spec §7.2](spec.md#72-the-sdk)) names `data` paths; it never chooses what they read. The app declares the sources on `ephemeralManifest`, and `compileValidator` refuses one the capabilities lack. A document has no field for sources: a `sources` member is `invalid-document`, and a path into an undeclared source is `unknown-name` ([`sdk-elements.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/sdk-elements.test.ts), `document_cannot_declare_or_widen_sources`, `document_reading_an_undeclared_source_is_refused`). The host resolves each source with its own resolver as the viewer, never as the agent that wrote the document, and the library resolves nothing (law 4). `renderBound()` checks the answers against each source's result schema before the document expands (`bound_data_is_checked_against_the_source_schema_before_expansion`, law 2), and spends the template engine's step and node budgets. The model receives schemas and paths, never rows: the values go from the resolver to the tree.
 
+## Read-only live preview
+
+Live source data can reach the agent through the rendered tree, the capture image
+and the accessibility snapshot. In `resolvePreviewSource`, use the authenticated
+viewer's identity to authorize each read and redact fields the agent may not see.
+Liveframe passes only the declared source name and bound params. Result validation
+enforces the capability schema. The host hook enforces access. Preview actions
+never dispatch.
+
 ## The host pipeline validates on the host
 
 `renderPlacement()` and `handleIntent()` ([spec §7.7](spec.md#77-the-host-pipeline)) put the checks above in one fixed order, so a host that uses them cannot skip one:

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import {
   arr,
   type Intent,
@@ -168,7 +168,7 @@ function rejects(result: Result<unknown>, kind: string, pointer?: string) {
     expect(result.errors).toContainEqual(expect.objectContaining({ kind, ...(pointer ? { pointer } : {}) }));
 }
 
-function setup() {
+function setup(hooks: Pick<Parameters<typeof createPreview>[0], "resolvePreviewSource"> = {}) {
   const calls: { inputs: WidgetInputs; revision: number; surfaceId: string }[] = [];
   const delegate = inProcessRunner();
   const runner: Runner = {
@@ -177,9 +177,83 @@ function setup() {
       return delegate.render(pkg, inputs, options);
     },
   };
-  const session = createPreview({ ...packageOptions, runner });
+  const session = createPreview({ ...packageOptions, runner, ...hooks });
   return { session, calls, runner };
 }
+
+const liveDraft = {
+  ...draft,
+  files: {
+    [draft.entry]: `import { primitive } from "@arnilo/liveframe/sdk";
+      import { jsx } from "@arnilo/liveframe/sdk/jsx-runtime";
+      const Button = primitive("button");
+      export default ({ data }) => jsx(Button, {
+        label: data.text, onPress: { type: "action", name: "tasks.claim", args: { id: "offered" } }
+      });`,
+  },
+  manifest: {
+    ...base.manifest,
+    actions: ["tasks.claim"],
+    sources: { text: { source: "queue.checked", params: { locale: { from: "state", path: "query" } } } },
+  },
+  scenarios: draft.scenarios.map((scenario) => ({ ...scenario, data: { text: "fixture" } })),
+};
+
+test("live_render_draws_the_hooks_data_and_rebinds_only_for_state_changes", async () => {
+  const resolvePreviewSource = mock(
+    async ({ params }: { source: string; params: unknown }) => `live ${JSON.stringify(params)}`,
+  );
+  const dispatch = mock(async () => {});
+  const { runner } = setup();
+  const session = createPreview({ ...packageOptions, runner, ...{ dispatch }, resolvePreviewSource });
+  value(session.update(liveDraft));
+  const fixture = value(await session.render({ scenario: "first", live: false }));
+  expect(fixture.root.props.label).toBe("fixture");
+  expect(resolvePreviewSource).not.toHaveBeenCalled();
+
+  const tree = value(await session.render({ scenario: "first", state: { selected: "", query: "en" }, live: true }));
+  expect(tree.root.props.label).toBe('live {"locale":"en"}');
+  expect(resolvePreviewSource.mock.calls).toEqual([[{ source: "queue.checked", params: { locale: "en" } }]]);
+
+  const intent = { type: "action", name: "tasks.claim", args: { id: "offered" } } as const;
+  const origin = { surfaceId: tree.surfaceId, revision: tree.revision, nodeId: "root", event: "onPress" };
+  expect(value(await session.intent(intent, origin))).toBe(tree);
+  expect(session.intents()).toEqual([intent]);
+  expect(resolvePreviewSource).toHaveBeenCalledTimes(1);
+  expect(dispatch).not.toHaveBeenCalled();
+
+  const updated = value(await session.intent({ type: "setState", key: "query", value: "fr" }));
+  expect(updated.root.props.label).toBe('live {"locale":"fr"}');
+  expect(resolvePreviewSource).toHaveBeenCalledTimes(2);
+  expect(value(await session.check({ live: true }))).toHaveLength(2);
+  expect(resolvePreviewSource).toHaveBeenCalledTimes(4);
+});
+
+test("live_results_fail_closed_before_the_runner", async () => {
+  let resolve = async (): Promise<unknown> => null;
+  const { session, calls } = setup({ resolvePreviewSource: () => resolve() });
+  value(session.update(liveDraft));
+  for (const bad of [undefined, NaN, 42, "\uD800"]) {
+    resolve = async () => bad;
+    const result = await session.render({ scenario: "first", live: true });
+    expect(result).toMatchObject({ ok: false, errors: [{ pointer: "/data/text" }] });
+  }
+  resolve = async () => {
+    throw new Error("private host details");
+  };
+  expect(await session.render({ scenario: "first", live: true })).toEqual({
+    ok: false,
+    errors: [{ kind: "render-failed", pointer: "/data/text", message: "Preview source failed" }],
+  });
+  expect(calls).toEqual([]);
+});
+
+test("live_render_without_the_hook_reports_not_offered", async () => {
+  const { session, calls } = setup();
+  rejects(await session.render({ scenario: "first", live: true }), "not-offered", "/live");
+  rejects(await session.check({ live: true }), "not-offered", "/live");
+  expect(calls).toEqual([]);
+});
 
 test("render_preserve_state_is_opt_in", async () => {
   const { session, calls } = setup();

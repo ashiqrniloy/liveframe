@@ -163,17 +163,17 @@
     "subpath": "./preview",
     "name": "createPreview",
     "change": "widened",
-    "reason": "Accepts optional `urlHosts`, checked at creation and applied to every draft render and the runner (LF-20). Returns a session with `adopt` (LF-57).",
+    "reason": "Accepts optional `urlHosts`, checked at creation and applied to every draft render and the runner (LF-20). Returns a session with `adopt` (LF-57). Accepts optional resolvePreviewSource for live renders and checks (LF-61).",
     "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
-    "task": "043 T8, 055 T2"
+    "task": "043 T8, 055 T2, 055 T9"
   },
   {
     "subpath": "./authoring",
     "name": "AuthoringOptions",
     "change": "widened",
-    "reason": "Adds optional `urlHosts`, applied to every draft render and the runner (LF-20). Also adds optional `captureAllowHosts`, checked at creation and passed to every capture (LF-20). Adds optional `loadPackage`, `proposeInstall` and `proposePlacement` (LF-57).",
+    "reason": "Adds optional `urlHosts`, applied to every draft render and the runner (LF-20). Also adds optional `captureAllowHosts`, checked at creation and passed to every capture (LF-20). Adds optional `loadPackage`, `proposeInstall` and `proposePlacement` (LF-57). Accepts optional resolvePreviewSource for read-only live previews (LF-61).",
     "hostAction": "To narrow a deployment's URL hosts, pass `urlHosts`, and compile the browser's validator with the same list.",
-    "task": "043 T8, 043 T9, 055 T2, 055 T5"
+    "task": "043 T8, 043 T9, 055 T2, 055 T5, 055 T9"
   },
   {
     "subpath": "./runner-kit",
@@ -219,9 +219,9 @@
     "subpath": "./preview",
     "name": "AuthoringConfig",
     "change": "changed",
-    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20). Adds optional `trustDrafts`; behavior: `liveframe mcp` exits 2 at `/runner` when a config has neither `runner` nor `trustDrafts: true`, instead of running drafts in `workerRunner()` (LF-26). Adds optional `urlHosts`, passed to `createAuthoring` so drafts are checked against the deployment's hosts (LF-20). Adds optional `loadPackage`, `proposeInstall` and `proposePlacement` (LF-57).",
+    "reason": "Adds optional `captureAllowHosts`, passed to every capture (LF-20). Adds optional `trustDrafts`; behavior: `liveframe mcp` exits 2 at `/runner` when a config has neither `runner` nor `trustDrafts: true`, instead of running drafts in `workerRunner()` (LF-26). Adds optional `urlHosts`, passed to `createAuthoring` so drafts are checked against the deployment's hosts (LF-20). Adds optional `loadPackage`, `proposeInstall` and `proposePlacement` (LF-57). Accepts optional resolvePreviewSource for read-only live previews (LF-61).",
     "hostAction": "Give every `liveframe mcp` config a `runner`, or `trustDrafts: true` for an agent you trust with the server's permissions. List the hosts a preview page must reach with `captureAllowHosts`, and pass the deployment's `urlHosts`.",
-    "task": "043 T9, 043 T10, 043 T11a, 055 T2, 055 T5",
+    "task": "043 T9, 043 T10, 043 T11a, 055 T2, 055 T5, 055 T9",
     "migration": "liveframe mcp needs a runner or trustDrafts",
     "behavior": {
       "file": "src/__tests__/cli-mcp.test.ts",
@@ -2007,9 +2007,9 @@
     "subpath": "./authoring",
     "name": "createAuthoring",
     "change": "widened",
-    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). `generatedTypes` also takes optional `index` and `kinds` with `module: \"digest\"`, returning the short index or per-kind digest slice (LF-59), and optional `strict` and `depth` with `module: \"elementsSchema\"` or `\"templateSchema\"`, returning the strict structured-output schema (LF-59). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57). Adds `proposeInstall()` and `proposePlacement(input)` to hand drafts and placement inputs to host proposal hooks (LF-57). Adds checkElements for draft-independent element and bound surface validation (LF-59).",
+    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). `generatedTypes` also takes optional `index` and `kinds` with `module: \"digest\"`, returning the short index or per-kind digest slice (LF-59), and optional `strict` and `depth` with `module: \"elementsSchema\"` or `\"templateSchema\"`, returning the strict structured-output schema (LF-59). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57). Adds `proposeInstall()` and `proposePlacement(input)` to hand drafts and placement inputs to host proposal hooks (LF-57). Adds checkElements for draft-independent element and bound surface validation (LF-59). renderScenarios and capturePreview accept optional live for authorized source reads (LF-61).",
     "hostAction": "None.",
-    "task": "054 T7, 055 T2, 055 T3, 055 T4, 055 T5, 055 T6, 055 T7, 055 T8"
+    "task": "054 T7, 055 T2, 055 T3, 055 T4, 055 T5, 055 T6, 055 T7, 055 T8, 055 T9"
   },
   {
     "subpath": "./preview",
@@ -2031,9 +2031,9 @@
     "subpath": "./preview",
     "name": "AuthoringHooks",
     "change": "added",
-    "reason": "Defines the optional host loadPackage, proposeInstall and proposePlacement hooks (LF-57).",
+    "reason": "Defines the optional host loadPackage, proposeInstall and proposePlacement hooks (LF-57). Adds the optional read-only resolvePreviewSource hook (LF-61).",
     "hostAction": "None.",
-    "task": "055 T2, 055 T5"
+    "task": "055 T2, 055 T5, 055 T9"
   },
   {
     "subpath": "./authoring",
@@ -2055,17 +2055,17 @@
     "subpath": "./authoring",
     "name": "AuthoringHooks",
     "change": "added",
-    "reason": "Defines the optional host loadPackage, proposeInstall and proposePlacement hooks (LF-57).",
+    "reason": "Defines the optional host loadPackage, proposeInstall and proposePlacement hooks (LF-57). Adds the optional read-only resolvePreviewSource hook (LF-61).",
     "hostAction": "None.",
-    "task": "055 T2, 055 T5"
+    "task": "055 T2, 055 T5, 055 T9"
   },
   {
     "subpath": "./preview",
     "name": "PreviewSession",
     "change": "widened",
-    "reason": "Adds adopt to verify and select an installed package (LF-57).",
+    "reason": "Adds adopt to verify and select an installed package (LF-57). Render and check accept optional live (LF-61).",
     "hostAction": "Implement `adopt` on any hand-written `PreviewSession` test doubles.",
-    "task": "055 T2"
+    "task": "055 T2, 055 T9"
   },
   {
     "subpath": "./template",
@@ -2154,5 +2154,21 @@
     "reason": "Reports the checked node count without a tree (LF-59).",
     "hostAction": "None.",
     "task": "055 T8"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "RenderInput",
+    "change": "widened",
+    "reason": "Accepts optional live for a preview using host-authorized source values (LF-61).",
+    "hostAction": "None.",
+    "task": "055 T9"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "CaptureInput",
+    "change": "widened",
+    "reason": "Accepts optional live for a capture using host-authorized source values (LF-61).",
+    "hostAction": "None.",
+    "task": "055 T9"
   }
 ]

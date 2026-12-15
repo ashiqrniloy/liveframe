@@ -103,6 +103,32 @@ previewed. Tenancy, approval and placement stay yours.
 The session passes the package's own scenario objects to the runner, and the
 SDK freezes them in place on the first render. Scenario data grants no authority.
 
+## Preview against live data
+
+Scenarios supply fixture data by default. To preview the same draft with live
+data, provide a read-only source resolver when creating the session.
+
+```ts
+const session = createPreview({
+  catalog,
+  capabilities,
+  runner,
+  resolvePreviewSource: ({ source, params }) => readOnly.resolve(source, params, reviewer),
+});
+session.update(draft);
+const result = await session.render({ scenario: "ready", live: true });
+```
+
+The session binds the declared calls from the scenario params, state and context
+and validates each response against its capability result schema. The live results
+replace the fixture data. Use `session.check({ live: true })` to check every scenario
+without changing the selection. State changes in a live selection resolve sources
+again. Actions only validate and log.
+
+In `createAuthoring` and MCP, pass `live: true` to scenario rendering or preview
+capture. Live capture uses the existing bound preview page. See the
+[host's access policy](security.md#read-only-live-preview) before offering the hook.
+
 ## Mount `<Preview>` in your page
 
 `<Preview>` is in `@arnilo/liveframe/preview/react`. Your page owns transport and

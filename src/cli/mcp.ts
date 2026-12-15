@@ -707,6 +707,7 @@ const renderSchema = {
       description:
         "Optional boolean: true expands each selected scenario's single sourceOutcome source into ok, unauthorized, unavailable, stale, failed and, when declared, pending. Scenarios with no outcome source render once; more than one is an error. Always returns scenario statuses when true, even with scenario.",
     },
+    live: { description: "Optional boolean: true reads live source data from the host. Incompatible with outcomes." },
   },
   $defs: { json: (packageDoc.$defs as JsonObject).json },
 };
@@ -768,7 +769,7 @@ function registerDraftTools(sdk: Sdk, server: Server, authoring: Authoring): voi
     {
       title: "Apply offered state event",
       outputSchema: sdk.fromJsonSchema(outputSchemas.set_state),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       description:
         "Applies an offered setState event from the current single-scenario render and returns its new tree (at most 256 KiB). Origin requires nodeId and event. Literal values are preserved; otherwise value completes the event, or stands for the local key a fromLocal event reads. Actions are refused. Call render_scenarios with a scenario first.",
       inputSchema: sdk.fromJsonSchema<Parameters<Authoring["setState"]>[0]>({
@@ -789,7 +790,7 @@ function registerDraftTools(sdk: Sdk, server: Server, authoring: Authoring): voi
     {
       title: "Render scenarios",
       outputSchema: sdk.fromJsonSchema(outputSchemas.render_scenarios),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       description:
         "Renders the packed draft through the app's runner. With `scenario`, returns that scenario's UI tree (at most 256 KiB) or its LiveframeErrors, optionally overridden by `state` and `context`. Without it, returns every scenario's status — ok with its node count — plus each distinct error once, listing the scenarios that share it. With `outcomes: true`, expands sourceOutcome sources and always returns statuses, even with `scenario`.",
       inputSchema: sdk.fromJsonSchema<RenderInput>(schema(renderSchema)),
@@ -913,9 +914,15 @@ function registerCaptureTool(sdk: Sdk, server: Server, authoring: Authoring, max
     {
       title: "Capture preview",
       outputSchema: sdk.fromJsonSchema(outputSchemas.capture_preview),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       description: `Captures the bound preview page's cells — at most ${maxCaptureCells} per call — and returns each cell's coordinates, LiveframeErrors and accessibility snapshot as text with its PNG as an image. Omit an axis to keep every value the page declares. With \`layout: true\`, each cell also carries its layout — \`{ width, height, overflowX, overflowing, nodes: [{ id, x, y, width, height }] }\` in CSS pixels relative to the cell, or null when the capture backend cannot measure — so a row and a stack, or an overflowing row, are told apart by numbers rather than by image height. With \`media\` — \`{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }\` — every requested value multiplies the cells and each cell reports its own \`media\` coordinates: \`textScale: [2]\` captures at a 200% root font-size (WCAG 1.4.4), and the other two emulate the media features of the same names. A backend that cannot emulate refuses the call with \`not-found\` naming the axis.`,
-      inputSchema: sdk.fromJsonSchema<CaptureInput>(captureSchema as Parameters<Sdk["fromJsonSchema"]>[0]),
+      inputSchema: sdk.fromJsonSchema<CaptureInput>({
+        ...captureSchema,
+        properties: {
+          ...captureSchema.properties,
+          live: { description: "Optional boolean: true renders with live source data during capture." },
+        },
+      } as Parameters<Sdk["fromJsonSchema"]>[0]),
     },
     async (input) => {
       const result = await authoring.capturePreview(input);

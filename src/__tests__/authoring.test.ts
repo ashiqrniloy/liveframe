@@ -498,6 +498,70 @@ test("authoring_serializes_draft_operations_and_binds_lazily", async () => {
   expect(closed).toBe(1);
 });
 
+test("live_capture_forwards_live_to_the_bound_page_and_resets_after_a_failure", async () => {
+  const harness = drafts[4]!;
+  const scenario = harness.scenarios[0]!.name;
+  const fake = fakeCapture({
+    controlled: true,
+    shown: scenario,
+    scenarios: [scenario],
+    widths: [360],
+    themes: ["light"],
+    designSystems: ["plain"],
+  });
+  let session!: PreviewBinding["session"];
+  let reads = 0;
+  let fail = true;
+  let opens = 0;
+  const capture: typeof fake.backend = {
+    async open(url, options) {
+      opens++;
+      value(await session.render({ scenario }));
+      if (fail) throw new Error("capture failed");
+      return fake.backend.open(url, options);
+    },
+  };
+  const preview = async (binding: PreviewBinding) => {
+    session = binding.session;
+    return { url: "https://example.test/preview", close: async () => {} };
+  };
+  const without = createAuthoring({ ...options(), capture, preview });
+  const a = createAuthoring({
+    ...options(),
+    capture,
+    preview,
+    resolvePreviewSource: async () => {
+      reads++;
+      return [];
+    },
+  });
+  try {
+    value(await without.packDraft(harness));
+    expect(await without.capturePreview({ live: true })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "not-offered", pointer: "/live" }],
+    });
+    expect(opens).toBe(0);
+
+    value(await a.packDraft(harness));
+    expect(await a.renderScenarios({ live: true, outcomes: true })).toMatchObject({
+      ok: false,
+      errors: [{ kind: "invalid-document", pointer: "/outcomes", message: "Cannot combine outcomes with live" }],
+    });
+    expect(reads).toBe(0);
+    expect((await a.capturePreview({ live: true })).ok).toBe(false);
+    expect(reads).toBe(1);
+    fail = false;
+    value(await a.capturePreview());
+    expect(reads).toBe(1);
+    value(await a.capturePreview({ live: true }));
+    expect(reads).toBe(2);
+  } finally {
+    await a.close();
+    await without.close();
+  }
+});
+
 test("authoring_expands_outcome_scenarios_without_changing_preview_selection", async () => {
   const capabilities = value(
     validateCapabilities({

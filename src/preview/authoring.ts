@@ -15,6 +15,8 @@ export type LoadedPackage = {
 export type AuthoringHooks = {
   /** Return only packages and sources this agent is allowed to read. */
   readonly loadPackage?: (ref: PackageRef) => Promise<LoadedPackage | undefined>;
+  /** Resolve a declared source with the host's viewer authorization and redaction policy. */
+  readonly resolvePreviewSource?: (call: { readonly source: string; readonly params: Json }) => Promise<unknown>;
   /** Hand a verified packed draft to the app's own proposal flow; returns an opaque proposal id. */
   readonly proposeInstall?: (pkg: WidgetPackage) => Promise<{ readonly proposalId: string }>;
   /** Hand a placement input to the app's own proposal flow; returns an opaque proposal id. */
@@ -38,13 +40,14 @@ export type PreviewSession = {
     context?: Json;
     actions?: Readonly<Record<string, ActionStatus>>;
     preserveState?: boolean;
+    live?: boolean;
   }): Promise<Result<UiTree>>;
   /** Apply `setState` or a declared action to the current render. */
   intent(intent: Intent, origin?: IntentOrigin): Promise<Result<UiTree>>;
   /** Every intent applied since the current package was packed. */
   intents(): readonly Intent[];
   /** Render and check every scenario of the current package. */
-  check(): Promise<Result<readonly { scenario: string; result: Result<UiTree> }[]>>;
+  check(options?: { live?: boolean }): Promise<Result<readonly { scenario: string; result: Result<UiTree> }[]>>;
 };
 
 /** What authoring hands a host's `preview()` factory to bind its own `<Preview>` page. */
