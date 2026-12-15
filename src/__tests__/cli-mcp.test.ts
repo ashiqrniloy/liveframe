@@ -174,7 +174,7 @@ test("structured_content_matches_text_2025_11_25_and_output_schemas_resolve", as
     async (client) => {
       expect(client.getNegotiatedProtocolVersion()).toBe(protocolVersion);
       const tools = (await client.listTools()).tools;
-      expect(tools).toHaveLength(14);
+      expect(tools).toHaveLength(15);
       for (const tool of tools) {
         expect(tool.outputSchema).toBeDefined();
         const refs = JSON.stringify(tool.outputSchema).matchAll(/"\$ref":"([^"]+)"/g);
@@ -224,10 +224,11 @@ test("tools_list_descriptions_and_kinds", async () => {
   expect(JSON.stringify(tools.find((tool) => tool.name === "list_primitives")?.inputSchema)).toContain('"kinds"');
 }, 30000);
 
-test("tools_list_has_the_fourteen_tools", async () => {
+test("tools_list_has_the_fifteen_tools", async () => {
   const tools = await withClient(async (client) => (await client.listTools()).tools);
   expect(tools.map((tool) => tool.name).sort()).toEqual([
     "capture_preview",
+    "check_elements",
     "diff_packages",
     "generated_types",
     "list_capabilities",
@@ -307,6 +308,7 @@ test("tools_carry_approved_annotations", async () => {
       .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
   ).toEqual([
     ["capture_preview", "Capture preview", true, false, true, false],
+    ["check_elements", "Check elements", true, false, true, false],
     ["diff_packages", "Diff packages", true, false, true, false],
     ["generated_types", "Generate catalog module", true, false, true, false],
     ["list_capabilities", "List capabilities", true, false, true, false],
@@ -1794,3 +1796,91 @@ test("propose_tools_return_ids_validate_params_and_hide_hook_errors", async () =
     );
   }
 }, 45000);
+
+test("mcp_check_elements_validates_ordinary_bound_and_strict_documents", async () => {
+  await withClient(async (client) => {
+    // Pack a draft first so we can prove check_elements leaves it untouched.
+    const packed = await call(client, "pack_draft", templateDraft);
+    expect(packed.isError).toBe(false);
+
+    const ok = await call(client, "check_elements", {
+      elements: {
+        kind: "stack",
+        children: [{ kind: "text", key: "a", props: { text: "Hello" } }],
+      },
+    });
+    expect(ok.isError).toBe(false);
+    expect(ok.json()).toEqual({ nodes: 2 });
+    expect(ok.structuredContent).toEqual({ nodes: 2 });
+
+    // Errors carry input pointers (never `/root/...`).
+    const bad = await call(client, "check_elements", {
+      elements: {
+        kind: "stack",
+        children: [{ kind: "heading", key: "h", props: { text: "x", level: 9 } }],
+      },
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.structuredContent).toBeUndefined();
+    expect(bad.json()).toEqual([expect.objectContaining({ kind: "invalid-prop", pointer: "/children/0/props/level" })]);
+
+    // Undeclared action is refused.
+    const badAction = await call(client, "check_elements", {
+      elements: {
+        kind: "button",
+        props: { label: "Retry" },
+        events: { onPress: { type: "action", name: "queue.retry", args: {} } },
+      },
+    });
+    expect(badAction.isError).toBe(true);
+    expect(badAction.json()).toEqual([
+      expect.objectContaining({ kind: "undeclared-action", pointer: "/events/onPress/name" }),
+    ]);
+
+    // Bound surface with declared sources and undeclared source read.
+    const sources = { status: { source: "queue.status", params: {} } };
+    const boundOk = await call(client, "check_elements", {
+      elements: { kind: "text", props: { text: { $path: "data.status" } } },
+      sources,
+      data: { status: "ready" },
+    });
+    expect(boundOk.isError).toBe(false);
+    expect(boundOk.json()).toEqual({ nodes: 1 });
+
+    const boundBad = await call(client, "check_elements", {
+      elements: { kind: "text", props: { text: { $path: "data.missing" } } },
+      sources,
+    });
+    expect(boundBad.isError).toBe(true);
+    expect(boundBad.json()).toEqual([expect.objectContaining({ kind: "unknown-name", pointer: "/props/text/$path" })]);
+
+    // Strict form accepted when `strict: true`.
+    const strictOk = await call(client, "check_elements", {
+      elements: {
+        nodes: [
+          {
+            id: "r",
+            parent: "",
+            kind: "text",
+            key: "",
+            variant: "",
+            anchor: "",
+            props: [{ key: "text", value: "Strict" }],
+            style: [],
+            events: [],
+            when: null,
+            bind: [],
+            focus: null,
+          },
+        ],
+      },
+      strict: true,
+    });
+    expect(strictOk.isError).toBe(false);
+    expect(strictOk.json()).toEqual({ nodes: 1 });
+
+    // Previous draft is still current and renders cleanly.
+    const rendered = await call(client, "render_scenarios");
+    expect(rendered.isError).toBe(false);
+  });
+}, 30000);

@@ -2007,9 +2007,9 @@
     "subpath": "./authoring",
     "name": "createAuthoring",
     "change": "widened",
-    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). `generatedTypes` also takes optional `index` and `kinds` with `module: \"digest\"`, returning the short index or per-kind digest slice (LF-59), and optional `strict` and `depth` with `module: \"elementsSchema\"` or `\"templateSchema\"`, returning the strict structured-output schema (LF-59). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57). Adds `proposeInstall()` and `proposePlacement(input)` to hand drafts and placement inputs to host proposal hooks (LF-57).",
+    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). `generatedTypes` also takes optional `index` and `kinds` with `module: \"digest\"`, returning the short index or per-kind digest slice (LF-59), and optional `strict` and `depth` with `module: \"elementsSchema\"` or `\"templateSchema\"`, returning the strict structured-output schema (LF-59). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57). Adds `proposeInstall()` and `proposePlacement(input)` to hand drafts and placement inputs to host proposal hooks (LF-57). Adds checkElements for draft-independent element and bound surface validation (LF-59).",
     "hostAction": "None.",
-    "task": "054 T7, 055 T2, 055 T3, 055 T4, 055 T5, 055 T6, 055 T7"
+    "task": "054 T7, 055 T2, 055 T3, 055 T4, 055 T5, 055 T6, 055 T7, 055 T8"
   },
   {
     "subpath": "./preview",
@@ -2138,5 +2138,21 @@
     "reason": "Reconstructs an ordinary nested template or `{ bound: true }` document from the cross-provider strict flat `nodes` table and uniform `{ $op, args }` expressions for `validateTemplate` or `renderBound` (LF-59).",
     "hostAction": "None.",
     "task": "055 T7"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "CheckElementsInput",
+    "change": "added",
+    "reason": "Describes element JSON and its ephemeral manifest inputs (LF-59).",
+    "hostAction": "None.",
+    "task": "055 T8"
+  },
+  {
+    "subpath": "./authoring",
+    "name": "CheckedElements",
+    "change": "added",
+    "reason": "Reports the checked node count without a tree (LF-59).",
+    "hostAction": "None.",
+    "task": "055 T8"
   }
 ]

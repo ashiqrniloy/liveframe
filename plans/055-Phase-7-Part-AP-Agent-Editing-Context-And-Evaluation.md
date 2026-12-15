@@ -393,7 +393,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Updated `decision-logs/2026-12-14-0908-agent-editing-context-and-live-preview-for-0-5-0.md` (item 7 amendment), `plans/backlog.md` (closed the strict structured-output entry), `scripts/release/api/register-0.5.0.json`, `docs/spec.md` (§7.2 and CLI), `docs/sdk.md`, `docs/templates.md`, `docs/mcp.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`, `src/__tests__/exports.test.ts`, and added `src/__tests__/sdk-strict.test.ts` (5 tests, 742 assertions).
     - Verification: `bun run build`, `bun run gen:check`, `bun run typecheck`, `bun run lint`, and `bun run format:check` all passed (0 errors, 0 warnings). Targeted suites (`portability` 20/20, `api-stability` 21/21 including `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register`, `mcp-guide` 1/1, `sdk-strict` 5/5) passed 47/47 (7,029 assertions). Full `bun run check` passed 3,340/3,351 tests across 250 files (6 skip, 482,113 assertions) before the outer `timeout 600s` wrapper sent SIGTERM during `src/__tests__/conformance-dom-browser.test.ts` (closing Playwright's Chromium mid-file for the 11 remaining cases); rerunning `src/__tests__/conformance-dom-browser.test.ts` passed all 43/43 cases (37/43 in the initial 180s window + 6/6 remaining cases in 50s), yielding 3,351/3,351 pass, 6 skip, 0 fail with unchanged test limits.
 
-- [ ] Task 8: Check element JSON without rendering a draft (LF-59)
+- [x] Task 8: Check element JSON without rendering a draft (LF-59)
   - Amended by Task 1 (2026-12-14): follows design `C.1–C.3`. An undeclared source is `unknown-name` (aligned with plan 054's decision `2026-12-12-1425`, no `undeclared-source` kind). When `sources` is provided, checks the LF-54 data-bound form via `checkBound` + `validateTemplate` (and `renderBound` when `data` is also provided).
   - Acceptance Criteria:
     - Functional:
@@ -418,7 +418,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - A status-only check on the existing path.
     - API Notes and Examples:
       ```ts
-      await authoring.checkElements({ elements, actions: ["tasks.claim"], local: { type: "object", properties: { q: { type: "string", maxLength: 80 } }, required: [], additionalProperties: false } });
+      await authoring.checkElements({ elements, actions: ["tasks.claim"], local: { type: "object", properties: { q: { type: "string", maxLength: 80 } }, required: [], additionalProperties: false }, initialLocal: {} });
       // { ok: true, value: { nodes: 12 } }
       ```
     - Files to Create/Edit:
@@ -430,6 +430,10 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `check_elements_refuses_an_undeclared_action`.
     - `check_elements_leaves_the_draft_and_the_intent_log_untouched`.
     - `check_elements_accepts_a_strict_form_document`.
+  - Notes (executed 2026-12-15)
+    - Added `CheckElementsInput`, `CheckedElements`, `authoring.checkElements` and the read-only, idempotent MCP tool `check_elements`. Both paths use the session catalog, capabilities, URL rules and limits without running a draft or changing its selection or intent log. Strict input goes through the Task 7 normalizers.
+    - Ordinary elements use `renderElements`. Bound checks use `checkBound` and the same validation walk as `validateTemplate`, retaining its guaranteed node count without a second traversal. Sample data enables `renderBound` and the expanded count. Bound errors omit the template wrapper. Corrected the example to pair `local` with `initialLocal`.
+    - Updated spec §13, SDK and MCP guides, adopter notes, changelog, release register and the pinned fifteen-tool lists. All five Task 8 cases passed. After earlier browser and worker timeouts, the final `bun run check` passed with unchanged test limits (3,356 pass, 6 skip, 0 fail, 482,186 assertions across 250 files).
 
 - [ ] Task 9: Preview a draft against live data, read-only (LF-61)
   - Amended by Task 1 (2026-12-14): follows design `L.1–L.5` and decision `2026-12-14-0908` (spec §13 restated; no second decision log needed). `resolvePreviewSource` returns `Promise<unknown>` validated via `validateJson`, lone-surrogate check and `compileSchema(capability.result)` at `/data/<alias>`; invalid data fails closed with typed errors and never reaches the widget; a throw returns a fixed `render-failed` at `/data/<alias>`. Combining `live: true` with `outcomes: true` is `invalid-document` at `/outcomes`. Absent hook returns `not-offered` at `/live`. `capturePreview({ live: true })` forwards through `boundSession` so existing `<Preview>` pages work unchanged.

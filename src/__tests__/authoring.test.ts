@@ -1208,3 +1208,312 @@ test("propose_hook_failure_returns_a_fixed_message", async () => {
     });
   }
 });
+
+test("check_elements_returns_errors_with_input_pointers", async () => {
+  const a = createAuthoring({ ...options(), limits: { nodes: 4 } });
+  const valid = value(
+    await a.checkElements({
+      elements: {
+        kind: "stack",
+        children: [
+          { kind: "heading", key: "h", props: { text: "Tasks", level: 2 } },
+          { kind: "text", key: "t", props: { text: "Ready" } },
+        ],
+      },
+    }),
+  );
+  expect(valid).toEqual({ nodes: 3 });
+  expect("tree" in valid).toBe(false);
+
+  // Fragment flattening keeps input pointers (`/children/0/children/0/...`), never tree pointers (`/root/...`).
+  const bad = await a.checkElements({
+    elements: {
+      kind: "stack",
+      children: [
+        {
+          kind: "fragment",
+          key: "grp",
+          children: [{ kind: "heading", key: "h", props: { text: "Bad", level: 99 } }],
+        },
+      ],
+    },
+  });
+  expect(bad.ok).toBe(false);
+  if (bad.ok) throw new Error("Expected failure");
+  expect(bad.errors).toEqual([
+    expect.objectContaining({ kind: "invalid-prop", pointer: "/children/0/children/0/props/level" }),
+  ]);
+  expect(bad.errors[0]!.pointer.startsWith("/root")).toBe(false);
+
+  // Session limits apply.
+  const overLimit = await a.checkElements({
+    elements: {
+      kind: "stack",
+      children: Array.from({ length: 5 }, (_, i) => ({ kind: "text", key: `k${i}`, props: { text: `row ${i}` } })),
+    },
+  });
+  expect(overLimit).toMatchObject({ ok: false, errors: [expect.objectContaining({ kind: "limit-exceeded" })] });
+
+  // Local state with `when` and `setLocal`.
+  const localSchema = obj({ q: str({ maxLength: 80 }) });
+  const withLocal = value(
+    await a.checkElements({
+      elements: {
+        kind: "stack",
+        children: [
+          {
+            kind: "text",
+            key: "t",
+            when: { $ne: [{ $path: "local.q" }, ""] },
+            props: { text: "Filtered" },
+          },
+        ],
+      },
+      local: localSchema,
+      initialLocal: { q: "" },
+    }),
+  );
+  expect(withLocal).toEqual({ nodes: 2 });
+
+  // Missing initialLocal with local, or initialLocal without local, fails cleanly.
+  expect(
+    await a.checkElements({
+      elements: { kind: "text", props: { text: "x" } },
+      local: localSchema,
+    }),
+  ).toMatchObject({ ok: false, errors: [{ kind: "invalid-document", pointer: "/initialLocal" }] });
+  expect(
+    await a.checkElements({
+      elements: { kind: "text", props: { text: "x" } },
+      initialLocal: { q: "" },
+    }),
+  ).toMatchObject({ ok: false, errors: [{ kind: "invalid-document", pointer: "/initialLocal" }] });
+});
+
+test("check_elements_refuses_an_undeclared_action", async () => {
+  const a = createAuthoring(options());
+  const button = {
+    kind: "button",
+    props: { label: "Retry" },
+    events: { onPress: { type: "action", name: "queue.retry", args: {} } },
+  };
+  // Action in elements not declared in `actions`.
+  const undeclaredInDoc = await a.checkElements({ elements: button });
+  expect(undeclaredInDoc).toMatchObject({
+    ok: false,
+    errors: [expect.objectContaining({ kind: "undeclared-action", pointer: "/events/onPress/name" })],
+  });
+
+  // Action in `actions` not declared in capabilities.
+  const unknownCap = await a.checkElements({ elements: button, actions: ["not.in.capabilities"] });
+  expect(unknownCap).toMatchObject({
+    ok: false,
+    errors: [expect.objectContaining({ kind: "unknown-name", pointer: "/actions/0" })],
+  });
+
+  // Declared in both `actions` and capabilities passes.
+  expect(value(await a.checkElements({ elements: button, actions: ["queue.retry"] }))).toEqual({ nodes: 1 });
+
+  // Bound surface (`sources`): static check, data expansion, and undeclared sources as `unknown-name`.
+  const boundDoc = {
+    kind: "stack",
+    children: [
+      { kind: "heading", key: "title", props: { text: "Groups", level: 2 } },
+      {
+        kind: "text",
+        $each: { in: { $path: "data.groups" }, as: "g", key: { $path: "g.id" } },
+        props: { text: { $path: "g.label" } },
+      },
+    ],
+  };
+  const sources = { groups: { source: "queue.groups", params: {} } };
+  expect(value(await a.checkElements({ elements: boundDoc, sources }))).toEqual({ nodes: 2 });
+  expect(
+    value(
+      await a.checkElements({
+        elements: boundDoc,
+        sources,
+        data: {
+          groups: [
+            { id: "tasks", label: "Tasks", total: 2, pages: [] },
+            { id: "alerts", label: "Alerts", total: 1, pages: [] },
+          ],
+        },
+      }),
+    ),
+  ).toEqual({ nodes: 4 });
+
+  // Undeclared source read in bound doc is `unknown-name` at the input pointer (no `/root`).
+  const badRead = await a.checkElements({
+    elements: { kind: "text", props: { text: { $path: "data.secret" } } },
+    sources,
+  });
+  expect(badRead).toMatchObject({
+    ok: false,
+    errors: [expect.objectContaining({ kind: "unknown-name", pointer: "/props/text/$path" })],
+  });
+
+  // Source absent from capabilities is `unknown-name` at `/sources/<alias>/source`.
+  const badSource = await a.checkElements({
+    elements: { kind: "text", props: { text: "hi" } },
+    sources: { missing: { source: "no.such.source", params: {} } },
+  });
+  expect(badSource).toMatchObject({
+    ok: false,
+    errors: [expect.objectContaining({ kind: "unknown-name", pointer: "/sources/missing/source" })],
+  });
+
+  // `data` without `sources` is refused.
+  expect(
+    await a.checkElements({ elements: { kind: "text", props: { text: "hi" } }, data: { groups: [] } }),
+  ).toMatchObject({ ok: false, errors: [{ kind: "invalid-document", pointer: "/data" }] });
+
+  // `navigate: true` without `capabilities.navigation` is refused.
+  expect(await a.checkElements({ elements: { kind: "text", props: { text: "hi" } }, navigate: true })).toMatchObject({
+    ok: false,
+    errors: [expect.objectContaining({ kind: "unknown-name", pointer: "/navigate" })],
+  });
+});
+
+test("check_elements_leaves_the_draft_and_the_intent_log_untouched", async () => {
+  const runner = inProcessRunner();
+  const renderSpy = spyOn(runner, "render");
+  let bindingSession!: PreviewBinding["session"];
+  const a = createAuthoring({
+    ...packageOptions,
+    runner,
+    preview: async (binding) => {
+      bindingSession = binding.session;
+      return { url: "http://127.0.0.1:1/", close: async () => {} };
+    },
+    capture: fakeCapture().backend,
+  });
+  try {
+    const harness = drafts[4]!;
+    const packed = value(await a.packDraft(harness));
+    const scenarioName = harness.scenarios[0]!.name;
+    const before = value(await a.renderScenarios({ scenario: scenarioName })) as UiTree;
+    // Establish a preview binding so we can inspect the session's intent log directly.
+    value(await a.capturePreview({ scenarios: [scenarioName], widths: [360] }));
+    const intentsBefore = bindingSession.intents();
+    renderSpy.mockClear();
+
+    // Valid, invalid, and bound checks must neither run the runner nor disturb the draft, render or intent log.
+    expect(value(await a.checkElements({ elements: { kind: "text", props: { text: "hello" } } }))).toEqual({
+      nodes: 1,
+    });
+    expect((await a.checkElements({ elements: { kind: "unknownKind" } })).ok).toBe(false);
+    expect(
+      value(
+        await a.checkElements({
+          elements: { kind: "text", props: { text: { $path: "data.status" } } },
+          sources: { status: { source: "queue.status", params: {} } },
+        }),
+      ),
+    ).toEqual({ nodes: 1 });
+
+    expect(renderSpy).not.toHaveBeenCalled();
+    expect(bindingSession.intents()).toEqual(intentsBefore);
+
+    // The selected render still accepts its offered event.
+    const nodes = (node: UiNode): UiNode[] => [node, ...(node.children ?? []).flatMap(nodes)];
+    const query = nodes(before.root).find((n) => n.props.label === "Query")!;
+    const updated = value(await a.setState({ origin: { nodeId: query.id, event: "onChange" }, value: "still-here" }));
+    expect(updated.revision).toBeGreaterThan(before.revision);
+    expect(packed.hash).toMatch(/^sha256-/);
+  } finally {
+    renderSpy.mockRestore();
+    await a.close();
+  }
+});
+
+test("check_elements_accepts_a_strict_form_document", async () => {
+  const a = createAuthoring(options());
+  const strictElements = {
+    nodes: [
+      {
+        id: "r",
+        parent: "",
+        kind: "stack",
+        key: "",
+        variant: "",
+        anchor: "",
+        props: [],
+        style: [{ key: "gap", value: "space.2" }],
+        events: [],
+        when: null,
+        bind: [],
+        focus: null,
+      },
+      {
+        id: "t1",
+        parent: "r",
+        kind: "text",
+        key: "a",
+        variant: "",
+        anchor: "",
+        props: [{ key: "text", value: "Strict hello" }],
+        style: [],
+        events: [],
+        when: null,
+        bind: [],
+        focus: null,
+      },
+    ],
+  };
+  expect(value(await a.checkElements({ elements: strictElements, strict: true }))).toEqual({ nodes: 2 });
+
+  // Strict-valid but catalog-invalid document is still rejected (law 2).
+  const strictInvalid = {
+    nodes: [
+      {
+        id: "r",
+        parent: "",
+        kind: "heading",
+        key: "",
+        variant: "",
+        anchor: "",
+        props: [
+          { key: "text", value: "Bad" },
+          { key: "level", value: 99 },
+        ],
+        style: [],
+        events: [],
+        when: null,
+        bind: [],
+        focus: null,
+      },
+    ],
+  };
+  expect(await a.checkElements({ elements: strictInvalid, strict: true })).toMatchObject({
+    ok: false,
+    errors: [expect.objectContaining({ kind: "invalid-prop", pointer: "/props/level" })],
+  });
+
+  // Malformed strict node table (no root) fails cleanly as invalid-document at /nodes.
+  expect(await a.checkElements({ elements: { nodes: [] }, strict: true })).toMatchObject({
+    ok: false,
+    errors: [{ kind: "invalid-document", pointer: "/nodes" }],
+  });
+
+  // Strict bound surface (`strict: true` + `sources`) normalises via `normalizeStrictTemplate(..., { bound: true })`.
+  const strictBound = {
+    nodes: [
+      {
+        id: "r",
+        parent: "",
+        kind: "text",
+        variant: "",
+        props: [{ key: "text", value: { $op: "$path", args: ["data.status"] } }],
+        style: [],
+        events: [],
+        directives: [],
+      },
+    ],
+  };
+  const sources = { status: { source: "queue.status", params: {} } };
+  expect(value(await a.checkElements({ elements: strictBound, sources, strict: true }))).toEqual({ nodes: 1 });
+  expect(
+    value(await a.checkElements({ elements: strictBound, sources, data: { status: "ready" }, strict: true })),
+  ).toEqual({ nodes: 1 });
+});

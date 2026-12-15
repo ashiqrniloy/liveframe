@@ -197,6 +197,7 @@ class Walk {
   /** Without libraries, imported components are not linked and their uses are checked against the pins only. */
   readonly opaque: boolean;
   nodes = 0;
+  minStaticNodes = 0;
   readonly bindingChecks = new Map<string, BindingCheck>();
   readonly keysChecks = new Map<string, KeysCheck>();
   readonly dragChecks = new Map<string, DragCheck>();
@@ -331,7 +332,8 @@ class Walk {
       }
       return result;
     };
-    for (const owner of ["", ...Object.keys(this.components)]) if (!memo.has(owner)) visit(owner);
+    this.minStaticNodes = visit("").nodes;
+    for (const owner of Object.keys(this.components)) if (!memo.has(owner)) visit(owner);
     if (crossing !== undefined && !this.c.errors.length)
       this.reject(crossing, `at most ${this.maxNodes} nodes`, "limit-exceeded");
   }
@@ -1041,4 +1043,11 @@ export function validateTemplate(doc: unknown, context: Context): Result<Templat
   if (!linked.ok) return linked;
   const checked = new Walk(linked.value.template, context).run();
   return checked.ok ? shape : { ok: false, errors: relocate(checked.errors, linked.value.origins) };
+}
+
+/** Internal: checkBound has already checked the shape and excluded component calls. */
+export function validateBoundTemplate(template: Template, context: Context): Result<number> {
+  const walk = new Walk(template, context);
+  const result = walk.run();
+  return result.ok ? { ok: true, value: walk.minStaticNodes } : result;
 }

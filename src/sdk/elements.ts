@@ -12,7 +12,7 @@ import type { Manifest } from "../formats/manifest.ts";
 import type { Json, NodeRef, TreeIntent, UiTree } from "../formats/tree.ts";
 import { at } from "../internal.ts";
 import { arr, bool, type Infer, int, isRecord, type LanguageSchema, num, obj, str } from "../schema.ts";
-import { type Template, validateTemplateShape } from "../template/document.ts";
+import { type Template, validateBoundTemplate, validateTemplateShape } from "../template/document.ts";
 import { EXPR_LIMITS } from "../template/expr.ts";
 import { type ExpansionBudget, expandPart, renderTemplateAs, type TemplateRenderOptions } from "../template/render.ts";
 import { buildFacts } from "../validate/compile.ts";
@@ -328,6 +328,14 @@ export function checkBound(input: unknown): Result<Template> {
   if (errors.length) return { ok: false, errors: errors.map(unwrap) };
   if (frozen) checked.set(input, Object.freeze(template));
   return { ok: true, value: template };
+}
+
+/** Internal: validate the bound node and count guaranteed emissions without resolving data. */
+export function checkBoundNodes(input: unknown, context: Parameters<typeof validateBoundTemplate>[1]): Result<number> {
+  const template = checkBound(input);
+  if (!template.ok) return { ok: false, errors: template.errors.slice(0, DEFAULT_MAX_ERRORS) };
+  const checked = validateBoundTemplate(template.value, context);
+  return checked.ok ? checked : { ok: false, errors: checked.errors.map(unwrap) };
 }
 
 /** A bound document has no components, so each `$use` in it is refused at its pointer. */

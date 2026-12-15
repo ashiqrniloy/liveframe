@@ -1,7 +1,7 @@
 import type { LiveframeError, Result } from "../errors.ts";
 import type { UiNode, UiTree } from "../formats/tree.ts";
 
-const nodes = (node: UiNode): number => 1 + (node.children?.reduce((sum, child) => sum + nodes(child), 0) ?? 0);
+export const nodes = (node: UiNode): number => 1 + (node.children?.reduce((sum, child) => sum + nodes(child), 0) ?? 0);
 
 export type ScenarioStatus =
   | { scenario: string; ok: true; nodes: number }

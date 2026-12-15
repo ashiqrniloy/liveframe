@@ -28,6 +28,7 @@ test("mcp_guide_config_starts_and_lists_the_tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       "capture_preview",
+      "check_elements",
       "diff_packages",
       "generated_types",
       "list_capabilities",

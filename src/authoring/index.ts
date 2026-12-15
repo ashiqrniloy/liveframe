@@ -28,6 +28,7 @@ import type { Runner } from "../preview/runner.ts";
 import { createDraftSession } from "../preview/session.ts";
 import { compiledValidator } from "../runner-kit/cache.ts";
 import { librarySpecifier } from "../runner-kit/link.ts";
+import { checkBoundNodes, ephemeralManifest, renderBound, renderElements } from "../sdk/elements.ts";
 import {
   generate,
   generateDefinitions,
@@ -36,13 +37,15 @@ import {
   generateTemplateSchema,
 } from "../sdk/gen.ts";
 import type { RenderLimits } from "../sdk/render.ts";
+import { normalizeStrictElements, normalizeStrictTemplate } from "../sdk/strict.ts";
 import { patchTemplate, type TemplatePatchOp } from "../template/patch.ts";
 import { hostListProblem } from "../url.ts";
+import { compileValidator } from "../validate/compile.ts";
 import { complete } from "../validate/complete.ts";
 import { findNode } from "../validate/patch.ts";
 import { compileSchema } from "../validate/schema.ts";
 import { type JsonWalk, walkJson } from "../validate/structure.ts";
-import { checkAll, type ScenarioStatus } from "./checks.ts";
+import { checkAll, nodes, type ScenarioStatus } from "./checks.ts";
 import { type DiffInput, diffPackages, type PackageDiff } from "./diff.ts";
 import { boundedDirectoryDraft, MAX_DRAFT_BYTES } from "./draft-limits.ts";
 
@@ -229,6 +232,65 @@ const at = (pointer: string, message: string, expected?: string): LiveframeError
 /** Errors validated against a document take that document's root, not the tool's argument object. */
 const rooted = (base: string, errors: readonly LiveframeError[]): LiveframeError[] =>
   errors.map((error) => ({ ...error, pointer: `${base}${error.pointer}` }));
+
+export type CheckElementsInput = {
+  readonly elements: unknown;
+  readonly actions?: readonly string[];
+  readonly state?: Json;
+  readonly local?: unknown;
+  readonly initialLocal?: Json;
+  readonly navigate?: boolean;
+  readonly sources?: Manifest["sources"];
+  readonly data?: Readonly<Record<string, Json>>;
+  readonly strict?: boolean;
+};
+
+export type CheckedElements = { readonly nodes: number };
+
+function elementInputProblem(input: CheckElementsInput): LiveframeError | undefined {
+  if (!isRecord(input) || !Object.hasOwn(input, "elements")) return at("/elements", "Expected elements");
+  const { actions = [], state = {}, local, initialLocal, navigate, sources, data, strict } = input;
+  if (!Array.isArray(actions) || !actions.every((name) => typeof name === "string"))
+    return at("/actions", "Expected an array of action names");
+  if (!isRecord(state)) return at("/state", "Expected a state object");
+  if (navigate !== undefined && typeof navigate !== "boolean") return at("/navigate", "Expected a boolean");
+  if (strict !== undefined && typeof strict !== "boolean") return at("/strict", "Expected a boolean");
+  if (sources !== undefined && !isRecord(sources)) return at("/sources", "Expected a source map");
+  if (data !== undefined && (sources === undefined || !isRecord(data)))
+    return at("/data", "Expected a data object with declared sources");
+  if ((local === undefined) !== (initialLocal === undefined))
+    return at("/initialLocal", "Expected local and initialLocal together");
+
+  return undefined;
+}
+
+function elementManifest(input: CheckElementsInput, catalog: Catalog): Result<Manifest> {
+  const problem = elementInputProblem(input);
+  if (problem) return { ok: false, errors: [problem] };
+  const { actions = [], state = {}, local, initialLocal, navigate, sources } = input;
+  const schema = local === undefined ? undefined : validateLocal(local);
+  if (schema && !schema.ok) return schema;
+  const json = validateJson(state);
+  if (!json.ok) return { ok: false, errors: rooted("/state", json.errors) };
+  try {
+    return success(
+      ephemeralManifest({
+        catalogId: catalog.catalogId,
+        actions,
+        state,
+        ...(schema && initialLocal !== undefined ? { local: schema.value, initialLocal } : {}),
+        ...(navigate ? { navigate } : {}),
+        ...(sources ? { sources } : {}),
+      }),
+    );
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    return {
+      ok: false,
+      errors: [at(error.message.includes("initialLocal") ? "/initialLocal" : "/state", error.message)],
+    };
+  }
+}
 
 export type PackInput = Parameters<PreviewSession["update"]>[0];
 export type RenderInput = {
@@ -820,6 +882,32 @@ export function createAuthoring(options: AuthoringOptions) {
   }
 
   return {
+    async checkElements(input: CheckElementsInput): Promise<Result<CheckedElements>> {
+      const built = elementManifest(input, catalog);
+      if (!built.ok) return built;
+      const manifest = built.value;
+      const { elements, sources, strict, data, state } = input;
+      try {
+        const { urlHosts, limits } = options;
+        const validator = compileValidator({ catalog, capabilities, manifest, ...(urlHosts ? { urlHosts } : {}) });
+        const render = { validator, surfaceId: "check", revision: 1, ...(limits ? { limits } : {}) };
+        let result: Result<UiTree>;
+        if (sources === undefined) {
+          result = renderElements(strict ? normalizeStrictElements(elements, catalog) : elements, render);
+        } else {
+          const doc = strict ? normalizeStrictTemplate(elements, catalog, { bound: true }) : elements;
+          const checked = checkBoundNodes(doc, { catalog, capabilities, manifest, limits });
+          if (!checked.ok) return checked;
+          if (data === undefined) return success({ nodes: checked.value });
+          result = renderBound(doc, { data, state }, render);
+        }
+        return result.ok ? success({ nodes: nodes(result.value.root) }) : result;
+      } catch (error) {
+        if (error instanceof LiveframeFailure) return { ok: false, errors: error.errors };
+        throw error;
+      }
+    },
+
     async listPrimitives({ kinds }: { kinds?: string[] } = {}): Promise<Result<readonly Definition[]>> {
       const known = catalog.definitions.map((definition) => definition.kind);
       const unknown = kinds?.filter((kind) => !known.includes(kind)) ?? [];

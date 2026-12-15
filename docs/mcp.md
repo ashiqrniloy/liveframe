@@ -38,7 +38,7 @@ try {
 }
 ```
 
-All fourteen methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `open`, `packDraft`, `patchTemplate`, `diff`, `renderScenarios`, `setState`, `capturePreview`, `proposeInstall` and `proposePlacement`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
+All fifteen methods return `Promise<Result<T>>`, with the same errors and bounds as the tools below. Their names are `listPrimitives`, `listVocabulary`, `listCapabilities`, `listLibraries`, `generatedTypes`, `checkElements`, `open`, `packDraft`, `patchTemplate`, `diff`, `renderScenarios`, `setState`, `capturePreview`, `proposeInstall` and `proposePlacement`. A single-scenario render returns a tree of at most 256 KiB; an all-scenario render returns statuses with shared errors deduplicated. Capture returns at most `maxCaptureCells` cells (default 12, maximum 48), each with `scenario`, `width`, `theme`, `designSystem`, `errors`, `aria: string | null` and `png: Uint8Array`, with `layout: true` its `layout`, and with `media` its media point. `media` takes `{ textScale?: number[], forcedColors?: ("none"|"active")[], reducedMotion?: ("no-preference"|"reduce")[] }`: every requested value multiplies the cells, so the bound applies to the product. There are no output files or base64 conversions.
 
 Authoring and the MCP tools request exception diagnostics for widget renders. Check
 `LiveframeError.debug` for up to 1,000 characters of untrusted exception text. It can
@@ -232,7 +232,7 @@ export default {
 
 ## The tools
 
-`tools/list` holds exactly fourteen tools. Each returns JSON in one text block
+`tools/list` holds exactly fifteen tools. Each returns JSON in one text block
 (images excepted), and `isError: true` for a rejected call.
 
 Every tool advertises a self-contained `outputSchema`. Successful results add
@@ -251,6 +251,7 @@ and omit `structuredContent`.
 | `list_capabilities` | — | Each source's params and result schema, each action's args schema, and the declared `resources` (capability `meta` only with `exposeMeta`) |
 | `list_libraries` | — | Each library the host supplied: `{ id, version, hash, exports, specifier, description? }`; empty when the host supplied none |
 | `generated_types` | `{ module?, manifest?, local?, bound?, index?, kinds?, strict?, depth? }` | `{ note, types }`: byte-identical `liveframe gen` output for `"types"` (default), `"implementations"` (`--implementations`), `"elementsSchema"` (`--elements-schema`; `local`, the object schema the host passes to `ephemeralManifest`, gives `--local` and adds `when`, `bind` and the local intents; `strict: true` and optional `depth` 1..12 emit the strict structured-output form) `"templateSchema"` (`--template-schema`; `manifest` adds the draft's own paths, state keys and actions; `strict: true` and optional `depth` 1..12 emit the strict structured-output form) or `"digest"` (`--digest`, from the server's catalog and capabilities; `local` adds the expression grammar over those keys; `index: true` emits a short one-line-per-kind index with no per-kind prop detail, and `kinds` emits full per-kind detail only for the named kinds plus any resources they reference; `index` and `kinds` cannot be combined), a Markdown description to hand an agent that writes element JSON. With `"templateSchema"` or `"digest"`, `bound: true` and the ephemeral `manifest` give the data-bound surface form (`--bound`): one node over the manifest's `data` paths, never a value |
+| `check_elements` | `{ elements, actions?, state?, local?, initialLocal?, navigate?, sources?, data?, strict? }` | `{ nodes }` for the checked document |
 | `open_package` | `{ id, version, hash }` | The verified reference, manifest, scenarios and either the template or code source availability |
 | `pack_draft` | `{ files, entry, manifest, scenarios }`, `{ template, manifest, scenarios }` or `{ dir, entry? }` | `{ hash, id, version, description?, scenarios }` (plus `meta` with `exposeMeta`) |
 | `patch_template` | `{ operations }` | Same summary as `pack_draft` |
@@ -263,7 +264,7 @@ and omit `structuredContent`.
 
 The structured values follow the Result column: `list_primitives` is a definition
 array, `list_libraries` is an array of library summaries, `list_vocabulary` is `{ catalogId, vocabulary }`, `list_capabilities` is the
-capabilities document, `generated_types` is `{ note, types }`,
+capabilities document, `generated_types` is `{ note, types }`, `check_elements` is `{ nodes }`,
 `open_package` is the opened draft without linked code, and both `pack_draft` and `patch_template`
 return the draft summary. `diff_packages` returns `{ a, b, manifest, scenarios, captures? }`,
 where `captures` (when requested) carries `{ a, b }` cell-metadata arrays and the accessibility text
@@ -282,6 +283,7 @@ Each tool advertises a display title and four behavior hints:
 | `list_capabilities` | List capabilities | true | false | true | false |
 | `list_libraries` | List libraries | true | false | true | false |
 | `generated_types` | Generate catalog module | true | false | true | false |
+| `check_elements` | Check elements | true | false | true | false |
 | `open_package` | Open package | true | false | true | false |
 | `pack_draft` | Pack draft | false | false | true | false |
 | `patch_template` | Patch template | false | false | false | false |
@@ -294,13 +296,25 @@ Each tool advertises a display title and four behavior hints:
 
 Annotations never change execution and are not a security boundary. `propose_install`
 and `propose_placement` set `openWorldHint: true` because they hand proposals to
-the app's own proposal flow; the other twelve tools operate in the configured
+the app's own proposal flow; the other thirteen tools operate in the configured
 app's authoring environment (`openWorldHint: false`). The host's runner, hooks
 and capture backend retain their own authority. Packing replaces
 the in-memory draft, and rendering changes the current selection. Idempotence means
 repeating the same logical operation without intervening changes, not identical
 revisions or screenshot bytes. `set_state` is conservative because rendering may
 change the offered event.
+
+Call `check_elements` before packing a draft to get feedback on element JSON.
+For example, `{"elements":{"kind":"text","props":{"text":"Ready"}}}` returns
+`{"nodes":1}` with the proof catalog. Supply `local` and `initialLocal` together.
+Set `strict: true` to normalize a strict node table first. Validation errors such
+as `/props/text` refer to the normalized document.
+
+Supplying `sources` selects the bound form, even when the map is empty. Without
+`data`, the count excludes conditional and repeated subtrees. Add sample `data`
+by source alias to check the expansion and count the resulting nodes. The tool
+checks declarations against the host capabilities without fetching data, running
+a draft or changing the selected render.
 
 `generated_types` keeps the generated content in `types` for every module; its
 `note` names the file to save (`ui.gen.ts`, `ui.definitions.gen.ts`,

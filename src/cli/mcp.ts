@@ -217,6 +217,36 @@ function registerCatalogTools(sdk: Sdk, server: Server, authoring: Authoring): v
     },
     async (input) => mapped(await authoring.generatedTypes(input)),
   );
+  server.registerTool(
+    "check_elements",
+    {
+      title: "Check elements",
+      description:
+        "Validate element JSON without a draft. Returns the node count or input errors. No sources are resolved or actions dispatched.",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      outputSchema: sdk.fromJsonSchema({
+        type: "object",
+        properties: { nodes: { type: "integer", minimum: 0 } },
+        required: ["nodes"],
+        additionalProperties: false,
+      }),
+      inputSchema: sdk.fromJsonSchema<Parameters<Authoring["checkElements"]>[0]>({
+        type: "object",
+        properties: {
+          elements: { description: "Required. Element JSON or one bound template node when sources is supplied." },
+          actions: { description: "Allowed action names from list_capabilities." },
+          state: { description: "Initial state object." },
+          local: { description: "Local state schema, paired with initialLocal." },
+          initialLocal: { description: "Initial local state object." },
+          navigate: { description: "Allow navigation when the host offers it." },
+          sources: { description: "Manifest source map by alias. Enables bound validation." },
+          data: { description: "Sample results by alias to count expanded nodes instead of guaranteed nodes." },
+          strict: { description: "Normalize strict structured output before validation." },
+        },
+      }),
+    },
+    async (input) => mapped(await authoring.checkElements(input)),
+  );
 }
 
 type JsonObject = Record<string, unknown>;

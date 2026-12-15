@@ -243,6 +243,12 @@ same bytes. Pass the same `local` schema (`--local local.json`, or
 without it the schema is unchanged. The schema uses JSON Schema 2020-12, has the id
 `urn:liveframe:elements:1`, and is drift-checked like the other generated files.
 
+To check a model response without packing a draft, call
+`await authoring.checkElements({ elements, actions, state })` on a session from
+[`createAuthoring`](mcp.md). Pass `strict: true` for a strict node table. For a
+bound document, supply `sources` and optionally sample `data`. The result gives
+the guaranteed node count before expansion or the actual count with data.
+
 For strict structured-output modes (Anthropic Claude and OpenAI Structured Outputs),
 pass `--strict` (and optional `--depth <n>`, `1..12`, default `2` for elements):
 
