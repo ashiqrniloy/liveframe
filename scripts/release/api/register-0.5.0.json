@@ -1145,9 +1145,9 @@
     "subpath": "./sdk/gen",
     "name": "ElementsSchemaOptions",
     "change": "widened",
-    "reason": "Optional `navigation: UrlRule` adds a `navigate` intent whose `to` the rule allows (LF-48).",
+    "reason": "Optional `navigation: UrlRule` adds a `navigate` intent whose `to` the rule allows (LF-48). Optional `strict` and `depth` (1..12, default 2) emit a cross-provider non-recursive, closed, all-required flat-node-table strict structured-output schema for Anthropic Claude and OpenAI Structured Outputs (LF-59).",
     "hostAction": "None.",
-    "task": "047 T6"
+    "task": "047 T6, 055 T7"
   },
   {
     "subpath": "./surface",
@@ -1934,9 +1934,9 @@
     "subpath": "./sdk/gen",
     "name": "TemplateSchemaOptions",
     "change": "widened",
-    "reason": "Adds optional `libraries`: `generateTemplateSchema` then lists each component a supplied template library exports as a `$use` name `<libraryId>/<Component>` (LF-53). Adds optional `bound`: with the ephemeral manifest, the schema's top level is one data-bound node with no `components`, no `$use` and no slot kind, its `$path` listing the manifest's `data` paths (LF-54).",
+    "reason": "Adds optional `libraries`: `generateTemplateSchema` then lists each component a supplied template library exports as a `$use` name `<libraryId>/<Component>` (LF-53). Adds optional `bound`: with the ephemeral manifest, the schema's top level is one data-bound node with no `components`, no `$use` and no slot kind, its `$path` listing the manifest's `data` paths (LF-54). Adds optional `strict` and `depth` (1..12, default 3) to emit a cross-provider flat-node-table + uniform-operator strict structured-output schema for Anthropic Claude and OpenAI (LF-59).",
     "hostAction": "None.",
-    "task": "054 T5, 054 T7"
+    "task": "054 T5, 054 T7, 055 T7"
   },
   {
     "subpath": "./template",
@@ -2007,9 +2007,9 @@
     "subpath": "./authoring",
     "name": "createAuthoring",
     "change": "widened",
-    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). `generatedTypes` also takes optional `index` and `kinds` with `module: \"digest\"`, returning the short index or per-kind digest slice (LF-59). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57). Adds `proposeInstall()` and `proposePlacement(input)` to hand drafts and placement inputs to host proposal hooks (LF-57).",
+    "reason": "`generatedTypes` takes optional `bound`: with `module` `\"templateSchema\"` or `\"digest\"` and the ephemeral `manifest`, it returns the data-bound surface form `liveframe gen --bound` writes. `bound` without a manifest is `invalid-document` at `/manifest`, and with another module at `/bound` (LF-54). `generatedTypes` also takes optional `index` and `kinds` with `module: \"digest\"`, returning the short index or per-kind digest slice (LF-59), and optional `strict` and `depth` with `module: \"elementsSchema\"` or `\"templateSchema\"`, returning the strict structured-output schema (LF-59). Adds `open(ref)` for installed packages (LF-57). Adds patchTemplate for structural template edits (LF-57). Adds `diff(input)` to compare two versions without changing the current draft (LF-57). Adds `proposeInstall()` and `proposePlacement(input)` to hand drafts and placement inputs to host proposal hooks (LF-57).",
     "hostAction": "None.",
-    "task": "054 T7, 055 T2, 055 T3, 055 T4, 055 T5, 055 T6"
+    "task": "054 T7, 055 T2, 055 T3, 055 T4, 055 T5, 055 T6, 055 T7"
   },
   {
     "subpath": "./preview",
@@ -2122,5 +2122,21 @@
     "reason": "Returns manifest, per-scenario tree and optional capture comparison results (LF-57).",
     "hostAction": "None.",
     "task": "055 T4"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "normalizeStrictElements",
+    "change": "added",
+    "reason": "Reconstructs ordinary nested element JSON from the cross-provider strict flat `nodes` table (`id`/`parent` links, entry arrays and `{ $entries }` maps) for `renderElements` (LF-59).",
+    "hostAction": "None.",
+    "task": "055 T7"
+  },
+  {
+    "subpath": "./sdk",
+    "name": "normalizeStrictTemplate",
+    "change": "added",
+    "reason": "Reconstructs an ordinary nested template or `{ bound: true }` document from the cross-provider strict flat `nodes` table and uniform `{ $op, args }` expressions for `validateTemplate` or `renderBound` (LF-59).",
+    "hostAction": "None.",
+    "task": "055 T7"
   }
 ]

@@ -228,7 +228,7 @@ async function checkPackagesCommand(args: string[]): Promise<number> {
 }
 
 const genUsage =
-  "Usage: liveframe gen <catalog.json> --out <file> [--check] [--implementations | --elements-schema [--local <file>] [--capabilities <file>] | --template-schema [--manifest <file>] [--capabilities <file>] [--structured-subset] [--bound] | --digest [--capabilities <file>] [--local <file>] [--budget <chars>] [--bound --manifest <file>] [--index | --kinds <a,b,...>]]";
+  "Usage: liveframe gen <catalog.json> --out <file> [--check] [--implementations | --elements-schema [--local <file>] [--capabilities <file>] [--strict [--depth <n>]] | --template-schema [--manifest <file>] [--capabilities <file>] [--structured-subset | --strict [--depth <n>]] [--bound] | --digest [--capabilities <file>] [--local <file>] [--budget <chars>] [--bound --manifest <file>] [--index | --kinds <a,b,...>]]";
 
 const genBooleans = [
   "--check",
@@ -236,11 +236,12 @@ const genBooleans = [
   "--elements-schema",
   "--template-schema",
   "--structured-subset",
+  "--strict",
   "--digest",
   "--bound",
   "--index",
 ];
-const genValued = ["--out", "--manifest", "--capabilities", "--local", "--budget", "--kinds"];
+const genValued = ["--out", "--manifest", "--capabilities", "--local", "--budget", "--kinds", "--depth"];
 
 /** The boolean flags given and the valued flags' values, each at most once. */
 function readGenFlags(flags: string[]) {
@@ -255,6 +256,20 @@ function readGenFlags(flags: string[]) {
     else throw new Error(genUsage);
   }
   return { given, values };
+}
+
+function parseStrictFlags(
+  given: ReadonlySet<string>,
+  values: ReadonlyMap<string, string>,
+  mode: { elements: boolean; template: boolean; subset: boolean },
+) {
+  const strict = given.has("--strict");
+  const depthText = values.get("--depth");
+  const depth = depthText === undefined ? undefined : Number(depthText);
+  if (strict && ((!mode.elements && !mode.template) || mode.subset)) throw new Error(genUsage);
+  if (depth !== undefined && (!strict || !Number.isSafeInteger(depth) || depth < 1 || depth > 12))
+    throw new Error(genUsage);
+  return { strict, depth };
 }
 
 function genFlags(flags: string[]) {
@@ -282,6 +297,7 @@ function genFlags(flags: string[]) {
   if ((index || kindsText !== undefined) && !digest) throw new Error(genUsage);
   if (index && kindsText !== undefined) throw new Error(genUsage);
   const kinds = kindsText === undefined ? undefined : kindsText.split(",").map((entry) => entry.trim());
+  const { strict, depth } = parseStrictFlags(given, values, { elements, template, subset });
   return {
     out: values.get("--out"),
     check: given.has("--check"),
@@ -294,6 +310,8 @@ function genFlags(flags: string[]) {
     index,
     kinds,
     subset,
+    strict,
+    depth,
     manifest,
     capabilities,
     local,
@@ -326,18 +344,32 @@ async function genInputs(
 /** `--template-schema`: the per-catalog template schema, narrowed by the optional manifest and capabilities. */
 async function templateSchema(
   catalog: Catalog,
-  flags: { subset: boolean; bound: boolean; manifest: string | undefined; capabilities: string | undefined },
-): Promise<{ ok: true; text: string } | { ok: false; errors: readonly unknown[] }> {
+  flags: {
+    subset: boolean;
+    strict: boolean;
+    depth: number | undefined;
+    bound: boolean;
+    manifest: string | undefined;
+    capabilities: string | undefined;
+  },
+): Promise<GenOutput> {
   const inputs = await genInputs(catalog, flags);
   if (!inputs.ok) return inputs;
-  return {
-    ok: true,
-    text: generateTemplateSchema(catalog, {
-      ...inputs.value,
-      structuredSubset: flags.subset,
-      ...(flags.bound ? { bound: true } : {}),
-    }),
-  };
+  try {
+    return {
+      ok: true,
+      text: generateTemplateSchema(catalog, {
+        ...inputs.value,
+        structuredSubset: flags.subset,
+        ...(flags.bound ? { bound: true } : {}),
+        ...(flags.strict ? { strict: true } : {}),
+        ...(flags.depth === undefined ? {} : { depth: flags.depth }),
+      }),
+    };
+  } catch (error) {
+    if (error instanceof LiveframeFailure) return { ok: false, errors: error.errors, exit: 1 };
+    throw error;
+  }
 }
 
 /** `--digest`: the agent-facing catalog description; over `--budget` it exits 1 and writes nothing. */
@@ -376,7 +408,12 @@ async function digest(
 /** `--elements-schema`: element JSON for the catalog, with the optional `local` schema and the capabilities' navigation rule. */
 async function elementsSchema(
   catalog: Catalog,
-  flags: { capabilities: string | undefined; local: string | undefined },
+  flags: {
+    capabilities: string | undefined;
+    local: string | undefined;
+    strict: boolean;
+    depth: number | undefined;
+  },
 ): Promise<GenOutput> {
   // The `local` file holds the object schema the caller passes to `ephemeralManifest` (spec §8).
   const local = flags.local ? validateLocal(await Bun.file(flags.local).json()) : undefined;
@@ -384,13 +421,20 @@ async function elementsSchema(
   const capabilities = flags.capabilities ? validateCapabilities(await Bun.file(flags.capabilities).json()) : undefined;
   if (capabilities && !capabilities.ok) return capabilities;
   const navigation = capabilities?.value.navigation;
-  return {
-    ok: true,
-    text: generateElementsSchema(catalog, {
-      ...(local ? { local: local.value } : {}),
-      ...(navigation ? { navigation } : {}),
-    }),
-  };
+  try {
+    return {
+      ok: true,
+      text: generateElementsSchema(catalog, {
+        ...(local ? { local: local.value } : {}),
+        ...(navigation ? { navigation } : {}),
+        ...(flags.strict ? { strict: true } : {}),
+        ...(flags.depth === undefined ? {} : { depth: flags.depth }),
+      }),
+    };
+  } catch (error) {
+    if (error instanceof LiveframeFailure) return { ok: false, errors: error.errors, exit: 1 };
+    throw error;
+  }
 }
 
 type GenOutput = { ok: true; text: string } | { ok: false; errors: readonly unknown[]; exit?: number };

@@ -729,8 +729,9 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Agent authoring (spec §13)
 - Priority: P2
-- Status: scheduled in [plan 055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md).
+- Status: closed 2026-12-15 by [plan 055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md) Task 7 (`decision-logs/2026-12-14-0908-agent-editing-context-and-live-preview-for-0-5-0.md`, amended 2026-12-15; evidence `plans/evidence/055-strict-schema-run.md`).
 - Source: plans/028-Phase-7-Part-O-Release-0-3-0-Template-Widgets-And-Streaming.md Task 6
+- Resolution: `generateElementsSchema` and `generateTemplateSchema` (`liveframe gen --strict [--depth <n>]`, `authoring.generatedTypes`, MCP `generated_types`) emit a cross-provider strict structured-output form (flat `nodes` table with `id`/`parent` links, `enum`-constrained kinds/variants/props/styles/events/operators, uniform `{ $op, args }` expressions, closed all-required objects, no recursive `$ref`), verified live on Anthropic Claude Haiku 5.5 (`claude-haiku-5-5`, HTTP 200 and validated on both `proof.ui@1` and `starter.ui@1` for elements and templates) and checked against both Anthropic Claude and OpenAI limits. `normalizeStrictElements` and `normalizeStrictTemplate` in `@arnilo/liveframe/sdk` convert strict outputs back to ordinary form before validation (law 2); `--structured-subset` is unchanged.
 - What: `liveframe gen --template-schema --structured-subset` drops constraint keywords but is not accepted by strict structured-output modes (recursive schema, optional fields, `oneOf` unions); Gemini's subset was never checked. Decide whether to emit a depth-limited, all-required form for one provider, with a measured agent success rate, or to keep telling hosts to use the full schema as a non-strict tool schema and rely on install errors.
 - Why: an agent constrained by the schema cannot emit a wrong operator; today the install errors are the only guard.
 

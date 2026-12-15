@@ -14,6 +14,13 @@ import { EXPR_LIMITS } from "../template/expr/types.ts";
 import { type UrlRule, urlExpected, urlPattern } from "../url.ts";
 import { MAX_BINDINGS, MAX_TREE_EXPRESSION_NODES, TREE_EXPRESSION, TREE_OPERATORS } from "../validate/bindings.ts";
 import { DEFAULT_LIMITS } from "../validate/tree.ts";
+import {
+  buildStrictElementsSchema,
+  buildStrictTemplateSchema,
+  DEFAULT_STRICT_ELEMENTS_DEPTH,
+  DEFAULT_STRICT_TEMPLATE_DEPTH,
+  resolveStrictDepth,
+} from "./strict-schema.ts";
 
 const quote = (value: string) => JSON.stringify(value);
 const property = (value: string) => (/^[A-Za-z_$][\w$]*$/.test(value) ? value : quote(value));
@@ -594,6 +601,10 @@ export type ElementsSchemaOptions = {
    * `ephemeralManifest` (spec §8). With it, intents may be `navigate` to a target the rule allows.
    */
   readonly navigation?: UrlRule;
+  /** Emit a cross-provider strict structured-output form (flat node table, no recursive `$ref`, all members required). */
+  readonly strict?: boolean;
+  /** Nested value depth for `strict` (integer 1..12; default 2). Tree depth is unbounded via `nodes`. */
+  readonly depth?: number;
 };
 
 /** A tree `$path` reads a declared local key, `shown`, or one of the node's own props (spec §8). */
@@ -661,6 +672,11 @@ function ephemeralKinds(catalog: Catalog): Catalog {
  * describes `when`, `bind`, the tree expression grammar and the local intents (spec §7.2).
  */
 export function generateElementsSchema(catalog: Catalog, options: ElementsSchemaOptions = {}): string {
+  const strictDepth = resolveStrictDepth(options.strict, options.depth, DEFAULT_STRICT_ELEMENTS_DEPTH);
+  if (strictDepth !== undefined) {
+    const kinds = ephemeralKinds(catalog);
+    return buildStrictElementsSchema(kinds, iconEnums(kinds), options, strictDepth, structuredSubset);
+  }
   const { local, navigation } = options;
   const kinds = ephemeralKinds(catalog);
   const fragment = {
@@ -757,6 +773,10 @@ export type TemplateSchemaOptions = {
    * `components`, no `$use` and no slot kind. Pass the ephemeral manifest so `$path` lists its `data`.
    */
   readonly bound?: boolean;
+  /** Emit a cross-provider strict structured-output form (flat node table, uniform `$op` expressions, all members required). */
+  readonly strict?: boolean;
+  /** Nested expression depth for `strict` (integer 1..12; default 3). Tree depth is unbounded via `nodes`. */
+  readonly depth?: number;
 };
 
 /** A `$use` name: a component of this template, or one a supplied template library exports (spec §7.3). */
@@ -1190,6 +1210,31 @@ function structuredSubset(schema: unknown): unknown {
  * authority: this schema guides generation and cannot express scope, types or bounds.
  */
 export function generateTemplateSchema(catalog: Catalog, options: TemplateSchemaOptions = {}): string {
+  const strictDepth = resolveStrictDepth(
+    options.strict,
+    options.depth,
+    DEFAULT_STRICT_TEMPLATE_DEPTH,
+    options.structuredSubset,
+  );
+  if (strictDepth !== undefined) {
+    const { manifest, capabilities, bound } = options;
+    const definitions = iconEnums(bound ? ephemeralKinds(catalog) : catalog);
+    const operators = Object.keys(operatorOperands({ type: "string" }));
+    const paths = manifest ? knownPaths(manifest, capabilities) : undefined;
+    return buildStrictTemplateSchema(
+      catalog,
+      definitions,
+      operators,
+      {
+        ...(manifest ? { manifest } : {}),
+        ...(capabilities ? { capabilities } : {}),
+        ...(bound ? { bound } : {}),
+        ...(paths ? { paths } : {}),
+      },
+      strictDepth,
+      structuredSubset,
+    );
+  }
   const { manifest, capabilities, bound } = options;
   const operands = {
     ...operatorOperands(pathOperand(manifest ? knownPaths(manifest, capabilities) : undefined)),

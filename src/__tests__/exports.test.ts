@@ -264,6 +264,8 @@ test("sdk_export_surface", () => {
     "jsxs",
     "local",
     "navigate",
+    "normalizeStrictElements",
+    "normalizeStrictTemplate",
     "primitive",
     "ref",
     "render",

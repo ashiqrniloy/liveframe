@@ -369,17 +369,28 @@ function elementsSchemaModule(
   catalog: Catalog,
   capabilities: Capabilities,
   local: unknown,
+  strict: boolean | undefined,
+  depth: number | undefined,
 ): Result<{ note: string; types: string }> {
   const checked = local === undefined ? undefined : validateLocal(local);
   if (checked && !checked.ok) return checked;
   const { navigation } = capabilities;
-  return success({
-    note: "Save this as elements.schema.json to validate agent-authored elements.",
-    types: generateElementsSchema(catalog, {
-      ...(checked ? { local: checked.value } : {}),
-      ...(navigation ? { navigation } : {}),
-    }),
-  });
+  try {
+    return success({
+      note: strict
+        ? "Save this as elements.strict.schema.json for strict structured-output generation and pass output through normalizeStrictElements."
+        : "Save this as elements.schema.json to validate agent-authored elements.",
+      types: generateElementsSchema(catalog, {
+        ...(checked ? { local: checked.value } : {}),
+        ...(navigation ? { navigation } : {}),
+        ...(strict ? { strict: true } : {}),
+        ...(depth === undefined ? {} : { depth }),
+      }),
+    });
+  } catch (error) {
+    if (error instanceof LiveframeFailure) return { ok: false, errors: error.errors };
+    throw error;
+  }
 }
 
 /** `generated_types` `digest`: the catalog and this server's capabilities, described for an agent (spec §7.2). */
@@ -403,10 +414,58 @@ function generatedManifest(
   return checked.ok ? checked : { ok: false, errors: rooted("/manifest", checked.errors) };
 }
 
+function templateSchemaModule(
+  catalog: Catalog,
+  capabilities: Capabilities,
+  manifest: Manifest | undefined,
+  bound: boolean | undefined,
+  strict: boolean | undefined,
+  depth: number | undefined,
+): Result<{ note: string; types: string }> {
+  const note = strict
+    ? bound
+      ? "Save this as bound.strict.schema.json for strict structured-output generation and pass output through normalizeStrictTemplate with bound: true."
+      : "Save this as template.strict.schema.json for strict structured-output generation and pass output through normalizeStrictTemplate."
+    : bound
+      ? "Save this as bound.schema.json to validate agent-authored data-bound surfaces."
+      : "Save this as template.schema.json to validate agent-authored templates.";
+  try {
+    return success({
+      note,
+      types: generateTemplateSchema(catalog, {
+        capabilities,
+        ...(manifest ? { manifest } : {}),
+        ...(bound ? { bound } : {}),
+        ...(strict ? { strict: true } : {}),
+        ...(depth === undefined ? {} : { depth }),
+      }),
+    });
+  } catch (error) {
+    if (error instanceof LiveframeFailure) return { ok: false, errors: error.errors };
+    throw error;
+  }
+}
+
 function digestOptionsError(module: unknown, index: unknown, kinds: unknown): LiveframeError | undefined {
   if (index !== undefined && (typeof index !== "boolean" || module !== "digest"))
     return at("/index", module === "digest" ? "Expected a boolean" : 'Expected index only with module "digest"');
   if (kinds !== undefined && module !== "digest") return at("/kinds", 'Expected kinds only with module "digest"');
+  return undefined;
+}
+
+function strictOptionsError(module: unknown, strict: unknown, depth: unknown): LiveframeError | undefined {
+  const supportsStrict = module === "elementsSchema" || module === "templateSchema";
+  if (strict !== undefined && (typeof strict !== "boolean" || !supportsStrict))
+    return at(
+      "/strict",
+      supportsStrict ? "Expected a boolean" : 'Expected strict only with module "elementsSchema" or "templateSchema"',
+    );
+  if (depth !== undefined) {
+    if (!supportsStrict) return at("/depth", 'Expected depth only with module "elementsSchema" or "templateSchema"');
+    if (strict !== true) return at("/depth", "depth requires strict: true");
+    if (typeof depth !== "number" || !Number.isInteger(depth) || depth < 1 || depth > 12)
+      return at("/depth", "Expected an integer depth from 1 to 12", "integer 1..12");
+  }
   return undefined;
 }
 
@@ -803,6 +862,8 @@ export function createAuthoring(options: AuthoringOptions) {
       bound,
       kinds,
       index,
+      strict,
+      depth,
     }: {
       module?: "types" | "implementations" | "elementsSchema" | "templateSchema" | "digest";
       manifest?: unknown;
@@ -810,28 +871,23 @@ export function createAuthoring(options: AuthoringOptions) {
       bound?: boolean;
       kinds?: readonly string[];
       index?: boolean;
+      strict?: boolean;
+      depth?: number;
     } = {}) {
       const digestError = digestOptionsError(module, index, kinds);
       if (digestError) return { ok: false as const, errors: [digestError] };
+      const strictError = strictOptionsError(module, strict, depth);
+      if (strictError) return { ok: false as const, errors: [strictError] };
       const checked = generatedManifest(catalog, capabilities, module, manifest, bound);
       if (!checked.ok) return checked;
       if (module === "templateSchema")
-        return success({
-          note: bound
-            ? "Save this as bound.schema.json to validate agent-authored data-bound surfaces."
-            : "Save this as template.schema.json to validate agent-authored templates.",
-          types: generateTemplateSchema(catalog, {
-            capabilities,
-            ...(checked.value ? { manifest: checked.value } : {}),
-            ...(bound ? { bound } : {}),
-          }),
-        });
+        return templateSchemaModule(catalog, capabilities, checked.value, bound, strict, depth);
       if (module === "implementations")
         return success({
           note: 'Save this as ui.definitions.gen.ts and import from "./ui.definitions.gen".',
           types: generateDefinitions(catalog),
         });
-      if (module === "elementsSchema") return elementsSchemaModule(catalog, capabilities, local);
+      if (module === "elementsSchema") return elementsSchemaModule(catalog, capabilities, local, strict, depth);
       if (module === "digest") return digestModule(catalog, capabilities, local, checked.value, kinds, index);
       if (module !== "types")
         return {

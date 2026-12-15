@@ -315,10 +315,10 @@ liveframe gen catalog.json --template-schema \
   --capabilities capabilities.json --manifest manifest.json --out template.schema.json
 ```
 
-`generateTemplateSchema(catalog, { manifest?, capabilities?, structuredSubset? })`
+`generateTemplateSchema(catalog, { manifest?, capabilities?, structuredSubset?, bound?, strict?, depth? })`
 from `@arnilo/liveframe/sdk/gen` returns the same bytes, and the MCP
-`generated_types({ module: "templateSchema", manifest? })` returns it from the
-server's capabilities. The schema is JSON Schema 2020-12 with `$id`
+`generated_types({ module: "templateSchema", manifest?, strict?, depth? })` returns it from the
+server's capabilities. The ordinary schema is JSON Schema 2020-12 with `$id`
 `urn:liveframe:template-schema:1`:
 
 - every kind, its variants, props (typed per prop), style names and event names come
@@ -332,18 +332,30 @@ server's capabilities. The schema is JSON Schema 2020-12 with `$id`
 The schema **guides** generation; it cannot express scope, types or bounds. The
 install validator is the authority, and its errors above are the feedback loop.
 
-**Structured-output APIs.** Checked against the OpenAI and Claude documentation
-(2026-11): OpenAI strict mode supports `$ref`, recursion and `anyOf` but requires
-every property to be required and every object closed; Claude's structured outputs
-reject recursive schemas, numeric and string constraints and cap optional and
-union parameters. A template language is recursive and has optional fields, so it
-does not fit a strict mode. `--structured-subset` (`structuredSubset: true`) drops
-the keywords those APIs reject (`minLength`, `maxLength`, `pattern`, `minimum`,
-`maximum`, `minItems`, `maxItems`, `uniqueItems`, `patternProperties`,
-`propertyNames`, `allOf`, `not`, `format`) and reads `oneOf` as `anyOf`, leaving the
-shape unchanged. Use it where a provider accepts a recursive schema without those
-keywords; otherwise give the model the full schema as a tool's `input_schema`, or
-let it write JSON freely and rely on the install errors.
+**Structured-output APIs.** Checked against the OpenAI and Anthropic Claude
+documentation (2026-12-15): OpenAI strict mode requires a root `type: "object"`,
+every object closed (`additionalProperties: false`) with all properties in
+`required`, no `const`/`oneOf`/`allOf`/`not`/`dependentRequired`, and enforces
+5,000 properties, 1,000 enum values, 120,000 string characters and 10 nesting
+levels; Anthropic Claude rejects recursive schemas, caps optional parameters at 24
+and union-typed parameters at 16, and enforces a compiled-grammar ceiling.
+
+- **`--strict [--depth <n>]`** (`strict: true`, `depth` integer `1..12`, default
+  `3` for templates and `2` for elements): emits a non-recursive, closed,
+  all-required strict schema accepted by both Anthropic Claude and OpenAI
+  Structured Outputs (refusing outputs over either provider's published limits
+  with `limit-exceeded` at `/depth`). Trees of arbitrary nesting encode as a flat
+  `nodes` table (`{ id, parent, kind, variant, props, style, events?, attrs,
+  directives }`, with `parent: ""` for the root and `parent: "@ComponentName"`
+  for component roots), open maps encode as `{ $entries: [{ key, value }] }`, and
+  all 45 template operators use uniform `{ $op, args }` calls bounded by `depth`.
+  Pass the model's JSON through `normalizeStrictTemplate(output, catalog, { bound? })`
+  from `@arnilo/liveframe/sdk` before `validateTemplate` or `renderBound`.
+- **`--structured-subset`** (`structuredSubset: true`, unchanged): drops constraint
+  keywords (`minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `minItems`,
+  `maxItems`, `uniqueItems`, `patternProperties`, `propertyNames`, `allOf`, `not`,
+  `format`) and reads `oneOf` as `anyOf`, leaving the recursive shape unchanged.
+  Cannot be combined with `--strict`.
 
 ## When to choose TSX instead
 

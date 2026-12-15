@@ -8,6 +8,7 @@ export type { ChordName, Shortcut, Shortcuts } from "../formats/keys.ts";
 export { ref } from "./ref.ts";
 export { type RenderLimits, type RenderOptions, render } from "./render.ts";
 export { type ElementStream, type StreamElementsOptions, type StreamStep, streamElements } from "./stream.ts";
+export { normalizeStrictElements, normalizeStrictTemplate } from "./strict.ts";
 export type {
   ActionStatus,
   ActionStatuses,

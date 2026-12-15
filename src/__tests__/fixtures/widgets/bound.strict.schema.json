@@ -1,0 +1,432 @@
+{
+  "title": "Liveframe data-bound surface for proof.ui@1",
+  "description": "Cross-provider strict structured-output schema for Anthropic Claude and OpenAI Structured Outputs (expression depth 3; flat node table with id/parent links where parent \"\" is the root and uniform {$op, args} expressions; pass output through normalizeStrictTemplate with bound: true before renderBound).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "nodes"
+  ],
+  "properties": {
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    }
+  },
+  "$defs": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "$path",
+        "$lit",
+        "$ref",
+        "$omit",
+        "$has",
+        "$eq",
+        "$ne",
+        "$lt",
+        "$lte",
+        "$gt",
+        "$gte",
+        "$and",
+        "$or",
+        "$not",
+        "$cond",
+        "$coalesce",
+        "$len",
+        "$concat",
+        "$join",
+        "$text",
+        "$lower",
+        "$contains",
+        "$split",
+        "$slice",
+        "$add",
+        "$mul",
+        "$sub",
+        "$div",
+        "$round",
+        "$sum",
+        "$min",
+        "$max",
+        "$formatNumber",
+        "$formatDate",
+        "$filter",
+        "$map",
+        "$findIndex",
+        "$sort",
+        "$groupBy",
+        "$flat",
+        "$at",
+        "$get",
+        "$merge",
+        "$fromEntries",
+        "$let"
+      ]
+    },
+    "expr_0": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$path"
+          ],
+          "properties": {
+            "$path": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "params",
+                    "state",
+                    "context",
+                    "data",
+                    "data.rows",
+                    "actions"
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expr_1": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$op",
+            "args"
+          ],
+          "properties": {
+            "$op": {
+              "$ref": "#/$defs/op"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expr_0"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expr_2": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$op",
+            "args"
+          ],
+          "properties": {
+            "$op": {
+              "$ref": "#/$defs/op"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expr_1"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expr_3": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$op",
+            "args"
+          ],
+          "properties": {
+            "$op": {
+              "$ref": "#/$defs/op"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expr_2"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dirEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "enum": [
+            "key",
+            "$anchor",
+            "when",
+            "bind",
+            "focus",
+            "keys",
+            "$if",
+            "eachIn",
+            "eachAs",
+            "eachIndex",
+            "eachKey",
+            "letAs",
+            "letValue"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/expr_3"
+        }
+      }
+    },
+    "propEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "enum": [
+            "semantics",
+            "label",
+            "axis",
+            "orientation",
+            "text",
+            "level",
+            "name",
+            "src",
+            "alt",
+            "href",
+            "icon",
+            "disabled",
+            "current",
+            "pressed",
+            "value",
+            "placeholder",
+            "multiline",
+            "readOnly",
+            "maxLength",
+            "describedBy",
+            "options",
+            "checked",
+            "open",
+            "count"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/expr_3"
+        }
+      }
+    },
+    "styleEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "enum": [
+            "padding",
+            "paddingX",
+            "paddingY",
+            "paddingTop",
+            "paddingRight",
+            "paddingBottom",
+            "paddingLeft",
+            "margin",
+            "marginX",
+            "marginY",
+            "marginTop",
+            "marginRight",
+            "marginBottom",
+            "marginLeft",
+            "width",
+            "height",
+            "minWidth",
+            "maxWidth",
+            "grow",
+            "shrink",
+            "basis",
+            "position",
+            "insetTop",
+            "insetBottom",
+            "deferOffscreen",
+            "surface",
+            "fill",
+            "radius",
+            "gap",
+            "direction",
+            "align",
+            "justify",
+            "wrap",
+            "columns",
+            "rows",
+            "area",
+            "minHeight",
+            "maxHeight",
+            "textStyle",
+            "tone",
+            "textAlign"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/expr_3"
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "parent",
+        "kind",
+        "variant",
+        "props",
+        "style",
+        "directives"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "fragment",
+            "box",
+            "stack",
+            "inline",
+            "grid",
+            "scroll",
+            "separator",
+            "text",
+            "hint",
+            "heading",
+            "icon",
+            "image",
+            "link",
+            "button",
+            "textField",
+            "select",
+            "checkbox",
+            "switch",
+            "menu",
+            "menuItem",
+            "popover",
+            "dialog",
+            "tooltip",
+            "tabs",
+            "disclosure",
+            "tab"
+          ]
+        },
+        "variant": {
+          "type": "string",
+          "enum": [
+            "",
+            "default",
+            "plate",
+            "rule",
+            "callout",
+            "primary",
+            "danger",
+            "ghost"
+          ]
+        },
+        "props": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/propEntry"
+          }
+        },
+        "style": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/styleEntry"
+          }
+        },
+        "directives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dirEntry"
+          }
+        }
+      }
+    }
+  }
+}

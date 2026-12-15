@@ -242,7 +242,22 @@ same bytes. Pass the same `local` schema (`--local local.json`, or
 `when`, `bind`, the tree expression grammar and the local intents over your keys;
 without it the schema is unchanged. The schema uses JSON Schema 2020-12, has the id
 `urn:liveframe:elements:1`, and is drift-checked like the other generated files.
-`/authoring` exposes no tool for this path; wire `renderElements()` into your own
+
+For strict structured-output modes (Anthropic Claude and OpenAI Structured Outputs),
+pass `--strict` (and optional `--depth <n>`, `1..12`, default `2` for elements):
+
+```sh
+bunx liveframe gen catalog.json --elements-schema --strict --depth 2 --out elements.strict.schema.json --check
+```
+
+The strict form stays small enough for every strict-mode grammar compiler by encoding
+trees of arbitrary nesting as a flat `nodes` table (`{ id, parent, kind, variant, props,
+style, events?, attrs }`, with `parent: ""` for the root), requiring every member on every
+closed object, encoding open maps as `{ $entries: [{ key, value }] }`, and bounding nested
+value depth by `--depth`. Pass the model's JSON through
+`normalizeStrictElements(output, catalog)` from `@arnilo/liveframe/sdk` before
+calling `renderElements()`; the validator stays the sole authority.
+`/authoring` exposes no tool for rendering this path; wire `renderElements()` into your own
 agent tool.
 
 ### Bind an agent surface to data
