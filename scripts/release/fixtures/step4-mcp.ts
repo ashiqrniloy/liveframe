@@ -5,12 +5,18 @@ import { draft } from "./gate.ts";
 
 const expected = [
   "capture_preview",
+  "check_elements",
+  "diff_packages",
   "generated_types",
   "list_capabilities",
   "list_libraries",
   "list_primitives",
   "list_vocabulary",
+  "open_package",
   "pack_draft",
+  "patch_template",
+  "propose_install",
+  "propose_placement",
   "render_scenarios",
   "set_state",
 ];

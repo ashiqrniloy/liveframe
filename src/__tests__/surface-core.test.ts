@@ -225,7 +225,7 @@ describe("arrival", () => {
 });
 
 describe("local state", () => {
-  test("initialLocal overrides valid keys and drops invalid values without sending an intent", () => {
+  test("initial_local_overrides_valid_keys_and_drops_invalid_values_without_an_intent", () => {
     const events: unknown[] = [];
     const { core, intents } = open({
       initialLocal: { expanded: true, q: 2, missing: true },

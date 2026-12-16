@@ -194,6 +194,15 @@ const limits = { nodes: 10_000 };
 `limits` is read when a tree arrives and never comes from the tree itself; changing it
 applies to the next arrival without resetting local state.
 
+`initialLocal` (on `<Surface>` and `/dom`'s `mount`) seeds local state instead of the manifest's
+`initialLocal` when a surface starts or its `surfaceId` changes. It is how a preview capture opens an overlay
+bound to a local key. Each entry passes the same check as a local write. An entry that fails, or names an
+undeclared key, is dropped and reported as an `invalid-local` event without its value. Seeding sends no intent.
+
+```tsx
+<Surface {...surfaceProps} tree={tree} initialLocal={{ menuOpen: true }} />;
+```
+
 Mount `<GuideSurface tree={tree} onIntent={sendIntent} />` in your app's React root;
 `sendIntent` is your host transport, described below. Load the matching CSS before
 displaying it. The example's server markup includes:
@@ -710,6 +719,7 @@ Each event is frozen and has a `type`:
 | `view-rejected` | An implementation's `view.set` value did not fit the kind's `viewState`, or the map's bounds | `nodeId` |
 | `view-dropped` | A stored view-state value did not fit its node's kind, the kind declares none, or the map was over its bound | `nodeId`, `errors` |
 | `upload-rejected` | An upload failed: the resource is not a kept file resource, the surface has no `uploads`, the uploader threw or rejected, or it did not answer a handle of the requested resource | `nodeId` |
+| `invalid-local` | An `initialLocal` entry failed its key's local schema, or names no declared key, and was dropped | none |
 | `focus-missed` | A changed `focus` mark found no element with the node's `domId` in the surface (`no-element`), or the element did not take focus (`not-focusable`) | `nodeId`, `reason` |
 
 Events carry ids, kinds, event names, revisions and `LiveframeError`s, never prop, state or local values, which
@@ -1371,13 +1381,13 @@ surface.set({ theme: dark }); // runs the switching sequence on the wrapper and 
 
 `mount(container, options)` appends a wrapper and a sibling portal container, both carrying the scope attributes.
 It takes `/react`'s options: `validator`, `theme`, `designSystem`, `transparency`, `density`, `onIntent`, `confirm`,
-`onEvent`, `limits`, `fallback`, `invalid` and `focusContinuity`, plus host-only `wrapperClass` and `portalClass`,
-and `isolation` with `sheets` (below). `fallback` is a function that returns a new element each call. It returns:
+`onEvent`, `limits`, `fallback`, `invalid`, `focusContinuity` and `initialLocal`, plus host-only `wrapperClass` and
+`portalClass`, and `isolation` with `sheets` (below). `fallback` is a function that returns a new element each call. It returns:
 
 - `update(tree)`, which validates the arrival through the core and draws before it returns. An invalid arrival
   draws only `fallback()`, or keeps the last tree with `data-lf-stale` and `aria-busy` under `invalid:
   "keep-last"`. A lower revision of the same surface is ignored; a different `surfaceId` replaces the surface.
-- `set(partial)`, which changes any option but `validator` and `isolation`. A new theme, design system, transparency or density runs the
+- `set(partial)`, which changes any option but `validator`, `isolation` and `initialLocal`. A new theme, design system, transparency or density runs the
   switching sequence of spec §6.4 on the wrapper and the portal together, and plays no motion. Passing an undeclared
   `density` to `mount` or `set` throws `RendererError`.
 - `snapshot()`, which returns the surface's current `SurfaceSnapshot` (including the `shortcuts` currently on screen).

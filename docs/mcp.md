@@ -294,10 +294,10 @@ Each tool advertises a display title and four behavior hints:
 | `list_libraries` | List libraries | true | false | true | false |
 | `generated_types` | Generate catalog module | true | false | true | false |
 | `check_elements` | Check elements | true | false | true | false |
-| `open_package` | Open package | true | false | true | false |
+| `open_package` | Open package | true | false | true | true |
 | `pack_draft` | Pack draft | false | false | true | false |
 | `patch_template` | Patch template | false | false | false | false |
-| `diff_packages` | Diff packages | true | false | true | false |
+| `diff_packages` | Diff packages | true | false | true | true |
 | `render_scenarios` | Render scenarios | false | false | true | true |
 | `capture_preview` | Capture preview | true | false | true | true |
 | `propose_install` | Propose install | false | false | false | true |
@@ -305,7 +305,8 @@ Each tool advertises a display title and four behavior hints:
 | `set_state` | Apply offered state event | false | false | false | true |
 
 Annotations describe tool behavior. Proposal tools set `openWorldHint: true`
-because they call the host's proposal flow. Scenario rendering, capture and
+because they call the host's proposal flow. Opening and diffing packages set it
+because they call the host's package loader. Scenario rendering, capture and
 state updates also set it because live preview can call the host's source resolver.
 The host's runner, hooks and capture backend retain their own authority. Packing replaces
 the in-memory draft, and rendering changes the current selection. Idempotence means

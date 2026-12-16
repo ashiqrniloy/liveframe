@@ -84,7 +84,15 @@ export type EvalTask = {
   readonly scenarios?: readonly Json[];
   readonly assertions: Assertions;
 };
-export type Problem = { readonly kind: string; readonly pointer: string; readonly message: string };
+export type Problem = {
+  readonly kind: string;
+  readonly pointer: string;
+  readonly message: string;
+  /** What would be accepted, such as the names in scope: the hint an MCP agent also gets. */
+  readonly expected?: string;
+  /** Up to 1,000 characters a TSX widget threw (`LiveframeError.debug`). Fed back to the model, never reported. */
+  readonly debug?: string;
+};
 export type Transcript = { readonly task: string; readonly mode: EvalMode; readonly model: string; turns: Turn[] };
 
 export const MAX_TURNS = 4;
@@ -159,7 +167,13 @@ type Authoring = ReturnType<typeof createAuthoring>;
 type Checked = { ok: true; tree: UiTree } | { ok: false; problems: Problem[] };
 const rejected = (errors: readonly Problem[]): Checked => ({
   ok: false,
-  problems: errors.map(({ kind, pointer, message }) => ({ kind, pointer, message })),
+  problems: errors.map(({ kind, pointer, message, expected, debug }) => ({
+    kind,
+    pointer,
+    message,
+    ...(typeof expected === "string" ? { expected } : {}),
+    ...(typeof debug === "string" ? { debug } : {}),
+  })),
 });
 
 async function checkAnswer(

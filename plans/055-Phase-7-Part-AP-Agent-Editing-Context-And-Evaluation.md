@@ -391,6 +391,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Wired `--strict` and `--depth <n>` into `liveframe gen` (`src/cli/liveframe.ts`), `authoring.generatedTypes` (`src/authoring/index.ts`), and MCP `generated_types` (`src/cli/mcp.ts`). Generated and added `gen:check` drift rows in `package.json` for `elements.strict.schema.json` (8.6 KB), `template.strict.schema.json` (11 KB), and `bound.strict.schema.json` (8.6 KB) under `src/__tests__/fixtures/widgets/`.
     - Live provider verification against Anthropic Claude Haiku 5.5 (`claude-haiku-5-5`) passed 4/4 with HTTP 200 and full Liveframe validation (`renderElements` / `validateTemplate`): `proof.ui@1` elements (`depth=2`, 8,744 B, `req_011Ci36mgfovwnHctfCSBQMK`), `proof.ui@1` template (`depth=3`, 11,586 B, `req_011Ci36mpcnrjgXRgcy4XsQx`), `starter.ui@1` elements (`depth=2`, 9,909 B, `req_011Ci36jdjPcp9oypBJxop12`), and `starter.ui@1` template (`depth=3`, 12,751 B, `req_011Ci36k3cadcdJS6Nyt9Qef`).
     - Updated `decision-logs/2026-12-14-0908-agent-editing-context-and-live-preview-for-0-5-0.md` (item 7 amendment), `plans/backlog.md` (closed the strict structured-output entry), `scripts/release/api/register-0.5.0.json`, `docs/spec.md` (§7.2 and CLI), `docs/sdk.md`, `docs/templates.md`, `docs/mcp.md`, `docs/adopters-0.5.md`, `CHANGELOG.md`, `src/__tests__/exports.test.ts`, and added `src/__tests__/sdk-strict.test.ts` (5 tests, 742 assertions).
+    - Test names (recorded by Task 13, F6): `structured_subset_output_is_unchanged` was written as `structured_subset_output_is_unchanged_and_strict_options_and_limits_enforced`. Plan 056's acceptance map cites that name.
     - Verification: `bun run build`, `bun run gen:check`, `bun run typecheck`, `bun run lint`, and `bun run format:check` all passed (0 errors, 0 warnings). Targeted suites (`portability` 20/20, `api-stability` 21/21 including `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register`, `mcp-guide` 1/1, `sdk-strict` 5/5) passed 47/47 (7,029 assertions). Full `bun run check` passed 3,340/3,351 tests across 250 files (6 skip, 482,113 assertions) before the outer `timeout 600s` wrapper sent SIGTERM during `src/__tests__/conformance-dom-browser.test.ts` (closing Playwright's Chromium mid-file for the 11 remaining cases); rerunning `src/__tests__/conformance-dom-browser.test.ts` passed all 43/43 cases (37/43 in the initial 180s window + 6/6 remaining cases in 50s), yielding 3,351/3,351 pass, 6 skip, 0 fail with unchanged test limits.
 
 - [x] Task 8: Check element JSON without rendering a draft (LF-59)
@@ -477,6 +478,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Notes (executed 2026-12-16)
     - Preview sessions, in-process authoring, and MCP accept `live: true` through the optional host `resolvePreviewSource` hook. The session binds calls from effective inputs and checks JSON, Unicode, and the capability result schema before invoking the runner. State changes rebind live sources. Actions validate and log without dispatch or source reads.
     - Live capture forwards the mode through the existing preview binding and clears it on success or failure. The MCP tools that can resolve live sources advertise `openWorldHint: true`. Updated spec §7.5 and §13, the preview, MCP and security guides, adopter notes, changelog, and API register.
+    - Test names (recorded by Task 13, F6): `live_render_draws_the_hooks_data_not_the_fixture` and `no_action_dispatches_from_a_live_preview_session` were written as one test, `live_render_draws_the_hooks_data_and_rebinds_only_for_state_changes` (it holds a dispatch spy and the hook's call log). `live_result_that_fails_its_schema_is_a_failed_outcome` was written as `live_results_fail_closed_before_the_runner`. The MCP case is `mcp_live_preview_accepts_the_flag_and_reports_typed_errors`. Plan 056's acceptance map cites these names.
     - The five LF-61 regression tests passed. The final `bun run check` passed with unchanged per-test limits after earlier host timeouts (3,361 pass, 6 skip, 0 fail, 482,247 assertions across 250 files).
 
 - [x] Task 10: Capture an overlay that is open inside a preview cell (backlog "Capture overlays that are open inside a preview cell")
@@ -625,6 +627,45 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Findings for Task 13: (1) a TSX widget that throws reaches the model only as `render-failed` "Widget threw TypeError". Luna imported names the SDK does not export and could not repair from that message. (2) Template `large` never passed first time on either family. (3) Codex's token counts include about 16k input tokens of its own prompt per call.
     - Published the rates and their limits in `docs/adopters-0.5.md` (an LF-60 row, and the "LF-57 and LF-60 scheduled" row under Not delivered removed now that both have rows) and in `docs/demo-agent.md` § Measure agent authoring. Updated `scripts/agent-eval/README.md`.
     - Verification: `src/__tests__/agent-eval.test.ts` passes 7/7. In `bun run check` on a heavily loaded host (other jobs were running), build, gen:check, typecheck, lint and format passed. Tests: 3,370 pass, 6 skip, 4 fail, in `conformance-dom-browser`, `conformance-renderer-browser`, `cli-mcp` and `proof/tests/mcp-capture`. Rerun alone: `conformance-dom-browser` 43/43, `cli-mcp` 102/102, `mcp-capture` 11/11 (after one loaded rerun failed 4). `conformance-renderer-browser` failed 5 of 55 tests across reruns, a different set each time, all with Chromium's "Target page, context or browser has been closed" (the host flake Task 11 recorded). This task changes none of the code those files exercise.
+
+- [x] Task 12a: Execute impact findings F1, F2, F4, F6 and F8 (owner's approval 2026-12-17; F8 found by Task 13's verification)
+  - Acceptance Criteria:
+    - Functional:
+      - F1: spec §13's `createAuthoring` and MCP `AuthoringConfig` lists name `resolvePreviewSource?`, `renderScenarios` names `live?`, and `capturePreview` names `local?` and `live?`. The README and the skill references count fifteen operations and tools and name the new modules. `docs/renderer.md` documents `initialLocal` and the `invalid-local` event. The 0.5.0 security audit and the security checklist cover `open`, patches and element checks, strict schemas, live preview, capture-time local state and proposals. The CHANGELOG summary names LF-60.
+      - F2: the evaluation harness feeds each error's `expected` and `debug` back to the model with `kind`, `pointer` and `message`, and the report still counts errors by kind only.
+      - F4: `open_package` and `diff_packages` advertise `openWorldHint: true`, and spec §13 and `docs/mcp.md` say why.
+      - F6: Task 7's and Task 9's notes name the tests as written, and `surface-core.test.ts`'s one non-`snake_case` test is renamed.
+      - F8: `bun run release:gate` passes: the archive gate's MCP step expects the fifteen tools.
+    - Performance: n/a — docs, a hint and repository tooling.
+    - Code Quality: no library behaviour changes beyond two annotation values.
+    - Security: F2's `debug` text is the model's own widget's exception; it goes only to the next turn and the local transcript, never to the report (`feedback_carries_expected_and_debug_but_the_report_does_not`).
+  - Approach:
+    - Skills to Use:
+      - `liveframe-execution`; `karpathy-guidelines` — surgical edits.
+    - Library Documentation to Check Before Implementation:
+      - none.
+    - Documentation Reviewed:
+      - `plans/evidence/055-impact-analysis.md`.
+    - Options Considered:
+      - Re-record the evaluation after F2 — declined by the owner: plan 056's run is the next recorded one.
+    - Chosen Approach:
+      - The edits the findings name, and nothing else.
+    - API Notes and Examples:
+      - none.
+    - Files to Create/Edit:
+      - `docs/spec.md`, `README.md`, `.agents/skills/liveframe-execution/references/architecture.md` and `preview.md`, `docs/renderer.md`, `docs/security.md`, `docs/security-checklist.md`, `docs/mcp.md`, `CHANGELOG.md`, `plans/evidence/049-acceptance-map.json` (its quote of the `AuthoringConfig` list).
+      - `scripts/agent-eval/run.ts`, `scripts/agent-eval/README.md`, `plans/evidence/055-agent-eval.md`, `src/__tests__/agent-eval.test.ts`.
+      - `src/cli/mcp.ts`, `src/__tests__/cli-mcp.test.ts`; `src/__tests__/surface-core.test.ts`; this plan's Task 7 and Task 9 notes.
+      - `scripts/release/fixtures/step4-mcp.ts` (F8).
+  - Test Cases to Write:
+    - `feedback_carries_expected_and_debug_but_the_report_does_not`: fails on the old harness (checked).
+  - Notes (executed 2026-12-17):
+    - F1: as listed. The 049 acceptance map quoted the MCP `AuthoringConfig` list and was updated to the new wording.
+    - F2: `Problem` gains optional `expected` and `debug`, copied from each `LiveframeError` when present. `055-agent-eval.md` now says its run fed back neither, so its repair rates are a lower bound, and the README says what the next turn carries.
+    - F4: `tools_carry_approved_annotations` pins the two new values. The CHANGELOG's LF-57 open line names them.
+    - F6: `initial_local_overrides_valid_keys_and_drops_invalid_values_without_an_intent`.
+    - F8: found when Task 13 ran the plan's verification. `bun run check` does not run the archive gate, so Tasks 2–8 each added MCP tools without `scripts/release/fixtures/step4-mcp.ts` failing. It now lists all fifteen.
+    - Verification: `agent-eval` 8/8, `tools_carry_approved_annotations`, the renamed surface-core test, and `security-guide`, `docs-wording`, `docs-links`, `docs-spec-structure`, `acceptance-script`, `api-stability` and `migration-guide` (59/59) pass. Biome is clean on the changed files. The full `bun run check`, `demo:test`, `guide:test`, the scripted evaluation and `release:gate` are recorded under Task 13.
 
 - [ ] Task 13: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:

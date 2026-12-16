@@ -72,6 +72,36 @@ test("malformed_strict_template_is_a_rejected_turn_not_a_crash", async () => {
   expect(result.errorsByKind["invalid-document"]).toBe(1);
 });
 
+test("feedback_carries_expected_and_debug_but_the_report_does_not", async () => {
+  // Found by plan 055's impact analysis: the names in scope and the thrown text reach an MCP agent, so they reach the model.
+  const fedBack = async (id: string, answer: string) => {
+    let turns: readonly { content: string }[] = [];
+    const result = await runTask(task(id), {
+      runner,
+      maxTurns: 1,
+      adapter: scriptedAdapter(() => answer),
+      transcript: (transcript) => {
+        turns = transcript.turns;
+      },
+    });
+    return { feedback: turns.at(-1)?.content ?? "", result: JSON.stringify(result) };
+  };
+
+  const template = await fedBack(
+    "template-small",
+    '{"format": "liveframe-template/1", "root": {"kind": "text", "props": {"text": {"$path": "nope"}}}}',
+  );
+  expect(template.feedback).toContain('"expected":"one of: params');
+  expect(template.result).not.toContain("one of:");
+
+  const tsx = await fedBack(
+    "tsx-small",
+    '/** @jsxImportSource @arnilo/liveframe/sdk */\nexport default () => { throw new TypeError("sentinel-7f3"); };',
+  );
+  expect(tsx.feedback).toContain('"debug":"sentinel-7f3"');
+  expect(tsx.result).not.toContain("sentinel-7f3");
+});
+
 test("valid_but_empty_answer_fails_its_structural_assertions", async () => {
   const empty = {
     "elements-small": '{"kind": "stack"}',

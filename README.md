@@ -185,7 +185,7 @@ if (patch.ok) {
 | `@arnilo/liveframe/host` | `renderPlacement()`, `renderPlacements()`, `handleIntent()`, `dependents()` and `linked()`: the ordered, stateless request-time render and intent pipeline (with `verifyHandle`, the app's check of every handle in an action's arguments), and which placements a change touches; `renderCache()`, which runs a widget once for viewers with equal inputs; `toServedRecord()`, `reviveServed()`, `memoryServedStore()` and `createSession()`, which keep a served surface across replicas |
 | `@arnilo/liveframe/store/fs` | `fileStore(dir)`, which reads and writes the file system |
 | `@arnilo/liveframe/preview` | The `Runner` interface and its optional `renderMany`, `renderAll()`, `inProcessRunner()`, `templateRunner()` and `createPreview()` |
-| `@arnilo/liveframe/authoring` | Nine typed authoring operations without MCP; the host supplies its runner |
+| `@arnilo/liveframe/authoring` | Fifteen typed authoring operations without MCP; the host supplies its runner and any optional hooks |
 | `@arnilo/liveframe/runner-kit` | `renderModule()` and `linkPackage()`, the in-sandbox half of a runner, and `validatorFor()`, the one validator per package that the host and the reference runners share |
 | `@arnilo/liveframe/template` | `validateTemplate()`, `renderTemplate()` and the expression language of template widgets |
 | `@arnilo/liveframe/runner-kit.bundle.js` | The kit, SDK and validator as one import-free ES module for isolates |
@@ -214,7 +214,7 @@ The [spec](docs/spec.md#13-tech-stack-and-packages) defines each subpath's contr
 { "mcpServers": { "liveframe": { "command": "bunx", "args": ["liveframe", "mcp", "./mcp.config.ts"] } } }
 ```
 
-The client starts the server itself. The [MCP guide](docs/mcp.md) covers the nine tools, captures and errors.
+The client starts the server itself. The [MCP guide](docs/mcp.md) covers the fifteen tools, captures and errors.
 
 ## Guides
 
@@ -229,7 +229,7 @@ The client starts the server itself. The [MCP guide](docs/mcp.md) covers the nin
 - [Packages, stores and runners](docs/packages.md) — `pack()`, `fileStore`, choosing among `inProcessRunner`, `workerRunner`, `templateRunner` and `quickjsRunner`
 - [Preview and capture](docs/preview.md) — preview sessions, `<Preview>` and `liveframe preview capture`
 - [Conformance](docs/conformance.md) — the test kit for an app's catalog, styling, renderer, store and intent endpoint
-- [Agent authoring over MCP](docs/mcp.md) — `liveframe mcp` and its nine tools
+- [Agent authoring over MCP](docs/mcp.md) — `liveframe mcp` and its fifteen tools
 - [Agent walkthrough for the demo](docs/demo-agent.md) — author, capture, install and place a draft
 - [Security model](docs/security.md) — what is validated where, and what is not a sandbox
 - [Security checklist](docs/security-checklist.md) — what the library checks and what your app must do, row by row

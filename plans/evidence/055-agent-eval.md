@@ -76,5 +76,10 @@ this section when you do. `055-agent-eval.json` (`version: 1`) is the baseline t
   3. The first attempt at this run crashed: `normalizeStrictTemplate` throws on a malformed strict answer and the
      loop did not catch it, so every result was lost. Fixed in the harness (the failure is the model's rejected turn)
      with the test `malformed_strict_template_is_a_rejected_turn_not_a_crash`.
+- **Impact analysis (Task 13, F2).** Findings 1 and 2 share a cause in the harness: it fed back only each error's
+  `kind`, `pointer` and `message`. It dropped `debug` (the text a TSX widget threw) and `expected` (for Luna's
+  `unknown-name` errors, the names in scope). `liveframe mcp` returns both to an agent. Task 12a forwards both to the
+  next turn and keeps both out of the report. This run is therefore a lower bound on repair. Plan 056's run is the
+  first with the fuller feedback.
 - **Not in the evidence.** No key, prompt, answer or transcript. Transcripts stayed local under the git-ignored
   `evidence/agent-eval/`.

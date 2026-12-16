@@ -14,7 +14,9 @@ valid surface on each authoring path. It is not published, and nothing under `sr
   every task can be solved. Never send them to a model.
 - `run.ts`: for each task it sends the brief and context, then checks the answer with the library.
   Element JSON goes through `checkElements`. Templates and TSX go through `packDraft` and `renderScenarios`. Then the
-  assertions run. Rejections go back to the model as the next turn, at most 20 errors. The loop stops at success or
+  assertions run. Rejections go back to the model as the next turn, at most 20 errors, each with its `kind`,
+  `pointer`, `message` and, when the library gives them, `expected` and `debug`, as an MCP agent receives them. The
+  report counts errors by kind only. The loop stops at success or
   after 4 turns, and an answer over 256 KiB counts as a failed turn. TSX answers run only under `isolatedRunner()`
   (`quickjsRunner()`), because their author is a model.
 - `report.ts`: one row per `(family, model, path, size, mode)`. Each row has first-pass validity, final validity,

@@ -719,7 +719,7 @@ function registerDraftTools(sdk: Sdk, server: Server, authoring: Authoring): voi
     {
       title: "Open package",
       outputSchema: sdk.fromJsonSchema(schema(outputSchemas.open_package)),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       description:
         "Open an installed package by id, semantic version and hash as the current draft. Returns the template or available verified sources.",
       inputSchema: sdk.fromJsonSchema<PackageRef>({
@@ -881,7 +881,7 @@ function registerCaptureTool(sdk: Sdk, server: Server, authoring: Authoring, max
     {
       title: "Diff packages",
       outputSchema: sdk.fromJsonSchema(outputSchemas.diff_packages as Parameters<Sdk["fromJsonSchema"]>[0]),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       description: `Compare two versions of one widget ("draft" or { id, version, hash }) without changing the current draft. Returns the manifest delta from classifyPackageChange, one tree patch (at most 256 KiB) per shared scenario or added/removed/error entries, and an optional capture pair counting both sides together against maxCaptureCells (at most ${maxCaptureCells} total).`,
       inputSchema: sdk.fromJsonSchema<DiffInput>({
         type: "object",
