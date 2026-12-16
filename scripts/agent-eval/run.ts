@@ -19,6 +19,7 @@ import {
   type Catalog,
   compileValidator,
   type Json,
+  LiveframeFailure,
   type Result,
   type UiNode,
   type UiTree,
@@ -37,6 +38,7 @@ import { type QuickJsRunner, quickjsRunner } from "@arnilo/liveframe-runner-quic
 import capabilitiesJson from "../../examples/demo-host/capabilities.json" with { type: "json" };
 import catalogJson from "../../packages/starter/src/catalog.json" with { type: "json" };
 import { anthropicAdapter } from "./adapters/anthropic.ts";
+import { claudeCliAdapter, codexCliAdapter } from "./adapters/cli.ts";
 import { openaiAdapter } from "./adapters/openai.ts";
 import { referenceAdapter } from "./adapters/scripted.ts";
 import { buildReport, reportMarkdown, type TaskResult } from "./report.ts";
@@ -196,7 +198,15 @@ async function checkAnswer(
       const tree = valid(renderElements(elements, { validator, surfaceId: "eval", revision: 1 }));
       return assertedTree(tree, task);
     }
-    const template = strict ? normalizeStrictTemplate(doc, catalog) : doc;
+    let template = doc;
+    if (strict)
+      try {
+        template = normalizeStrictTemplate(doc, catalog);
+      } catch (error) {
+        // A malformed answer is the model's failed turn, not the harness's.
+        if (error instanceof LiveframeFailure) return rejected(error.errors);
+        throw error;
+      }
     draft = { template, manifest: task.manifest, scenarios: task.scenarios } as never;
   }
   const packed = await authoring.packDraft(draft);
@@ -356,7 +366,9 @@ function adapterFor(name: string, args: readonly string[], tasks: readonly EvalT
   };
   if (name === "anthropic") return anthropicAdapter(model("--anthropic-model", "ANTHROPIC_MODEL"));
   if (name === "openai") return openaiAdapter(model("--openai-model", "OPENAI_MODEL"));
-  throw new Error(`Unknown adapter "${name}": use scripted, anthropic or openai`);
+  if (name === "claude-cli") return claudeCliAdapter(model("--anthropic-model", "ANTHROPIC_MODEL"));
+  if (name === "codex-cli") return codexCliAdapter(model("--openai-model", "OPENAI_MODEL"));
+  throw new Error(`Unknown adapter "${name}": use scripted, anthropic, openai, claude-cli or codex-cli`);
 }
 
 async function main(argv: readonly string[]) {

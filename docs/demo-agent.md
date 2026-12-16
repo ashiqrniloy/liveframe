@@ -154,3 +154,21 @@ a repeated `intentId`. Compare `actions` to know whether the action ran.
 
 The demo keeps packages, placements, state and served surfaces under `.data/`;
 restarting the host preserves them.
+
+## Measure agent authoring
+
+The repository's evaluation harness (`scripts/agent-eval/`, not published) asks a model to write nine surfaces for
+the demo host's capabilities, checks each answer with the library and feeds the errors back for up to three repairs.
+The latest recorded run and what it does and does not show are in
+[`plans/evidence/055-agent-eval.md`](https://github.com/ashiqrniloy/liveframe/blob/main/plans/evidence/055-agent-eval.md).
+To rerun it on your own logins of the Claude Code and Codex CLIs:
+
+```bash
+bun run eval:agents -- --adapters claude-cli,codex-cli \
+  --anthropic-model <id> --openai-model <id> --mode both --out <report.json>
+bun scripts/agent-eval/compare.ts plans/evidence/055-agent-eval.json <report.json>
+```
+
+`--adapters anthropic,openai` calls the providers' APIs directly with `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` from
+the environment instead. The second command lists every path and size whose first-pass validity fell. See
+[`scripts/agent-eval/README.md`](https://github.com/ashiqrniloy/liveframe/blob/main/scripts/agent-eval/README.md).

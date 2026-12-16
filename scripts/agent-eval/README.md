@@ -19,6 +19,9 @@ valid surface on each authoring path. It is not published, and nothing under `sr
   (`quickjsRunner()`), because their author is a model.
 - `report.ts`: one row per `(family, model, path, size, mode)`. Each row has first-pass validity, final validity,
   repair turns, input and output tokens, and errors by kind. It is written as JSON (`version: 1`) and as Markdown.
+- `compare.ts`: compares a report with the previous release's and lists every `(family, path, size, mode)` whose
+  first-pass validity rate fell, plus any row found in only one report. Rows are matched without the model id, so a
+  newer model of the same family is still compared. It refuses a report without `version: 1`.
 - `strict-check.ts`: plan 055 Task 7's one-shot check that a provider accepts the strict schemas.
 
 ## Running it
@@ -30,6 +33,22 @@ bun run eval:agents -- --adapters scripted
 # A real run. Keys come only from the environment. Name the model: there is no default.
 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… bun run eval:agents -- --adapters anthropic,openai \
   --anthropic-model <id> --openai-model <id> --mode both --out <report.json>
+
+# The same run through the operator's installed CLIs, on their own login (no key passes through the harness).
+bun run eval:agents -- --adapters claude-cli,codex-cli \
+  --anthropic-model <id> --openai-model <id> --mode both --out <report.json>
+```
+
+`claude-cli` runs `claude -p` with its system prompt replaced and no tools, settings or MCP servers; a schema goes
+to `--json-schema`. `codex-cli` runs `codex exec` read-only and ephemeral; a schema goes to `--output-schema`, and a
+call that runs a command fails the turn. Both run in an empty scratch directory and are stateless: the turns so far
+are written into one prompt. Their token counts include each CLI's own prompt (Codex's adds about 16k input tokens
+a call), so compare tokens only between runs of the same adapter.
+
+Compare a release's report with the last one (plan 056's readiness review includes the list):
+
+```bash
+bun scripts/agent-eval/compare.ts plans/evidence/055-agent-eval.json <next-release-report>.json
 ```
 
 Options: `--mode ordinary|strict|both` (strict sends Task 7's strict schema as the structured-output format; TSX

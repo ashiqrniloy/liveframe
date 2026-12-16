@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { inProcessRunner } from "@arnilo/liveframe/preview";
 import type { QuickJsRunner } from "@arnilo/liveframe-runner-quickjs";
 import { referenceAdapter, scriptedAdapter } from "../../scripts/agent-eval/adapters/scripted.ts";
-import { buildReport, reportMarkdown } from "../../scripts/agent-eval/report.ts";
+import { compareReports, comparisonMarkdown, readReport } from "../../scripts/agent-eval/compare.ts";
+import { buildReport, reportMarkdown, type TaskResult } from "../../scripts/agent-eval/report.ts";
 import { type EvalTask, isolatedRunner, loadTasks, runTask, runTasks, TASK_DIR } from "../../scripts/agent-eval/run.ts";
 
 const references = join(TASK_DIR, "../references");
@@ -59,6 +60,18 @@ test("scripted_adapter_run_reports_first_pass_validity_and_repair_turns", async 
   expect(reportMarkdown(report)).toContain("| scripted | `repairing` | ordinary | template | medium | 0/1 | 1/1 | 1 |");
 });
 
+test("malformed_strict_template_is_a_rejected_turn_not_a_crash", async () => {
+  // Found by the first recorded run: a strict answer with no root node threw out of the loop and lost every result.
+  const result = await runTask(task("template-small"), {
+    runner,
+    mode: "strict",
+    maxTurns: 1,
+    adapter: scriptedAdapter(() => '{"format": "liveframe-template/1", "nodes": []}'),
+  });
+  expect(result).toMatchObject({ firstPassValid: false, finalValid: false, turns: 1 });
+  expect(result.errorsByKind["invalid-document"]).toBe(1);
+});
+
 test("valid_but_empty_answer_fails_its_structural_assertions", async () => {
   const empty = {
     "elements-small": '{"kind": "stack"}',
@@ -110,4 +123,63 @@ test("tsx_task_refuses_a_runner_that_is_not_isolated", async () => {
   expect(
     (await runTask(task("template-small"), { runner: local, adapter: referenceAdapter(tasks, references) })).finalValid,
   ).toBe(true);
+});
+
+const result = (path: "elements" | "template", size: "small" | "medium", firstPassValid: boolean, model: string) =>
+  ({
+    task: `${path}-${size}`,
+    path,
+    size,
+    mode: "ordinary",
+    model,
+    family: "anthropic",
+    firstPassValid,
+    finalValid: true,
+    turns: firstPassValid ? 1 : 2,
+    repairTurns: firstPassValid ? 0 : 1,
+    inputTokens: 1,
+    outputTokens: 1,
+    errorsByKind: {},
+  }) satisfies TaskResult;
+
+test("compare_lists_a_fall_in_first_pass_validity", () => {
+  // elements/small falls, template/small rises, elements/medium holds. The model id changed between releases.
+  const previous = buildReport(
+    [
+      result("elements", "small", true, "old"),
+      result("template", "small", false, "old"),
+      result("elements", "medium", true, "old"),
+    ],
+    meta,
+  );
+  const current = buildReport(
+    [
+      result("elements", "small", false, "new"),
+      result("template", "small", true, "new"),
+      result("elements", "medium", true, "new"),
+    ],
+    meta,
+  );
+  const { falls, unmatched } = compareReports(previous, current);
+  expect(falls).toEqual([
+    {
+      family: "anthropic",
+      path: "elements",
+      size: "small",
+      mode: "ordinary",
+      before: { model: "old", firstPassValid: 1, tasks: 1 },
+      after: { model: "new", firstPassValid: 0, tasks: 1 },
+    },
+  ]);
+  expect(unmatched).toEqual([]);
+  expect(comparisonMarkdown({ falls, unmatched })).toContain("| anthropic | ordinary | elements | small | 1/1");
+  expect(compareReports(current, current).falls).toEqual([]);
+});
+
+test("report_version_field_is_required", () => {
+  const report = buildReport([result("elements", "small", true, "m")], meta);
+  expect(readReport(JSON.parse(JSON.stringify(report)))).toEqual(report);
+  const { version: _, ...unversioned } = report;
+  expect(() => readReport(unversioned)).toThrow(/version/);
+  expect(() => readReport({ ...report, version: 2 })).toThrow(/version/);
 });
