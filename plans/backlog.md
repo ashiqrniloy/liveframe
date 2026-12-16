@@ -1421,3 +1421,11 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md Task 13, plans/evidence/055-impact-analysis.md F5
 - What: `examples/demo-host/mcp.config.ts` sets none of `loadPackage`, `proposeInstall`, `proposePlacement` or `resolvePreviewSource`, so an agent on the demo gets `not-offered` from `open_package`, `diff_packages`, `propose_install` and `propose_placement`, and `live: true` fails. Answer `loadPackage` from the demo's store, `resolvePreviewSource` from its read-only resolver as a fixed reviewer, and the two proposal hooks with an in-memory proposal list the demo page shows. Add a `bun run demo:test` case for the edit loop (`open_package` → `patch_template` → `diff_packages` → `propose_install`), and point `docs/demo-agent.md` at it.
 - Why: `docs/mcp.md` describes the hooks, but no running host shows an adopter how a store read, a reviewer identity and a proposal list fit together.
+
+## Attribute the rise in `validateCatalog`'s cost since plan 047
+
+- Section: Catalogs and validation (spec §6.5, §12)
+- Priority: P4
+- Source: plans/049-Phase-7-Part-AJ-Release-0-5-0.md Task 14, plans/evidence/049-impact-analysis.md F4
+- What: on a hosted runner, `bench/validator.bench.ts`'s `validateCatalog.cpuMs` read 1.218 [1.155, 1.963] times its figure at `09cd978` (0.306 → 0.374 ms, control 0.989; [record](evidence/049-bench-ab-09cd978.md)). Profile `validateCatalog` on the proof catalog at both commits, name the checks the time went to (plan 048's layers, densities and icon checks are the likely cause; unconfirmed), and either remove a repeated walk or record the cost as accepted. Decide in the same change whether catalog install needs a `cpu` budget.
+- Why: catalog validation runs once per install, so 0.07 ms is not a request-time cost today. No budget gates it, though, so a larger rise would go unnoticed, and an adopter with many catalogs pays it at every start.

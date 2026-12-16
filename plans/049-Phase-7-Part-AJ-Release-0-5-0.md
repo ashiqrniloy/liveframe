@@ -1075,7 +1075,55 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Test Cases to Write:
     - n/a — release verification. Task 12's API tests re-run on the final commit.
 
-- [ ] Task 14: Analyze architectural impact and dispose of every finding
+- [x] Task 14a: Complete the 0.5.0 security audit for plans 043–048, and state the recorded benchmark run in the release process (Task 14 findings F1 and F5)
+  - Acceptance Criteria:
+    - Functional:
+      - `docs/security.md` § "0.5.0 audit" has a bullet for LF-35, LF-36, LF-39, LF-42, LF-43, LF-45 and LF-63. Each bullet names the law it touches and cites at least one rejection test, each name with its own link, so `security_guide_citations_name_existing_tests` checks every one.
+      - `docs/compatibility.md`'s 1.0 criterion says what "a clean quiet-host benchmark pass" means since the 2026-12-03 and 2026-12-04 decisions, and the release checklist has a step for the recorded run (`bench.yml` dispatched on the commit to tag, judged against the last release).
+    - Performance: n/a — documentation.
+    - Code Quality: docs only. The one acceptance-map needle that quotes the 1.0 criterion follows the new text.
+    - Security: this task is the audit; no claim without a test that fails when the law is broken.
+  - Approach:
+    - Skills to Use: `liveframe-execution`.
+    - Library Documentation to Check Before Implementation: none.
+    - Documentation Reviewed: the laws tables of plans 044, 046, 047 and 048's impact analyses; `src/__tests__/security-guide.test.ts:12-39` (the citation form).
+    - Options Considered: hand the bullets to plan 056 Task 4 — not selected by the owner; that task reviews plans 050–057 only.
+    - Chosen Approach: one bullet per item, in plan order, from the rejection tests the plans already named.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit: `docs/security.md`; `docs/compatibility.md`; `plans/evidence/049-acceptance-map.json` (row `043.T4.F4`'s needle).
+  - Test Cases to Write:
+    - none new. `security_guide_citations_name_existing_tests` covers every new citation.
+  - Notes (executed 2026-12-17):
+    - Seven bullets added, with 20 citations. The citation check reads only the first name after a link, so each name got its own link. Mutation check: renaming one cited test to `held_emit_bogus_name` failed `security_guide_citations_name_existing_tests` ("cites held_emit_bogus_name, which src/__tests__/surface-core.test.ts does not declare"). Before the per-name links, the same mutation passed, which is why they were added.
+    - LF-36's bullet cites `taken_trees_fit_the_byte_budget` and refers to the transport bullet for the tampered-patch test it already cites.
+    - `docs/compatibility.md`: the 1.0 criterion keeps the scope decision's words and adds the definition, linking decisions 2026-12-03 and 2026-12-04 01:50. The release checklist gains step 2 (the recorded run, with both judging decisions linked). Steps 3–6 are renumbered, and nothing cites them by number.
+    - `049-acceptance-map.json` row `043.T4.F4` now quotes "- a clean quiet-host benchmark pass, which since 0.5.0 means".
+    - Tests: `security-guide`, `docs-links`, `docs-wording`, `docs-spec-structure` and `acceptance-script` pass (31). Rows `049.T14a.*` are mapped in `049-acceptance-map.json`. `bun run check`: see Task 14's notes.
+
+- [x] Task 14b: Let the hosted A/B job run browser stages and QuickJS rows (Task 14 finding F2)
+  - Acceptance Criteria:
+    - Functional:
+      - `.github/workflows/bench.yml`'s `ab` job installs the three Playwright browsers and builds the head, as the record job does (`:36-38`).
+      - `bench/ab.ts` builds its base worktree after installing it, as `scripts/bench-quiet.ts` does, so the QuickJS child finds its bundle on both sides.
+    - Performance: n/a — the A/B reports; it gates nothing. The job runs longer by one install and two builds.
+    - Code Quality: two workflow lines and one driver line. No new script.
+    - Security: n/a — no runtime path; the workflow keeps `permissions: contents: read`.
+  - Approach:
+    - Skills to Use: `surgical-patch`; `liveframe-execution`.
+    - Library Documentation to Check Before Implementation: none; the steps copy the record job of the same workflow.
+    - Documentation Reviewed: `plans/evidence/049-bench-ab-09cd978.md` (every `selection` run exited 1 on both sides); Task 10's notes (QuickJS rows not emitted); backlog "Re-run the full benchmark suite on a quiet host", plan 052 F7 (its 2% A/B gates go to plan 056 Task 6).
+    - Options Considered: build the base only in the workflow — not selected: a local `ab.ts` run against a tag would still miss the QuickJS bundle.
+    - Chosen Approach: the same setup on both sides of the A/B as in the recorded run.
+    - API Notes and Examples: n/a.
+    - Files to Create/Edit: `.github/workflows/bench.yml`; `bench/ab.ts`; `src/__tests__/bench-harness.test.ts`.
+  - Test Cases to Write:
+    - `ab_job_installs_browsers_and_builds_both_sides`: fails if the `ab` job loses either step or `ab.ts` stops building the base.
+  - Notes (executed 2026-12-17):
+    - `ab_job_installs_browsers_and_builds_both_sides` failed with the workflow and driver changes stashed, and passes with them (`bench-harness.test.ts`: 17 pass).
+    - Local smoke: `bun bench/ab.ts v0.4.1 bench/hash.bench.ts --runs 2` built the `v0.4.1` worktree, ran six rounds with exit 0 and removed its worktree. Its verdict (`fail` on two rounds, at load 2–7, head `5835b7b` with plans 050–055) proves only the mechanics and is not a finding. `--runs 1` is refused as usage (the minimum is 2).
+    - The cause of the hosted `selection` failures (no browsers installed) is inferred from the job's steps; the first dispatch of plan 056 Task 6 confirms it.
+
+- [x] Task 14: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional:
       - The twelve impact areas are swept against plans 043–049's work on `main`, the locally packed archives and the outsider docs. Nothing was published, so there are no registry archives (**amended 2026-12-05**) and recorded in `plans/evidence/049-impact-analysis.md`, each area filled or `None — <reason>`.
@@ -1101,6 +1149,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/049-impact-analysis.md`; `plans/backlog.md`; `roadmap.md`; `plans/README.md`; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-17):
+    - **Order.** Plan 056 Task 1 was asked for first. Plan 057 had no task done and this task was open, so the owner chose "Stop; do 049 T14 first", which is the roadmap order.
+    - **The sweep** is [`plans/evidence/049-impact-analysis.md`](evidence/049-impact-analysis.md). It holds the twelve areas, a laws table for every 0.5.0 item of plans 043–048 with its rejection test, the budgets of Tasks 3–5 with their figures in the recorded run (every one passed), and what plan 050 did with each baseline it inherited (1,000 viewers, runner throughput, the per-patch index copy, `reviveServed`, the every-change stream row).
+    - **Findings and the owner's dispositions (all as recommended):** F1 and F5 executed in Task 14a, F2 in Task 14b; F3 amended in plan 056 (a handoff, Task 6 and the Verification line); F4 backlogged P4. Items already handed to plan 056 are listed in the record and not counted again.
+    - **Release-level checks on `5835b7b`:** every register name has a `CHANGELOG.md` § 0.5.0 line, and every `changed` entry has a migration heading. `migration-guide`, `docs-wording`, `api-stability`, `acceptance-script`, `bench-harness` and `docs-links` pass (63 tests).
+    - `roadmap.md` §3 and `plans/README.md` record the plan as complete. Plan 056 is next after plan 057.
+    - **Acceptance map.** `049-acceptance-map.json` maps Tasks 14a and 14b, and the Task 14 rows lose `due`. The dry run (`--skip-runs`) reads 712 pass, 1 pending (`049.EO.10`, the publish, now plan 056's), 14 declined, 47 n/a, 0 fail and 0 unmapped. The first full check found the 7 unmapped rows (`acceptance_map_covers_every_bullet_of_plans_043_to_049`), and this fixed them.
+    - `bun run check` (2026-12-17, load average 13–15 from other work on the host): build, gen check, typecheck, lint and format pass. An earlier run failed the format check on Task 14b's new test, which is now formatted. Tests: 3,357 pass, 6 skip, 19 fail of 3,382, and the run reached its 1,500 s timeout. One failure was the acceptance map, fixed above (`acceptance-script.test.ts` now passes 9 of 9). The other 18 were all in `src/__tests__/conformance-renderer-browser.test.tsx`, which this plan's last tasks do not touch. Rerun alone, that file passed 55 of 55.
 
 ## Verification (whole plan)
 
@@ -1116,8 +1172,13 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **The recorded run is on a GitHub-hosted runner, not the named workstation.** The workstation was never quiet enough, so [decision 2026-12-04 01:50](../decision-logs/2026-12-04-0150-recorded-benchmark-run-on-a-github-hosted-runner.md) moved the run. The runner's CPU changes between dispatches, so two later decisions judge a missed `wall` or `ratio` budget against `v0.4.1` on the same runner, and by the head majority when the base cannot reach it. Task 1's fixed rule holds only for `cpu` and `count` budgets.
+- **G29 is declined again.** The owner holds the gap ("For now, ignore windows. Record for later support"); the backlog entry stays open at P2 and `CHANGELOG.md` § 0.5.0 lists it.
+- **No candidate was published.** The owner halted 0.5.0 on 2026-12-05. Tasks 12 and 13, the `cross-spawn` dev advisory, `SECURITY.md`'s supported line, the CI `check` job's 75-minute limit, and Task 11's open findings F8, F9b and the Task 11d style-record gap went to plan 056.
+- **Some acceptance rows rest on spec text or notes.** Plan 048 Task 4's "density adds no combination" and Task 9's "one closure per vocabulary" have no direct test, and plan 046 Task 10b's Firefox and WebKit passes are recorded only in its notes (Task 9).
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **Attribute the rise in `validateCatalog`'s cost since plan 047** (P4, backlog). It is 1.22× slower at install, and no budget gates it (Task 14 F4).
+- **Record 0.5.0's benchmark run as a hosted dispatch, with the A/B gates plan 052 handed on** (plan 056 Task 6, amended by Task 14 F3). The `ab` job can now run them (Task 14b).
+- Carried, not new: G29 (backlog, P2); the demo host's two skipped `hostSuite()` cases (backlog, plan 044 F7); the validator gate's headroom (backlog "Decide the validator gate's headroom and run bench stages independently", the owner's).
