@@ -331,7 +331,7 @@
       "docs": [
         "docs/compatibility.md :: ## Criteria for 1.0",
         "docs/compatibility.md :: - two consecutive minor releases with no break to a stored format;",
-        "docs/compatibility.md :: - a clean quiet-host benchmark pass."
+        "docs/compatibility.md :: - a clean quiet-host benchmark pass, which since 0.5.0 means"
       ]
     },
     "043.T4.Q1": {
@@ -5641,38 +5641,36 @@
     "049.T14.F1": {
       "docs": [
         "plans/evidence/049-impact-analysis.md"
-      ],
-      "due": "049 T14"
+      ]
     },
     "049.T14.F2": {
       "docs": [
         "plans/evidence/049-impact-analysis.md"
-      ],
-      "due": "049 T14"
+      ]
     },
     "049.T14.F3": {
       "docs": [
-        "plans/evidence/049-impact-analysis.md"
-      ],
-      "due": "049 T14"
+        "roadmap.md :: Plan 049 closed with its Task 14 impact analysis (2026-12-17).",
+        "plans/README.md :: and the release-level impact analysis of plans 043–049"
+      ]
     },
     "049.T14.P1": {
       "docs": [
         "plans/evidence/049-impact-analysis.md"
-      ],
-      "due": "049 T14"
+      ]
     },
     "049.T14.Q1": {
       "docs": [
         "plans/evidence/049-impact-analysis.md"
-      ],
-      "due": "049 T14"
+      ]
     },
     "049.T14.S1": {
       "docs": [
-        "plans/evidence/049-impact-analysis.md"
+        "plans/evidence/049-impact-analysis.md :: ## Laws per 0.5.0 surface of plans 043–048"
       ],
-      "due": "049 T14"
+      "tests": [
+        "security_guide_citations_name_existing_tests"
+      ]
     },
     "049.T9a.F1": {
       "tests": [
@@ -5705,6 +5703,57 @@
     "049.T9a.Q1": {
       "docs": [
         "scripts/bench.ts :: { file: \"bench/dom.bench.ts\", args: [\"--production\"]"
+      ]
+    },
+    "049.T14a.F1": {
+      "tests": [
+        "security_guide_citations_name_existing_tests"
+      ],
+      "docs": [
+        "docs/security.md :: **Stored documents and `liveframe check` (LF-63)",
+        "docs/security.md :: **A second emit from one revision (LF-42)",
+        "docs/security.md :: **Incremental acceptance (LF-35)",
+        "docs/security.md :: **The pull stream (LF-36)",
+        "docs/security.md :: **Hydration and streaming server rendering (LF-39)",
+        "docs/security.md :: **Wider carriers, selections and parent kinds (LF-43)",
+        "docs/security.md :: **Layout vocabulary (LF-45)"
+      ]
+    },
+    "049.T14a.F2": {
+      "docs": [
+        "docs/compatibility.md :: - a clean quiet-host benchmark pass, which since 0.5.0 means",
+        "docs/compatibility.md :: 2. The benchmark record is taken on that commit: dispatch `.github/workflows/bench.yml`"
+      ]
+    },
+    "049.T14a.Q1": {
+      "docs": [
+        "plans/evidence/049-acceptance-map.json :: - a clean quiet-host benchmark pass, which since 0.5.0 means"
+      ]
+    },
+    "049.T14a.S1": {
+      "tests": [
+        "security_guide_citations_name_existing_tests"
+      ]
+    },
+    "049.T14b.F1": {
+      "tests": [
+        "ab_job_installs_browsers_and_builds_both_sides"
+      ],
+      "docs": [
+        ".github/workflows/bench.yml :: - run: bunx playwright install --with-deps chromium webkit firefox"
+      ]
+    },
+    "049.T14b.F2": {
+      "tests": [
+        "ab_job_installs_browsers_and_builds_both_sides"
+      ],
+      "docs": [
+        "bench/ab.ts :: await must([\"bun\", \"run\", \"build\"], base);"
+      ]
+    },
+    "049.T14b.Q1": {
+      "tests": [
+        "ab_job_installs_browsers_and_builds_both_sides"
       ]
     }
   },
