@@ -667,7 +667,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - F8: found when Task 13 ran the plan's verification. `bun run check` does not run the archive gate, so Tasks 2–8 each added MCP tools without `scripts/release/fixtures/step4-mcp.ts` failing. It now lists all fifteen.
     - Verification: `agent-eval` 8/8, `tools_carry_approved_annotations`, the renamed surface-core test, and `security-guide`, `docs-wording`, `docs-links`, `docs-spec-structure`, `acceptance-script`, `api-stability` and `migration-guide` (59/59) pass. Biome is clean on the changed files. The full `bun run check`, `demo:test`, `guide:test`, the scripted evaluation and `release:gate` are recorded under Task 13.
 
-- [ ] Task 13: Analyze architectural impact and dispose of every finding
+- [x] Task 13: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/055-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists the `bench/template.bench.ts`, `bench/stream-elements.bench.ts` and `bench/host.bench.ts` rows before and after, and the digest and strict-schema sizes for the starter.
@@ -692,6 +692,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/055-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-16 to 2026-12-17):
+    - Sweep: [`plans/evidence/055-impact-analysis.md`](evidence/055-impact-analysis.md), from `e93eb0e` (plan 054 end) to `6bdadec` (Task 12). It covers the twelve areas, the laws per addition, the code-quality checks and the before and after rows. The checks: each of the 36 register entries has a CHANGELOG line and an adopter-notes row, each LF-57, LF-59, LF-60 and LF-61 acceptance bullet maps to a test or a recorded run, and both closed backlog entries carry their closing line. Spec §13 and §14 describe what shipped, apart from F1's signature gaps. No tool installs, places, approves or dispatches.
+    - Findings F1–F8. The owner's dispositions (2026-12-17): F1, F2, F4 and F6 executed in Task 12a; F3 and F5 to the backlog at P3. F7 (host rows 1.4–2.1× in interleaved runs) is closed: `bench/ab.ts` reads 0.99–1.05 with every interval including 1, so it is a checkout difference. F8 (the archive gate's stale MCP tool list) was found by this task's verification and executed in Task 12a as a prerequisite.
+    - Sizes: the starter index is 7,984 characters (v2 8,179) against the 23,801 / 23,992 whole digest. The strict elements schema is 11,219 bytes at the default depth 2, refused at depth 12. The strict template schema is 14,122 bytes at the default depth 3.
+    - Verification: recorded in the analysis's Verification section. `bun run check` had one load failure, which plan 053 also saw under load, and it passes alone (47/47). `demo:test` and `guide:test` pass. The scripted evaluation gives 9/9 on rerun. `release:gate` passes after F8.
 
 ## Verification (whole plan)
 
@@ -706,8 +711,14 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **The strict schema is a flat node table, not a per-kind union.** Task 7 found that per-kind unions exceed Claude's grammar size and its 16 union-typed parameters even at depth 1, so the owner approved a cross-provider form whose `kind`, prop names, variants and operators are enums but whose props share one shape. A node can omit a prop its kind requires, and the install validator catches it. In Task 12's run `missing-key` was the main strict error for element JSON (backlog "Constrain each kind's required props in the strict structured-output schema", P3).
+- **The first recorded evaluation is a lower bound on repair.** Task 12's harness fed back no `expected` and no `debug` text (impact F2, fixed in Task 12a). The owner chose not to re-record now, so plan 056's run is the first with the fuller feedback, and a rise against this baseline is partly the harness.
+- **The evaluation ran through the Claude Code and Codex CLIs, not the provider APIs** (owner's direction, Task 12). Input tokens include each CLI's own prompt (about 16k per Codex call), so tokens compare only between runs of the same adapter. The `fetch` adapters of Task 11 are built but have no recorded run.
+- **Verification ran on a loaded host.** Tasks 2–9 and 12 split `bun run check` under owner-approved exceptions, rerunning the browser and timeout failures alone with unchanged limits. Task 13's full run had one load failure (`select_all_over_a_handle_sends_one_small_selection`, recorded under load by plan 053 too), which passes alone. Task 13's benches ran at load 3–16, and the host stage's A/B is inconclusive at the 2% threshold, with every interval including 1 (impact F7).
+- **The demo host shows none of the hooks** (impact F5, backlog P3), so `docs/demo-agent.md` cannot walk the edit loop on a running host. `plans/evidence/055-agent-edit-run.md` and `proof/tests/fixtures/mcp-edit.config.ts` are the worked examples.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **P3: Constrain each kind's required props in the strict structured-output schema.** `missing-key` is the main strict error for element JSON at `medium` and `large` on both families. Backlog entry of that name.
+- **P3: Wire the authoring hooks in the demo host.** An adopter has no running example of `loadPackage`, a proposal list or a reviewer-scoped `resolvePreviewSource`. Backlog entry of that name.
+- **Plan 056:** cite the test names Task 7's and Task 9's notes record in the 050–055 acceptance map. Recheck the template operator margin and the host stage on its quiet hosted bench. Record the next agent evaluation with `compare.ts` against `plans/evidence/055-agent-eval.json`, noting that its feedback now includes `expected` and `debug`.

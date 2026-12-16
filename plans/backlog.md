@@ -1405,3 +1405,19 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/054-Phase-7-Part-AO-Template-Language-Data-Bound-Surfaces-And-Stream-Repair.md Task 10, plans/evidence/054-impact-analysis.md F6
 - What: the demo host's six template widgets (`examples/demo-host/widgets/*/template.json`) use none of `$sort`, `$groupBy`, `$min`, `$max`, `$lower`, `$formatNumber`, `$formatDate` or a template library. Give the tasks widget a case-insensitive live filter (`$lower` in a `when`) and a sorted, grouped list. Format its dates from a locale record the demo's resolver answers for `context.locale`. Move one shared component into a template library that two widgets pin. Each gets a `bun run demo:test` case.
 - Why: the docs and corpus cover each addition, but no running example shows an adopter how a locale source, a library pin and a live filter fit together in a host.
+
+## Constrain each kind's required props in the strict structured-output schema
+
+- Section: Agent authoring (spec §7.2)
+- Priority: P3
+- Source: plans/055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md Task 12 and Task 13, plans/evidence/055-impact-analysis.md F3
+- What: the strict form (`generateElementsSchema` and `generateTemplateSchema` with `strict: true`) is a flat node table whose `kind`, prop names, variants and operators are enums, but each node's props are one shared shape, so a node can omit a prop its kind requires. In Task 12's run `missing-key` was the main strict error for element JSON at `medium` and `large` on both families (Haiku 2 and 4, Luna 2 and 16; Luna's strict `large` never passed). Find a form that names each kind's required props within the looked-up provider limits (Claude: 16 union-typed and 24 optional parameters; OpenAI: 5,000 properties and 10 nesting levels), for example a per-kind `required` list the description carries or a bounded per-kind props union, and measure it with `bun run eval:agents -- --mode both` before and after.
+- Why: the strict form exists so a provider's decoder rules out what the validator would refuse. A required prop is the error it misses most, and each costs the model a repair turn.
+
+## Wire the authoring hooks in the demo host
+
+- Section: Examples (spec §13)
+- Priority: P3
+- Source: plans/055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md Task 13, plans/evidence/055-impact-analysis.md F5
+- What: `examples/demo-host/mcp.config.ts` sets none of `loadPackage`, `proposeInstall`, `proposePlacement` or `resolvePreviewSource`, so an agent on the demo gets `not-offered` from `open_package`, `diff_packages`, `propose_install` and `propose_placement`, and `live: true` fails. Answer `loadPackage` from the demo's store, `resolvePreviewSource` from its read-only resolver as a fixed reviewer, and the two proposal hooks with an in-memory proposal list the demo page shows. Add a `bun run demo:test` case for the edit loop (`open_package` → `patch_template` → `diff_packages` → `propose_install`), and point `docs/demo-agent.md` at it.
+- Why: `docs/mcp.md` describes the hooks, but no running host shows an adopter how a store read, a reviewer identity and a proposal list fit together.
