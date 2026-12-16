@@ -155,6 +155,19 @@ test("the_recorded_run_is_dispatched_on_a_hosted_runner", () => {
   expect(bench).not.toContain("continue-on-error");
 });
 
+// Plan 049 Task 14b: the A/B job can run browser stages and QuickJS rows, so both sides need browsers and a build.
+test("ab_job_installs_browsers_and_builds_both_sides", () => {
+  const bench = readFileSync(join(root, ".github/workflows/bench.yml"), "utf8");
+  const ab = bench.slice(bench.indexOf("\n  ab:"));
+  expect(ab).toMatch(
+    /run: bunx playwright install --with-deps chromium webkit firefox\n\s+- run: bun run build\n\s+- name: A\/B/,
+  );
+  const driver = readFileSync(join(root, "bench/ab.ts"), "utf8");
+  expect(driver).toMatch(
+    /must\(\["bun", "install", "--frozen-lockfile"\], base\);\n[^\n]*\n\s+await must\(\["bun", "run", "build"\], base\);/,
+  );
+});
+
 // Plan 049 Task 6: the `platforms` job keeps macOS and Windows and runs each companion package's tests and gate.
 test("ci_runs_the_companion_packages_on_three_platforms", () => {
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");

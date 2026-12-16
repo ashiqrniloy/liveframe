@@ -61,6 +61,8 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium webkit firefox
+      - run: bun run build
       - name: A/B against ${{ inputs.ab_base }}
         env:
           BASE: ${{ inputs.ab_base }}

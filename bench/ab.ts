@@ -13,7 +13,8 @@
  * `inconclusive`. Rounds are added while a row named by `--gate` is inconclusive, up to `--max-runs` (default
  * 2 × `--runs` with `--gate`, else `--runs`: no extra rounds), and stop early once one fails. A control interval wholly outside
  * 1 ± (threshold − 1) makes the run `unusable`. Exit: 0 pass, 1 fail, 3 inconclusive or unusable, 2 usage.
- * Both sides run head's `bench/` directory, so only `src/` differs between them.
+ * Both sides run head's `bench/` directory, so only `src/` differs between them. The base worktree is installed and
+ * built; build the head first (`bun run build`).
  */
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { loadavg, tmpdir } from "node:os";
@@ -93,6 +94,8 @@ try {
   console.log(`base ${ref}: creating worktree and installing`);
   await must(["git", "worktree", "add", "--detach", base, ref], head);
   await must(["bun", "install", "--frozen-lockfile"], base);
+  // The QuickJS child and the browser benches load built bundles, so the base is built like the head.
+  await must(["bun", "run", "build"], base);
   // The same bench code on both sides; only src/ differs.
   await cp(join(head, "bench"), join(base, "bench"), { recursive: true });
 
