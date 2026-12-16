@@ -1,6 +1,10 @@
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { Intent, IntentOrigin, Result, UiTree } from "../../index.ts";
+import { utf8Length } from "../../internal.ts";
 import type { createRenderer } from "../../react/index.ts";
+import { isRecord } from "../../schema.ts";
+import { factsOf } from "../../validate/compile.ts";
+import { captureLocalError, MAX_LOCAL_BYTES } from "../local.ts";
 
 type Identity = { readonly id: string; readonly version: string };
 export type PreviewCell = {
@@ -10,6 +14,7 @@ export type PreviewCell = {
   readonly designSystem: string;
 };
 export type PreviewProps = {
+  readonly local?: SurfaceProps["initialLocal"];
   readonly scenarios: readonly [string, ...string[]];
   readonly widths: readonly [number, ...number[]];
   readonly themes: readonly [Identity, ...Identity[]];
@@ -46,7 +51,8 @@ const slotLabel = ({ name }: { readonly name: string }) => <span data-lf-slot-la
 /** The axis entry equal to `found`, else the first entry, as an absent URL value does. */
 const match = <T extends string | number>(values: readonly [T, ...T[]], found: string | null): T =>
   values.find((value) => String(value) === found) ?? values[0];
-const urlName = (urlKey: string | undefined, name: keyof PreviewCell) => (urlKey ? `${urlKey}.${name}` : name);
+const urlName = (urlKey: string | undefined, name: keyof PreviewCell | "local") =>
+  urlKey ? `${urlKey}.${name}` : name;
 
 export function Preview({
   scenarios,
@@ -56,6 +62,7 @@ export function Preview({
   resultScenario,
   result,
   selection,
+  local,
   urlKey,
   intents,
   renderer,
@@ -95,6 +102,7 @@ export function Preview({
     setReceived({ result, good });
   }
   const root = useRef<HTMLDivElement>(null);
+  const [urlLocal, setUrlLocal] = useState<PreviewProps["local"]>();
   const [mounted, setMounted] = useState(false);
   const callbacks = useRef({ onSelect });
   useLayoutEffect(() => {
@@ -106,6 +114,16 @@ export function Preview({
     setMounted(true);
     if (selection) return;
     const query = new URLSearchParams(window.location.search);
+    const key = urlName(urlKey, "local");
+    const raw = new URLSearchParams(window.location.hash.slice(1)).get(key) ?? query.get(key);
+    if (raw && utf8Length(raw) <= MAX_LOCAL_BYTES) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (isRecord(parsed)) setUrlLocal(parsed as PreviewProps["local"]);
+      } catch {
+        // Ignore malformed URL state just like an unknown coordinate.
+      }
+    }
     setChosen({
       scenario: match(scenarios, query.get(urlName(urlKey, "scenario"))),
       width: match(widths, query.get(urlName(urlKey, "width"))),
@@ -136,6 +154,8 @@ export function Preview({
     return () => element?.removeAttribute("data-lf-ready");
   });
   const { Surface } = renderer;
+  const initialLocal = urlLocal ?? local;
+  const localError = urlLocal && captureLocalError(urlLocal, factsOf(validator)?.local.schema);
   const hooks = { ...(confirm && { confirm }), ...(onNavigate && { onNavigate }), ...(onEvent && { onEvent }) };
   return (
     <div
@@ -171,6 +191,7 @@ export function Preview({
                 <section
                   key={JSON.stringify(coordinates)}
                   data-lf-cell={JSON.stringify(coordinates)}
+                  data-lf-local-error={localError?.pointer}
                   data-lf-selected={selected}
                   data-lf-errors={JSON.stringify(errors)}
                   style={{ width, outline: selected ? "2px solid" : undefined, outlineOffset: 2 }}
@@ -179,10 +200,18 @@ export function Preview({
                     {width}px · {coordinates.theme} · {coordinates.designSystem}
                   </button>
                   {current && !current.ok && tree && <p>last good render</p>}
-                  <div style={{ opacity: current && !current.ok && tree ? 0.5 : undefined }}>
+                  <div
+                    style={{
+                      position: "relative",
+                      transform: "translate(0)",
+                      isolation: "isolate",
+                      opacity: current && !current.ok && tree ? 0.5 : undefined,
+                    }}
+                  >
                     {tree ? (
                       <Surface
-                        key={cell.scenario}
+                        key={urlLocal ? "url" : "default"}
+                        initialLocal={initialLocal}
                         tree={tree}
                         validator={validator}
                         limits={limits}

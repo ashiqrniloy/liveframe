@@ -31,6 +31,7 @@ type Identity = { readonly id: string; readonly version: string };
 
 /** What `mount` takes; every field but `validator` may change later through `set`. */
 export type MountOptions = {
+  readonly initialLocal?: Readonly<Record<string, Json>> | undefined;
   readonly validator: CompiledValidator;
   readonly theme: Identity;
   readonly designSystem: Identity;
@@ -105,7 +106,7 @@ export type DomSurface = {
   /** Validates an arrival through the core and draws the result before returning. */
   update(tree: unknown): Result<SurfaceSnapshot>;
   /** Changes options; a new theme, design system, transparency or density runs the switching sequence (spec §6.4). */
-  set(partial: Partial<Omit<MountOptions, "validator" | "isolation">>): void;
+  set(partial: Partial<Omit<MountOptions, "validator" | "isolation" | "initialLocal">>): void;
   /** The surface's current snapshot, including the `shortcuts` currently on screen. */
   snapshot(): SurfaceSnapshot;
   /**
@@ -226,6 +227,7 @@ export function createDomRenderer(
       ? createSurfaceCore({
           catalog: found.catalog,
           validator,
+          initialLocal: initial.initialLocal,
           domIdPrefix,
           intentId: randomIntentId,
           timers: platformTimers,

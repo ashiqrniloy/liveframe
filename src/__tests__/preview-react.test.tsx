@@ -111,7 +111,7 @@ beforeAll(async () => {
       new URL(request.url).pathname === "/client.js"
         ? new Response(bundle, { headers: { "Content-Type": "text/javascript" } })
         : new Response(
-            `<!doctype html><style>${base.value}${system.value}</style><div id="app"></div><script type="module" src="/client.js"></script>`,
+            `<!doctype html><style>${base.value}${system.value} [data-lf-portal] [data-open] {position: fixed; left: 320px; top: 100px; width: 180px; height: 90px; background: red}</style><div id="app"></div><script type="module" src="/client.js"></script>`,
             {
               headers: { "Content-Type": "text/html" },
             },
@@ -341,6 +341,50 @@ test("capture_controlled_preview_rejects_other_scenario", async () => {
     expect(index.cells).toHaveLength(4);
     expect(new Set(index.cells.map((cell) => cell.scenario))).toEqual(new Set(["ready"]));
     expect(index.cells.every((cell) => cell.errors.length === 0)).toBe(true);
+  } finally {
+    await rm(out, { recursive: true });
+  }
+}, 60000);
+
+test("two_cells_never_share_an_overlay_container", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(`${server.url}?local={"open":true}`);
+    await page.waitForSelector("[data-lf-ready]");
+    const positions = await page.locator("[data-lf-cell]").evaluateAll((cells) =>
+      cells.map((cell) => {
+        const overlay = cell.querySelector("[data-lf-portal] [data-open]");
+        return (
+          overlay &&
+          overlay.getBoundingClientRect().top -
+            cell.querySelector("[data-lf-portal]")!.parentElement!.getBoundingClientRect().top
+        );
+      }),
+    );
+    expect(positions).toEqual([100, 100, 100, 100]);
+  } finally {
+    await page.close();
+  }
+});
+
+test("capture_includes_an_overlay_opened_by_local_state", async () => {
+  const out = await mkdtemp(join(tmpdir(), "liveframe-local-"));
+  try {
+    const url = `${server.url}?mode=keyed`;
+    const options = { out, scenarios: ["ready"], widths: [360], layout: true };
+    await expect(capture(url, { ...options, local: { open: 1 } })).rejects.toMatchObject({
+      kind: "invalid-prop",
+      pointer: "/local/open",
+    });
+    const index = await capture(url, { ...options, local: { open: true } });
+    expect(index.cells).toHaveLength(2);
+    for (const cell of index.cells) {
+      const png = await Bun.file(join(out, cell.png)).arrayBuffer();
+      expect(new DataView(png).getUint32(16)).toBe(500);
+      expect(await Bun.file(join(out, cell.snapshot ?? "")).text()).toContain('dialog "Menu"');
+      const layout = await Bun.file(join(out, cell.layout ?? "")).json();
+      expect(layout.overflowing).toContain("root/menu/text");
+    }
   } finally {
     await rm(out, { recursive: true });
   }

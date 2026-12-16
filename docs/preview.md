@@ -220,7 +220,7 @@ and rejects a request for any other (see below).
 ```sh
 liveframe preview capture <url> --out <dir> \
   [--scenario a,b] [--width 360,768] [--theme id@v,...] [--design-system id@v,...] \
-  [--layout] [--text-scale 1,1.5,2] [--forced-colors none,active] [--reduced-motion reduce] \
+  [--local <json-or-file>] [--layout] [--text-scale 1,1.5,2] [--forced-colors none,active] [--reduced-motion reduce] \
   [--allow-host cdn.example.com,*.img.example.com]
 ```
 
@@ -312,6 +312,28 @@ is true when any does or the cell scrolls sideways. The record has numbers and
 node ids only, never page text. A backend without a `layout(handle)` method
 records `layout: null`, and a record over 262144 bytes fails the capture with
 `limit-exceeded` naming the cell. Without the flag, output is unchanged.
+
+### Capture an open overlay
+
+For an overlay bound to `local.menuOpen`, pass `local: { menuOpen: true }` to
+`capture()` or `capturePreview()`. The CLI accepts JSON or a file path.
+
+```sh
+liveframe preview capture http://localhost:3000/preview --local '{"menuOpen":true}' --layout --out evidence/menu
+```
+
+Declare the key in the manifest's `local` schema. Capture checks the override
+before taking screenshots and limits its JSON to 16 KiB. It uses a URL
+fragment to keep values out of HTTP requests. For a controlled preview,
+supply `<Preview local={{ menuOpen: true }} … />` on the page and omit the
+capture option. Each cell starts with its own copy of the values.
+
+A fixed dialog is positioned relative to its cell's stage. The PNG expands
+to include visible portal content beyond the cell. The accessibility snapshot
+includes the dialog and layout reports its marked descendants relative to
+the original cell. Use scenario `state` for widget-controlled overlays.
+Capture cannot open an overlay controlled solely by a primitive's private
+component state.
 
 ### Capture media variants
 

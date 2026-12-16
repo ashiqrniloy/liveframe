@@ -502,3 +502,21 @@ test("capture_allows_the_preview_page_origin_by_default", async () => {
   }
   expect(listening.connections).toBe(0);
 }, 60000);
+
+test("capture_without_local_is_byte_identical_in_its_index", async () => {
+  const plain = await capture(url, { backend: fakeCapture(axes).backend });
+  const fake = fakeCapture(axes);
+  const seeded = await capture(url, { backend: fake.backend, local: { open: true } });
+  expect(seeded.files.get("index.json")).toEqual(plain.files.get("index.json"));
+  for (const href of fake.opened.slice(1)) {
+    const target = new URL(href);
+    expect(target.searchParams.has("draft.local")).toBe(false);
+    expect(new URLSearchParams(target.hash.slice(1)).get("draft.local")).toBe('{"open":true}');
+  }
+  const controlled = fakeCapture({ ...axes, controlled: true, shown: "a b" });
+  await expect(capture(url, { backend: controlled.backend, local: {} })).rejects.toMatchObject({
+    kind: "not-found",
+    pointer: "/local",
+  });
+  expect(controlled.shots).toBe(0);
+});

@@ -225,6 +225,17 @@ describe("arrival", () => {
 });
 
 describe("local state", () => {
+  test("initialLocal overrides valid keys and drops invalid values without sending an intent", () => {
+    const events: unknown[] = [];
+    const { core, intents } = open({
+      initialLocal: { expanded: true, q: 2, missing: true },
+      onEvent: (event) => events.push(event),
+    });
+    core.accept(tree(rows()));
+    expect(core.snapshot().local).toEqual({ q: "", expanded: true, count: 0 });
+    expect(events).toEqual([{ type: "invalid-local" }, { type: "invalid-local" }]);
+    expect(intents).toEqual([]);
+  });
   test("set_local_never_calls_onIntent", () => {
     const { core, intents } = open();
     core.accept(tree(rows()));

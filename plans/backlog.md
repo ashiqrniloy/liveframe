@@ -259,7 +259,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Conditional capture feature (spec §7.5)
 - Priority: P3
-- Status: scheduled in [plan 055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md).
+- Status: closed 2026-12-16 by [plan 055](055-Phase-7-Part-AP-Agent-Editing-Context-And-Evaluation.md) Task 10. Capture can seed local state and include overflowing overlays in each cell.
 - Source: plans/009-Phase-4-Part-B-Preview.md Task 8 (F6)
 - What: if an agent needs to review a menu, dialog or popover, design a way to open an overlay in a cell before capture, for example a URL parameter or a scripted step, without drafts gaining authority. Do nothing until an adopter asks.
 - Why: capture screenshots each cell element after `data-lf-ready`, so overlays render closed. Portals sit outside the cell element.

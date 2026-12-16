@@ -1581,3 +1581,43 @@ test("check_elements_accepts_a_strict_form_document", async () => {
     value(await a.checkElements({ elements: strictBound, sources, data: { status: "ready" }, strict: true })),
   ).toEqual({ nodes: 1 });
 });
+
+test("capture_local_value_off_the_schema_is_refused_before_any_cell", async () => {
+  const fake = fakeCapture();
+  let bindings = 0;
+  const a = createAuthoring({
+    ...options(),
+    capture: fake.backend,
+    preview: async () => {
+      bindings++;
+      return { url: "https://example.test", async close() {} };
+    },
+  });
+  try {
+    value(await a.packDraft(draft));
+    expect(await a.capturePreview({ local: { open: true } })).toMatchObject({
+      errors: [{ kind: "invalid-prop", pointer: "/local" }],
+    });
+    const local = {
+      type: "object",
+      properties: { open: { type: "boolean" } },
+      required: ["open"],
+      additionalProperties: false,
+    } as const;
+    value(await a.packDraft({ ...draft, manifest: { ...draft.manifest, local, initialLocal: { open: false } } }));
+    for (const [input, pointer] of [
+      [{ open: 1 }, "/local/open"],
+      [{ "a/b": false }, "/local/a~1b"],
+    ] as const)
+      expect(await a.capturePreview({ local: input })).toMatchObject({ errors: [{ kind: "invalid-prop", pointer }] });
+    expect(await a.capturePreview({ local: { open: "é".repeat(8192) } })).toMatchObject({
+      errors: [{ kind: "limit-exceeded", pointer: "/local" }],
+    });
+    expect(bindings).toBe(0);
+    expect(fake.opened).toEqual([]);
+    value(await a.capturePreview({ local: { open: true } }));
+    expect(fake.shots).toBeGreaterThan(0);
+  } finally {
+    await a.close();
+  }
+});

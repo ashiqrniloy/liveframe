@@ -2,7 +2,13 @@ import { DEFAULT_MAX_ERRORS, type LiveframeError, LiveframeFailure, type Result 
 import { type Capabilities, isRecord } from "../formats/capabilities.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
 import { validateJson } from "../formats/json.ts";
-import { type Manifest, validateLocal, validateManifest, validateManifestShape } from "../formats/manifest.ts";
+import {
+  type Manifest,
+  NO_LOCAL,
+  validateLocal,
+  validateManifest,
+  validateManifestShape,
+} from "../formats/manifest.ts";
 import { type Scenario, validateScenario, type WidgetPackage } from "../formats/package.ts";
 import type { ActionStatus, Json, UiTree } from "../formats/tree.ts";
 import { errorMessage, pointerSegment, queue, utf8Length } from "../internal.ts";
@@ -24,6 +30,7 @@ import {
   type CellLayout,
   capture,
 } from "../preview/capture/index.ts";
+import { captureLocalError } from "../preview/local.ts";
 import type { Runner } from "../preview/runner.ts";
 import { createDraftSession, livePreviewError } from "../preview/session.ts";
 import { compiledValidator } from "../runner-kit/cache.ts";
@@ -189,6 +196,7 @@ export type PackedDraft = {
 };
 
 export type CaptureInput = {
+  local?: Readonly<Record<string, Json>>;
   live?: boolean;
   scenarios?: string[];
   widths?: number[];
@@ -815,6 +823,10 @@ async function capturePreview(
   if (!pkg) return failure("not-found", "", "Call pack_draft before capture_preview");
   if (input.layout !== undefined && typeof input.layout !== "boolean")
     return failure("invalid-document", "/layout", "Expected a boolean");
+  if (input.local !== undefined) {
+    const error = captureLocalError(input.local, pkg.manifest.local ?? NO_LOCAL);
+    if (error) return { ok: false, errors: [error] };
+  }
   state.captureLive = input.live === true;
   try {
     const bound = await ensureBound(state, boundSession, pkg);

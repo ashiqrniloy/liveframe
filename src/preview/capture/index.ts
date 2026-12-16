@@ -1,5 +1,6 @@
-import type { LiveframeError } from "../../index.ts";
+import type { Json, LiveframeError } from "../../index.ts";
 import { checkUrl, hostListProblem, MAX_HOST_LIST } from "../../url.ts";
+import { captureLocalError } from "../local.ts";
 
 export { playwrightBackend } from "./playwright.ts";
 export type CaptureAxes = {
@@ -82,6 +83,7 @@ export interface CaptureBackend<Handle = unknown> {
   close?(): Promise<void>;
 }
 export type CaptureOptions<Handle = unknown> = {
+  readonly local?: Readonly<Record<string, Json>> | undefined;
   readonly backend: CaptureBackend<Handle>;
   readonly scenarios?: readonly string[] | undefined;
   readonly widths?: readonly number[] | undefined;
@@ -115,7 +117,7 @@ export type CapturedCell = {
 export type CaptureIndex = { readonly url: string; readonly cells: readonly CapturedCell[] };
 export type CaptureResult = { readonly index: CaptureIndex; readonly files: Map<string, Uint8Array> };
 /** The capture failure kinds a caller can map to a `LiveframeError` without reading the message. */
-export type CaptureErrorKind = "unknown-name" | "not-found" | "limit-exceeded";
+export type CaptureErrorKind = "invalid-prop" | "unknown-name" | "not-found" | "limit-exceeded";
 
 export class CaptureError extends Error {
   override name = "CaptureError";
@@ -385,6 +387,13 @@ async function captureCells<Handle>(
   return cells;
 }
 
+function serializeLocal(local: CaptureOptions["local"]) {
+  if (local === undefined) return;
+  const error = captureLocalError(local);
+  if (error) throw new CaptureError(error.kind, error.message, error.pointer);
+  return JSON.stringify(local);
+}
+
 /** Captures an app's preview page as bytes; the caller owns persistence. */
 export async function capture<Handle>(url: string, options: CaptureOptions<Handle>): Promise<CaptureResult> {
   const { backend } = options;
@@ -400,10 +409,13 @@ export async function capture<Handle>(url: string, options: CaptureOptions<Handl
     return session;
   };
   try {
+    const local = serializeLocal(options.local);
     const initial = await open(url);
     const declared = await initial.axes();
     if (!declared)
       throw new CaptureError("not-found", "The preview page declares no preview axes: is it a <Preview> page?");
+    if (local !== undefined && declared.controlled)
+      throw new CaptureError("not-found", "Controlled previews ignore URL local state", "/local");
     const { shown, scenarios, widths, themes, designSystems } = selectedAxes(declared, options);
     const media = mediaCombinations(options.media);
     requireEmulate(initial, media);
@@ -420,6 +432,13 @@ export async function capture<Handle>(url: string, options: CaptureOptions<Handl
     const encoder = new TextEncoder();
     for (const scenario of scenarios) {
       const target = new URL(url);
+      if (local !== undefined) {
+        // A fragment keeps browser-local values out of HTTP requests and referrers.
+        const fragment = new URL(target);
+        fragment.search = target.hash.slice(1);
+        fragment.searchParams.set(declared.urlKey ? `${declared.urlKey}.local` : "local", local);
+        target.hash = fragment.search.slice(1);
+      }
       target.searchParams.set(declared.urlKey ? `${declared.urlKey}.scenario` : "scenario", scenario);
       // A controlled preview ignores the URL, so it keeps the session it already has unless media
       // must be applied before readiness.

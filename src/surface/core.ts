@@ -12,6 +12,7 @@ import { frozenJsonCopy, sameJson } from "../formats/json.ts";
 import type { Intent, IntentOrigin, Json, LocalWrite, UiNode, UiTree } from "../formats/tree.ts";
 import { at, isThenable } from "../internal.ts";
 import { codePointsWithin, type Handle, isHandleValue } from "../schema.ts";
+import { acceptedBy } from "../validate/accepted.ts";
 import {
   type ActionFacts,
   type CompiledValidator,
@@ -22,10 +23,9 @@ import {
   type ValidatorFacts,
 } from "../validate/compile.ts";
 import { complete } from "../validate/complete.ts";
+import { type DragEntry, dragEntry, offeredPayloads, offers, type Payloads } from "../validate/drag.ts";
 import { carriesCheck } from "../validate/intent.ts";
 import { compileSchema, type SchemaCheck } from "../validate/schema.ts";
-import { acceptedBy } from "../validate/accepted.ts";
-import { type DragEntry, dragEntry, offeredPayloads, offers, type Payloads } from "../validate/drag.ts";
 import { acceptedWithin, type ValidateTreeOptions } from "../validate/tree.ts";
 import { type Announcements, type AnnouncePriority, createAnnouncements, type Speaker } from "./announce.ts";
 import { type Bindings, compileBindings, evaluateBindings, type LocalState } from "./bindings.ts";
@@ -146,6 +146,7 @@ export type NodeContext = {
  * release, so a handler ignores a `type` it does not know.
  */
 export type SurfaceEvent = Readonly<
+  | { type: "invalid-local" }
   | {
       /** An arrival that failed validation. `surfaceId` is the surface on screen, not read from the rejected input. */
       type: "arrival-rejected";
@@ -266,6 +267,7 @@ export type SurfaceSnapshot = {
 export type SurfaceCoreOptions = {
   /** The validated catalog the validator was compiled with. */
   readonly catalog: Catalog;
+  readonly initialLocal?: Readonly<Record<string, Json>> | undefined;
   readonly validator: CompiledValidator;
   /**
    * Validation bounds passed to `validator.validateTree` on each arrival (defaults: 5,000 nodes, 64 depth,
@@ -1870,6 +1872,16 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     return Object.freeze(next);
   }
 
+  function initialValues(local: LocalFacts, fresh: boolean): LocalState {
+    if (options.initialLocal === undefined) return local.initial;
+    const next = { ...local.initial };
+    for (const [key, value] of Object.entries(options.initialLocal)) {
+      if (local.checks.get(key)?.(value, "", { errors: [], maxErrors: 1 })) next[key] = frozenJsonCopy(value);
+      else if (fresh) notify(options, { type: "invalid-local" });
+    }
+    return Object.freeze(next);
+  }
+
   /** What `input` makes of the committed surface, without changing it. */
   function stage(input: unknown): StagedPrepared {
     const base = core.snap;
@@ -1896,7 +1908,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     let values = core.local;
     if (!tree || tree.surfaceId !== next.surfaceId) {
       try {
-        values = facts(core).local.initial;
+        values = initialValues(facts(core).local, fresh);
       } catch {
         if (fresh) reportRejected(UNKNOWN_VALIDATOR);
         return rejected(UNKNOWN_VALIDATOR);

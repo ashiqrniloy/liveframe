@@ -1222,6 +1222,8 @@ test("mcp_capture_with_injected_backend", async () => {
     async (client) => {
       const packed = await call(client, "pack_draft", drafts[0] as unknown as Record<string, unknown>);
       expect(packed.isError).toBe(false);
+      const invalid = await call(client, "capture_preview", { local: { open: true } });
+      expect(invalid.json()).toMatchObject([{ kind: "invalid-prop", pointer: "/local" }]);
       const result = await client.callTool({
         name: "capture_preview",
         arguments: { scenarios: ["ready"], widths: [360] },

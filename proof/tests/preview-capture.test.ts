@@ -335,6 +335,35 @@ test("layout_files_hold_node_boxes_from_the_real_host", async () => {
   }
 }, 120000);
 
+test("cli_local_file_rejects_undeclared_state_before_writing_a_cell", async () => {
+  const dir = await temp();
+  try {
+    const file = join(dir, "local.json");
+    await Bun.write(file, '{"open":true}');
+    const run = Bun.spawn(
+      [
+        "bun",
+        "--conditions",
+        "liveframe:source",
+        "src/cli/liveframe.ts",
+        "preview",
+        "capture",
+        page(),
+        "--out",
+        dir,
+        "--local",
+        file,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    expect(await run.exited).toBe(1);
+    expect(await new Response(run.stderr).text()).toContain("Invalid preview local value");
+    expect(await readdir(dir)).toEqual(["local.json"]);
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+}, 60000);
+
 test("cli_layout_flag_writes_layout_files", async () => {
   const dir = await temp();
   try {

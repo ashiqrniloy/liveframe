@@ -920,6 +920,10 @@ function registerCaptureTool(sdk: Sdk, server: Server, authoring: Authoring, max
         ...captureSchema,
         properties: {
           ...captureSchema.properties,
+          local: {
+            type: "object",
+            description: "Initial browser-local values matching manifest.local (16 KiB maximum).",
+          },
           live: { description: "Optional boolean: true renders with live source data during capture." },
         },
       } as Parameters<Sdk["fromJsonSchema"]>[0]),

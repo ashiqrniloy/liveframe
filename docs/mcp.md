@@ -268,7 +268,7 @@ and omit `structuredContent`.
 | `diff_packages` | `{ a, b, capture? }` | Manifest delta (`classifyPackageChange`), per-scenario tree patches (at most 256 KiB each) or `only`/`errors` entries, and optional capture pair counting both sides against `maxCaptureCells` |
 | `render_scenarios` | `{ scenario?, state?, context?, outcomes?, live? }` | One scenario's tree (at most 256 KiB), or scenario statuses and each distinct error once; `outcomes: true` expands source outcomes and always returns statuses |
 | `set_state` | `{ origin: { nodeId, event }, value? }` | Applies an offered state event and returns its new tree (at most 256 KiB); refuses actions |
-| `capture_preview` | `{ scenarios?, widths?, themes?, designSystems?, layout?, media?, live? }` | Each cell's coordinates, errors, accessibility snapshot and PNG, plus its box layout with `layout: true` and its media point with `media`; default 12 cells, configurable up to 48 |
+| `capture_preview` | `{ scenarios?, widths?, themes?, designSystems?, layout?, media?, local?, live? }` | Each cell's coordinates, errors, accessibility snapshot and PNG, plus its box layout with `layout: true` and its media point with `media`; default 12 cells, configurable up to 48 |
 | `propose_install` | — | `{ proposalId, package }`: hands the current packed draft to `proposeInstall` and returns the app's opaque proposal id and package reference (`not-offered` without the hook) |
 | `propose_placement` | `{ package, slot, params }` | `{ proposalId }`: validates the placement input (and `params` against `manifest.params` when `package` matches the current draft) and hands it to `proposePlacement` (`not-offered` without the hook) |
 
@@ -476,6 +476,11 @@ from `@arnilo/liveframe/preview/capture`; omitted, the CLI lazily uses Playwrigh
 A backend may return no accessibility snapshot; the tool then returns empty
 snapshot text alongside its PNG. Captures use the returned bytes directly,
 without temporary files. Untagged backend errors become `render-failed`.
+
+Pass `local: { menuOpen: true }` to `capture_preview` to open a local-bound
+overlay in each cell. The object must match the packed manifest's local
+keys and fit in 16 KiB of JSON. Invalid values fail before the browser
+opens. Controlled pages reject the option. No action is sent.
 
 `capture_preview` captures every declared cell unless an argument narrows an
 axis, at most `maxCaptureCells` cells per call (default 12, maximum 48). The first block lists the cells, then each

@@ -13,16 +13,17 @@ import {
   generateElementsSchema,
   generateTemplateSchema,
 } from "../sdk/gen.ts";
-import { CaptureError } from "./capture.ts";
+import { CaptureError, type CaptureOptions } from "./capture.ts";
 
 const captureUsage =
-  "Usage: liveframe preview capture <url> --out <dir> [--scenario <a,b>] [--width <n,m>] [--theme <id@v,…>] [--design-system <id@v,…>] [--layout] [--text-scale <n,m>] [--forced-colors <none,active>] [--reduced-motion <no-preference,reduce>] [--allow-host <a,b>]";
+  "Usage: liveframe preview capture <url> --out <dir> [--scenario <a,b>] [--width <n,m>] [--theme <id@v,…>] [--design-system <id@v,…>] [--local <json-or-file>] [--layout] [--text-scale <n,m>] [--forced-colors <none,active>] [--reduced-motion <no-preference,reduce>] [--allow-host <a,b>]";
 
 /** `--name value` pairs and the bare `--layout` flag; anything repeated or unknown is a usage error. */
 function captureFlags(flags: string[]): { values: Map<string, string>; layout: boolean } {
   const valued = [
     "--out",
     "--scenario",
+    "--local",
     "--width",
     "--theme",
     "--design-system",
@@ -77,10 +78,20 @@ async function previewCapture(args: string[]): Promise<number> {
   const widths = list("--width")?.map(Number);
   if (widths?.some((width) => !Number.isInteger(width) || width <= 0)) throw new Error(captureUsage);
   const media = captureMedia(list);
+  const local = values.get("--local");
+  let initial: CaptureOptions["local"];
+  if (local !== undefined) {
+    try {
+      initial = local.trimStart().startsWith("{") ? JSON.parse(local) : await Bun.file(local).json();
+    } catch {
+      throw new Error("Expected --local to be a JSON object or a path to a JSON file");
+    }
+  }
   try {
     const { capture } = await import("./capture.ts");
     const index = await capture(url, {
       out,
+      local: initial,
       scenarios: list("--scenario"),
       widths,
       themes: list("--theme"),

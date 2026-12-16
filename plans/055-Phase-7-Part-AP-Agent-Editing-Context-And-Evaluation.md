@@ -479,7 +479,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Live capture forwards the mode through the existing preview binding and clears it on success or failure. The MCP tools that can resolve live sources advertise `openWorldHint: true`. Updated spec §7.5 and §13, the preview, MCP and security guides, adopter notes, changelog, and API register.
     - The five LF-61 regression tests passed. The final `bun run check` passed with unchanged per-test limits after earlier host timeouts (3,361 pass, 6 skip, 0 fail, 482,247 assertions across 250 files).
 
-- [ ] Task 10: Capture an overlay that is open inside a preview cell (backlog "Capture overlays that are open inside a preview cell")
+- [x] Task 10: Capture an overlay that is open inside a preview cell (backlog "Capture overlays that are open inside a preview cell")
   - Amended by Task 1 (2026-12-14): follows design `V.1–V.3`. `local` lives on capture options (`capturePreview`, `capture`, `<Preview local>`, URL param ≤ 16 KiB), not on stored `Scenario` records. `<Surface>`, `/dom` and `SurfaceCore` gain an optional validated `initialLocal` override. Each cell `<section data-lf-cell>` already wraps its own `<Surface>` with its own `[data-lf-portal]`; adding `position: relative; transform: translate(0); isolation: isolate` on the cell stage keeps `position: fixed` overlays inside their cell.
   - Acceptance Criteria:
     - Functional:
@@ -497,6 +497,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - Library Documentation to Check Before Implementation:
       - Playwright at the peer floor `^1.49.0` and the installed `^1.64.1`: `locator.screenshot`, `page.screenshot({ clip })` and `locator.ariaSnapshot`. Look it up with `bunx ctx7@latest` when the task starts and record the version and calls here.
     - Documentation Reviewed:
+      - On 2026-12-16 ran `bunx ctx7@latest library Playwright`, then `bunx ctx7@latest docs /microsoft/playwright/v1.49.1` (closest indexed version to peer floor 1.49.0) and `bunx ctx7@latest docs /microsoft/playwright/v1.64.1` (installed). Looked up `locator.screenshot()`, `page.screenshot({ fullPage: true, clip })` and `locator.ariaSnapshot()`. The locator screenshot clips to its element. The accessibility snapshot includes descendants. Verified the page clip in Chromium on 1.64.1.
       - Spec §7.5 (`docs/spec.md:1215`), §11 (scoped overlay container); `src/preview/react/preview.tsx:133-176` (`data-lf-ready`, `data-lf-cell`); `src/preview/capture/playwright.ts:42-130`; `src/react/renderer.tsx:571-603`; `docs/renderer.md` (overlays); plan 048's LF-50 overlay helpers (`src/dom/overlay.ts:106`).
     - Options Considered:
       - A scripted click before capture — rejected: it makes capture depend on each primitive's pointer behaviour and gives a draft a step that runs.
@@ -519,6 +520,10 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `capture_local_value_off_the_schema_is_refused_before_any_cell`.
     - `capture_without_local_is_byte_identical_in_its_index`.
     - `two_cells_never_share_an_overlay_container`.
+  - Notes (executed 2026-12-16)
+    - Added validated `initialLocal` to the surface core, React and DOM. Preview, capture, authoring, MCP and CLI accept `local`. Authoring rejects invalid or oversized input before binding a page. Capture uses a URL fragment to keep local values out of HTTP requests. Uncontrolled previews also accept a query parameter. Stored scenarios and `CaptureSession` are unchanged.
+    - Each cell contains its fixed overlays. Playwright hides neighboring cells while capturing the union of the cell and its visible portal content. Chromium verified a 500 px PNG for a 360 px cell, a named dialog in the accessibility snapshot and an overflowing text node in layout. Primitive-private state remains outside capture scope.
+    - Updated spec §7.5, preview and MCP guides, adopter notes, changelog and API register. Closed the backlog entry. All four task regressions passed. Final `bun run check` passed with 3,367 tests, 6 skips, 0 failures and 482,341 assertions across 250 files.
 
 - [ ] Task 11: Build the agent evaluation harness (LF-60)
   - Amended by Task 1 (2026-12-14): follows design `E.1`. Zero new `devDependencies`: `adapters/anthropic.ts` and `adapters/openai.ts` use Bun's built-in `fetch` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` from `process.env`). No `claude-api` skill is installed; look up current Anthropic Claude and OpenAI API references and model ids via `find-docs` before writing adapters. Turn limit default 4, max response 256 KiB; TSX tasks require isolated `quickjsRunner()`.

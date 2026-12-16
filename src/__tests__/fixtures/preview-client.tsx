@@ -1,19 +1,46 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { Intent, IntentOrigin, Result, UiTree } from "../../index.ts";
+import { compileValidator, type Intent, type IntentOrigin, type Result, type UiTree } from "../../index.ts";
 import { Preview, type PreviewCell } from "../../preview/react/index.ts";
-import { identity, renderer, surfaceProps, tree } from "./react-surface.tsx";
+import manifest from "./proof/agent-home.manifest.json" with { type: "json" };
+import capabilities from "./proof/capabilities.json" with { type: "json" };
+import { catalog, identity, renderer, surfaceProps, tree } from "./react-surface.tsx";
 
 const drawing = renderer();
 const initial = tree();
+const validator = compileValidator({
+  catalog,
+  capabilities,
+  manifest: {
+    ...manifest,
+    local: {
+      type: "object",
+      properties: { open: { type: "boolean" } },
+      required: ["open"],
+      additionalProperties: false,
+    },
+    initialLocal: { open: false },
+  },
+});
 const input: UiTree = {
   ...initial,
   root: {
     ...initial.root,
     style: { gap: { base: "space.1", "bp.md": "space.2" } },
-    children: (initial.root.children ?? []).map((node, index) =>
-      index === 1 ? { ...node, events: { onPress: { type: "setState", key: "reason", value: "committed" } } } : node,
-    ),
+    children: [
+      ...(initial.root.children ?? []).map((node, index) =>
+        index === 1
+          ? { ...node, events: { onPress: { type: "setState" as const, key: "reason", value: "committed" } } }
+          : node,
+      ),
+      {
+        id: "root/menu",
+        kind: "dialog",
+        props: { open: true, label: "Menu" },
+        when: { $path: "local.open" },
+        children: [{ id: "root/menu/text", kind: "text", props: { text: "Open menu" } }],
+      },
+    ],
   },
 };
 const failure: Result<UiTree> = {
@@ -52,7 +79,7 @@ function App({ urlKey }: { urlKey?: string }) {
       <output data-origin={JSON.stringify(origin)} />
       <Preview
         {...surfaceProps}
-        validator={rejected ? { ...surfaceProps.validator, validateTree: () => failure } : surfaceProps.validator}
+        validator={rejected ? { ...surfaceProps.validator, validateTree: () => failure } : validator}
         {...axes}
         {...(urlKey ? { urlKey } : {})}
         result={result}
@@ -79,6 +106,7 @@ function Stale() {
   return (
     <Preview
       {...surfaceProps}
+      validator={validator}
       {...axes}
       result={passed()}
       resultScenario="ready"
@@ -110,6 +138,7 @@ function Controlled() {
       </button>
       <Preview
         {...surfaceProps}
+        validator={validator}
         {...axes}
         selection={selection}
         result={result}

@@ -31,7 +31,7 @@ import { disposeOverlays } from "../dom/overlay.ts";
 import { beginSwitch } from "../dom/switching.ts";
 import { platformTimers } from "../dom/timers.ts";
 import type { LiveframeError } from "../errors.ts";
-import type { CompiledValidator, Intent, IntentOrigin, UiTree, ValidateTreeOptions } from "../index.ts";
+import type { CompiledValidator, Intent, IntentOrigin, Json, UiTree, ValidateTreeOptions } from "../index.ts";
 import { createStagedCore } from "../surface/core.ts";
 import type {
   NodeContext,
@@ -61,6 +61,7 @@ function mergeHostProps({ class: className, ...scope }: ReturnType<typeof surfac
 
 type SurfaceProps = {
   readonly tree: unknown;
+  readonly initialLocal?: Readonly<Record<string, Json>> | undefined;
   readonly validator: CompiledValidator;
   readonly theme: { readonly id: string; readonly version: string };
   readonly designSystem: { readonly id: string; readonly version: string };
@@ -361,6 +362,7 @@ export function createRenderer(
   // biome-ignore lint/correctness/noComponentHookFactories: The startup factory creates Surface once; renders reuse it.
   function Surface({
     tree,
+    initialLocal,
     validator,
     theme,
     designSystem,
@@ -419,6 +421,7 @@ export function createRenderer(
         ? createStagedCore({
             catalog: found.catalog,
             validator: compiled,
+            initialLocal,
             domIdPrefix,
             intentId: randomIntentId,
             timers: platformTimers,

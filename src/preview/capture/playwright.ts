@@ -39,6 +39,7 @@ export function playwrightBackend(playwright: typeof Playwright): CaptureBackend
         await page.close();
         throw error;
       }
+      let hasOverlays = false;
       return {
         async waitReady(selector) {
           await page.waitForSelector(selector, { timeout: 30000 }).catch(() => {
@@ -79,11 +80,17 @@ export function playwrightBackend(playwright: typeof Playwright): CaptureBackend
             all.map((element) => ({
               ...JSON.parse(element.getAttribute("data-lf-cell") ?? "null"),
               errors: JSON.parse(element.getAttribute("data-lf-errors") ?? "[]"),
+              localError: element.getAttribute("data-lf-local-error"),
+              overlay: !!element.querySelector("[data-lf-portal] > :not([data-lf-live])"),
             })),
           );
-          return found.map((coordinates, index) => ({ ...coordinates, handle: elements.nth(index) }));
+          return found.map(({ localError, overlay, ...coordinates }, index) => {
+            if (localError) throw new CaptureError("invalid-prop", "Invalid preview local value", localError);
+            if (overlay) hasOverlays = true;
+            return { ...coordinates, handle: elements.nth(index) };
+          });
         },
-        screenshot: (cell) => cell.screenshot({ type: "png" }),
+        screenshot: (cell) => (hasOverlays ? overlayScreenshot(page, cell) : cell.screenshot({ type: "png" })),
         ariaSnapshot: (cell) => cell.ariaSnapshot(),
         layout: (cell) =>
           cell.evaluate((root): CellLayout => {
@@ -154,4 +161,36 @@ async function routedContext(
     else socket.close().catch(ignore);
   });
   return context;
+}
+
+async function overlayScreenshot(page: Playwright.Page, cell: Playwright.Locator) {
+  const clip = await cell.evaluate((root) => {
+    const box = root.getBoundingClientRect();
+    let { left, top, right, bottom } = box;
+    for (const child of root.querySelectorAll("[data-lf-portal] :not([data-lf-live])")) {
+      const rect = child.getBoundingClientRect();
+      if (!rect.width || !rect.height || getComputedStyle(child).visibility !== "visible") continue;
+      left = Math.min(left, rect.left);
+      top = Math.min(top, rect.top);
+      right = Math.max(right, rect.right);
+      bottom = Math.max(bottom, rect.bottom);
+    }
+    root.setAttribute("data-lf-shot", "");
+    const { scrollX, scrollY } = root.ownerDocument.defaultView ?? { scrollX: 0, scrollY: 0 };
+    const x = Math.floor(left + scrollX);
+    const y = Math.floor(top + scrollY);
+    return { x, y, width: Math.ceil(right + scrollX) - x, height: Math.ceil(bottom + scrollY) - y };
+  });
+  try {
+    // Keep the stage dimensions fixed. Shift negative overflow onto the page and hide neighboring cells.
+    const style = `body *:not([data-lf-shot], [data-lf-shot] *, :has([data-lf-shot])) { opacity: 0 !important }
+      [data-lf-shot] { translate: ${Math.max(0, -clip.x)}px ${Math.max(0, -clip.y)}px !important }`;
+    return await page.screenshot({
+      fullPage: true,
+      style,
+      clip: { ...clip, x: Math.max(0, clip.x), y: Math.max(0, clip.y) },
+    });
+  } finally {
+    await cell.evaluate((root) => root.removeAttribute("data-lf-shot"));
+  }
 }
