@@ -1,0 +1,12 @@
+/** @jsxImportSource @arnilo/liveframe/sdk */
+import type { WidgetProps } from "@arnilo/liveframe/sdk";
+import { Heading, Stack, Text } from "./ui.gen.ts";
+
+export default function TitleCard({ params }: WidgetProps<{ title: string }>) {
+  return (
+    <Stack gap="space.3">
+      <Heading text={params.title} level={2} />
+      <Text text="Waiting for assignment" />
+    </Stack>
+  );
+}

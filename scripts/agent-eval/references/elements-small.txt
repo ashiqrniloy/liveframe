@@ -1,0 +1,7 @@
+{
+  "kind": "stack",
+  "children": [
+    { "kind": "heading", "key": "title", "props": { "text": "Release notes", "level": 2 } },
+    { "kind": "text", "key": "status", "props": { "text": "All systems normal" } }
+  ]
+}

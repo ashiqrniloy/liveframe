@@ -1,0 +1,19 @@
+/** @jsxImportSource @arnilo/liveframe/sdk */
+import { action, type WidgetProps } from "@arnilo/liveframe/sdk";
+import { Button, Heading, Inline, Stack, Text } from "./ui.gen.ts";
+
+type Task = { id: string; title: string };
+
+export default function TaskList({ data }: WidgetProps<object, object, { tasks: readonly Task[] }>) {
+  return (
+    <Stack gap="space.3">
+      <Heading text="Tasks" level={2} />
+      {data.tasks.map((task) => (
+        <Inline key={task.id} gap="space.2">
+          <Text text={task.title} />
+          <Button label="Claim" onPress={action("tasks.claim", { id: task.id })} />
+        </Inline>
+      ))}
+    </Stack>
+  );
+}

@@ -1,0 +1,26 @@
+{
+  "id": "tsx-medium",
+  "path": "tsx",
+  "size": "medium",
+  "brief": "Write a TSX widget whose root Stack shows a level-2 Heading \"Tasks\" and then, for each task in data.tasks, an Inline keyed by the task id holding the task title as Text and a \"Claim\" Button whose press runs the action tasks.claim with { id: <the task id> }.",
+  "context": ["index", "types"],
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "eval.task-list",
+    "version": "1.0.0",
+    "catalogId": "starter.ui@1",
+    "params": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "state": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "context": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "initialState": {},
+    "sources": { "tasks": { "source": "demo.tasks", "params": {} } },
+    "actions": ["tasks.claim"]
+  },
+  "scenarios": [{ "name": "three", "params": {}, "state": {}, "context": {}, "data": { "tasks": [{ "id": "t1", "title": "Write docs" }, { "id": "t2", "title": "Fix login" }, { "id": "t3", "title": "Review docs" }] } }],
+  "assertions": {
+    "minNodes": 11,
+    "kinds": { "inline": 3, "button": 3, "text": 3 },
+    "texts": ["Tasks", "Write docs", "Review docs", "Claim"],
+    "actions": ["tasks.claim"]
+  }
+}

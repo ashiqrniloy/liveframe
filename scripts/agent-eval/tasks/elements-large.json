@@ -1,0 +1,14 @@
+{
+  "id": "elements-large",
+  "path": "elements",
+  "size": "large",
+  "brief": "Build a notification settings form inside a stack: a level-2 heading \"Notifications\"; a text field labelled \"Email\"; a select labelled \"Frequency\" with options daily (\"Daily\") and weekly (\"Weekly\"); a checkbox labelled \"Mute weekends\"; a table labelled \"Channels\" whose first row has the header cells \"Channel\" and \"Status\" and whose next three rows are Email/On, Chat/Off and Phone/Off, each cell holding its text; and a primary \"Save\" button whose press runs the action demo.notify with the message \"saved\".",
+  "context": ["digest"],
+  "check": { "actions": ["demo.notify"] },
+  "assertions": {
+    "minNodes": 24,
+    "kinds": { "textField": 1, "select": 1, "checkbox": 1, "table": 1, "tableRow": 4, "tableCell": 8, "button": 1 },
+    "texts": ["Notifications", "Email", "Frequency", "Mute weekends", "Channel", "Phone", "Save"],
+    "actions": ["demo.notify"]
+  }
+}

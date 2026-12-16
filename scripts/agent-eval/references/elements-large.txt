@@ -1,0 +1,29 @@
+{
+  "kind": "stack",
+  "props": { "semantics": "form" },
+  "children": [
+    { "kind": "heading", "key": "title", "props": { "text": "Notifications", "level": 2 } },
+    { "kind": "textField", "key": "email", "props": { "label": "Email" } },
+    { "kind": "select", "key": "frequency", "props": { "label": "Frequency", "options": [{ "value": "daily", "label": "Daily" }, { "value": "weekly", "label": "Weekly" }] } },
+    { "kind": "checkbox", "key": "mute", "props": { "label": "Mute weekends" } },
+    { "kind": "table", "key": "channels", "props": { "label": "Channels" }, "children": [
+      { "kind": "tableRow", "key": "head", "children": [
+        { "kind": "tableCell", "key": "channel", "props": { "header": "column" }, "children": [{ "kind": "text", "props": { "text": "Channel" } }] },
+        { "kind": "tableCell", "key": "status", "props": { "header": "column" }, "children": [{ "kind": "text", "props": { "text": "Status" } }] }
+      ] },
+      { "kind": "tableRow", "key": "email", "children": [
+        { "kind": "tableCell", "key": "channel", "children": [{ "kind": "text", "props": { "text": "Email" } }] },
+        { "kind": "tableCell", "key": "status", "children": [{ "kind": "text", "props": { "text": "On" } }] }
+      ] },
+      { "kind": "tableRow", "key": "chat", "children": [
+        { "kind": "tableCell", "key": "channel", "children": [{ "kind": "text", "props": { "text": "Chat" } }] },
+        { "kind": "tableCell", "key": "status", "children": [{ "kind": "text", "props": { "text": "Off" } }] }
+      ] },
+      { "kind": "tableRow", "key": "phone", "children": [
+        { "kind": "tableCell", "key": "channel", "children": [{ "kind": "text", "props": { "text": "Phone" } }] },
+        { "kind": "tableCell", "key": "status", "children": [{ "kind": "text", "props": { "text": "Off" } }] }
+      ] }
+    ] },
+    { "kind": "button", "key": "save", "variant": "primary", "props": { "label": "Save" }, "events": { "onPress": { "type": "action", "name": "demo.notify", "args": { "message": "saved" } } } }
+  ]
+}

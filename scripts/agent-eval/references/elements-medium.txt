@@ -1,0 +1,18 @@
+{
+  "kind": "stack",
+  "children": [
+    { "kind": "heading", "key": "title", "props": { "text": "My tasks", "level": 2 } },
+    { "kind": "inline", "key": "t1", "children": [
+      { "kind": "text", "key": "title", "props": { "text": "Write docs" } },
+      { "kind": "button", "key": "claim", "props": { "label": "Claim" }, "events": { "onPress": { "type": "action", "name": "tasks.claim", "args": { "id": "t1" } } } }
+    ] },
+    { "kind": "inline", "key": "t2", "children": [
+      { "kind": "text", "key": "title", "props": { "text": "Fix login" } },
+      { "kind": "button", "key": "claim", "props": { "label": "Claim" }, "events": { "onPress": { "type": "action", "name": "tasks.claim", "args": { "id": "t2" } } } }
+    ] },
+    { "kind": "inline", "key": "t3", "children": [
+      { "kind": "text", "key": "title", "props": { "text": "Review docs" } },
+      { "kind": "button", "key": "claim", "props": { "label": "Claim" }, "events": { "onPress": { "type": "action", "name": "tasks.claim", "args": { "id": "t3" } } } }
+    ] }
+  ]
+}

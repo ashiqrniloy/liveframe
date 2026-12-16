@@ -1,0 +1,22 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "children": [
+      { "kind": "heading", "key": "title", "props": { "text": "Tasks", "level": 2 } },
+      {
+        "$each": { "in": { "$path": "data.tasks" }, "as": "task", "key": { "$path": "task.id" } },
+        "kind": "inline",
+        "children": [
+          { "kind": "text", "key": "title", "props": { "text": { "$path": "task.title" } } },
+          {
+            "kind": "button",
+            "key": "claim",
+            "props": { "label": "Claim" },
+            "events": { "onPress": { "type": "action", "name": "tasks.claim", "args": { "id": { "$path": "task.id" } } } }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "template-medium",
+  "path": "template",
+  "size": "medium",
+  "brief": "Write a template whose root stack shows a level-2 heading \"Tasks\" and then, for each task in data.tasks, an inline keyed by the task id holding the task title as text and a \"Claim\" button whose press runs the action tasks.claim with { id: <the task id> }.",
+  "context": ["index", { "kinds": ["stack", "inline", "heading", "text", "button"] }, "templateSchema"],
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "eval.task-list",
+    "version": "1.0.0",
+    "catalogId": "starter.ui@1",
+    "params": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "state": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "context": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "initialState": {},
+    "sources": { "tasks": { "source": "demo.tasks", "params": {} } },
+    "actions": ["tasks.claim"]
+  },
+  "scenarios": [{ "name": "three", "params": {}, "state": {}, "context": {}, "data": { "tasks": [{ "id": "t1", "title": "Write docs" }, { "id": "t2", "title": "Fix login" }, { "id": "t3", "title": "Review docs" }] } }],
+  "assertions": {
+    "minNodes": 11,
+    "kinds": { "inline": 3, "button": 3, "text": 3 },
+    "texts": ["Tasks", "Write docs", "Review docs", "Claim"],
+    "actions": ["tasks.claim"]
+  }
+}

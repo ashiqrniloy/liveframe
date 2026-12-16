@@ -1,0 +1,25 @@
+{
+  "id": "template-large",
+  "path": "template",
+  "size": "large",
+  "brief": "Write a paged task list template. The root stack shows a level-2 heading \"Tasks\"; then the tasks of data.tasks from index state.page * params.pageSize, at most params.pageSize of them, each as text showing its title and keyed by its id; then a hint reading exactly \"Showing <first> to <last> of <total>\" (1-based, e.g. \"Showing 1 to 2 of 5\") when there is at least one task; then a ghost \"Previous\" button, present only when state.page > 0, that sets state page to page - 1; then a primary \"Next\" button, present only when more tasks follow, that sets state page to page + 1.",
+  "context": ["digest", "templateSchema"],
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "eval.paged-tasks",
+    "version": "1.0.0",
+    "catalogId": "starter.ui@1",
+    "params": { "type": "object", "properties": { "pageSize": { "type": "integer", "minimum": 1, "maximum": 50 } }, "required": ["pageSize"], "additionalProperties": false },
+    "state": { "type": "object", "properties": { "page": { "type": "integer", "minimum": 0, "maximum": 1000 } }, "required": ["page"], "additionalProperties": false },
+    "context": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "initialState": { "page": 0 },
+    "sources": { "tasks": { "source": "demo.tasks", "params": {} } },
+    "actions": []
+  },
+  "scenarios": [{ "name": "second-page", "params": { "pageSize": 2 }, "state": { "page": 1 }, "context": {}, "data": { "tasks": [{ "id": "t1", "title": "Write docs" }, { "id": "t2", "title": "Fix login" }, { "id": "t3", "title": "Review docs" }, { "id": "t4", "title": "Plan sprint" }, { "id": "t5", "title": "Ship release" }] } }],
+  "assertions": {
+    "minNodes": 6,
+    "kinds": { "heading": 1, "text": 2, "hint": 1, "button": 2 },
+    "texts": ["Review docs", "Plan sprint", "Showing 3 to 4 of 5", "Previous", "Next"]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "template-small",
+  "path": "template",
+  "size": "small",
+  "brief": "Write a template whose root stack shows the widget's params.title as a level-2 heading, followed by the text \"Waiting for assignment\".",
+  "context": ["index", { "kinds": ["stack", "heading", "text"] }],
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "eval.title-card",
+    "version": "1.0.0",
+    "catalogId": "starter.ui@1",
+    "params": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 80 } }, "required": ["title"], "additionalProperties": false },
+    "state": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "context": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "initialState": {},
+    "sources": {},
+    "actions": []
+  },
+  "scenarios": [{ "name": "ready", "params": { "title": "Incident queue" }, "state": {}, "context": {}, "data": {} }],
+  "assertions": { "minNodes": 3, "kinds": { "heading": 1, "text": 1 }, "texts": ["Incident queue", "Waiting for assignment"] }
+}

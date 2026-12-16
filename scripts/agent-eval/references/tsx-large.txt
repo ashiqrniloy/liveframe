@@ -1,0 +1,26 @@
+/** @jsxImportSource @arnilo/liveframe/sdk */
+import { action, state, type WidgetProps } from "@arnilo/liveframe/sdk";
+import { Button, Checkbox, Heading, Inline, Stack, Text, TextField } from "./ui.gen.ts";
+
+type Task = { id: string; title: string };
+
+export default function TaskPicker({
+  state: s,
+  data,
+}: WidgetProps<object, { query: string }, { tasks: readonly Task[] }>) {
+  const query = s.query.toLowerCase();
+  const shown = data.tasks.filter((task) => task.title.toLowerCase().includes(query));
+  return (
+    <Stack gap="space.3">
+      <Heading text="Tasks" level={2} />
+      <TextField label="Filter" value={s.query} onChange={state.set("query")} />
+      {shown.map((task) => (
+        <Inline key={task.id} gap="space.2">
+          <Checkbox label={task.title} />
+          <Button label="Claim" onPress={action("tasks.claim", { id: task.id })} />
+        </Inline>
+      ))}
+      <Text text={`${shown.length} of ${data.tasks.length} shown`} />
+    </Stack>
+  );
+}

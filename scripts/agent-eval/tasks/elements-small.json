@@ -1,0 +1,9 @@
+{
+  "id": "elements-small",
+  "path": "elements",
+  "size": "small",
+  "brief": "Build a status card: a stack holding a level-2 heading \"Release notes\" and a line of text \"All systems normal\".",
+  "context": ["index", { "kinds": ["stack", "heading", "text"] }],
+  "check": { "actions": [] },
+  "assertions": { "minNodes": 3, "kinds": { "heading": 1, "text": 1 }, "texts": ["Release notes", "All systems normal"] }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "tsx-large",
+  "path": "tsx",
+  "size": "large",
+  "brief": "Write a filterable task picker as a TSX widget. Its root Stack shows a level-2 Heading \"Tasks\"; a TextField labelled \"Filter\" whose value is state.query and whose change sets state query; then, for each task in data.tasks whose title contains state.query (ignoring case), an Inline keyed by the task id holding a Checkbox labelled with the task title and a \"Claim\" Button whose press runs the action tasks.claim with { id: <the task id> }; and last a Text reading \"<shown> of <total> shown\", e.g. \"2 of 4 shown\".",
+  "context": ["digest", "types"],
+  "manifest": {
+    "format": "liveframe-manifest/1",
+    "id": "eval.task-picker",
+    "version": "1.0.0",
+    "catalogId": "starter.ui@1",
+    "params": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "state": { "type": "object", "properties": { "query": { "type": "string", "maxLength": 80 } }, "required": ["query"], "additionalProperties": false },
+    "context": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "initialState": { "query": "" },
+    "sources": { "tasks": { "source": "demo.tasks", "params": {} } },
+    "actions": ["tasks.claim"]
+  },
+  "scenarios": [{ "name": "filtered", "params": {}, "state": { "query": "DOCS" }, "context": {}, "data": { "tasks": [{ "id": "t1", "title": "Write docs" }, { "id": "t2", "title": "Fix login" }, { "id": "t3", "title": "Review docs" }, { "id": "t4", "title": "Plan sprint" }] } }],
+  "assertions": {
+    "minNodes": 9,
+    "kinds": { "textField": 1, "checkbox": 2, "button": 2 },
+    "texts": ["Filter", "Write docs", "Review docs", "2 of 4 shown"],
+    "actions": ["tasks.claim"]
+  }
+}

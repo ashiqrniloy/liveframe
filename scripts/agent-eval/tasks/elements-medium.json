@@ -1,0 +1,14 @@
+{
+  "id": "elements-medium",
+  "path": "elements",
+  "size": "medium",
+  "brief": "Build a task list: a stack holding a level-2 heading \"My tasks\" and three rows, one per task (ids t1, t2, t3; titles \"Write docs\", \"Fix login\", \"Review docs\"). Each row is an inline holding the title as text and a \"Claim\" button whose press runs the action tasks.claim with that task's id.",
+  "context": ["index", { "kinds": ["stack", "inline", "heading", "text", "button"] }],
+  "check": { "actions": ["tasks.claim"] },
+  "assertions": {
+    "minNodes": 11,
+    "kinds": { "inline": 3, "button": 3, "text": 3 },
+    "texts": ["My tasks", "Fix login", "Claim"],
+    "actions": ["tasks.claim"]
+  }
+}
