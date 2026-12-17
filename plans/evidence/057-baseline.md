@@ -155,3 +155,35 @@ A/B against the parent commit (`591958d`), five rounds:
 | `surfaceCost.cap.surface.heapBytesPerNode` | 2,563 | 2,564 | 1.000 [0.995, 1.001] | 1.000 [0.995, 1.000] |
 
 No row regresses. The update rows sit at Chromium's 0.1 ms timer resolution, so the gain is the profile share, not these milliseconds. No Bun stage calls `surfaceAttributes`: the change is outside the core, so `bench/surface-core.bench.ts` is unchanged by construction.
+
+## After Task 3 (2026-12-17)
+
+A node without events or style shares one frozen empty `events` and `style` and makes no `styleDeclarations` call; event metas are shared per `(type, confirm, irreversible)`; `slot()` reads a class string kept per catalog by kind, variant key and slot, and the root's string once per context; `build` and `subtreeOf` allocate `seen` and the key `Set` only for a node that reads local state; `/dom`'s `cssStyle` is keyed by the style object (`src/surface/core.ts`, `src/dom/renderer.ts`).
+
+```bash
+bun bench/ab.ts HEAD bench/surface-core.bench.ts --gate surfaceCore.realistic.buildUsPerNode
+bun bench/ab.ts HEAD bench/patched.bench.ts
+bun bench/ab.ts HEAD bench/selection.bench.ts
+bun bench/ab.ts HEAD bench/surface-cost.bench.ts --runs 5 --metric surfaceCost.cap.surface.mountMs …
+```
+
+A/B against the parent commit (`a5d1cff`), seven rounds in Bun (load 3.4 to 7.0) and five in Chromium (load 7 rising to 38 from an unrelated campaign):
+
+| Metric | Base median | Head median | Head ÷ base [95%] | Control ÷ base [95%] | Target |
+|---|---:|---:|---:|---:|---|
+| `surfaceCore.realistic.buildUsPerNode` | 1.642 | 0.970 | 0.583 [0.544, 0.615] | 0.916 [0.862, 1.016] | ≤ 0.80: met |
+| `surfaceCore.cap.buildUsPerNode` | 1.416 | 0.916 | 0.640 [0.625, 0.700] | 0.992 [0.876, 1.082] | ≤ 0.80: met |
+| `surfaceCore.realistic.coreHeapBytesPerNode` | 1,409 | 1,137 | 0.807 | 1.000 | ≤ 0.85: met |
+| `surfaceCore.cap.coreHeapBytesPerNode` | 1,428 | 1,156 | 0.810 | 1.000 | ≤ 0.85: met |
+| `surfaceCore.realistic.slotUsPerCall` | 0.1314 | 0.0119 | 0.098 [0.057, 0.148] | 0.925 [0.779, 1.647] | ≤ 0.030 µs: met |
+| `surfaceCore.cap.slotUsPerCall` | 0.3032 | 0.0157 | 0.048 [0.033, 0.082] | 1.354 [0.782, 2.339] | ≤ 0.030 µs: met |
+| `patched.accept4900.cpuMs` (gated) | 0.2104 | 0.1992 | 0.973 [0.927, 0.994] | 0.974 [0.951, 1.009] | no regression: pass |
+| `selection` rows (11) | — | — | 0.919 to 1.059, every interval spanning 1 or below it | 0.957 to 1.069 | no regression |
+| `surfaceCost.cap.surface.heapBytesPerNode` | 2,564 | 2,363 | 0.922 [0.917, 0.922] | 1.000 [0.995, 1.000] | reported |
+| `surfaceCost.realistic.surface.heapBytesPerNode` | 2,860 | 2,638 | 0.923 [0.922, 0.924] | 1.000 [0.997, 1.002] | reported |
+| `surfaceCost.cap.dom.heapBytesPerNode` | 1,287 | 1,176 | 0.914 [0.914, 0.914] | 1.000 [1.000, 1.000] | reported |
+| `surfaceCost.cap.surface.mountMs` | 216.8 | 171.2 | 0.892 [0.177, 1.461] | 0.512 [0.130, 2.706] | reported, unusable |
+| `surfaceCost.realistic.surface.mountMs` | 23.60 | 21.80 | 0.901 [0.363, 1.703] | 0.891 [0.131, 1.924] | reported, unusable |
+| `surfaceCost.cap.dom.mountMs` | 176.3 | 130.8 | 0.742 [0.241, 0.958] | 0.509 [0.130, 1.379] | reported, unusable |
+
+Both engines gain in memory: V8 retains 201 B (`<Surface>`) and 111 B (`/dom`) less per node at the cap, about what JavaScriptCore's core lost (272 B). The Chromium mount rows ran while the host's load rose from 7 to 38, and the control's own interval spans 0.13 to 2.7, so no mount time is proved either way; Task 10's quiet run measures them. The first single-run reading of `slot("root")` at the cap (0.023–0.036 µs) straddled the target until `slot` answered `root` from the context before the table lookup.

@@ -138,30 +138,69 @@ describe("surface core work", () => {
     // Plan 046 Task 4: until a node fails, the reuse pass does not consult the failed set.
     // Plan 052 Task 3: an arrival reads from the record whether the tree declares `keys` and notes it (two reads of
     // the record, one write), and each new snapshot reads that note (one read); a tree with none walks nothing.
+    // Plan 057 Task 3: a context freezes no events for a node without them and makes no `styleDeclarations` call
+    // (its catalog lookup) for a node without style, but looks its slot classes up once (one `Map` read); a node
+    // whose subtree reads no local key builds no `Set`.
     const none = { freezes: 0, mapGet: 0, setHas: 0, sets: 0, weakMapGet: 0, weakMapSet: 0, weakSetHas: 0 };
     expect(counts).toEqual({
       firstArrival: {
-        freezes: 158,
-        mapGet: 827,
+        freezes: 55,
+        mapGet: 930,
         setHas: 1245,
-        sets: 206,
-        weakMapGet: 623,
+        sets: 154,
+        weakMapGet: 520,
         weakMapSet: 312,
         weakSetHas: 0,
       },
       nextRevision: {
-        freezes: 154,
-        mapGet: 822,
+        freezes: 53,
+        mapGet: 923,
         setHas: 1245,
-        sets: 204,
-        weakMapGet: 614,
+        sets: 154,
+        weakMapGet: 513,
         weakMapSet: 306,
         weakSetHas: 0,
       },
       sameInput: none,
-      setLocal: { ...none, freezes: 3, mapGet: 3, weakMapGet: 156, weakMapSet: 51 },
+      setLocal: { ...none, freezes: 2, mapGet: 4, weakMapGet: 155, weakMapSet: 51 },
       confirmedAction: { ...none, freezes: 4, mapGet: 1 },
     });
+  });
+
+  test("building_a_context_allocates_no_event_or_style_object_for_a_plain_node", () => {
+    // Plain rows: no events, no style, no bindings. Their contexts differ in count only, so any freeze, `Set` or
+    // per-node catalog lookup (the projection's) a plain node costs shows as a difference between the two counts.
+    const plain = (count: number): UiTree => ({
+      format: "liveframe/1",
+      catalogId: catalog.catalogId,
+      surfaceId: "s",
+      revision: 1,
+      root: {
+        id: "root",
+        kind: "stack",
+        props: {},
+        children: Array.from({ length: count }, (_, i) => ({
+          id: `root/r${i}`,
+          kind: "text",
+          props: { text: `${i}` },
+        })),
+      },
+    });
+    const accepted = (count: number) => {
+      const input = plain(count);
+      const result = validator.validateTree(input);
+      if (!result.ok) throw new Error(JSON.stringify(result.errors));
+      const core = createSurfaceCore({ catalog, validator, onIntent: () => {} });
+      return work(() => void core.accept(result.value));
+    };
+    accepted(1);
+    const few = accepted(10);
+    const many = accepted(110);
+    const delta = (name: string) => ((many[name] ?? 0) - (few[name] ?? 0)) / 100;
+    expect(delta("freezes")).toBe(0);
+    expect(delta("sets")).toBe(0);
+    // Five table reads per node are the core's own; the sixth, the projection's catalog lookup, is gone.
+    expect(delta("weakMapGet")).toBe(5);
   });
 
   /** `rows` text rows under the root, each node wrapped so a read of any of its fields records its id in `read`. */
@@ -217,7 +256,8 @@ describe("surface core work", () => {
     // is read, and no table is consulted for them. The row's old version is compared with its new one.
     expect([...read].sort()).toEqual(["root/r2000"]);
     // Plan 052 Task 3: three reads and one write note whether the patched tree declares `keys`.
-    expect(counts).toEqual({ freezes: 3, mapGet: 4, setHas: 0, sets: 2, weakMapGet: 18, weakMapSet: 7, weakSetHas: 0 });
+    // Plan 057 Task 3: the two rebuilt contexts freeze no events, project no style and build no `Set`.
+    expect(counts).toEqual({ freezes: 1, mapGet: 6, setHas: 0, sets: 0, weakMapGet: 16, weakMapSet: 7, weakSetHas: 0 });
     if (!accepted?.ok) throw new Error("accepted");
     const items = accepted.value.root?.items ?? [];
     expect(items).toHaveLength(4899);

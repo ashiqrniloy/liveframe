@@ -37,13 +37,15 @@ const confirming = compileValidator({
   },
 });
 const draws: string[] = [];
+/** The `style` each node's implementation last received. */
+const styles = new Map<string, Readonly<Record<string, string>>>();
 const emitters = new Map<string, (event: string, value?: Json) => Promise<void> | undefined>();
 const origins: IntentOrigin[] = [];
 const throwing = new Set<string>();
 const events: SurfaceEvent[] = [];
 const { mount } = createDomRenderer({
   catalog,
-  implementations: domImplementations(catalog, emitters, draws, throwing),
+  implementations: domImplementations(catalog, emitters, draws, throwing, styles),
 });
 const identity = { id: "certified", version: "1.0.0" };
 /** The tree the surface last accepted through `update` or `patch`. */
@@ -91,6 +93,8 @@ declare global {
        */
       patch(ops: readonly PatchOp[]): { patched: boolean; drawn: boolean };
       element(id: string): HTMLElement | null;
+      /** Whether the two nodes' implementations last received one `style` object, and whether it is frozen. */
+      sharedStyle(a: string, b: string): { same: boolean; frozen: boolean };
     };
     ready: boolean;
   }
@@ -198,6 +202,10 @@ window.domTest = {
     watched = countStyleReads(next);
   },
   styleReads: () => watched?.reads() ?? 0,
+  sharedStyle(a, b) {
+    const style = styles.get(a);
+    return { same: style !== undefined && style === styles.get(b), frozen: Object.isFrozen(style) };
+  },
   update(revision, rows, surfaceId) {
     const next = tree(revision, rows, surfaceId);
     const drawn = this.surface.update(next).ok;

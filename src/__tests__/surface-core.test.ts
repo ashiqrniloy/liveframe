@@ -14,6 +14,9 @@ import {
   type SurfaceCoreOptions,
   type SurfaceEvent,
 } from "@arnilo/liveframe/surface";
+import { slotClass, styleDeclarations } from "@arnilo/liveframe/css";
+import axesCatalogJson from "../../conformance/corpus/common/axes-proof-catalog.json" with { type: "json" };
+import { axisCombinations } from "../formats/axes.ts";
 import catalogJson from "./fixtures/proof/catalog.json" with { type: "json" };
 import capabilities from "./fixtures/widgets/capabilities.json" with { type: "json" };
 import { proofWidgets } from "./fixtures/widgets/index.ts";
@@ -1458,6 +1461,122 @@ describe("observability events", () => {
       Object.freeze = freeze;
     }
     expect(frozen.filter((value) => types.has((value as { type?: string } | null)?.type ?? ""))).toEqual([]);
+  });
+});
+
+describe("context build", () => {
+  test("a_node_without_events_or_style_shares_the_empty_values", () => {
+    const { core } = open();
+    const result = core.accept(tree([row("a"), row("b")]));
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    const [a, b] = result.value.root?.items ?? [];
+    expect(a?.events).toEqual({});
+    expect(a?.style).toEqual({});
+    expect(a?.events).toBe(b?.events as NodeContext["events"]);
+    expect(a?.style).toBe(b?.style as NodeContext["style"]);
+    expect(Object.isFrozen(a?.events)).toBe(true);
+    expect(Object.isFrozen(a?.style)).toBe(true);
+  });
+
+  test("nodes_with_events_of_one_kind_share_their_metas", () => {
+    const { core } = open({ validator: confirming });
+    const press = (name: string): UiNode => ({
+      id: `root/${name}`,
+      kind: "button",
+      props: { label: name },
+      events: { onPress: { type: "action", name: "tasks.escalate", args: { id: "t1", reason: "r" } } },
+    });
+    const result = core.accept(tree([press("a"), press("b"), field]));
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    const [a, b, input] = result.value.root?.items ?? [];
+    expect(a?.events).toEqual({ onPress: { type: "action", confirm: true, irreversible: true } });
+    expect(a?.events).not.toBe(b?.events as NodeContext["events"]);
+    expect(a?.events.onPress).toBe(b?.events.onPress as NonNullable<NodeContext["events"][string]>);
+    expect(input?.events).toEqual({ onChange: { type: "setLocal", confirm: false, irreversible: false } });
+    expect(Object.isFrozen(a?.events.onPress)).toBe(true);
+  });
+
+  test("slot_returns_the_same_classes_as_before_for_every_kind_variant_and_axis", () => {
+    const axesChecked = validateCatalog(axesCatalogJson);
+    if (!axesChecked.ok) throw new Error("axes catalog");
+    const axesCatalog = axesChecked.value;
+    const sample: Record<string, Json> = {
+      label: "L",
+      text: "T",
+      level: 1,
+      name: "n",
+      src: "/a",
+      alt: "A",
+      href: "/a",
+      options: [],
+      value: "v",
+    };
+    // Every kind declares `width` and `grow`; responsive values add `lf_r_width lf_r_grow` to the root slot.
+    const style = { width: { base: "fill", "bp.md": "size.rail" }, grow: { base: 1 } } as const;
+    const required = (kind: string) =>
+      Object.fromEntries(
+        (axesCatalog.definitions.find((each) => each.kind === kind)?.props.required ?? []).map((prop) => [
+          prop,
+          sample[prop] ?? null,
+        ]),
+      );
+    const nodes: UiNode[] = [];
+    for (const definition of axesCatalog.definitions) {
+      const axes = Object.keys(definition.axes ?? {});
+      // A kind with a children list (`menu`, `tabs`) needs one child of the listed kind.
+      const listed = Array.isArray(definition.children) ? definition.children[0]?.kind : undefined;
+      for (const variant of definition.variants)
+        for (const values of axisCombinations(definition))
+          for (const styled of [false, true]) {
+            const id = `root/${definition.kind}-${variant}-${values.join("-")}-${styled}`;
+            nodes.push({
+              id,
+              kind: definition.kind,
+              ...(variant === definition.defaultVariant ? {} : { variant }),
+              props: {
+                ...required(definition.kind),
+                ...Object.fromEntries(axes.map((axis, i) => [axis, values[i] as string])),
+              },
+              ...(styled ? { style } : {}),
+              ...(listed ? { children: [{ id: `${id}/child`, kind: listed, props: required(listed) }] } : {}),
+            });
+          }
+    }
+    const axesValidator = compileValidator({ catalog: axesCatalogJson, capabilities, manifest });
+    const core = createSurfaceCore({ catalog: axesCatalog, validator: axesValidator, onIntent: () => {} });
+    const result = core.accept(tree(nodes));
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    const all = (context: NodeContext): NodeContext[] => [context, ...context.items.flatMap(all)];
+    const items = (result.value.root?.items ?? []).flatMap(all);
+    expect(items.length).toBeGreaterThan(nodes.length);
+    expect(items.some((item) => item.kind === "button" && item.props.tone === "critical")).toBe(true);
+    const projected = styleDeclarations(style, axesCatalog).classes;
+    expect(projected).toHaveLength(2);
+    for (const item of items) {
+      const definition = axesCatalog.definitions.find((each) => each.kind === item.kind);
+      if (!definition) throw new Error(item.kind);
+      const values = Object.entries(definition.axes ?? {}).map(([axis, { default: fallback }]) =>
+        typeof item.props[axis] === "string" ? (item.props[axis] as string) : fallback,
+      );
+      for (const name of definition.slots)
+        for (const _twice of [0, 1]) {
+          const recipe = slotClass(item.kind, item.variant ?? definition.defaultVariant, name, values);
+          const extra = name === "root" && item.node.style ? projected : [];
+          expect(item.slot(name)).toBe([recipe, ...extra].join(" "));
+        }
+      expect(() => item.slot("nope")).toThrow(`Undeclared slot: ${item.kind}.nope`);
+    }
+  });
+
+  test("an_invalid_style_value_still_throws_at_the_projection", () => {
+    // The validator accepts the tree; its style is changed afterwards, so only law 3's check at the projection
+    // stands between the value and the drawn style.
+    const accepted = validator.validateTree(tree([row("a", { style: { padding: "space.2" } })]));
+    if (!accepted.ok) throw new Error(JSON.stringify(accepted.errors));
+    const node = accepted.value.root.children?.[0] as { style: Record<string, unknown> };
+    node.style.padding = "red";
+    const { core } = open();
+    expect(() => core.accept(accepted.value)).toThrow("/style/padding");
   });
 });
 

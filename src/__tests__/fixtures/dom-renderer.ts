@@ -19,11 +19,13 @@ export function domImplementations(
   emitters?: Map<string, Emit>,
   draws?: string[],
   throwing?: ReadonlySet<string>,
+  styles?: Map<string, Readonly<Record<string, string>>>,
 ): DomImplementation[] {
   return catalog.definitions.map((definition) =>
     implement(definition, (node, element) => {
       emitters?.set(node.id, node.emit as Emit);
       draws?.push(node.id);
+      styles?.set(node.id, node.style);
       if (throwing?.has(node.id)) throw new Error(`Broken ${node.id}`);
       const outer = element ?? document.createElement("div");
       if (!element) {

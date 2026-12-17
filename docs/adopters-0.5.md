@@ -59,6 +59,15 @@
 | LF-61 | Authors could preview only with fixture data. | Configure `resolvePreviewSource` and pass `live: true` to session rendering or checks, or to authoring/MCP scenario rendering or capture. The host controls viewer access and redaction. | §7.5, §13 | One read per bound alias per render. Invalid results stop the render before the runner. Fixture rendering remains the default. |
 | LF-60 | Agent authoring success was one hand-run transcript per path on one unnamed model. | The repository runs a nine-task evaluation (element JSON, template and TSX at three sizes) per release on two model families and publishes it: [`plans/evidence/055-agent-eval.md`](https://github.com/ashiqrniloy/liveframe/blob/main/plans/evidence/055-agent-eval.md). On 2026-12-16, first pass and final valid after up to three repairs: `claude-haiku-5-5` 5/9 and 8/9 ordinary, 3/6 and 6/6 with the strict schemas; `gpt-6-luna` 4/9 and 6/9 ordinary, 3/6 and 4/6 strict. Both providers accepted the strict schemas. The numbers show how these two models did on these nine starter-catalog tasks on that date. They are not a rate for other models, your catalog or your prompts. The [demo agent guide](demo-agent.md#measure-agent-authoring) says how to rerun it. | §13 | One task per path and size, so each cell is 0/1 or 1/1. Repository tooling, not published. Each release compares with the last and reports falls to the owner; no threshold gates a release. |
 
+## Client cost
+
+What a surface costs the browser (plan 057). Bun figures are from `bench/surface-core.bench.ts` on the queue of
+`bench/fixtures/scale.ts` (675 and 4,994 nodes), paired with `bench/ab.ts` against the commit before each change.
+
+| Change | Cost before | Cost after | What you may notice |
+|---|---|---|---|
+| A node without events or style builds no per-node object for them, and a slot's class string is built once per kind, variant, axis values and slot. | First context build 1.4–1.6 µs per node; core heap 1,409–1,428 B per node; `slot("root")` 0.13–0.30 µs | 0.58–0.64× the build; 1,137–1,156 B per node (0.81×); `slot("root")` 0.012–0.016 µs | `style` and `events` of a node without them are one shared frozen object: assign into them and strict mode throws ([migration](migration-0.5.md#other-changes-to-check)). |
+
 ## Not delivered
 
 | Item | Status |

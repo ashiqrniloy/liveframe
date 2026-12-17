@@ -4,7 +4,7 @@
 // elements; it adds focus, error boundaries and portals, which are the framework's.
 import { slotClass, styleDeclarations } from "../css/index.ts";
 import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
-import { nodeAxisValues } from "../formats/axes.ts";
+import { joinVariant, nodeAxisValues } from "../formats/axes.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
 import { type Drag, type DragValue, reorders } from "../formats/drag.ts";
 import { carriesValue } from "../formats/events.ts";
@@ -404,6 +404,20 @@ const NONE: readonly string[] = Object.freeze([]);
 const NO_READERS: ReadonlySet<UiNode> = new Set();
 const NO_ERRORS: readonly LiveframeError[] = Object.freeze([]);
 const NO_LOCAL: LocalState = Object.freeze({});
+/** What every node without `events` or without `style` shares (both frozen, so no implementation can change them). */
+const NO_EVENTS: Readonly<Record<string, EventMeta>> = Object.freeze({});
+const NO_STYLE: Readonly<Record<string, string>> = Object.freeze({});
+/** Every event meta, by intent type, then by `confirm * 2 + irreversible`: they hold no node data, so nodes share them. */
+const metasOf = (type: EventMeta["type"]): readonly EventMeta[] =>
+  [false, true].flatMap((confirm) =>
+    [false, true].map((irreversible) => Object.freeze({ type, confirm, irreversible })),
+  );
+const METAS: Readonly<Record<EventMeta["type"], readonly EventMeta[]>> = {
+  action: metasOf("action"),
+  navigate: metasOf("navigate"),
+  setLocal: metasOf("setLocal"),
+  setState: metasOf("setState"),
+};
 const UNKNOWN_VALIDATOR: readonly LiveframeError[] = Object.freeze([
   Object.freeze({
     kind: "catalog-mismatch",
@@ -424,6 +438,8 @@ type KindSpec = {
   readonly handles: ReadonlySet<string>;
   /** The compiled `viewState` check; undefined when the kind declares none. */
   readonly view: SchemaCheck | undefined;
+  /** Recipe classes by variant key, then by declared slot, filled as `slot()` asks for them. */
+  readonly slotClasses: Map<string, Map<string, string>>;
 };
 
 const kindSpecs = new WeakMap<Catalog, ReadonlyMap<string, KindSpec>>();
@@ -451,6 +467,7 @@ function specsFor(catalog: Catalog): ReadonlyMap<string, KindSpec> {
             ),
           ),
           view: definition.viewState ? compileSchema(definition.viewState) : undefined,
+          slotClasses: new Map(),
         },
       ]),
     );
@@ -1186,6 +1203,14 @@ function onScreen(
   return definition.events[event]?.role !== "reorder" || reorders(value, items);
 }
 
+/** `keys` with `reads` added; the set is allocated only once there is a key to add. */
+function withKeys(keys: Set<string> | undefined, reads: readonly string[]): Set<string> | undefined {
+  if (!reads.length) return keys;
+  const out = keys ?? new Set<string>();
+  for (const key of reads) out.add(key);
+  return out;
+}
+
 /** The context of one node; `emit` reads the surface as it is when the event is raised, not when it was built. */
 function context(
   core: CoreState,
@@ -1196,25 +1221,31 @@ function context(
 ): NodeContext {
   const { prefix } = core;
   const { catalog } = core.options;
-  const { definition, eventChecks, rates, handles, view: viewCheck } = spec(core, node.kind);
-  const projected = styleDeclarations(node.style ?? {}, catalog);
+  const { definition, eventChecks, rates, handles, view: viewCheck, slotClasses } = spec(core, node.kind);
+  // Law 3's check runs for every node that carries style; a node without style has nothing to project.
+  const projected = node.style ? styleDeclarations(node.style, catalog) : undefined;
+  const styled = projected?.classes.length ? projected.classes.join(" ") : undefined;
   // Validated props are enum members, so the axis values are catalog names, never free strings.
-  const axes = definition.axes ? nodeAxisValues(definition, props) : undefined;
-  const events = Object.freeze(
-    Object.fromEntries(
-      Object.entries(node.events ?? {}).map(([event, intent]) => {
-        const action = intent.type === "action" ? facts(core).actions.get(intent.name) : undefined;
-        return [
-          event,
-          Object.freeze({
-            type: intent.type,
-            confirm: action?.confirm ?? false,
-            irreversible: action?.irreversible ?? false,
-          }),
-        ];
-      }),
-    ),
-  );
+  const variant = node.variant ?? definition.defaultVariant;
+  const key = definition.axes ? joinVariant(variant, nodeAxisValues(definition, props)) : variant;
+  let recipes = slotClasses.get(key);
+  if (!recipes) {
+    recipes = new Map();
+    slotClasses.set(key, recipes);
+  }
+  const classes = recipes;
+  let root: string | undefined;
+  let events = NO_EVENTS;
+  if (node.events) {
+    const metas: Record<string, EventMeta> = {};
+    for (const event in node.events) {
+      const intent = node.events[event];
+      if (!intent || !Object.hasOwn(node.events, event)) continue;
+      const action = intent.type === "action" ? facts(core).actions.get(intent.name) : undefined;
+      metas[event] = METAS[intent.type][(action?.confirm ? 2 : 0) + (action?.irreversible ? 1 : 0)] as EventMeta;
+    }
+    events = Object.freeze(metas);
+  }
   const item: NodeContext = {
     node,
     id: node.id,
@@ -1227,11 +1258,19 @@ function context(
     drag: node.drag,
     drop: node.drop && dropTarget(core, node.drop),
     slot(name) {
-      if (!definition.slots.includes(name as never)) throw new Error(`Undeclared slot: ${node.kind}.${name}`);
-      const recipe = slotClass(node.kind, node.variant ?? definition.defaultVariant, name, axes);
-      return [recipe, ...(name === "root" ? projected.classes : [])].join(" ");
+      if (name === "root" && root !== undefined) return root;
+      let recipe = classes.get(name);
+      if (recipe === undefined) {
+        if (!definition.slots.includes(name as never)) throw new Error(`Undeclared slot: ${node.kind}.${name}`);
+        // `key` already joins the axis values, so it is the variant `slotClass` would build from them.
+        recipe = slotClass(node.kind, key, name);
+        classes.set(name, recipe);
+      }
+      if (name !== "root") return recipe;
+      root = styled ? `${recipe} ${styled}` : recipe;
+      return root;
     },
-    style: projected.style,
+    style: projected?.style ?? NO_STYLE,
     emit(event, value) {
       const { tree } = core;
       if (!core.valid || !tree || !node.events || !Object.hasOwn(node.events, event)) return;
@@ -1375,7 +1414,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     const known = subtrees.get(node);
     if (known) return known;
     const bindings = bindingsOf(node);
-    const keys = new Set(bindings?.reads);
+    let keys = withKeys(undefined, bindings?.reads ?? NONE);
     const readers: UiNode[] = [];
     const children = node.children ?? [];
     const old = previous?.children;
@@ -1387,11 +1426,11 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       const prior = old?.[i];
       const below = subtreeOf(child, prior?.id === child.id ? prior : undefined);
       if (below.reads.length || below.readsShown) childrenRead = true;
-      for (const key of below.reads) keys.add(key);
+      keys = withKeys(keys, below.reads);
       if (below.readsShown) readers.push(child);
     }
     const subtree = {
-      reads: keys.size ? Object.freeze([...keys]) : NONE,
+      reads: keys?.size ? Object.freeze([...keys]) : NONE,
       readsShown: bindings?.readsShown === true,
       readers: readers.length ? new Set(readers) : NO_READERS,
       childrenRead,
@@ -1758,7 +1797,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
       result = branch(node, before, props, local, readers, previous);
     }
     const read = bindings?.readsShown ? shown : undefined;
-    const seen = reads.map((key) => local[key]);
+    const seen = reads.length ? reads.map((key) => local[key]) : NONE;
     entries.set(node, { reads, seen, context: result, props, shown: read, readers, local, epoch: core.viewEpoch });
     return result;
   }

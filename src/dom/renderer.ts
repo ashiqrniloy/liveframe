@@ -133,16 +133,16 @@ type Drawn = {
 
 const hyphenated = (name: string) =>
   name.startsWith("--") ? name : name.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`);
-const styles = new WeakMap<NodeContext, Readonly<Record<string, string>>>();
+const styles = new WeakMap<object, Readonly<Record<string, string>>>();
 
-/** The context's style declarations keyed by CSS property name, built once per context. */
+/** The context's style declarations keyed by CSS property name, built once per style object (shared when empty). */
 function cssStyle(context: NodeContext): Readonly<Record<string, string>> {
-  let style = styles.get(context);
+  let style = styles.get(context.style);
   if (!style) {
     style = Object.freeze(
       Object.fromEntries(Object.entries(context.style).map(([name, value]) => [hyphenated(name), value])),
     );
-    styles.set(context, style);
+    styles.set(context.style, style);
   }
   return style;
 }

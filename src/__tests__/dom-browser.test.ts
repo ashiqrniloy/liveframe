@@ -286,6 +286,21 @@ test("a_dom_surface_set_without_a_new_tree_reads_no_node", async () => {
   });
 }, 30000);
 
+test("dom_nodes_without_style_share_one_converted_style", async () => {
+  await withPage(async (page) => {
+    const shared = await page.evaluate(() => {
+      const t = window.domTest;
+      t.update(1, [
+        ["a", "A"],
+        ["b", "B"],
+      ]);
+      return t.sharedStyle("root/a", "root/b");
+    });
+    // `cssStyle` is keyed by the style object, so the core's one empty style is converted once.
+    expect(shared).toEqual({ same: true, frozen: true });
+  });
+}, 30000);
+
 test("dom_wrapper_and_portal_carry_scope_and_switch_together", async () => {
   await withPage(async (page) => {
     const outcome = await page.evaluate(async () => {

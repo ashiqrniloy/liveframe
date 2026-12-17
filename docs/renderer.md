@@ -420,6 +420,10 @@ arrival validation still establishes the contract either way.
 | `items` | For collections, use each child's context: `id`, `domId`, `kind`, `variant`, `props`, `slot`, `style`, `events`, `children`, `emit` and `render()`. Metadata belongs to that child. |
 | `portal` | Only with `implement(definition, Component, { portal: true })`: this surface's scoped overlay container after mount, initially `undefined`. The props type is then `PortalProps`; an undeclared implementation has no `portal`. |
 
+`props`, `style` and `events` are read-only. Nodes share them where their values are
+equal: every node without style gets one frozen empty `style`, and every node without
+events one frozen empty `events`. Build a new object to change one; never assign into it.
+
 A collection can call `item.render()` to draw the child's implementation, or use
 its slots, props and rendered children to build collection-specific parts such as
 a tab and its panel. Use `item.id` as the key for parts you map yourself, and
