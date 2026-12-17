@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { randomIntentId } from "../dom/intent-id.ts";
+import { createMotion, type MotionNode } from "../dom/motion.ts";
 import { createDomRenderer, implement as implementDom, RendererError as DomRendererError } from "../dom/index.ts";
 import type { LiveframeError } from "../errors.ts";
 import { type Catalog, type Definition, defineComponent, obj, str } from "../index.ts";
@@ -133,4 +134,73 @@ test("browser_adapters_mint_intent_ids_from_get_random_values", () => {
   }
   // One character per byte's low six bits: the whole alphabet, and nothing outside it.
   expect(intentIdFrom(Array.from({ length: 22 }, (_, i) => i * 3 + 256))).toBe("ADGJMPSVYbehknqtwz258_");
+});
+
+/** A drawn context whose `items` getter counts its reads. */
+function countedNode(id: string, items: readonly MotionNode[], reads: { count: number }): MotionNode {
+  return {
+    id,
+    domId: `lf-${id}`,
+    get items() {
+      reads.count++;
+      return items;
+    },
+  };
+}
+
+/** A one-row update over `rows` rows: every row shared but the first, which is a new context with the same id. */
+function oneRowUpdate(rows: number, reads: { count: number }): readonly [MotionNode, MotionNode] {
+  const children = Array.from({ length: rows }, (_, i) => countedNode(`r${i}`, [], reads));
+  const changed = [countedNode("r0", [], reads), ...children.slice(1)];
+  return [countedNode("root", children, reads), countedNode("root", changed, reads)];
+}
+
+/** Stubs `getComputedStyle` with a wrapper that answers `--lf-motion` and counts the reads. */
+function stubMotionStyle(motion: string): { readonly reads: { count: number }; restore(): void } {
+  const reads = { count: 0 };
+  const original = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = (() => {
+    reads.count++;
+    return { getPropertyValue: (name: string) => (name === "--lf-motion" ? motion : "") };
+  }) as unknown as typeof getComputedStyle;
+  return {
+    reads,
+    restore: () => {
+      globalThis.getComputedStyle = original;
+    },
+  };
+}
+
+test("a_design_system_without_motion_diffs_nothing_on_an_update", () => {
+  // Without motion the trees are not walked; with motion the same update is, so the question only comes first.
+  for (const [answer, walked] of [
+    ["", false],
+    ["1", true],
+  ] as const) {
+    const style = stubMotionStyle(answer);
+    try {
+      const reads = { count: 0 };
+      expect(createMotion().before(...oneRowUpdate(500, reads), [{} as Element], "ds@1")).toBeUndefined();
+      expect(reads.count > 0).toBe(walked);
+    } finally {
+      style.restore();
+    }
+  }
+});
+
+test("the_motion_question_is_read_once_per_identity", () => {
+  for (const answer of ["", "1"]) {
+    const style = stubMotionStyle(answer);
+    try {
+      const motion = createMotion();
+      const scope = [{} as Element];
+      const reads = { count: 0 };
+      for (let i = 0; i < 3; i++) motion.before(...oneRowUpdate(4, reads), scope, "a@1");
+      expect(style.reads.count).toBe(1);
+      motion.before(...oneRowUpdate(4, reads), scope, "b@1");
+      expect(style.reads.count).toBe(2);
+    } finally {
+      style.restore();
+    }
+  }
 });

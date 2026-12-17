@@ -49,7 +49,10 @@ export type Motion = {
    * Marks only the scope roots not yet marked, so it may run after every commit.
    */
   gate(scope: MotionScope, identity: string): void;
-  /** Before a commit: the pre-commit reads, or undefined when nothing can move. */
+  /**
+   * Before a commit: the pre-commit reads, or undefined when nothing can move. Asks whether the design system
+   * moves (once per identity) before it diffs the trees, so a system without motion walks neither.
+   */
   before(
     previous: MotionNode | undefined,
     next: MotionNode | undefined,
@@ -285,13 +288,16 @@ export function createMotion(): Motion {
         if (frame) frame.view.cancelAnimationFrame(frame.id);
         settle();
       }
+      // The cached question first: without motion and with nothing exiting, no tree is walked.
+      const animated = using(scope, identity);
+      if (!animated && !exiting.size) return undefined;
       const removed: MotionNode[] = [];
       const changed: [MotionNode, MotionNode][] = [];
       const entered = new Set<string>();
       diff(previous, next, removed, changed, entered);
       const returning = [...exiting.keys()].some((element) => entered.has(element.id));
       if (!removed.length && !changed.length && !returning) return undefined;
-      if (!using(scope, identity)) return returning ? { scope, exits: [], moves: [], entered } : undefined;
+      if (!animated) return returning ? { scope, exits: [], moves: [], entered } : undefined;
       // Reads first, against the style the last frame computed.
       const exits = exitsOf(removed, scope);
       const { moves, stays } = staying(changed, scope);

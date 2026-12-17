@@ -254,3 +254,25 @@ Of the 438 B the audit charged to the two wrappers, the removed fiber with its o
 | Hydration renders (`bench/page.bench.ts`), agentHome / cap | 682 / 4,997 | 682 / 4,997 | nodes + portal-declaring nodes, exact |
 | Implementation renders, `bench/streaming.bench.ts` mount / hydrate | 681 / 682 | 681 / 682 | exact |
 | Components per plain node | `Boundary`, `Node`, implementation | `Boundary`, implementation | `an_implementation_mounts_directly_under_its_boundary` |
+
+## After Task 6 (2026-12-18)
+
+`motion.before` asks whether the design system projects motion (the answer is cached per identity, from the wrapper's computed `--lf-motion`) before it diffs the drawn trees. When the system projects none and no element is still exiting, it returns without walking either tree. With motion, the plan is the same as before. Load average 17 to 74 from an unrelated campaign, so no millisecond row proves anything either way.
+
+```bash
+TMPDIR=~/.cache/lf-tmp bun bench/ab.ts HEAD bench/motion.bench.ts --runs 5 --metric motion.chromium.commitAddedMs … -- --production
+bun --conditions liveframe:source bench/surface-cost.bench.ts --profile
+bun --conditions liveframe:source bench/surface-cost.bench.ts
+```
+
+| Row | Before | After | Note |
+|---|---:|---:|---|
+| Context `items` reads by the motion module on a one-row update over 500 rows, without motion | 4 (the diff of the changed path) | 0 | `a_design_system_without_motion_diffs_nothing_on_an_update`; with motion it still reads them |
+| `--lf-motion` reads per design-system identity | 1, on the first structural change | 1, on the first changed tree | `the_motion_question_is_read_once_per_identity` |
+| `diff` (motion) in the Chromium profile of a one-row update at the cap | 2.7% (Task 1) | absent from the listed functions | the rest of the update profile is the bench's forced layout (`settle`, 50.5% at load 32) and React |
+| `motion.chromium.commitAddedMs` (`bench/motion.bench.ts --production`, A/B against `8451d01`, 5 rounds) | 1.2 ms | 0.6 ms | 0.500× [0.207, 18.3]: the interval spans 1; budget 2 ms holds on head |
+| `motion.chromium.keyframeCommitAddedMs` | 0.0 ms | 0.2 ms | interval spans 1; budget 2 ms holds |
+| One-row update, cap, `<Surface>` / `/dom` / hand-written | — | 2.4 / 2.2 / 1.3 ms | load 17 to 30; reported, not compared |
+| One-row update, realistic, `<Surface>` / `/dom` / hand-written | — | 0.8 / 0.8 / 0.4 ms | load 17 to 30; reported, not compared |
+
+One single run of `bench/motion.bench.ts --production` at load 44 missed the commit budget (4.0 ms, keyframe 2.7 ms, against 2 ms); the run before it read 1.1 and 0.5 ms, and the A/B's base side, without this change, varied as widely. The rows are `wall` and are proved only on a quiet host (Task 10).
