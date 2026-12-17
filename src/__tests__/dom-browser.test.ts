@@ -286,6 +286,48 @@ test("a_dom_surface_set_without_a_new_tree_reads_no_node", async () => {
   });
 }, 30000);
 
+test("a_patch_that_adds_the_first_responsive_value_adds_the_container_class", async () => {
+  await withPage(async (page) => {
+    const classes = await page.evaluate(() => {
+      const t = window.domTest;
+      const wrapper = () => (t.container.firstElementChild as HTMLElement).classList.contains("lf_container");
+      const responsive = { position: { base: "static", "bp.md": "sticky" } };
+      t.update(1, [
+        ["a", "A"],
+        ["b", "B"],
+      ]);
+      const before = wrapper();
+      const added = t.patch([{ op: "set", id: "root/a", kind: "text", props: { text: "A" }, style: responsive }]);
+      const after = wrapper();
+      // A patch to a sibling keeps the answer: the responsive row is still in the tree.
+      t.patch([{ op: "set", id: "root/b", kind: "text", props: { text: "B2" } }]);
+      return { before, added, after, sibling: wrapper() };
+    });
+    expect(classes).toEqual({ before: false, added: { patched: true, drawn: true }, after: true, sibling: true });
+  });
+}, 30000);
+
+test("a_patch_that_removes_the_last_one_drops_it", async () => {
+  await withPage(async (page) => {
+    const classes = await page.evaluate(() => {
+      const t = window.domTest;
+      const wrapper = () => (t.container.firstElementChild as HTMLElement).classList.contains("lf_container");
+      const responsive = { position: { base: "static", "bp.md": "sticky" } };
+      t.update(1, [
+        ["a", "A"],
+        ["b", "B"],
+      ]);
+      t.patch([{ op: "set", id: "root/a", kind: "text", props: { text: "A" }, style: responsive }]);
+      const before = wrapper();
+      const removed = t.patch([{ op: "set", id: "root/a", kind: "text", props: { text: "A" } }]);
+      const after = wrapper();
+      t.patch([{ op: "set", id: "root/b", kind: "text", props: { text: "B2" } }]);
+      return { before, removed, after, sibling: wrapper() };
+    });
+    expect(classes).toEqual({ before: true, removed: { patched: true, drawn: true }, after: false, sibling: false });
+  });
+}, 30000);
+
 test("dom_nodes_without_style_share_one_converted_style", async () => {
   await withPage(async (page) => {
     const shared = await page.evaluate(() => {

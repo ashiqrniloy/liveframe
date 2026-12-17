@@ -3,8 +3,8 @@ import { compileValidator, type UiNode, type UiTree, validateCatalog, validatePa
 import { surfaceAttributes } from "@arnilo/liveframe/css";
 import { createSurfaceCore } from "@arnilo/liveframe/surface";
 import catalogJson from "./fixtures/proof/catalog.json" with { type: "json" };
-import capabilities from "./fixtures/widgets/capabilities.json" with { type: "json" };
 import { countStyleReads } from "./fixtures/style-reads.ts";
+import capabilities from "./fixtures/widgets/capabilities.json" with { type: "json" };
 import { proofWidgets } from "./fixtures/widgets/index.ts";
 
 /**
@@ -141,6 +141,9 @@ describe("surface core work", () => {
     // Plan 057 Task 3: a context freezes no events for a node without them and makes no `styleDeclarations` call
     // (its catalog lookup) for a node without style, but looks its slot classes up once (one `Map` read); a node
     // whose subtree reads no local key builds no `Set`.
+    // Plan 057 Task 4: one record per node replaces the three tables of builds, bindings and subtrees. A node's
+    // record is made by the subtree pass and read once more by the build, a rebuild changes its record in place
+    // instead of writing a new entry, and an arrival notes whether the tree is responsive (one write).
     const none = { freezes: 0, mapGet: 0, setHas: 0, sets: 0, weakMapGet: 0, weakMapSet: 0, weakSetHas: 0 };
     expect(counts).toEqual({
       firstArrival: {
@@ -148,8 +151,8 @@ describe("surface core work", () => {
         mapGet: 930,
         setHas: 1245,
         sets: 154,
-        weakMapGet: 520,
-        weakMapSet: 312,
+        weakMapGet: 212,
+        weakMapSet: 107,
         weakSetHas: 0,
       },
       nextRevision: {
@@ -157,12 +160,12 @@ describe("surface core work", () => {
         mapGet: 923,
         setHas: 1245,
         sets: 154,
-        weakMapGet: 513,
-        weakMapSet: 306,
+        weakMapGet: 211,
+        weakMapSet: 105,
         weakSetHas: 0,
       },
       sameInput: none,
-      setLocal: { ...none, freezes: 2, mapGet: 4, weakMapGet: 155, weakMapSet: 51 },
+      setLocal: { ...none, freezes: 2, mapGet: 4, weakMapGet: 104 },
       confirmedAction: { ...none, freezes: 4, mapGet: 1 },
     });
   });
@@ -199,8 +202,9 @@ describe("surface core work", () => {
     const delta = (name: string) => ((many[name] ?? 0) - (few[name] ?? 0)) / 100;
     expect(delta("freezes")).toBe(0);
     expect(delta("sets")).toBe(0);
-    // Five table reads per node are the core's own; the sixth, the projection's catalog lookup, is gone.
-    expect(delta("weakMapGet")).toBe(5);
+    // Plan 057 Task 4: two table reads per node are the core's own, both of the node's one record: the subtree
+    // pass makes it, the build reads it. (Task 3 left five, over three tables; the projection's lookup was gone.)
+    expect(delta("weakMapGet")).toBe(2);
   });
 
   /** `rows` text rows under the root, each node wrapped so a read of any of its fields records its id in `read`. */
@@ -248,17 +252,31 @@ describe("surface core work", () => {
     // The patch reads the row it replaces, by identity for every other row.
     expect([...read].sort()).toEqual(["root/r2000"]);
     read.clear();
+    // Counted after the patch accepted the tree; the core does not walk an accepted tree again.
+    const styles = countStyleReads(next.value);
+    read.clear();
     let accepted: ReturnType<typeof core.accept> | undefined;
     const counts = work(() => {
       accepted = core.accept(next.value);
     });
+    // Plan 057 Task 4: whether the tree is responsive is found on the touched path. The new root and row are each
+    // read by the subtree pass and by their context, and the root once more by the reuse pass comparing it with the
+    // old root; `surfaceAttributes` then reads the core's answer and walks nothing.
+    expect(styles.reads()).toBe(5);
     // The reuse pass and the context build compare the root's other 4,898 rows by identity: no field of theirs
     // is read, and no table is consulted for them. The row's old version is compared with its new one.
     expect([...read].sort()).toEqual(["root/r2000"]);
     // Plan 052 Task 3: three reads and one write note whether the patched tree declares `keys`.
     // Plan 057 Task 3: the two rebuilt contexts freeze no events, project no style and build no `Set`.
-    expect(counts).toEqual({ freezes: 1, mapGet: 6, setHas: 0, sets: 0, weakMapGet: 16, weakMapSet: 7, weakSetHas: 0 });
+    // Plan 057 Task 4: the two new nodes' records (two writes), the old root's record for its children's note, one
+    // record lookup each in the build, and one write noting the answer: three writes fewer than three tables.
+    expect(counts).toEqual({ freezes: 1, mapGet: 6, setHas: 0, sets: 0, weakMapGet: 11, weakMapSet: 4, weakSetHas: 0 });
     if (!accepted?.ok) throw new Error("accepted");
+    const identity = { id: "certified", version: "1.0.0" };
+    expect(
+      surfaceAttributes({ theme: identity, designSystem: identity, tree: accepted.value.tree as UiTree }).class,
+    ).toBe("lf_surface");
+    expect(styles.reads()).toBe(5);
     const items = accepted.value.root?.items ?? [];
     expect(items).toHaveLength(4899);
     expect(items[2000]?.props).toEqual({ text: "changed" });

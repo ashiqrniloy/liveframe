@@ -187,3 +187,38 @@ A/B against the parent commit (`a5d1cff`), seven rounds in Bun (load 3.4 to 7.0)
 | `surfaceCost.cap.dom.mountMs` | 176.3 | 130.8 | 0.742 [0.241, 0.958] | 0.509 [0.130, 1.379] | reported, unusable |
 
 Both engines gain in memory: V8 retains 201 B (`<Surface>`) and 111 B (`/dom`) less per node at the cap, about what JavaScriptCore's core lost (272 B). The Chromium mount rows ran while the host's load rose from 7 to 38, and the control's own interval spans 0.13 to 2.7, so no mount time is proved either way; Task 10's quiet run measures them. The first single-run reading of `slot("root")` at the cap (0.023–0.036 µs) straddled the target until `slot` answered `root` from the context before the table lookup.
+
+## After Task 4 (2026-12-17)
+
+One `WeakMap` in the core holds one record per tree node, with the compiled bindings, the subtree's reads and the last build, where three tables held them (`src/surface/core.ts`). The subtree pass also finds whether the node or anything beneath it carries a responsive style value, under the rule that skips a previous node's children by identity, and the core notes the answer for each tree it accepts (`noteResponsive`, module-private in `src/css/surface.ts`), so `surfaceAttributes` walks no accepted tree. Load average 7 to 38 from an unrelated campaign.
+
+```bash
+bun bench/ab.ts HEAD bench/surface-core.bench.ts --gate surfaceCore.realistic.buildUsPerNode
+bun bench/ab.ts HEAD bench/patched.bench.ts
+bun --conditions liveframe:source bench/surface-cost.bench.ts --profile
+bun bench/ab.ts HEAD bench/surface-cost.bench.ts --runs 5 --metric surfaceCost.cap.surface.heapBytesPerNode …
+```
+
+A/B against the parent commit (`9f7cfa8`), seven rounds in Bun and five in Chromium:
+
+| Metric | Base median | Head median | Head ÷ base [95%] | Control ÷ base [95%] | Target |
+|---|---:|---:|---:|---:|---|
+| `surfaceCore.realistic.coreHeapBytesPerNode` | 1,137 | 991 | 0.871 | 1.000 | — |
+| `surfaceCore.cap.coreHeapBytesPerNode` | 1,156 | 994 | 0.860 | 1.000 | ≤ 1,000 B (0.70 × Task 1's 1,428): met |
+| `surfaceCore.realistic.buildUsPerNode` (gated) | 0.870 | 0.936 | 0.995 [0.969, 1.075] | 1.082 [1.039, 1.171] | no regression against Task 3: unusable, the control moved |
+| `surfaceCore.cap.buildUsPerNode` | 0.731 | 0.702 | 0.940 [0.851, 0.961] | 1.053 [0.964, 1.070] | no regression: met |
+| `surfaceCore.cap.slotUsPerCall` | 0.0121 | 0.0139 | 1.251 [1.006, 1.557] | 1.174 [0.658, 1.283] | ≤ 0.030 µs: met (the path is unchanged) |
+| `patched.accept4900.cpuMs` (gated) | 0.1859 | 0.1882 | 1.012 [0.989, 1.066] | 1.002 [0.955, 1.056] | within its 1 ms gate; interval spans 1 |
+| `surfaceCost.cap.surface.heapBytesPerNode` | 2,363 | 2,355 | 0.997 [0.996, 0.997] | 1.000 [1.000, 1.001] | reported |
+| `surfaceCost.realistic.surface.heapBytesPerNode` | 2,637 | 2,626 | 0.996 [0.994, 0.999] | 1.001 [0.998, 1.003] | reported |
+| `surfaceCost.cap.dom.heapBytesPerNode` | 1,176 | 1,178 | 1.002 [1.001, 1.002] | 1.000 [1.000, 1.001] | within rule 5's 2% |
+| `surfaceCost.cap.surface.updateMs` | 2.800 | 3.000 | 0.909 [0.569, 1.500] | 1.115 [0.585, 1.893] | reported, unusable |
+| `surfaceCost.cap.surface.mountMs` | 159.0 | 213.7 | 0.988 [0.565, 1.769] | 0.858 [0.710, 1.819] | reported, unusable |
+
+| Row | Task 2 | After | Note |
+|---|---:|---:|---|
+| Share of a one-row update at the cap (Chromium profile) | `isResponsive` 6.0% | absent from the listed functions | the forced layout (`settle`) took 50.6% under load 11 |
+| `style` reads accepting a one-row patch at 4,900 nodes, then `surfaceAttributes` on it | 5, then 4,900 | 5, then 0 | `accepting_a_patched_tree_visits_only_the_touched_path` |
+| Core table reads per plain node on arrival | 5 | 2 | `building_a_context_allocates_no_event_or_style_object_for_a_plain_node` |
+
+JavaScriptCore retains 162 B less per node at the cap. V8 retains 8 B less for `<Surface>` and 2 B more for `/dom`: its weak tables cost little per entry, so in Chromium the saving is the walk, not the memory. The record keeps the build and the subtree facts as two nested objects; flattening them into the record is the next lever if a field added later (plans 051–053's handoff) pushes the cap row past 1,000 B.

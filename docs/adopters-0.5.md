@@ -67,6 +67,7 @@ What a surface costs the browser (plan 057). Bun figures are from `bench/surface
 | Change | Cost before | Cost after | What you may notice |
 |---|---|---|---|
 | A node without events or style builds no per-node object for them, and a slot's class string is built once per kind, variant, axis values and slot. | First context build 1.4–1.6 µs per node; core heap 1,409–1,428 B per node; `slot("root")` 0.13–0.30 µs | 0.58–0.64× the build; 1,137–1,156 B per node (0.81×); `slot("root")` 0.012–0.016 µs | `style` and `events` of a node without them are one shared frozen object: assign into them and strict mode throws ([migration](migration-0.5.md#other-changes-to-check)). |
+| The core keeps one record per tree node, and finds whether a tree is responsive while it reads the tree's local keys, so `surfaceAttributes` walks no tree the core accepted. | Core heap 1,137–1,156 B per node; each accepted revision walked whole for `lf_container` | 991–994 B per node in Bun (0.86×; Chromium unchanged); a one-row patch reads `style` on the touched path only | Nothing: the scope class is the same. A tree you pass to `surfaceAttributes` yourself, not through a surface, is still walked once. |
 
 ## Not delivered
 

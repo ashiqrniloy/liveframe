@@ -8,20 +8,32 @@ import { isVocabularyName } from "../formats/vocabulary.ts";
 /** Whether each tree object seen holds a responsive style value: a tree is walked once, a copy is walked again. */
 const responsiveTrees = new WeakMap<UiTree, boolean>();
 
+/** Whether a node's own style carries a responsive value (a breakpoint record). Internal: the surface core's walk. */
+export function hasResponsiveStyle(node: UiNode): boolean {
+  const style = node.style;
+  if (style) for (const name in style) if (isRecord(style[name])) return true;
+  return false;
+}
+
+/**
+ * Records the answer for a tree the surface core accepted, which it found from its per-node records, so the tree
+ * is not walked here. Internal: imported by path, never exported from `/css`.
+ */
+export function noteResponsive(tree: UiTree, responsive: boolean): void {
+  responsiveTrees.set(tree, responsive);
+}
+
 function isResponsive(tree: UiTree): boolean {
   const known = responsiveTrees.get(tree);
   if (known !== undefined) return known;
   const pending: UiNode[] = [tree.root];
   let responsive = false;
-  walk: while (pending.length) {
+  while (pending.length) {
     const node = pending.pop() as UiNode;
-    const style = node.style;
-    if (style)
-      for (const name in style)
-        if (isRecord(style[name])) {
-          responsive = true;
-          break walk;
-        }
+    if (hasResponsiveStyle(node)) {
+      responsive = true;
+      break;
+    }
     if (node.children) for (const child of node.children) pending.push(child);
   }
   responsiveTrees.set(tree, responsive);

@@ -3,6 +3,7 @@
 // the surface's local state, and evaluates `when` and `bind` (spec §8). An adapter maps its contexts to
 // elements; it adds focus, error boundaries and portals, which are the framework's.
 import { slotClass, styleDeclarations } from "../css/index.ts";
+import { hasResponsiveStyle, noteResponsive } from "../css/surface.ts";
 import { type LiveframeError, LiveframeFailure, type Result } from "../errors.ts";
 import { joinVariant, nodeAxisValues } from "../formats/axes.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
@@ -519,15 +520,13 @@ function settled(result: unknown, failed?: () => void, after?: () => void): Prom
 
 /** What a node's last build read, so a rebuild skips it until one of those local values changes. */
 type Entry = {
-  readonly reads: readonly string[];
+  /** The values of the subtree's `reads` that build saw, in order. */
   readonly seen: readonly unknown[];
   readonly context: NodeContext | undefined;
   /** The bound props of that build; undefined when the node binds nothing. */
   readonly props: Readonly<Record<string, Json>> | undefined;
   /** The `shown` count that build read; undefined when the node does not read `shown`. */
   readonly shown: number | undefined;
-  /** The node's children that read `shown`. */
-  readonly readers: ReadonlySet<UiNode>;
   /** The local state this entry was last built or found current under. */
   local: LocalState;
   /** The view epoch it was built under: a view value changed outside the tree since then (spec §11). */
@@ -542,8 +541,23 @@ type Subtree = {
   readonly readsShown: boolean;
   /** The node's children that read `shown`. */
   readonly readers: ReadonlySet<UiNode>;
-  /** Whether any child or anything beneath it reads local state or `shown`. */
-  readonly childrenRead: boolean;
+  /** Whether the node or anything beneath it carries a responsive style value (spec §6.4). */
+  readonly responsive: boolean;
+  /**
+   * Whether any child or anything beneath it reads local state or `shown`, or carries a responsive style value:
+   * the children of a node this one replaces are skipped by identity only when none does.
+   */
+  readonly childrenNoted: boolean;
+};
+
+/** Everything the core keeps for one tree node, found with one lookup. */
+type NodeRecord = {
+  /** The compiled bindings: null when the node binds nothing, undefined until first asked. */
+  bindings: Bindings | null | undefined;
+  /** What the node and its subtree read, undefined until first asked. */
+  subtree: Subtree | undefined;
+  /** The last build, undefined until the node is built and again once that build is dropped. */
+  entry: Entry | undefined;
 };
 
 /** A host emit held while another is in flight: sent from a later tree only if it offers the same intent. */
@@ -1335,9 +1349,8 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
   const failed = new WeakSet<UiNode>();
   /** Whether any node has failed: until one does, the reuse pass skips a subtree by identity alone. */
   let failures = false;
-  const entries = new WeakMap<UiNode, Entry>();
-  const compiled = new WeakMap<UiNode, Bindings | null>();
-  const subtrees = new WeakMap<UiNode, Subtree>();
+  /** One record per accepted tree node, keyed by its identity: a copy of a node has none. */
+  const records = new WeakMap<UiNode, NodeRecord>();
   const listeners = new Set<() => void>();
   /** Accepted trees, by whether any node declares `keys`: a tree with none never walks its contexts for the list. */
   const keyed = new WeakMap<UiTree, boolean>();
@@ -1396,54 +1409,63 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
   };
   readViewState();
 
-  function bindingsOf(node: UiNode): Bindings | undefined {
-    let found = compiled.get(node);
-    if (found === undefined) {
-      const { local, keys } = facts(core);
-      found = compileBindings(node, spec(core, node.kind).definition, local, keys) ?? null;
-      compiled.set(node, found);
+  function recordOf(node: UiNode): NodeRecord {
+    let record = records.get(node);
+    if (!record) {
+      record = { bindings: undefined, subtree: undefined, entry: undefined };
+      records.set(node, record);
     }
-    return found ?? undefined;
+    return record;
+  }
+
+  function bindingsOf(node: UiNode, record: NodeRecord): Bindings | undefined {
+    if (record.bindings === undefined) {
+      const { local, keys } = facts(core);
+      record.bindings = compileBindings(node, spec(core, node.kind).definition, local, keys) ?? null;
+    }
+    return record.bindings ?? undefined;
   }
   /**
-   * The local keys read by a node or anything beneath it, and its children that read `shown`. When no child of
-   * `previous`, the node this one replaces, read anything, its children still in place read nothing either, so only
-   * the others are looked at. A child is matched with `previous`'s child of its id at its position, as in the build.
+   * The local keys read by a node or anything beneath it, its children that read `shown`, and whether it or
+   * anything beneath it is responsive. When no child of `previous`, the node this one replaces, read anything or was
+   * responsive, its children still in place neither read nor are, so only the others are looked at. A child is
+   * matched with `previous`'s child of its id at its position, as in the build.
    */
-  function subtreeOf(node: UiNode, previous?: UiNode): Subtree {
-    const known = subtrees.get(node);
-    if (known) return known;
-    const bindings = bindingsOf(node);
+  function subtreeOf(node: UiNode, record: NodeRecord, previous?: UiNode): Subtree {
+    if (record.subtree) return record.subtree;
+    const bindings = bindingsOf(node, record);
     let keys = withKeys(undefined, bindings?.reads ?? NONE);
     const readers: UiNode[] = [];
     const children = node.children ?? [];
     const old = previous?.children;
     const quiet = quietChildren(node, previous);
-    let childrenRead = false;
+    let responsive = hasResponsiveStyle(node);
+    let childrenNoted = false;
     for (let i = 0; i < children.length; i++) {
       const child = children[i] as UiNode;
       if (quiet?.[i] === child) continue;
       const prior = old?.[i];
-      const below = subtreeOf(child, prior?.id === child.id ? prior : undefined);
-      if (below.reads.length || below.readsShown) childrenRead = true;
+      const below = subtreeOf(child, recordOf(child), prior?.id === child.id ? prior : undefined);
+      responsive ||= below.responsive;
+      childrenNoted ||= below.responsive || below.readsShown || below.reads.length > 0;
       keys = withKeys(keys, below.reads);
       if (below.readsShown) readers.push(child);
     }
-    const subtree = {
+    record.subtree = {
       reads: keys?.size ? Object.freeze([...keys]) : NONE,
       readsShown: bindings?.readsShown === true,
       readers: readers.length ? new Set(readers) : NO_READERS,
-      childrenRead,
+      responsive,
+      childrenNoted,
     };
-    subtrees.set(node, subtree);
-    return subtree;
+    return record.subtree;
   }
 
-  /** The children of `previous`, the node `node` replaces, when none of them read anything. */
+  /** The children of `previous`, the node `node` replaces, when none of them read anything or is responsive. */
   function quietChildren(node: UiNode, previous: UiNode | undefined): readonly UiNode[] | undefined {
     if (!previous || !node.children?.length) return undefined;
-    const last = subtrees.get(previous);
-    return last && !last.childrenRead ? previous.children : undefined;
+    const last = records.get(previous)?.subtree;
+    return last && !last.childrenNoted ? previous.children : undefined;
   }
 
   type ResolvedWrite = { readonly key: string; readonly value: Json; readonly until?: "revision" };
@@ -1529,7 +1551,10 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     const visit = (node: UiNode): boolean => {
       let found = ids.has(node.id);
       for (const child of node.children ?? []) if (visit(child)) found = true;
-      if (found) entries.delete(node);
+      if (found) {
+        const record = records.get(node);
+        if (record) record.entry = undefined;
+      }
       return found;
     };
     return visit(tree.root);
@@ -1702,7 +1727,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     previous: UiNode | undefined,
   ): readonly NodeContext[] | undefined {
     if (!previous || previous === node || !node.children?.length) return undefined;
-    const last = entries.get(previous);
+    const last = records.get(previous)?.entry;
     const context = last?.local === local && last.epoch === core.viewEpoch ? last.context : undefined;
     if (!context || context.fault) return undefined;
     return context.items.length === (previous.children?.length ?? 0) ? context.items : undefined;
@@ -1773,19 +1798,20 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
    * accepted tree, if any (see `branch`).
    */
   function build(node: UiNode, local: LocalState, shown = 0, previous?: UiNode): NodeContext | undefined {
-    const before = entries.get(node);
+    const record = recordOf(node);
+    const before = record.entry;
+    const { reads, readers } = subtreeOf(node, record, previous);
     if (
       before &&
       before.epoch === core.viewEpoch &&
       (before.shown === undefined || before.shown === shown) &&
-      (before.local === local || before.seen.every((value, i) => value === local[before.reads[i] as string]))
+      (before.local === local || before.seen.every((value, i) => value === local[reads[i] as string]))
     ) {
       // Everything beneath reads only what was compared, so the recorded child contexts are current too.
       before.local = local;
       return before.context;
     }
-    const { reads, readers } = before ?? subtreeOf(node, previous);
-    const bindings = bindingsOf(node);
+    const bindings = bindingsOf(node, record);
     const evaluated = bindings ? evaluateBindings(node, bindings, local, validator, shown) : undefined;
     let result: NodeContext | undefined;
     let props: Readonly<Record<string, Json>> | undefined;
@@ -1798,7 +1824,7 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     }
     const read = bindings?.readsShown ? shown : undefined;
     const seen = reads.length ? reads.map((key) => local[key]) : NONE;
-    entries.set(node, { reads, seen, context: result, props, shown: read, readers, local, epoch: core.viewEpoch });
+    record.entry = { seen, context: result, props, shown: read, local, epoch: core.viewEpoch };
     return result;
   }
 
@@ -1957,13 +1983,10 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     }
     const shared = shareNodes(tree, next, failures ? failed : undefined);
     noteKeys(shared, next);
-    const snapshot = snapshotOf({
-      valid: true,
-      errors: NO_ERRORS,
-      tree: shared,
-      root: build(shared.root, values, 0, tree?.root),
-      local: values,
-    });
+    const root = build(shared.root, values, 0, tree?.root);
+    // The build found the root's subtree, so `surfaceAttributes` reads the answer instead of walking the tree.
+    noteResponsive(shared, (recordOf(shared.root).subtree as Subtree).responsive);
+    const snapshot = snapshotOf({ valid: true, errors: NO_ERRORS, tree: shared, root, local: values });
     return { input, base, snapshot, result: { ok: true, value: snapshot }, accepted: true };
   }
 

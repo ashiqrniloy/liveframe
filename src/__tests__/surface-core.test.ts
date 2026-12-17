@@ -7,17 +7,19 @@ import {
   type UiNode,
   type UiTree,
   validateCatalog,
+  validatePatched,
 } from "@arnilo/liveframe";
+import { slotClass, styleDeclarations, surfaceAttributes } from "@arnilo/liveframe/css";
 import {
   createSurfaceCore,
   type NodeContext,
   type SurfaceCoreOptions,
   type SurfaceEvent,
 } from "@arnilo/liveframe/surface";
-import { slotClass, styleDeclarations } from "@arnilo/liveframe/css";
 import axesCatalogJson from "../../conformance/corpus/common/axes-proof-catalog.json" with { type: "json" };
 import { axisCombinations } from "../formats/axes.ts";
 import catalogJson from "./fixtures/proof/catalog.json" with { type: "json" };
+import { countStyleReads } from "./fixtures/style-reads.ts";
 import capabilities from "./fixtures/widgets/capabilities.json" with { type: "json" };
 import { proofWidgets } from "./fixtures/widgets/index.ts";
 
@@ -1577,6 +1579,47 @@ describe("context build", () => {
     node.style.padding = "red";
     const { core } = open();
     expect(() => core.accept(accepted.value)).toThrow("/style/padding");
+  });
+});
+
+describe("responsive answer", () => {
+  test("a_responsive_value_under_a_hidden_node_still_counts", () => {
+    // `surfaceAttributes` walks the whole tree, so the core's answer covers nodes a `when` hides, not drawn contexts.
+    const identity = { id: "certified", version: "1.0.0" };
+    const hidden = row("group/hidden", {
+      when: { $path: "local.expanded" },
+      style: { position: { base: "static", "bp.md": "sticky" } },
+    });
+    const group: UiNode = { id: "root/group", kind: "stack", props: {}, children: [hidden] };
+    const first = validator.validateTree(tree([row("a"), group]));
+    if (!first.ok) throw new Error(JSON.stringify(first.errors));
+    const { core } = open();
+    expect(core.accept(first.value).ok).toBe(true);
+    // A patch to a sibling: the hidden node's group is skipped by identity and still counts.
+    const next = validatePatched(
+      first.value,
+      {
+        format: "liveframe/tree-patch/1",
+        catalogId: catalog.catalogId,
+        surfaceId: "s",
+        base: 1,
+        revision: 2,
+        ops: [{ op: "set", id: "root/a", kind: "text", props: { text: "A" } }],
+      },
+      validator,
+    );
+    if (!next.ok) throw new Error(JSON.stringify(next.errors));
+    const accepted = core.accept(next.value);
+    if (!accepted.ok) throw new Error("accepted");
+    const drawn = accepted.value.tree as UiTree;
+    expect(accepted.value.root?.items.map((item) => item.id)).toEqual(["root/a", "root/group"]);
+    expect(accepted.value.root?.items[1]?.items).toEqual([]);
+    // Counted after acceptance: the answer is the core's, so `surfaceAttributes` reads no node.
+    const reads = countStyleReads(drawn);
+    expect(surfaceAttributes({ theme: identity, designSystem: identity, tree: drawn }).class).toBe(
+      "lf_surface lf_container",
+    );
+    expect(reads.reads()).toBe(0);
   });
 });
 

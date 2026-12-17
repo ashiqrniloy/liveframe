@@ -3,7 +3,7 @@ import type { Browser, Page } from "playwright";
 import { renderToReadableStream, renderToString } from "react-dom/server";
 import { primitiveCss } from "../../proof/renderer/primitives/base.ts";
 import { baseCss, designSystemCss, themeCss } from "../css/index.ts";
-import type { Catalog, DesignSystem, Result, Theme } from "../index.ts";
+import type { Catalog, DesignSystem, Result, Theme, TreePatch, UiNode } from "../index.ts";
 import { browserName, launchBrowser, measureSwitching } from "./fixtures/browser.ts";
 import { lateText, StreamDocument } from "./fixtures/react-streaming.tsx";
 import { hydrationTree, renderer, surfaceProps, tree as surfaceTree } from "./fixtures/react-surface.tsx";
@@ -380,6 +380,63 @@ test("a_surface_rerendered_with_the_same_tree_reads_no_node", async () => {
       window.surfaceTest.redraw();
     });
     expect(await page.evaluate(() => window.surfaceTest.styleReads())).toBe(0);
+  } finally {
+    await page.close();
+  }
+});
+
+/** A one-op patch on the page's surface (`tree()`: surface `test`) from `revision - 1` to `revision`. */
+function setOp(revision: number, op: Omit<UiNode, "children">): TreePatch {
+  return {
+    format: "liveframe/tree-patch/1",
+    catalogId: catalog.catalogId,
+    surfaceId: "test",
+    base: revision - 1,
+    revision,
+    ops: [{ op: "set", ...op }],
+  };
+}
+const responsiveFirst = (revision: number, responsive: boolean) =>
+  setOp(revision, {
+    id: "root/first",
+    kind: "text",
+    props: { text: `Revision ${revision}` },
+    ...(responsive ? { style: { position: { base: "static", "bp.md": "sticky" } } } : {}),
+  });
+const patchPage = (page: Page, value: TreePatch) =>
+  page.evaluate((patch: unknown) => window.surfaceTest.patch(patch as TreePatch), value as unknown);
+const secondLabel = (revision: number) =>
+  setOp(revision, { id: "root/second", kind: "button", variant: "primary", props: { label: `Counter ${revision}` } });
+
+test("a_patch_that_adds_the_first_responsive_value_adds_the_container_class", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(server.url.href);
+    await page.waitForSelector("button");
+    const containers = () => page.locator("#app > .lf_container").count();
+    expect(await containers()).toBe(0);
+    await patchPage(page, responsiveFirst(2, true));
+    expect(await containers()).toBe(1);
+    // A patch to a sibling keeps the answer: the responsive row is still in the tree.
+    await patchPage(page, secondLabel(3));
+    expect(await containers()).toBe(1);
+  } finally {
+    await page.close();
+  }
+});
+
+test("a_patch_that_removes_the_last_one_drops_it", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(server.url.href);
+    await page.waitForSelector("button");
+    const containers = () => page.locator("#app > .lf_container").count();
+    await patchPage(page, responsiveFirst(2, true));
+    expect(await containers()).toBe(1);
+    await patchPage(page, responsiveFirst(3, false));
+    expect(await containers()).toBe(0);
+    await patchPage(page, secondLabel(4));
+    expect(await containers()).toBe(0);
   } finally {
     await page.close();
   }
