@@ -557,7 +557,15 @@ export const fixtures = {
         });
         await page.waitForTimeout(50);
       }
-      for (const title of ["Row 150", "Row 151"]) await row(title).locator(".lf_dataTable_default_check").click();
+      // The last scroll step can still move the drawn window while a box is pressed, and that press lands between
+      // rows: press again until the row reads as cleared.
+      for (const title of ["Row 150", "Row 151"]) {
+        const cleared = row(title).and(page.locator('[aria-selected="false"]'));
+        for (let i = 0; i < 5 && !(await cleared.count()); i++) {
+          await row(title).locator(".lf_dataTable_default_check").click();
+          await cleared.waitFor({ timeout: 1000 }).catch(() => {});
+        }
+      }
       await click("Archive")(page);
     },
     intents: [

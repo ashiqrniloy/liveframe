@@ -51,6 +51,7 @@ import {
   resolveDensity,
 } from "../surface/registry.ts";
 import { slotKindOf } from "../validate/slots.ts";
+import { jsx } from "react/jsx-runtime";
 import { binding, type Fill, type Implementation, type Item } from "./implement.ts";
 
 type HostProps = { readonly className?: string; readonly style?: CSSProperties };
@@ -172,11 +173,6 @@ class Boundary extends Component<{
   render() {
     return this.state.failed ? <NodeFallback /> : this.props.children;
   }
-}
-
-function Node({ item, implementation }: { item: Item; implementation: Implementation }) {
-  const { Component } = implementation[binding];
-  return <Component {...item} />;
 }
 
 function PortalNode({ item, implementation }: { item: Item; implementation: Implementation }) {
@@ -319,8 +315,17 @@ function item(state: Elements, context: NodeContext): Item {
     items,
     render: () => element,
   };
-  const Draw = context.kind === slotKind ? SlotNode : implementation[binding].portal ? PortalNode : Node;
-  const drawn = <Draw item={result} implementation={implementation} />;
+  // An implementation that reads no context is drawn directly under its boundary, and its props are the item itself:
+  // `jsx` keeps the config it is given when it holds no `key`, where a spread would copy every prop per node.
+  const { Component, portal } = implementation[binding];
+  const drawn =
+    context.kind === slotKind ? (
+      <SlotNode item={result} implementation={implementation} />
+    ) : portal ? (
+      <PortalNode item={result} implementation={implementation} />
+    ) : (
+      jsx(Component, result)
+    );
   // A node whose bindings failed draws the node fallback, as an implementation that throws does.
   const body = context.fault ? <NodeFallback /> : diagnosed ? <Diagnosed id={context.id}>{drawn}</Diagnosed> : drawn;
   const element = (

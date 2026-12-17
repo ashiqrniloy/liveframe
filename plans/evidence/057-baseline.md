@@ -222,3 +222,35 @@ A/B against the parent commit (`9f7cfa8`), seven rounds in Bun and five in Chrom
 | Core table reads per plain node on arrival | 5 | 2 | `building_a_context_allocates_no_event_or_style_object_for_a_plain_node` |
 
 JavaScriptCore retains 162 B less per node at the cap. V8 retains 8 B less for `<Surface>` and 2 B more for `/dom`: its weak tables cost little per entry, so in Chromium the saving is the walk, not the memory. The record keeps the build and the subtree facts as two nested objects; flattening them into the record is the next lever if a field added later (plans 051–053's handoff) pushes the cap row past 1,000 B.
+
+## After Task 5 (2026-12-17)
+
+`/react`'s `item` draws an implementation that declares no portal, and is not the catalog's slot kind, directly under its node's `Boundary`: the pass-through `Node` component is gone. The element's props are the item itself, through `jsx(Component, item)`, because `jsx` keeps a config that holds no `key` (`react-jsx-runtime.production.js:18`, and the same branch in the development build). Load average 3.4 to 16 from an unrelated campaign.
+
+```bash
+TMPDIR=~/.cache/lf-tmp bun bench/ab.ts HEAD bench/surface-cost.bench.ts --runs 3 --metric surfaceCost.cap.surface.heapBytesPerNode …
+bun --conditions liveframe:source bench/surface-cost.bench.ts
+bun --conditions liveframe:source bench/page.bench.ts
+bun --conditions liveframe:source bench/streaming.bench.ts
+```
+
+(`TMPDIR` because `/tmp`, a 31 GB tmpfs, was full with other projects' files, and `bench/ab.ts` installs its base worktree there.)
+
+The two forms of the element's props, measured separately. The spread form ran as an A/B against the parent commit (`52d2f80`), three rounds. The no-copy form ran once: the heap rows repeat to within a few bytes.
+
+| Metric | Base (`52d2f80`) | Spread `{...item}` | Item as props (taken) |
+|---|---:|---:|---:|
+| `surfaceCost.cap.surface.heapBytesPerNode` | 2,355 | 2,231 (0.947 [0.947, 0.948]) | 2,142 (0.910) |
+| `surfaceCost.realistic.surface.heapBytesPerNode` | 2,628 | 2,505 (0.953 [0.952, 0.953]) | 2,416 (0.919) |
+| `surfaceCost.cap.dom.heapBytesPerNode` (control: `/dom` is unchanged) | 1,178 | 1,178 (1.000) | 1,179 |
+| `surfaceCost.cap.surface.mountMs` | 97.80 | 88.40 (0.910 [0.828, 1.015]) | load 15, not compared |
+| `surfaceCost.realistic.surface.mountMs` | 11.90 | 15.00 (1.339 [0.849, 3.175]) | load 15, not compared |
+| `surfaceCost.cap.surface.updateMs` | 1.900 | 1.900 (1.059 [0.905, 1.158]) | — |
+
+Of the 438 B the audit charged to the two wrappers, the removed fiber with its own props object was 124 B per node and the copy of the item's props 89 B: 213 B together, 0.91× of the parent's row at both sizes. The rest is the per-node `Boundary`, which spec §11 keeps. The mount rows ran three rounds and their intervals span 1, so they are reported and prove nothing either way; the cap's point estimate is 0.91×.
+
+| Row | Before | After | Note |
+|---|---:|---:|---|
+| Hydration renders (`bench/page.bench.ts`), agentHome / cap | 682 / 4,997 | 682 / 4,997 | nodes + portal-declaring nodes, exact |
+| Implementation renders, `bench/streaming.bench.ts` mount / hydrate | 681 / 682 | 681 / 682 | exact |
+| Components per plain node | `Boundary`, `Node`, implementation | `Boundary`, implementation | `an_implementation_mounts_directly_under_its_boundary` |

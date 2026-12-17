@@ -253,6 +253,64 @@ test("items_expose_child_node_contexts", () => {
   expect(item?.emit).toBe(child?.emit);
 });
 
+test("an_implementation_mounts_directly_under_its_boundary", () => {
+  let item: Item | undefined;
+  const { Surface } = renderer((kind, props) => {
+    if (kind === "menu") item = props.items[0];
+  });
+  const child = { id: "root/item", kind: "menuItem", props: { label: "Delete" } };
+  renderToString(
+    <Surface
+      {...surfaceProps}
+      tree={withRoot({ id: "root", kind: "menu", props: { label: "Menu" }, children: [child] })}
+    />,
+  );
+  // The node's element is its boundary; the boundary's only child is the implementation itself.
+  const boundary = item?.render() as { props: { children: { type: { name: string }; props: unknown } } };
+  expect(boundary.props.children.type.name).toBe("Primitive");
+  expect(boundary.props.children.props).toMatchObject({ id: child.id, kind: child.kind, props: child.props });
+  // Its props are the item, not a copy of it.
+  expect(boundary.props.children.props).toBe(item);
+});
+
+test("an_implementation_receives_the_same_props_as_before", () => {
+  const seen = new Map<string, string[]>();
+  const { Surface } = renderer((kind, props) => {
+    seen.set(kind, Object.keys(props).sort());
+  });
+  const dialog = { id: "root/dialog", kind: "dialog", props: { label: "Dialog" } };
+  renderToString(
+    <Surface
+      {...surfaceProps}
+      tree={withRoot({ ...tree().root, children: [...(tree().root.children ?? []), dialog] })}
+    />,
+  );
+  const common = [
+    "announce",
+    "children",
+    "domId",
+    "drag",
+    "drop",
+    "emit",
+    "events",
+    "id",
+    "items",
+    "keys",
+    "kind",
+    "props",
+    "render",
+    "resource",
+    "slot",
+    "style",
+    "upload",
+    "variant",
+    "view",
+  ];
+  for (const kind of ["stack", "text", "button"]) expect(seen.get(kind)).toEqual(common);
+  // Only the kind declared with `{ portal: true }` receives `portal`; on the server it is undefined.
+  expect(seen.get("dialog")).toEqual([...common, "portal"].sort());
+});
+
 test("surface_limits_prop_reaches_the_core", () => {
   const { Surface } = renderer();
   const large = rows(Array.from({ length: 5999 }, (_, index) => index));
