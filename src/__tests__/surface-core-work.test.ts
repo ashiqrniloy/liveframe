@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { compileValidator, type UiNode, type UiTree, validateCatalog, validatePatched } from "@arnilo/liveframe";
+import { surfaceAttributes } from "@arnilo/liveframe/css";
 import { createSurfaceCore } from "@arnilo/liveframe/surface";
 import catalogJson from "./fixtures/proof/catalog.json" with { type: "json" };
 import capabilities from "./fixtures/widgets/capabilities.json" with { type: "json" };
+import { countStyleReads } from "./fixtures/style-reads.ts";
 import { proofWidgets } from "./fixtures/widgets/index.ts";
 
 /**
@@ -340,5 +342,20 @@ describe("surface core work", () => {
       return counts;
     };
     expect(appendWork(2_000)).toEqual(appendWork(100));
+  });
+
+  test("surface_attributes_walks_a_tree_once", () => {
+    const identity = { id: "certified", version: "1.0.0" };
+    const input = tree(1);
+    const watched = countStyleReads(input);
+    const first = surfaceAttributes({ theme: identity, designSystem: identity, tree: input });
+    const walked = watched.reads();
+    // Every node is read once: the root, the field, the button and 100 rows.
+    expect(walked).toBe(103);
+    expect(surfaceAttributes({ theme: identity, designSystem: identity, tree: input, density: "compact" })).toEqual({
+      ...first,
+      "data-lf-density": "compact",
+    });
+    expect(watched.reads()).toBe(walked);
   });
 });

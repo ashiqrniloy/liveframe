@@ -17,6 +17,7 @@ import { createRenderer, implement } from "../../react/index.ts";
 import { installConfirmation } from "./confirmation.tsx";
 import * as form from "./object-events.ts";
 import { ObjectForm } from "./object-form.tsx";
+import { countStyleReads } from "./style-reads.ts";
 import manifest from "./proof/agent-home.manifest.json" with { type: "json" };
 import agentHome from "./proof/agent-home.tree.json" with { type: "json" };
 import capabilities from "./proof/capabilities.json" with { type: "json" };
@@ -150,6 +151,7 @@ function EarlyPress() {
 const hydrationErrors: string[] = [];
 const serverNodes = [...container.querySelectorAll("*")];
 let checks = 0;
+let watched: ReturnType<typeof countStyleReads> | undefined;
 function countingValidator() {
   const compiled = compileValidator({ catalog, capabilities, manifest });
   return Object.assign(compiled, {
@@ -239,6 +241,13 @@ declare global {
       update(value: unknown): void;
       updateWithLimits(value: unknown, limits: import("../../index.ts").ValidateTreeOptions["limits"]): void;
       redraw(): void;
+      /**
+       * Draws `tree(revision)` as a new surface, so the core shares no earlier node, then counts every read of a
+       * node's `style` on the tree it drew.
+       */
+      watchStyle(revision: number): void;
+      /** Reads of `style` on the watched tree's nodes since it was drawn. */
+      styleReads(): number;
       replaceValidator(): void;
       checks(): number;
       hydration(): { errors: string[]; firstPortals: Record<string, boolean>; retained: boolean };
@@ -439,6 +448,14 @@ window.surfaceTest = {
     draw();
   },
   redraw: draw,
+  watchStyle(revision) {
+    const value = tree(revision, "watched");
+    input = value;
+    draw();
+    // Counted only once accepted: the validator refuses a node whose `style` is an accessor.
+    watched = countStyleReads(value);
+  },
+  styleReads: () => watched?.reads() ?? 0,
   replaceValidator() {
     currentValidator = countingValidator();
     draw();

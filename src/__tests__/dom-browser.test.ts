@@ -268,6 +268,24 @@ test("dom_invalid_arrival_draws_only_the_fallback", async () => {
   });
 }, 30000);
 
+test("a_dom_surface_set_without_a_new_tree_reads_no_node", async () => {
+  await withPage(async (page) => {
+    const reads = await page.evaluate(() => {
+      const t = window.domTest;
+      t.watchStyle(1, [
+        ["a", "A"],
+        ["b", "B"],
+      ]);
+      const valid = t.surface.snapshot().valid;
+      t.surface.set({ transparency: "reduced" });
+      t.surface.set({ transparency: "auto" });
+      t.surface.set({ wrapperClass: "host" });
+      return { valid, reads: t.styleReads() };
+    });
+    expect(reads).toEqual({ valid: true, reads: 0 });
+  });
+}, 30000);
+
 test("dom_wrapper_and_portal_carry_scope_and_switch_together", async () => {
   await withPage(async (page) => {
     const outcome = await page.evaluate(async () => {

@@ -127,7 +127,7 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
     - **Citations** in Tasks 2 to 9 re-checked and amended: `src/surface/core.ts` grew to about 1,990 lines under plans 051–053, `Item` carries sixteen props, plan 053's `SlotNode` stays beside `PortalNode` in Task 5, and plan 052's ownership filter in `focusSnapshot` keeps document order for Task 8. Plan 050 Task 9 already removed the per-patch copies the handoff cites.
     - **`docs/adopters-0.5.md`'s "Client cost" section** is created by the first task that has an adopter-facing row, not here: Task 1 changes no runtime path.
 
-- [ ] Task 2: Answer whether a tree is responsive once per tree, not once per render
+- [x] Task 2: Answer whether a tree is responsive once per tree, not once per render
   - Acceptance Criteria:
     - Functional:
       - Today `surfaceAttributes` walks every node of the tree, allocating `Object.values(node.style ?? {})` per node, to learn whether any style value is responsive (`src/css/surface.ts:37-46`). `<Surface>` calls it on every render (`src/react/renderer.tsx:558`) and `/dom` on every draw and every `set` (`src/dom/renderer.ts:295`). A tree with no responsive value, the common case, is walked whole each time: on a patch, on a local write, and whenever the host's own component re-renders with the tree unchanged.
@@ -162,6 +162,12 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
     - `an_equal_copy_of_a_tree_gets_its_own_answer`: a responsive tree and a non-responsive copy with the same ids give different classes. Fails if the memo keys on anything but identity.
     - `a_surface_rerendered_with_the_same_tree_reads_no_node`: `<Surface>` rendered twice with one tree object. Fails if the adapter walks again.
     - Existing responsive cases (`lf_container` present for a responsive value, absent otherwise, never on the portal) pass unchanged.
+  - Notes (executed 2026-12-17):
+    - **Change.** `src/css/surface.ts` keeps a module-private `WeakMap<UiTree, boolean>`; `isResponsive` walks a tree it has not seen with a `for…in` over `node.style` and no per-node allocation. Signature, result and the `density` rejection are unchanged; no export, no register entry, no spec or docs change.
+    - **Amended in execution: where the adapter tests live.** `react-surface.test.tsx` and `dom.test.ts` run without a DOM and cannot re-render a surface, so the two adapter cases are browser tests: `a_surface_rerendered_with_the_same_tree_reads_no_node` in `react-browser.test.tsx` and `a_dom_surface_set_without_a_new_tree_reads_no_node` in `dom-browser.test.ts`. Both count `style` reads through `src/__tests__/fixtures/style-reads.ts`, installed after the tree is accepted: the validator refuses a node whose `style` is an accessor, so a counted tree cannot be the arrival. `surface_attributes_walks_a_tree_once` is in `surface-core-work.test.ts` and `an_equal_copy_of_a_tree_gets_its_own_answer` in `react-surface.test.tsx`. Each of the four fails with the memo removed.
+    - **Measured** ([baseline § After Task 2](evidence/057-baseline.md#after-task-2-2026-12-17)). The walk's share of a one-row update at the cap fell from 9.2% to 6.0%: a patch makes a new tree object, so it still runs once per accepted revision, as this task expected, and Task 4 removes it. The A/B against `591958d` shows no regression (cap `<Surface>` update 0.909× [0.600, 0.955]; heap 1.000×). No Bun stage calls `surfaceAttributes`.
+    - **Check.** `bun run check` passed build, generation, typecheck, lint and format; its test run failed 25 cases in `conformance-renderer-browser.test.tsx` and `conformance-dom-browser.test.ts` with "Target page, context or browser has been closed" under load 12 to 14. Both files rerun alone on a quieter host: 98 pass, 0 fail.
+    - **For Task 4.** Patches copy on write (`own` in `src/validate/patch.ts`), so an accepted tree is never changed in place and the identity memo cannot go stale. Task 4's note to the memo can write into the same `WeakMap`.
 
 - [ ] Task 3: Take the allocations that serve nothing out of the context build
   - Acceptance Criteria:

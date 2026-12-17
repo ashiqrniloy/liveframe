@@ -129,3 +129,29 @@ These follow plan 049's rule: `cpu` and `wall` rows at about twice the highest m
 | `surface-cost` | `validateTree` in Chromium, µs per node, both trees | `wall` | 6 | 3.777 µs highest |
 
 Targets the later tasks are held to, from these rows: Task 3 lowers the first context build by at least 20% and the core heap by at least 15%, and `slot("root")` to at most 0.030 µs; Task 4 brings the core heap to at most 70% of 1,428 B, that is 1,000 B; Task 8 brings the focused cap update to within 20% of the unfocused one.
+
+## After Task 2 (2026-12-17)
+
+`surfaceAttributes` keeps its answer per tree object (`src/css/surface.ts`), and the walk no longer allocates per node. Load average 1.1 to 1.6 for the profile run, 3 to 17 during the A/B.
+
+| Row | Task 1 | After | Note |
+|---|---:|---:|---|
+| Style reads by a `<Surface>` re-render, or a `/dom` `set`, with the tree it drew | one per node | 0 | `a_surface_rerendered_with_the_same_tree_reads_no_node`, `a_dom_surface_set_without_a_new_tree_reads_no_node` |
+| Share of a one-row update at the cap (Chromium profile) | `surfaceAttributes` 9.2% | `isResponsive` 6.0% | a patch makes a new tree object, so the walk still runs once per accepted revision; Task 4 removes it |
+
+```bash
+bun --conditions liveframe:source bench/surface-cost.bench.ts --profile
+bun bench/ab.ts HEAD bench/surface-cost.bench.ts --runs 5 --metric surfaceCost.cap.surface.updateMs …
+```
+
+A/B against the parent commit (`591958d`), five rounds:
+
+| Metric | Base median | Head median | Head ÷ base [95%] | Control ÷ base [95%] |
+|---|---:|---:|---:|---:|
+| `surfaceCost.cap.surface.updateMs` | 2.300 | 2.100 | 0.909 [0.600, 0.955] | 0.957 [0.600, 1.045] |
+| `surfaceCost.realistic.surface.updateMs` | 0.800 | 0.800 | 1.000 [0.800, 1.143] | 1.000 [0.800, 1.286] |
+| `surfaceCost.cap.dom.updateMs` | 2.500 | 2.100 | 0.800 [0.583, 1.045] | 0.875 [0.583, 1.040] |
+| `surfaceCost.cap.surface.mountMs` | 94.00 | 96.60 | 0.980 [0.539, 1.086] | 0.949 [0.506, 1.193] |
+| `surfaceCost.cap.surface.heapBytesPerNode` | 2,563 | 2,564 | 1.000 [0.995, 1.001] | 1.000 [0.995, 1.000] |
+
+No row regresses. The update rows sit at Chromium's 0.1 ms timer resolution, so the gain is the profile share, not these milliseconds. No Bun stage calls `surfaceAttributes`: the change is outside the core, so `bench/surface-core.bench.ts` is unchanged by construction.

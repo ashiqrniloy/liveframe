@@ -109,6 +109,22 @@ test("responsive_tree_gains_container_on_wrapper_only", () => {
   expect(received?.slot("root")).toBe([slotClass("text", "default", "root"), ...projected.classes].join(" "));
 });
 
+test("an_equal_copy_of_a_tree_gets_its_own_answer", () => {
+  const responsive = withRoot({
+    id: "root",
+    kind: "text",
+    props: { text: "Responsive" },
+    style: { position: { base: "static", "bp.md": "sticky" } },
+  });
+  const plain = withRoot({ ...responsive.root, style: { position: "static" } });
+  const classOf = (input: UiTree) => surfaceAttributes({ theme: identity, designSystem: identity, tree: input }).class;
+  expect(classOf(responsive)).toBe("lf_surface lf_container");
+  expect(classOf(plain)).toBe("lf_surface");
+  // A copy is its own tree: it is walked, never answered from the original's entry.
+  expect(classOf(structuredClone(responsive))).toBe("lf_surface lf_container");
+  expect(classOf(structuredClone(plain))).toBe("lf_surface");
+});
+
 test("host_class_appended_scope_survives", () => {
   const { Surface } = renderer();
   const input = withRoot({

@@ -16,6 +16,7 @@ import {
 } from "../../index.ts";
 import type { SurfaceEvent } from "../../surface/index.ts";
 import { domImplementations } from "./dom-renderer.ts";
+import { countStyleReads } from "./style-reads.ts";
 import manifest from "./proof/agent-home.manifest.json" with { type: "json" };
 import capabilities from "./proof/capabilities.json" with { type: "json" };
 import rawCatalog from "./proof/catalog.json" with { type: "json" };
@@ -80,6 +81,10 @@ declare global {
       isRendererError(run: () => void): boolean;
       update(revision: number, rows: readonly (readonly [string, string])[], surfaceId?: string): boolean;
       updateRaw(input: unknown): boolean;
+      /** Draws a tree of `rows`, then counts every read of a node's `style` on the tree it drew. */
+      watchStyle(revision: number, rows: readonly (readonly [string, string])[]): void;
+      /** Reads of `style` on the watched tree's nodes since it was drawn. */
+      styleReads(): number;
       /**
        * Patches the tree last accepted: `validatePatched` first, and when it rejects the patch, the applied tree,
        * which the surface validates whole (the client transport's path).
@@ -90,6 +95,8 @@ declare global {
     ready: boolean;
   }
 }
+
+let watched: ReturnType<typeof countStyleReads> | undefined;
 
 window.domTest = {
   container: document.createElement("main"),
@@ -184,6 +191,13 @@ window.domTest = {
       return error instanceof RendererError;
     }
   },
+  watchStyle(revision, rows) {
+    const next = tree(revision, rows);
+    if (this.surface.update(next).ok) shown = next;
+    // Counted only once accepted: the validator refuses a node whose `style` is an accessor.
+    watched = countStyleReads(next);
+  },
+  styleReads: () => watched?.reads() ?? 0,
   update(revision, rows, surfaceId) {
     const next = tree(revision, rows, surfaceId);
     const drawn = this.surface.update(next).ok;

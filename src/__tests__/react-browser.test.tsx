@@ -368,6 +368,23 @@ test("validator_runs_once_per_tree", async () => {
   }
 });
 
+test("a_surface_rerendered_with_the_same_tree_reads_no_node", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(server.url.href);
+    await page.waitForSelector("button");
+    await page.evaluate(() => window.surfaceTest.watchStyle(2));
+    expect(await page.locator("#app").textContent()).toContain("Revision 2");
+    await page.evaluate(() => {
+      window.surfaceTest.redraw();
+      window.surfaceTest.redraw();
+    });
+    expect(await page.evaluate(() => window.surfaceTest.styleReads())).toBe(0);
+  } finally {
+    await page.close();
+  }
+});
+
 test("interrupted_transition_keeps_core_and_screen_in_step", async () => {
   // B is a later revision of the same surface, then another surface; neither commits.
   for (const [revision, surfaceId] of [
