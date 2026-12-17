@@ -1,0 +1,131 @@
+# Plan 057 baseline: client renderer cost
+
+Plan 057 Task 1, 2026-12-17, on the tree plan 049 left (`5f1b717`). Each row is the audit's (2026-12-04) beside the same row measured again by this plan's two new stages and by the existing stages that share it. Tasks 2 to 10 add their "after" columns here.
+
+## Host
+
+- AMD Ryzen 9 PRO 7940HS, 16 logical CPUs, Linux 7.3.5 (CachyOS); Bun 1.4.5; Playwright 1.64.1; Chromium 156.0.8078.4; React 19.3.1, production build.
+- **Load average 30 to 61 throughout,** from an unrelated build campaign on the same machine (Go, Rust, Podman and kubectl processes). The host does not meet plan 049's quiet rule. As in the audit, the heap figures and the profile shares are the reliable part. Milliseconds are inflated and swing between runs: the cap mount ratio read 2.19× in one run and 4.45× in the next. No `wall` or `ratio` budget is proved here; Task 10 proves them on a quiet host.
+- Records: [`057-surface-cost.md`](057-surface-cost.md) is the third Chromium run. The profile shares come from the first run, with `--profile`. The other runs, and the three Bun runs, were read from the console and are quoted below.
+
+```bash
+bun --conditions liveframe:source bench/surface-core.bench.ts
+bun --conditions liveframe:source bench/surface-cost.bench.ts --profile --out plans/evidence/057-surface-cost.md
+```
+
+## Bun rows (`bench/surface-core.bench.ts`, JavaScriptCore)
+
+| Row | Audit | Run 1 | Run 2 | Run 3 | Task |
+|---|---:|---:|---:|---:|---|
+| First context build, realistic (675 nodes), CPU µs per node | 0.95–1.76 | 1.318 | 2.106 | 2.018 | 3 |
+| First context build, cap (4,994 nodes), CPU µs per node | 0.95–1.76 | 1.189 | 1.642 | 1.450 | 3 |
+| `slot("root")`, realistic, CPU µs per call | 0.17–0.26 | 0.154 | 0.260 | 0.302 | 3 |
+| `slot("root")`, cap, CPU µs per call | 0.17–0.26 | 0.191 | 0.276 | 0.301 | 3 |
+| Core heap per node, realistic | 1,252–1,359 B | 1,409 B | 1,409 B | 1,409 B | 3, 4 |
+| Core heap per node, cap | 1,252–1,359 B | 1,428 B | 1,428 B | 1,428 B | 3, 4 |
+| Tree heap per node (realistic / cap) | 186–208 B | 191 / 189 B | 191 / 189 B | 191 / 189 B | — |
+| Acceptance record heap per node (realistic / cap) | — | 113 / 159 B | 114 / 159 B | 114 / 159 B | — |
+
+The core now retains about 70 B per node more than the audit measured: plans 051 to 053 gave every context `resource`, `upload` and `view` closures and the `keys`, `drag` and `drop` fields. The heap figures repeat to the byte across runs, so Task 4's 70% target is set against 1,428 B at the cap: at most 1,000 B.
+
+## Chromium rows (`bench/surface-cost.bench.ts`, V8)
+
+All three variants draw the same elements: 963 at 675 nodes, 7,133 at 4,994 nodes (`surface_cost_variants_draw_the_same_elements`). Focus stayed on the focused button through every update in each variant.
+
+Three runs. Runs 1 and 2 used two warm-up rounds at the realistic size, and their realistic hand-written mount read 82–121 ms, slower than the cap's. That was the page warming up, not cost, so the stage now runs five warm-up rounds there. Run 3 is the primary record: [`057-surface-cost.md`](057-surface-cost.md). Runs 1 and 2 are given as a range where they differ.
+
+| Row | Audit (hand / surface) | Hand-written | `<Surface>` | `/dom` | Task |
+|---|---:|---:|---:|---:|---|
+| Mount with style and layout, cap, ms | 97.5 / 196.6 | 100.2 (73.8–118.2) | 229.6 (161.9–526.4) | 253.9 (200.1–474.4) | 5, 7 |
+| Commit alone, cap, ms | — | 36.6 | 184.2 | 206.6 | 7 |
+| Mount with style and layout, realistic, ms | 11.6 / 26.8 | 32.2 | 63.2 | 58.6 | 5, 7 |
+| Commit alone, realistic, ms | — | 11.3 | 48.1 | 43.5 | 7 |
+| One-row update, cap, ms | 0.5–1.0 / 2.2–2.7 | 1.8 (1.8–3.7) | 5.4 (3.9–5.9) | 5.6 (4.1–7.9) | 2, 4, 6 |
+| One-row update with focus on a button inside, cap, ms | — | 1.7 (2.0–4.8) | 18.0 (13.4–27.8) | 18.0 (12.0–28.9) | 8 |
+| One-row update, realistic, ms | — | 1.2 | 2.8 | 2.2 | 2, 4, 6 |
+| One-row update with focus, realistic, ms | — | 1.1 | 6.3 | 3.8 | 8 |
+| Heap per node, cap | 931 / 2,301 B | 826 B | 2,563 B | 1,288 B | 3, 4, 5 |
+| Heap per node, realistic | — | 952 B | 2,848 B | 1,394 B | 3, 4, 5 |
+
+The heap rows repeat within 10 B across the three runs.
+
+| Ratio to hand-written React (run 3; runs 1–2) | `<Surface>` | `/dom` |
+|---|---:|---:|
+| Mount, cap (audit 2.0×) | 2.29× (2.19–4.45×) | 2.53× (2.71–4.01×) |
+| Mount, realistic (audit 2.3×) | 1.96× | 1.82× |
+| One-row update, cap (audit 2–5×) | 3.00× (1.59–2.17×) | 3.11× (2.14–2.28×) |
+| One-row update with focus, cap | 10.59× (5.79–6.70×) | 10.59× (6.00–6.02×) |
+| Heap, cap (audit 2.5×) | 3.10× | 1.56× |
+| Heap, realistic | 2.99× | 1.47× |
+
+The `<Surface>` heap ratio rose from the audit's 2.5× to 3.1×: the hand-written tree retains less (826 B against 931 B, a different React fixture) and the surface more (2,563 B against 2,301 B, the context fields plans 051 to 053 added). `/dom` retains half of what `<Surface>` does, so most of the surface's extra heap is React's per-node components and props, not the core.
+
+### Profile shares at the cap (run 1, idle samples left out)
+
+| Function | Audit | Mount | One-row update | Task |
+|---|---:|---:|---:|---|
+| `getPropertyValue` (the computed-style read in `motion.gate`'s `using`) | 29.7% of a mount | 18.7% | — | 7 |
+| The forced style and layout read every variant is charged (`settle`) | — | 18.2% | 39.1% | — |
+| `surfaceAttributes` | 13.2% of an update | — | 9.2% | 2, 4 |
+| `applyIndexed` | 23.0% of an update | — | absent | plan 050 Task 9 |
+| `item` | 8.3% of an update | 1.6% | 3.3% | 5 |
+| `Node` (bundled as `Node2`) | — | 1.5% | — | 5 |
+| `diff` (motion) | 4.1% of an update | — | 2.7% | 6 |
+| Garbage collection | 7.1–7.5% | 5.2% | below 0.6% | 3, 4 |
+| `enterNode` | — | 3.2% | — | 9 |
+
+`applyIndexed` is gone from the update profile: plan 050 Task 9's hand-on of the index removed it. The shares the audit named for Tasks 2, 5, 6 and 7 are still there.
+
+### Focus continuity (`bench/streaming.bench.ts --production`)
+
+| Row | Plan 049 | This run | Task |
+|---|---:|---:|---|
+| Focus continuity at 1,000 host elements | — | 0.200 ms | 8 |
+| Focus continuity at 5,000 host elements | 0.500 ms | 1.800 ms (missed its 0.5 ms `wall` budget under load) | 8 |
+
+### The validator in both engines
+
+| `validateTree` | Nodes | Chromium wall µs/node (run 1 / run 2) | Bun CPU µs/node (run 1 / run 2) | Chromium ÷ Bun |
+|---|---:|---:|---:|---:|
+| agent-home | 679 | 2.711 / 2.665 | 2.247 / 2.368 | 1.21× / 1.13× |
+| Cap queue | 4,994 | 2.892 / 2.167 | 2.105 / 2.065 | 1.37× / 1.05× |
+
+Run 3 read 3.777 and 2.395 µs in Chromium against 3.019 and 2.342 µs in Bun (1.25× and 1.02×).
+
+Plan 049 recorded the cap tree's arrival validation at 7.5–12.3 ms in Chromium against 6.5–7.2 ms in Bun (1.2–1.7×). On the same method in both engines the gap is 1.05–1.37× on this loaded host, and `enterNode` is 3.2% of a mount. Task 9 still gates the row; whether it changes code depends on its profile.
+
+## Rows shared with other stages
+
+| Row | Before | This run | Task |
+|---|---:|---:|---|
+| `patched.accept4900` (one-row `validatePatched` and `core.accept` at 4,900 nodes), CPU | gate 0.75 ms | 0.468 ms | 2, 4 |
+| `streamE2e.4003.everyChange`, wall / CPU | 965 ms as plan 050 Task 10 recorded it; 441.6 / 533.0 ms in plan 049's bench attempt 4 | 680.2 / 759.7 ms | 9a |
+| `streamE2e.1003.everyChange`, wall / CPU | 55.3 / 112.1 ms in plan 049 attempt 4 | 115.4 / 202.8 ms | 9a |
+
+The every-change row still exceeds 500 ms CPU, so the plan 050 F5 handoff stands. It becomes Task 9a.
+
+## Disposition per task
+
+Every row the audit named still shows its cost, so no task is put to the owner as `decline`. Task 9 is the closest: the Chromium-to-Bun gap is smaller than plan 049's figure suggested, and the task already closes with the row gated if its profile names nothing that meets its bar.
+
+## Proposed budgets
+
+These follow plan 049's rule: `cpu` and `wall` rows at about twice the highest median, `count` rows at the measured figure with stated headroom, and `ratio` rows with a margin. The host was not quiet, so the `cpu` and `wall` budgets are set from these loaded medians and are provisional. Task 10 sets the final figures from a quiet run after Tasks 2 to 9a, and the owner confirms them then. A `wall` or `ratio` miss is only printed (`bench/metrics.ts`); a `cpu` or `count` miss fails the stage.
+
+| Stage | Budget | Class | Figure | Basis |
+|---|---|---|---:|---|
+| `surface-core` | First context build, µs CPU per node, both sizes | `cpu` | 3 | highest median 2.106 µs (realistic, run 2) |
+| `surface-core` | `slot("root")`, µs CPU per call, both sizes | `cpu` | 0.4 | highest median 0.302 µs |
+| `surface-core` | Core heap per node, both sizes | `count` | 1,650 B | 1,428 B measured, 15% headroom |
+| `surface-cost` | Element counts equal across the three variants | `count` | exact | `surface_cost_variants_draw_the_same_elements` |
+| `surface-cost` | Focus kept through the updates, each variant | `count` | exact | — |
+| `surface-cost` | `<Surface>` and `/dom` heap per node | `count` | 3,200 B and 1,600 B | 2,848 B and 1,394 B measured, about 12% headroom |
+| `surface-cost` | Mount ratio to hand-written, both sizes and adapters | `ratio` | 3.5× | highest steady reading 2.71×; run 2's 4.45× was taken under load 51 |
+| `surface-cost` | One-row update ratio | `ratio` | 8× | highest 6.11× (realistic, run 2, a 0.9 ms denominator at Chromium's 0.1 ms timer resolution) |
+| `surface-cost` | Heap ratio | `ratio` | 3.5× | 3.11× measured |
+| `surface-cost` | `<Surface>` cap mount, style and layout included | `wall` | 400 ms | 229.6 ms (run 3); 526 ms under load 51 |
+| `surface-cost` | `<Surface>` cap one-row update | `wall` | 10 ms | 5.9 ms highest |
+| `surface-cost` | `<Surface>` cap one-row update with focus inside | `wall` | 30 ms | 27.8 ms highest; Task 8 tightens it |
+| `surface-cost` | `validateTree` in Chromium, µs per node, both trees | `wall` | 6 | 3.777 µs highest |
+
+Targets the later tasks are held to, from these rows: Task 3 lowers the first context build by at least 20% and the core heap by at least 15%, and `slot("root")` to at most 0.030 µs; Task 4 brings the core heap to at most 70% of 1,428 B, that is 1,000 B; Task 8 brings the focused cap update to within 20% of the unfocused one.

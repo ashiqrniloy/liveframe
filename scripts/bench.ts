@@ -47,6 +47,9 @@ export const stages: readonly Stage[] = [
   { file: "bench/runner-kit.bench.ts" },
   // Added by plan 051 Task 8: the page path of a handle; the check of one page is gated, scroll latency recorded.
   { file: "bench/resource-scroll.bench.ts" },
+  // Added by plan 057 Task 1: the client renderer's cost, in Bun (the core) and in Chromium (beside hand-written React).
+  { file: "bench/surface-core.bench.ts" },
+  { file: "bench/surface-cost.bench.ts" },
 ];
 
 /** Bench files that are not stages, with the reason. */

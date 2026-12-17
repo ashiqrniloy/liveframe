@@ -1,0 +1,38 @@
+# Plan 057 design note: client renderer cost shapes for 0.5.0
+
+Plan 057 Task 1, 2026-12-17. This note holds the shapes Tasks 2 to 9a propose, measured against [`057-baseline.md`](057-baseline.md) on the tree plan 049 left (`5f1b717`). The owner approves it, Task 7's change of timing and the budgets in the decision log Task 1 writes. Every item is an optimisation: no format, catalog, stored document, host contract or exported declaration changes, so no register entry is needed (rule 6).
+
+## Tree facts the shapes rest on
+
+From the re-check of 2026-12-17; the plan's citations are amended to match. Plans 051 to 053 grew `src/surface/core.ts` from about 1,200 to 1,990 lines and gave a context five more fields (`keys`, `drag`, `drop`, `resource`, `upload`, `view`).
+
+- **`surfaceAttributes`** walks the tree at `src/css/surface.ts:37-46`, allocating `Object.values(node.style ?? {})` and a spread of `children` per node. `<Surface>` calls it on every render (`src/react/renderer.tsx:558`), `/dom` on every draw (`src/dom/renderer.ts:295`).
+- **`context()`** is `src/surface/core.ts:1190-1287`: `styleDeclarations(node.style ?? {}, catalog)` at 1199, the `events` chain at 1202-1216, `slot()` at 1229-1233 (an `includes`, a `slotClass` call, an array and a `join` per call). The constants sit at 403-406 (`NONE`, `NO_READERS`, `NO_ERRORS`, `NO_LOCAL`), `specsFor` at 431-460, `Entry` and `Subtree` at 504-530.
+- **The three WeakMaps** keyed by one tree node are `entries`, `compiled` and `subtrees` at 1299-1301. `bindingsOf` is 1360-1368, `subtreeOf` 1374-1401 (its `Set` at 1378), `build` 1736-1764 (its `seen` array at 1761). The core also keeps `keyed` by tree (1303), which stays.
+- **`/dom`'s `cssStyle`** is `src/dom/renderer.ts:139-148`, keyed by the context (`styles`, 136), not by the style object.
+- **`/react`'s wrappers.** `Boundary` 152-175, `Node` 177-180, `PortalNode` 182-185, and `SlotNode` 188-193 (plan 053: the catalog's slot kind reads `FillContext`), chosen in `item` (294-334) at 320. An `Item` now carries sixteen props, not thirteen.
+- **Motion.** `using` (199-206) reads the computed `--lf-motion`; `gate` (272-279) forces `offsetWidth` when the design system moves; `before` (281-301) runs `diff` (100-125) at 291 before it asks `using` at 293.
+- **Focus.** `focusSnapshot` is `src/dom/focus.ts:89-122`, its loop at 105-111. Plan 052 added an ownership filter (102-104) for a surface nested in the light DOM: the query result is filtered only when the root holds another surface.
+- **The validator.** `enterNode` is `src/validate/tree.ts:534`.
+- **Plan 050's copies are gone.** Plan 050 Task 9 removed `new Map(indexTree(base))` and the two `Set` copies; the one-row update rows here are measured after it.
+
+## The shapes
+
+| Task | Item | Shape | Law | What holds it |
+|---|---|---|---|---|
+| 2 | Walk per render | **A tree-identity memo** in `surfaceAttributes`: a module-private `WeakMap<UiTree, boolean>`. The walk reads `node.style` with `for…in` and pushes children without a spread. | 2 | Only the core's accepted tree reaches the adapters' calls; the memo answers a scope class and nothing else. `an_equal_copy_of_a_tree_gets_its_own_answer`. |
+| 3 | Context build | **Shared empty values:** one frozen empty `events` for a node without events, at most sixteen frozen metas shared per `(type, confirm, irreversible)`, one frozen empty `style` (and class list) for a node without `style`, with no `styleDeclarations` call; a shared empty `seen`; `subtreeOf`'s `Set` only when a key is read. **Slot classes per catalog:** `slot(name)` reads a string built once per `(kind, variant, axis values, slot)`, kept beside `specsFor`; the root slot's style-prop classes are joined once per context. `/dom`'s `cssStyle` keys by the style object. | 2, 3 | `styleDeclarations` still checks every style it projects (`an_invalid_style_value_still_throws_at_the_projection`); `emit` reads the same `node.events` and runs the same `carries` check; the shared metas hold no node data. |
+| 4 | Core heap | **One record per tree node** in one `WeakMap<UiNode, NodeRecord>`: the compiled bindings, the subtree's reads and readers, the last build's entry, and a `responsive` aggregate computed with the subtree's reads under the same skip of a previous node's quiet children. The core hands the answer for each accepted tree to Task 2's memo through a module-private function of `src/css/surface.ts`. | 2 | The answer is written only for a tree the core accepted, from records keyed by node identity; a forged or copied tree has no record and is walked. |
+| 5 | Wrapper fiber | **The implementation's element under the boundary.** For an implementation that declares no portal and is not the slot kind, `item` creates `<Component {...result} />` once per context. `PortalNode` and `SlotNode` stay. `Node` is deleted. | 2 | Nothing drawn changes; the boundary, `NodeFallback`, `Diagnosed`, the cached element and the `key` stay; the hydration counts of `bench/page.bench.ts` stay exact. |
+| 6 | Motion diff | **Ask first.** `before` asks `using` before `diff`; with no motion and no element exiting it returns at once. | none | The motion suites' plans are unchanged with motion on. |
+| 7 | Forced style | **The mark after the first frame, with no read.** `gate` requests an animation frame; in the frame after the one that first styles the tree it sets `data-lf-motion` on the wrapper and portal. A revision before the mark draws without enter motion. A new `surfaceId` starts again; `halt` and `dispose` cancel a pending mark; a surface without animation frames is marked at once. **This changes when the mark is set (spec §11 "Motion"), so it needs the owner's word.** | none | `first_tree_plays_no_enter` in each engine; `the_first_commit_reads_no_computed_style`. |
+| 8 | Focus snapshot | **The index split.** The query returns document order, wrapper first; when the focused element is in the list (after the ownership filter), `after` and `before` are the slices around its index. Otherwise the current loop runs. | none | `the_snapshot_equals_the_position_compare_for_every_focus_place`. |
+| 9 | Validator in V8 | **Gate the Chromium row first,** then profile; change code only where a paired run gains at least 5% in Chromium and loses at most 2% in Bun. | 2 | The corpus, the conformance vectors, `tree-rule-parity.test.ts` and a seeded comparison of errors before and after. |
+| 9a | Every-change stream (plan 050 F5) | **Skip an append's in-place prefix** in `validatePatched`'s per-child passes (`classify`, `queueMoved`, `leaveChildren`, `arriveChildren`) and in the core's (`drawnItems`, `subtreeOf`, `shareNodes`), the children before the first changed index that keep their identity. | 2 | `validatePatched` held to the whole walk by the existing differential and fuzz tests. |
+
+## Choices left to a task, with the measured default
+
+- **Task 3: the empty style is shared and frozen.** An implementation that assigned to `style` in place would now throw in strict mode. The docs state that `props`, `style` and `events` are read-only, or Task 3 adds the statement and a migration heading.
+- **Task 5: the element's props.** Spreading the item copies sixteen props; passing the item itself as props would not copy, but React's `jsx` copies `config` whenever it holds a `key`, which this element does not. The heap row decides, and the task records both figures.
+- **Task 7, if declined.** The forced read stays, `docs/model.md` records its cost (the `getPropertyValue` share of a mount), and Task 6 still applies.
+- **Task 9a's owner.** It is its own task, after Task 4, because both touch the core's per-child passes; it needs Task 4's one record per node.
