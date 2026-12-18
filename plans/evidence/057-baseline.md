@@ -304,3 +304,30 @@ bun --conditions liveframe:source bench/motion.bench.ts --production
 **The keyframe row.** It times the first update after a mount. Before this task, `gate` asked "does this design system move" in the mount commit, so the timed update found the answer cached. Now the update asks first, through `before`. Since Task 6, `before` asks first on every changed tree, and the answer is still read once per identity. The bench commits inside an animation-frame callback. There, the keyframe system's infinite `pulse` animation on the 70 rows has already dirtied style for this frame, so the one `--lf-motion` read styles those rows. The cost comes once per surface, on its first update. It is bounded by what changed since the last frame, not by the size of the tree. An update that arrives between frames, from a network task, finds style clean and pays nothing. The `motion` system's row did not move, because its first update already reads computed style for its exits and moves. One way to put the cost back in no commit at all: read `--lf-motion` in the mark's frame callback before setting the mark. That is the variant the design note rejected because it forces a style pass outside the commit, so it is left to the owner.
 
 Browsers: Chromium, Firefox and WebKit through Playwright 1.64.1. Both motion suites pass 28 of 28 in each engine.
+
+## After Task 8 (2026-12-19)
+
+`focusSnapshot` splits the list its query returns at the focused element's index: the query is in tree order, wrapper first, so the elements before the index are `before` and those after it `after`, as the position compare placed them (ancestors precede, descendants follow). A focused element the selector does not match (a `contenteditable`) is not in the list, and the existing compare loop places the others. Load average 11 to 73 during the A/B runs and 18 to 48 for the profile.
+
+```bash
+bun --conditions liveframe:source bench/streaming.bench.ts --production
+TMPDIR=~/.cache/lf-tmp bun bench/ab.ts HEAD bench/streaming.bench.ts --runs 5 --metric focus.host5000.on.commitMs focus.host5000.off.commitMs focus.host5000.diffMs focus.host1000.diffMs -- --production
+TMPDIR=~/.cache/lf-tmp bun bench/ab.ts HEAD bench/surface-cost.bench.ts --runs 5 --metric surfaceCost.cap.surface.focusedUpdateMs surfaceCost.cap.surface.updateMs surfaceCost.cap.dom.focusedUpdateMs surfaceCost.cap.dom.updateMs
+# The profile of the focused update: a copy of bench/surface-cost.bench.ts whose profiled `advance` calls pass `true`, run with --profile, then deleted.
+```
+
+| Row | Before (`84aa622`) | After | Note |
+|---|---:|---:|---|
+| `surfaceCost.cap.surface.focusedUpdateMs` (A/B, 5 rounds) | 11.4 ms | 6.5 ms | 0.581× [0.259, 0.991]; control 1.333× [0.553, 1.483] |
+| `surfaceCost.cap.dom.focusedUpdateMs` (A/B, 5 rounds) | 11.6 ms | 5.8 ms | 0.595× [0.253, 0.957]; control 1.230× [0.658, 1.646] |
+| `surfaceCost.cap.surface.updateMs` / `dom.updateMs`, focus outside (A/B) | 3.1 / 3.1 ms | 3.3 / 3.2 ms | 1.250× [0.657, 1.516] / 0.920× [0.561, 1.742]: unchanged within the noise |
+| Focused ÷ unfocused update, cap, `<Surface>` / `/dom` | 3.7× / 3.7× | 2.0× / 1.8× | target "within 20%" (1.2×) **not met**, see below |
+| `focus.host5000.diffMs` (A/B, 5 rounds) | 0.3 ms | 0.4 ms | 0.800× [−1.500, 3.000]: a difference of two medians at Chromium's 0.1 ms timer, so neither "half of 0.5 ms" nor a regression can be read from it |
+| `focus.host5000.on.commitMs` (A/B) | 1.5 ms | 1.6 ms | 1.067× [0.857, 3.667]. The streaming page's surface holds a few dozen tabbables, so the compare it saved was small there |
+| `compareDocumentPosition` and `focusSnapshot` in the profile of a focused cap update | — | `focusSnapshot` 0.7% self; no compare | |
+
+Self-time shares of the focused `<Surface>` cap update (30 updates after 10 warm ones): `querySelectorAll` 29.5%, `settle` (the bench's forced style and layout, which every variant pays) 23.3%, anonymous client code 12.5% (the spread of each `NodeList` into an array is attributed here), `querySelector` 6.6%, `item` 4.3%, the garbage collector 4.1%.
+
+**Finding: the query, not the compare, is what remains.** The index split took the per-element compare out, and that halved the focused update. What is left of the focus cost, about 3 ms at 7,133 elements, is the tabbable query over the wrapper and the portal (`querySelectorAll` with a fifteen-way selector list), the `querySelector("[data-lf-ds]")` that asks whether a nested surface is present, and copying the `NodeList`s into one array. Hand-written React runs none of these, so no change inside the chosen design ("one `indexOf` in the list the query already returned") brings the focused update within 20% of the unfocused one. The ways to go further change what the snapshot holds: fold the nested-surface probe into the one query (`, [data-lf-ds]`), keep the `NodeList`s and an index and build `after` and `before` only on the rare path where focus was lost, or take no snapshot at all and find the neighbours after the update from a record of the focused element's place. Each needs its own design, and the last two were close to the options the task rejected. They are left to the owner (plan 057 Task 8 notes).
+
+**Budgets.** `surfaceCost.cap.surface.focusedUpdateMs` is tightened from 30 to 15 ms, about twice the highest new median (6.5 ms under load 11 to 75). The streaming focus budget stays at 0.5 ms `wall`: twice its new median (0.4 ms) would loosen it, and the row is at the timer's resolution.

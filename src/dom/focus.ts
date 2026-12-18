@@ -101,14 +101,17 @@ export function focusSnapshot(
     const found = [...(root?.querySelectorAll<HTMLElement>(tabbableSelector) ?? [])];
     return root?.querySelector("[data-lf-ds]") ? found.filter((element) => owned(element, scope)) : found;
   });
-  const after: HTMLElement[] = [];
-  const before: HTMLElement[] = [];
-  for (const element of order) {
-    if (element === focused) continue;
-    const position = focused.compareDocumentPosition(element);
-    if (position & FOLLOWING) after.push(element);
-    else if (position & PRECEDING) before.push(element);
-  }
+  // `order` is in tree order, where ancestors precede and descendants follow, so a focused element the selector matched
+  // splits it at its own index. One the selector did not match (a `contenteditable`) is placed by comparing positions.
+  const index = order.indexOf(focused);
+  const after = index < 0 ? [] : order.slice(index + 1);
+  const before = index < 0 ? [] : order.slice(0, index);
+  if (index < 0)
+    for (const element of order) {
+      const position = focused.compareDocumentPosition(element);
+      if (position & FOLLOWING) after.push(element);
+      else if (position & PRECEDING) before.push(element);
+    }
   const control = focused as Partial<HTMLInputElement>;
   let selection: [number, number] | undefined;
   try {

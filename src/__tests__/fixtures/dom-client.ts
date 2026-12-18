@@ -15,6 +15,7 @@ import {
   validatePatched,
 } from "../../index.ts";
 import type { SurfaceEvent } from "../../surface/index.ts";
+import { focusSnapshot } from "../../dom/focus.ts";
 import { domImplementations } from "./dom-renderer.ts";
 import { countStyleReads } from "./style-reads.ts";
 import manifest from "./proof/agent-home.manifest.json" with { type: "json" };
@@ -95,6 +96,8 @@ declare global {
       element(id: string): HTMLElement | null;
       /** Whether the two nodes' implementations last received one `style` object, and whether it is frozen. */
       sharedStyle(a: string, b: string): { same: boolean; frozen: boolean };
+      /** The adapters' focus snapshot, over any scope. */
+      focusSnapshot: typeof focusSnapshot;
     };
     ready: boolean;
   }
@@ -235,5 +238,6 @@ window.domTest = {
   element(id) {
     return this.container.querySelector<HTMLElement>(`[data-lf-node="${id}"]`);
   },
+  focusSnapshot,
 };
 window.ready = true;

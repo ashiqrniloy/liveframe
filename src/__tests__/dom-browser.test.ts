@@ -472,6 +472,90 @@ test("dom_focus_continuity_matches_the_spec", async () => {
   });
 }, 30000);
 
+/**
+ * A wrapper and a portal container of hand-built elements, the snapshot taken with focus on each `places` element,
+ * and each snapshot's `after` and `before` set beside those a position compare gives (the loop plan 057 Task 8
+ * replaced). `null` when the snapshot is.
+ */
+async function snapshotBesideCompare(page: Page, editable: boolean) {
+  return page.evaluate((editable) => {
+    const wrapper = document.createElement("div");
+    const portal = document.createElement("div");
+    const scope = [wrapper, portal];
+    document.body.append(...scope);
+    const add = (parent: HTMLElement, tag: string, name: string) => {
+      const element = document.createElement(tag);
+      element.dataset.name = name;
+      if (tag === "div") element.tabIndex = 0;
+      parent.append(element);
+      return element;
+    };
+    add(wrapper, "button", "first");
+    add(wrapper, "a", "plain"); // No `href`: not matched.
+    const middle = add(wrapper, "input", "middle");
+    const group = add(wrapper, "div", "group");
+    const nested = add(group, "button", "nested");
+    add(group, "textarea", "after-nested");
+    // A surface nested in a slot: its elements are never candidates, and the filter keeps the order.
+    const foreign = add(wrapper, "section", "foreign");
+    foreign.setAttribute("data-lf-ds", "");
+    add(foreign, "button", "foreign-button");
+    const editor = add(wrapper, "p", "editor");
+    editor.contentEditable = "true";
+    const last = add(wrapper, "select", "last");
+    const inPortal = add(portal, "button", "portal");
+    const names = (elements: readonly HTMLElement[]) => elements.map((element) => element.dataset.name);
+    const places = editable
+      ? [editor]
+      : [wrapper.firstElementChild as HTMLElement, middle, group, nested, last, inPortal];
+    const result = places.map((focused) => {
+      const snapshot = window.domTest.focusSnapshot(scope, focused);
+      if (!snapshot) return null;
+      const candidates = [wrapper, portal].flatMap((root) => [
+        ...root.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]"),
+      ]);
+      const owned = candidates.filter((element) => !element.closest("[data-lf-ds]"));
+      const compare = (bit: number) =>
+        owned.filter((element) => element !== focused && focused.compareDocumentPosition(element) & bit);
+      return {
+        focused: snapshot.focused === focused,
+        after: names(snapshot.after),
+        before: names(snapshot.before),
+        compareAfter: names(compare(4)),
+        compareBefore: names(compare(2)),
+      };
+    });
+    for (const root of scope) root.remove();
+    return result;
+  }, editable);
+}
+
+test("the_snapshot_equals_the_position_compare_for_every_focus_place", async () => {
+  await withPage(async (page) => {
+    const places = await snapshotBesideCompare(page, false);
+    expect(places).toHaveLength(6);
+    for (const place of places) {
+      expect(place).not.toBeNull();
+      expect(place?.focused).toBe(true);
+      expect(place?.after).toEqual(place?.compareAfter as string[]);
+      expect(place?.before).toEqual(place?.compareBefore as string[]);
+    }
+    // The nested button follows its group and precedes the portal; the group precedes its own descendants.
+    expect(places[3]?.before).toEqual(["first", "middle", "group"]);
+    expect(places[2]?.after).toEqual(["nested", "after-nested", "last", "portal"]);
+  });
+}, 30000);
+
+test("a_focused_element_the_selector_does_not_match_uses_the_compare", async () => {
+  await withPage(async (page) => {
+    const [place] = await snapshotBesideCompare(page, true);
+    expect(place?.before).toEqual(["first", "middle", "group", "nested", "after-nested"]);
+    expect(place?.after).toEqual(["last", "portal"]);
+    expect(place?.after).toEqual(place?.compareAfter as string[]);
+    expect(place?.before).toEqual(place?.compareBefore as string[]);
+  });
+}, 30000);
+
 test("density_overlay_swaps_tokens_without_a_widget_render", async () => {
   await withPage(async (page) => {
     const outcome = await page.evaluate(() => {

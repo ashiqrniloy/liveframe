@@ -52,7 +52,7 @@ const BUDGET = {
   domHeapBytesPerNode: 1_600,
   capSurfaceMountMs: 400,
   capSurfaceUpdateMs: 10,
-  capSurfaceFocusedUpdateMs: 30,
+  capSurfaceFocusedUpdateMs: 15,
   validateUsPerNode: 6,
 };
 
