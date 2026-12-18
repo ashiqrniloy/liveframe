@@ -1,0 +1,736 @@
+[
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1/ | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/2/id rootg2 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/children/1/id root/elsewhere/t1 | Expected an encoded key path under rootg2",
+  "invalid-prop /root/children/2/children/2/id rootg2/%G1z%af:😀! | Expected an encoded key path under rootg2"
+ ],
+ [
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/%2f\n | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/1/id t1 | Expected an encoded key path under root/%2f\n"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "duplicate-key /root/children/1/children/1/id root/g1/t0 | Expected a unique key-path id"
+ ],
+ [
+  "invalid-prop /root/children/2/id root/é'99\ud800 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/children/0/id root/é'99\ud800/)érowrow(~ | Expected an encoded key path under root/é'99\ud800"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id g0/%%41 | Expected an encoded key path under g0"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/1/children/1/id t0 | Expected an encoded key path under root/g1",
+  "duplicate-key /root/children/1/children/1/id t0 | Expected a unique key-path id",
+  "invalid-prop /root/children/1/children/2/id root/elsewhere/t2 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/3/id g3 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1",
+  "duplicate-key /root/children/1/children/2/id root/g1/t1 | Expected a unique key-path id"
+ ],
+ [],
+ [],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/children/1/id root/elsewhere/t1 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id root//// Z!%A | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/id root/ | Expected root as the root id",
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under root/"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/children/0/id root/g0/ | Expected an encoded key path under root/g0",
+  "duplicate-key /root/children/2/id root/g0 | Expected a unique key-path id",
+  "duplicate-key /root/children/2/children/1/id root/g0/t1 | Expected a unique key-path id"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id root/elsewhere/t0 | Expected an encoded key path under rootg1",
+  "invalid-prop /root/children/2/id root/%G1z%af:😀! | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/\n | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/id root/ | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/2/id root/% | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/children/0/id root/g0/\n | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id root/\ud800中 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/id rootg2 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/children/2/id root/g0/ | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under root"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/id root/.!row%%41row%2F | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id root/.!row%%41row%2Ft0 | Expected an encoded key path under root/.!row%%41row%2F",
+  "invalid-prop /root/children/1/children/0/id root/g1/A/%%41a | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g0"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/2/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g2",
+  "invalid-prop /root/children/3/id root/\ud800中 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/9/#/// | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/2/children/0/id root/g2/*(row// | Expected an encoded key path under root/g2",
+  "invalid-prop /root/children/3/id g3 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/id rootg0 | Expected an encoded key path under root",
+  "duplicate-key /root/children/1/id rootg0 | Expected a unique key-path id",
+  "duplicate-key /root/children/1/children/0/id rootg0/t0 | Expected a unique key-path id"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0/% | Expected an encoded key path under root/g0"
+ ],
+ [
+  "invalid-prop /root/children/0/children/1/id root/elsewhere/t1 | Expected an encoded key path under root/g0"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id root/ | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/#😀rowz\n | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id root/elsewhere/g1/'row%G1' | Expected an encoded key path under root/elsewhere/g1",
+  "invalid-prop /root/children/1/children/2/id root/elsewhere/t2 | Expected an encoded key path under root/elsewhere/g1",
+  "invalid-prop /root/children/2/children/0/id root/g2/é:*A | Expected an encoded key path under root/g2"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/0/children/2/id root/g0/%af  | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/id root/é'99\ud800 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root"
+ ],
+ [],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/id root//// 😀  | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id root/g1/%G1a*90 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/%G1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/children/0/id root/g2t0 | Expected an encoded key path under root/g2"
+ ],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id rootg0// | Expected an encoded key path under rootg0",
+  "invalid-prop /root/children/1/children/0/id root/g1t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/1/children/1/id root/g1t0 | Expected an encoded key path under root/g1",
+  "duplicate-key /root/children/1/children/1/id root/g1t0 | Expected a unique key-path id"
+ ],
+ [
+  "invalid-prop /root/children/0/children/1/id root/elsewhere/g0t1 | Expected an encoded key path under root/elsewhere/g0"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1/%%41 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/1/children/1/id root/g1/%%41 | Expected an encoded key path under root/g1",
+  "duplicate-key /root/children/1/children/1/id root/g1/%%41 | Expected a unique key-path id"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id rootg0t0 | Expected an encoded key path under rootg0"
+ ],
+ [],
+ [],
+ [],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/2/id g2 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id rootg1/é:*A | Expected an encoded key path under rootg1"
+ ],
+ [],
+ [],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/id root/.!row%%41row%2F | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/children/0/id root/g2/ | Expected an encoded key path under root/g2",
+  "invalid-prop /root/children/2/children/1/id root/elsewhere/t1 | Expected an encoded key path under root/g2"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0//// Z!%A | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/children/1/id t1 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/2/children/1/id root/g2t1 | Expected an encoded key path under root/g2",
+  "invalid-prop /root/children/3/id root//// 😀  | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "duplicate-key /root/children/0/children/1/id g0/t0 | Expected a unique key-path id",
+  "invalid-prop /root/children/1/id root/中//😀# | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/1/id root/elsewhere/t1 | Expected an encoded key path under g0"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0/ *# | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id root/% 中! | Expected an encoded key path under root",
+  "not-found /focus root | Expected a node in this tree for focus root/:)"
+ ],
+ [
+  "duplicate-key /root/children/1/id root/g0 | Expected a unique key-path id",
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g0"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id rootg1/.!row%%41row%2F | Expected an encoded key path under rootg1",
+  "invalid-prop /root/children/1/children/1/id rootg1/.!row%%41row%2F | Expected an encoded key path under rootg1",
+  "duplicate-key /root/children/1/children/1/id rootg1/.!row%%41row%2F | Expected a unique key-path id",
+  "invalid-prop /root/children/3/id root/ | Expected an encoded key path under root",
+  "invalid-prop /root/children/3/children/0/id t0 | Expected an encoded key path under root/"
+ ],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id rootg0/é | Expected an encoded key path under rootg0"
+ ],
+ [
+  "invalid-prop /root/children/0/id root//// Z!%A | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id root//// Z!%A/%af%G1a | Expected an encoded key path under root//// Z!%A"
+ ],
+ [
+  "invalid-prop /root/id  | Expected a non-empty key-path id",
+  "invalid-prop /root/id  | Expected root as the root id",
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under "
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1/é'99\ud800 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "duplicate-key /root/children/2/id root/g1 | Expected a unique key-path id",
+  "invalid-prop /root/children/3/id rootg3 | Expected an encoded key path under root",
+  "invalid-prop /root/children/3/children/0/id rootg3t0 | Expected an encoded key path under rootg3",
+  "invalid-prop /root/children/3/children/1/id t1 | Expected an encoded key path under rootg3"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0/#%2f\ud800%%41* | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/0/children/1/id root/elsewhere/t1 | Expected an encoded key path under root/g0"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/id  | Expected a non-empty key-path id",
+  "invalid-prop /root/id  | Expected root as the root id",
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under ",
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under g1"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id g0/é'99\ud800 | Expected an encoded key path under g0",
+  "invalid-prop /root/children/1/children/1/id root/elsewhere/g1t1 | Expected an encoded key path under root/elsewhere/g1"
+ ],
+ [],
+ [],
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/1/children/1/id root/g1t1 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/2/id rootg2 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/children/1/id root/elsewhere/t1 | Expected an encoded key path under rootg2"
+ ],
+ [],
+ [],
+ [
+  "invalid-prop /root/children/0/children/2/id root/g0t2 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/2/children/0/id root/elsewhere/g2/%G1z%af:😀! | Expected an encoded key path under root/elsewhere/g2"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g0"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/*(row// | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/*(row//"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/1/children/0/id root/elsewhere/g1//row😀 -+ | Expected an encoded key path under root/elsewhere/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/zz中//: | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/zz中//:"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id root/elsewhere/g1/%G1z%af:😀! | Expected an encoded key path under root/elsewhere/g1"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus"
+ ],
+ [
+  "invalid-prop /root/children/0/children/1/id root/:)t1 | Expected an encoded key path under root/:)",
+  "invalid-prop /root/children/0/children/2/id root/elsewhere/t2 | Expected an encoded key path under root/:)"
+ ],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/1/id rootg0t1 | Expected an encoded key path under rootg0"
+ ],
+ [
+  "invalid-prop /root/children/1/id root/#(//%%AF9 | Expected an encoded key path under root",
+  "duplicate-key /root/children/1/children/1/id root/#(//%%AF9/(a%2F. | Expected a unique key-path id",
+  "invalid-prop /root/children/2/children/0/id root/elsewhere/g2/%af%G1a | Expected an encoded key path under root/elsewhere/g2"
+ ],
+ [],
+ [],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id rootg0t0 | Expected an encoded key path under rootg0"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0",
+  "not-found /focus root | Expected a node in this tree for focus root/99*"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/children/1/id root/g1/é😀 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1/(%G1! | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/id g0 | Expected an encoded key path under root",
+  "duplicate-key /root/children/1/id g0 | Expected a unique key-path id",
+  "duplicate-key /root/children/1/children/0/id g0/t0 | Expected a unique key-path id",
+  "invalid-prop /root/children/1/children/1/id g0t1 | Expected an encoded key path under g0"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/ | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/1/id root//%G1 | Expected an encoded key path under root/",
+  "invalid-prop /root/children/1/id root/-\ud800 | Expected an encoded key path under root",
+  "invalid-prop /root/children/3/id root/%%41 | Expected an encoded key path under root"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id g0/%%41 | Expected an encoded key path under g0",
+  "invalid-prop /root/children/1/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/2/id rootg2 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0/'row%G1' | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id root/#* | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0"
+ ],
+ [
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/id root/  | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/children/0/id t0 | Expected an encoded key path under root/ "
+ ],
+ [
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/1/id t1 | Expected an encoded key path under g1",
+  "invalid-prop /root/children/1/children/2/id g1t2 | Expected an encoded key path under g1"
+ ],
+ [
+  "invalid-prop /root/children/1/children/1/id root/elsewhere/g1/#%2f\ud800%%41* | Expected an encoded key path under root/elsewhere/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "not-found /focus root | Expected a node in this tree for focus root/g0"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/2/id root/\ud800中 | Expected an encoded key path under root"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/id root/%af///a | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id g0t0 | Expected an encoded key path under g0",
+  "invalid-prop /root/children/0/children/1/id t1 | Expected an encoded key path under g0"
+ ],
+ [],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0"
+ ],
+ [
+  "invalid-prop /root/id Root | Expected root as the root id",
+  "invalid-prop /root/children/0/children/0/id root/elsewhere/t0 | Expected an encoded key path under Root/g0",
+  "invalid-prop /root/children/0/children/1/id Root/g0//// Z!%A | Expected an encoded key path under Root/g0"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1t0 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "not-found /focus root | Expected a node in this tree for focus root/g0"
+ ],
+ [
+  "invalid-prop /root/id root/ | Expected root as the root id",
+  "invalid-prop /root/children/0/children/1/id root/elsewhere/t1 | Expected an encoded key path under root//g0",
+  "duplicate-key /root/children/1/children/1/id root//g1/t0 | Expected a unique key-path id",
+  "duplicate-key /root/children/1/children/2/id root//g1/t0 | Expected a unique key-path id"
+ ],
+ [
+  "invalid-prop /root/children/0/children/1/id root/g0/%A | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id root/*(row// | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/1/id root/#* | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/1/id root/ | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/ | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/2/id t2 | Expected an encoded key path under root/",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id rootg1t0 | Expected an encoded key path under rootg1"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/elsewhere/g0/% 中! | Expected an encoded key path under root/elsewhere/g0",
+  "invalid-prop /root/children/2/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g2",
+  "invalid-prop /root/children/2/children/1/id root/elsewhere/t1 | Expected an encoded key path under root/g2",
+  "invalid-prop /root/children/2/children/2/id root/g2/(%G1! | Expected an encoded key path under root/g2"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id rootg1/中_ | Expected an encoded key path under rootg1",
+  "invalid-prop /root/children/2/id g2 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/1/id root/\ud800中 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/1/id root/\ud800中t1 | Expected an encoded key path under root/\ud800中",
+  "invalid-prop /root/children/1/children/2/id t2 | Expected an encoded key path under root/\ud800中"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/g0"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0/% | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/children/1/id t1 | Expected an encoded key path under root/(a%2F.",
+  "invalid-prop /root/children/1/children/2/id root/(a%2F./#😀rowz\n | Expected an encoded key path under root/(a%2F."
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1t0 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/2/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g2"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/1/children/0/id root/g1/% | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id g0t0 | Expected an encoded key path under g0",
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/id root/%!é.中 | Expected an encoded key path under root"
+ ],
+ [
+  "duplicate-key /root/children/2/id root/g1 | Expected a unique key-path id",
+  "invalid-prop /root/children/2/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/1/children/0/id root/elsewhere/g1t0 | Expected an encoded key path under root/elsewhere/g1",
+  "duplicate-key /root/children/3/id root/elsewhere/g1 | Expected a unique key-path id"
+ ],
+ [
+  "invalid-prop /root/children/1/id root// 😀😀/row | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id g0t0 | Expected an encoded key path under g0"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/😀%A::\n | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id root/😀%A::\nt0 | Expected an encoded key path under root/😀%A::\n",
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/中_ | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/中_"
+ ],
+ [
+  "invalid-prop /root/id  | Expected a non-empty key-path id",
+  "invalid-prop /root/id  | Expected root as the root id"
+ ],
+ [
+  "invalid-prop /root/id  | Expected a non-empty key-path id",
+  "invalid-prop /root/id  | Expected root as the root id",
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under ",
+  "invalid-prop /root/children/0/children/0/id g0///%af9 | Expected an encoded key path under g0",
+  "invalid-prop /root/children/0/children/1/id t1 | Expected an encoded key path under g0",
+  "invalid-prop /root/children/0/children/2/id g0/\n!*%2F* | Expected an encoded key path under g0"
+ ],
+ [
+  "duplicate-key /root/children/0/children/1/id root/g0/t0 | Expected a unique key-path id",
+  "invalid-prop /root/children/0/children/2/id root/g0t2 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/1/id g1t1 | Expected an encoded key path under g1",
+  "invalid-prop /root/children/2/children/1/id root/g2//row😀 -+ | Expected an encoded key path under root/g2"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/é | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/children/0/id root/g1/zz中//: | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/1/children/1/id root/g1t1 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/children/1/id root/g0/ | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/2/children/1/id root/g2/😀%A::\n | Expected an encoded key path under root/g2"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/g0"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/id root/ | Expected root as the root id",
+  "invalid-prop /root/children/0/id root//#%2f\ud800%%41* | Expected an encoded key path under root/"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0/%A | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/ | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/0/children/1/id root/elsewhere/t1 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/3/children/1/id root/g3t1 | Expected an encoded key path under root/g3"
+ ],
+ [],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0/-\ud800 | Expected an encoded key path under root/g0"
+ ],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under rootg1"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/elsewhere/g0/é | Expected an encoded key path under root/elsewhere/g0",
+  "invalid-prop /root/children/0/children/1/id root/elsewhere/g0/é | Expected an encoded key path under root/elsewhere/g0",
+  "duplicate-key /root/children/0/children/1/id root/elsewhere/g0/é | Expected a unique key-path id"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id g0t0 | Expected an encoded key path under g0"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/:)",
+  "invalid-prop /root/children/1/children/0/id t0 | Expected an encoded key path under root/g1",
+  "invalid-prop /root/children/1/children/1/id root/g1/% | Expected an encoded key path under root/g1",
+  "not-found /focus root | Expected a node in this tree for focus root/g0"
+ ],
+ [
+  "invalid-prop /root/children/0/children/1/id root/g0/%%41 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/0/children/2/id root/g0//row😀 -+ | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id root/#(//%%AF9 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/id g2 | Expected an encoded key path under root"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id root/\n\n | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/% 中! | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id root/% 中!/%%41%afrowa! | Expected an encoded key path under root/% 中!",
+  "invalid-prop /root/children/0/children/1/id root/% 中!t1 | Expected an encoded key path under root/% 中!"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "duplicate-key /root/children/0/children/1/id rootg0/t0 | Expected a unique key-path id",
+  "invalid-prop /root/children/1/children/0/id root/g1t0 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id rootg1 | Expected an encoded key path under root"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/0/id root/(%G1! | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/% 中! | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/1/children/1/id root/elsewhere/g1/%2f\n | Expected an encoded key path under root/elsewhere/g1"
+ ],
+ [],
+ [],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/0/children/0/id g0/%A | Expected an encoded key path under g0",
+  "invalid-prop /root/children/0/children/1/id g0t1 | Expected an encoded key path under g0"
+ ],
+ [
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id g1/%A | Expected an encoded key path under g1"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id t0 | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/id g1 | Expected an encoded key path under root",
+  "invalid-prop /root/children/1/children/0/id g1/%%41%%410-\ud800 | Expected an encoded key path under g1",
+  "invalid-prop /root/children/3/id rootg3 | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/id root/%af  | Expected an encoded key path under root"
+ ],
+ [
+  "invalid-prop /root/children/0/children/0/id root/g0//// 😀  | Expected an encoded key path under root/g0"
+ ],
+ [
+  "duplicate-key /root/children/1/id root/g0 | Expected a unique key-path id"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/children/0/children/1/id root/g0/ | Expected an encoded key path under root/g0",
+  "invalid-prop /root/children/1/children/1/id root/elsewhere/g1/(%G1! | Expected an encoded key path under root/elsewhere/g1"
+ ],
+ [],
+ [
+  "invalid-prop /root/children/2/children/0/id root/g2/ | Expected an encoded key path under root/g2",
+  "invalid-prop /root/children/2/children/1/id root/g2t1 | Expected an encoded key path under root/g2",
+  "invalid-prop /root/children/3/children/0/id root/g3///%af9 | Expected an encoded key path under root/g3"
+ ],
+ [
+  "invalid-prop /focus root | Expected a node id for focus",
+  "invalid-prop /root/id  | Expected a non-empty key-path id",
+  "invalid-prop /root/id  | Expected root as the root id",
+  "invalid-prop /root/children/0/id g0 | Expected an encoded key path under ",
+  "invalid-prop /root/children/0/children/1/id t1 | Expected an encoded key path under g0"
+ ],
+ [
+  "invalid-prop /root/children/1/children/1/id root/elsewhere/t1 | Expected an encoded key path under root/g1"
+ ],
+ [
+  "invalid-prop /root/children/0/id rootg0 | Expected an encoded key path under root",
+  "invalid-prop /root/children/2/id root/%!é.中 | Expected an encoded key path under root",
+  "invalid-prop /root/children/3/children/0/id root/elsewhere/t0 | Expected an encoded key path under root/g3",
+  "invalid-prop /root/children/3/children/2/id root/elsewhere/t2 | Expected an encoded key path under root/g3",
+  "not-found /focus root | Expected a node in this tree for focus root/g0"
+ ]
+]

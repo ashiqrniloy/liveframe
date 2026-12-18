@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { compileValidator, type LiveframeError, type ValidateTreeOptions } from "../index.ts";
+import { isKeyPath } from "../validate/structure.ts";
+import { keyPathGrammar, seededBrokenTrees, seededIds } from "./fixtures/broken-ids.ts";
 import * as numeric from "./fixtures/numeric-events.ts";
 
 test("numeric_bind_and_set_state_compatibility", () => {
@@ -1100,5 +1102,28 @@ describe("urlHosts", () => {
       }
       expect(errors).toEqual([expect.objectContaining({ kind: "invalid-document", pointer })]);
     }
+  });
+});
+
+describe("node ids (plan 057 Task 9)", () => {
+  test("is_key_path_matches_the_grammar_for_a_seeded_stream_of_ids", () => {
+    for (const id of seededIds(9057, 20_000)) {
+      const expected = keyPathGrammar.test(id);
+      expect(isKeyPath(id, 0), JSON.stringify(id)).toBe(expected);
+      // From an offset, as the walk tests the part of an id under its parent.
+      expect(isKeyPath(`root/${id}`, 5), JSON.stringify(id)).toBe(expected);
+    }
+  });
+
+  test("validator_errors_match_the_parent_commit_for_a_seeded_stream_of_broken_trees", async () => {
+    // Captured from `validateTree` at f0112ec, before the id check stopped building `${parentId}/` and testing a
+    // regular expression. Any change in what is rejected, or in an error's kind, pointer, node or text, fails here.
+    const baseline: string[][] = await Bun.file(new URL("./fixtures/broken-ids-baseline.json", import.meta.url)).json();
+    const { focus: _, ...base } = proof as Record<string, unknown>;
+    const actual = seededBrokenTrees(57, 200, base).map((input) => {
+      const result = validator.validateTree(input);
+      return result.ok ? [] : result.errors.map((e) => `${e.kind} ${e.pointer} ${e.nodeId} | ${e.message}`);
+    });
+    expect(actual).toEqual(baseline);
   });
 });

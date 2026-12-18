@@ -26,7 +26,7 @@ import {
   type CompiledStructure,
   compileStructure,
   type JsonWalk,
-  keyPath,
+  isKeyPath,
   newTally,
   type StructureSink,
   tallyKind,
@@ -322,7 +322,7 @@ export function checkSlots(ctx: TreeContext): void {
 
 /** A node id: `root`, or an encoded key path under it. */
 export function isNodeId(value: unknown): value is string {
-  return typeof value === "string" && (value === "root" || (value.startsWith("root/") && keyPath.test(value.slice(5))));
+  return typeof value === "string" && (value === "root" || (value.startsWith("root/") && isKeyPath(value, 5)));
 }
 
 /** @internal Totals a seeded walk starts from: what the caller already counted for the nodes it will skip. */
@@ -587,8 +587,8 @@ function collectPayloads(ctx: TreeContext, node: Record<string, unknown>, nodeId
 
 /** A node id is `root` at the root, otherwise an encoded key path under its parent, and unique. */
 function checkId(ctx: TreeContext, id: string, depth: number, parentId: string, nodeId: string): void {
-  const prefix = `${parentId}/`;
-  if (depth === 1 ? id !== "root" : !id.startsWith(prefix) || !keyPath.test(id.slice(prefix.length)))
+  const at = parentId.length + 1;
+  if (depth === 1 ? id !== "root" : id.charCodeAt(at - 1) !== 47 || !id.startsWith(parentId) || !isKeyPath(id, at))
     fail(
       ctx,
       depth === 1 ? "root as the root id" : `an encoded key path under ${parentId}`,

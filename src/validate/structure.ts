@@ -1,11 +1,35 @@
 import type { Catalog } from "../formats/catalog.ts";
 import { CONTAINER_BYTES, memberBytes, SEPARATOR_BYTES, stringBytes } from "./bytes.ts";
 
+/** The characters a key-path segment keeps as written: `[a-zA-Z0-9_.!~*'():-]`. */
+const segmentChar = new Uint8Array(128);
+for (const char of "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.!~*'():-")
+  segmentChar[char.charCodeAt(0)] = 1;
+/** `0-9` or `A-F`: an escape's digit. `NaN`, past the end, is neither. */
+const isHexDigit = (code: number) => (code >= 48 && code <= 57) || (code >= 65 && code <= 70);
+
 /**
- * A key path is `root` plus one encoded segment per element below it (spec §7.1, §9).
- * `encodeSegment` writes it; this grammar accepts it.
+ * Whether `value` from `start` to its end is a key path: one or more encoded segments joined by `/`, each
+ * segment one or more of `segmentChar` or `%XX` (spec §7.1, §9). `encodeSegment` writes it; this accepts it.
+ * The grammar `/^(?:[a-zA-Z0-9_.!~*'():-]|%[0-9A-F]{2})+(?:\/(?:[a-zA-Z0-9_.!~*'():-]|%[0-9A-F]{2})+)*$/`
+ * tested in place, since every node id is tested and a slice and a regular expression cost a fifth of the walk.
  */
-export const keyPath = /^(?:[a-zA-Z0-9_.!~*'():-]|%[0-9A-F]{2})+(?:\/(?:[a-zA-Z0-9_.!~*'():-]|%[0-9A-F]{2})+)*$/;
+export function isKeyPath(value: string, start: number): boolean {
+  let segment = 0;
+  for (let i = start; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code === 47) {
+      if (segment === 0) return false;
+      segment = 0;
+    } else if (code === 37) {
+      if (!isHexDigit(value.charCodeAt(i + 1)) || !isHexDigit(value.charCodeAt(i + 2))) return false;
+      i += 2;
+      segment++;
+    } else if (code < 128 && segmentChar[code]) segment++;
+    else return false;
+  }
+  return segment > 0;
+}
 
 /**
  * Encodes one key-path segment. Keys and kinds may contain `/`, spaces or CJK; the

@@ -331,3 +331,23 @@ Self-time shares of the focused `<Surface>` cap update (30 updates after 10 warm
 **Finding: the query, not the compare, is what remains.** The index split took the per-element compare out, and that halved the focused update. What is left of the focus cost, about 3 ms at 7,133 elements, is the tabbable query over the wrapper and the portal (`querySelectorAll` with a fifteen-way selector list), the `querySelector("[data-lf-ds]")` that asks whether a nested surface is present, and copying the `NodeList`s into one array. Hand-written React runs none of these, so no change inside the chosen design ("one `indexOf` in the list the query already returned") brings the focused update within 20% of the unfocused one. The ways to go further change what the snapshot holds: fold the nested-surface probe into the one query (`, [data-lf-ds]`), keep the `NodeList`s and an index and build `after` and `before` only on the rare path where focus was lost, or take no snapshot at all and find the neighbours after the update from a record of the focused element's place. Each needs its own design, and the last two were close to the options the task rejected. They are left to the owner (plan 057 Task 8 notes).
 
 **Budgets.** `surfaceCost.cap.surface.focusedUpdateMs` is tightened from 30 to 15 ms, about twice the highest new median (6.5 ms under load 11 to 75). The streaming focus budget stays at 0.5 ms `wall`: twice its new median (0.4 ms) would loosen it, and the row is at the timer's resolution.
+
+## After Task 9 (2026-12-19)
+
+The id check tests the key-path grammar in place (`isKeyPath` in `src/validate/structure.ts`): no `` `${parentId}/` `` string and no slice per node, and no regular expression. Profiles, every paired figure and the tests that hold the verdicts are in [`057-validator-v8.md`](057-validator-v8.md). Load average 14 to 54.
+
+```bash
+bun bench/ab.ts HEAD bench/validator.bench.ts --runs 9
+bun --conditions liveframe:source bench/surface-cost.bench.ts --out <file>
+# The two-engine A/B and the profiles: scratch scripts over the stage's method, not kept (see 057-validator-v8.md).
+```
+
+| Row | Before (`f0112ec`) | After | Note |
+|---|---:|---:|---|
+| `validateTree`, cap tree, Chromium µs/node (A/B, 7 rounds) | 2.982 | 2.676 | 0.905× [0.870, 0.919] |
+| `validateTree`, cap tree, Bun CPU µs/node (A/B) | 2.738 | 2.424 | 0.863× [0.832, 0.886] |
+| `validateTree`, agent-home, Chromium µs/node (A/B) | 3.508 | 3.380 | 0.997× [0.908, 1.224]: inconclusive, control as wide |
+| `validateTree`, agent-home, Bun CPU µs/node (A/B) | 3.204 | 2.755 | 0.860× [0.832, 0.869] |
+| `bench/validator.bench.ts` `*.compiledCpuMs`, eight trees (A/B, 9 rounds) | — | — | 0.79–0.95×, seven pass; the 5-node tree is inconclusive |
+| `surfaceCost.validate.*.chromiumUsPerNode`, stage run | 3.777 highest (Task 1) | 3.009 / 2.205 | gate 6 µs holds |
+| Chromium ÷ Bun, stage run | 1.02–1.37× | 1.20× / 1.13× | no cause specific to V8 found |
