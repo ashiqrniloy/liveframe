@@ -23,7 +23,9 @@
 
 ## Testing
 
-- `bun run check` must pass at the end of every plan task: typecheck, lint, format check and tests.
+- Two tiers of checks:
+  - **Every plan task:** `bun run check:static` (build, generated-file checks, typecheck, lint, format check) passes, and so do the test files the task adds or touches, the tests of everything that depends on the changed code (`graft callers <symbol> --depth all`), and the browser suites of any adapter it changes. A task that touches the validator, the surface core or an adapter also runs that area's whole suites, since they enforce the four laws.
+  - **Every plan's end, and before a release or a push:** the full `bun run check` (`check:static` plus every test) passes. A failure there is bisected over the plan's per-task commits and fixed before the plan closes.
 - Evidence images (screenshots, parity captures) are local-only under `/evidence/` and never committed. A record that names an image also names the script that regenerates it.
 
 <!-- context7 -->

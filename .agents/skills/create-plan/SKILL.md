@@ -80,7 +80,7 @@ Project rules live in [references/liveframe.md](references/liveframe.md) and are
 - Every task is independently checkable and has all four criteria categories.
 - The approach is evidence-based. An option without a rejection reason is not an option.
 - Write test cases before implementation, derive them from the criteria, and say which break makes each one fail.
-- **Every task leaves `bun run check` green.** A rename updates all of its callers in the same task. Never write "red until Task N".
+- **Every task leaves the repo green** (`bun run check:static` plus its affected tests; the full `bun run check` runs in the plan's verification). A rename updates all of its callers in the same task. Never write "red until Task N".
 - **A task that changes the spec's meaning updates `docs/spec.md` in the same task**, and names the decision log if the change is a decision.
 - **Scope discipline.** Implement the phase. Anything beyond it goes to Further Actions.
 - Do not fill Compromises Made or Further Actions while drafting unless a constraint is already known.

@@ -27,7 +27,7 @@ A router. Apply **Always apply**, read the architecture reference, then read **o
 - **Host-API-free core.** Nothing outside `/react`, `/dom`, `/store/fs`, `/preview/worker`, `/preview/react`, `/conformance/react`, `/conformance/dom` and the CLI imports `node:`, `bun:`, DOM globals or `require`. Each of those gets only its own host API (`portability.test.ts`): the browser subpaths (`/react`, `/dom`, `/preview/react`, `/conformance/react`, `/conformance/dom`) get the DOM and, for the React ones, React, never `node:`; `/store/fs` gets the file system and `/preview/worker` the `Worker` global.
 - **The problem class first.** Never bend the design to ease Synapta's or Clay's migration; record their gaps instead.
 - **Simplest thing that holds.** No feature the spec doesn't require. No new runtime dependency without a plan task that justifies it.
-- **Green after every task.** `bun run check` passes before a checkbox is ticked.
+- **Green after every task.** Before a checkbox is ticked, `bun run check:static` passes, with the task's tests, the tests of its dependents (`graft callers --depth all`) and the browser suites of any adapter it changes. The full `bun run check` runs once at the plan's end (and before a release or push); a failure there is bisected over the per-task commits.
 - **Commit per task.** Subject `Plan NNN T<k>: <task title>`, staging only that task's files by path. Never push unless asked.
 
 ## Graft first
@@ -68,8 +68,8 @@ Read [references/architecture.md](references/architecture.md) first whenever a t
 1. Read the whole plan file and the roadmap phase it implements.
 2. Take the first unchecked task, unless the user names one.
 3. Implement only that task. A small, explicitly noted prerequisite is allowed.
-4. Run the task's tests plus `bun run check`.
+4. Run `bun run check:static`, the task's tests, its dependents' tests and the touched adapters' browser suites. Name what ran in the task notes.
 5. Tick the box only when they pass. Write `Notes (executed <date>)`: what changed, findings that affect later tasks, and any spec change.
 6. If a finding invalidates a later task, amend that task now and say why.
 7. Commit the task, then move to the next.
-8. At plan end, run `## Verification (whole plan)`, the impact-analysis task, and the backlog handoff (`create-plan` § Execution updates).
+8. At plan end, run the full `bun run check` and `## Verification (whole plan)`, the impact-analysis task, and the backlog handoff (`create-plan` § Execution updates).
