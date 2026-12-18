@@ -204,3 +204,124 @@ test("the_motion_question_is_read_once_per_identity", () => {
     }
   }
 });
+
+/** A window whose animation frames run only when the test calls `frame()`. */
+function frameClock() {
+  let next = 1;
+  const callbacks = new Map<number, () => void>();
+  const view = {
+    requestAnimationFrame: (callback: () => void) => {
+      callbacks.set(next, callback);
+      return next++;
+    },
+    cancelAnimationFrame: (id: number) => callbacks.delete(id),
+  };
+  return {
+    view: view as unknown as Window,
+    pending: () => callbacks.size,
+    /** One frame: its callbacks run, then (in a browser) it styles, lays out and paints. */
+    frame() {
+      const due = [...callbacks.values()];
+      callbacks.clear();
+      for (const callback of due) callback();
+    },
+  };
+}
+
+/** A scope root with only what `gate` and `dispose` touch. */
+function scopeRoot(view: Window | null): Element {
+  const attributes = new Set<string>();
+  return {
+    ownerDocument: { defaultView: view },
+    hasAttribute: (name: string) => attributes.has(name),
+    setAttribute: (name: string) => attributes.add(name),
+    removeAttribute: (name: string) => attributes.delete(name),
+  } as unknown as Element;
+}
+
+const marked = (scope: readonly (Element | null)[]) => scope.map((root) => root?.hasAttribute("data-lf-motion"));
+
+test("the_first_commit_reads_no_computed_style", () => {
+  const style = stubMotionStyle("1");
+  try {
+    const clock = frameClock();
+    const scope = [scopeRoot(clock.view), scopeRoot(clock.view)];
+    createMotion().gate(scope);
+    clock.frame();
+    clock.frame();
+    expect(marked(scope)).toEqual([true, true]);
+    expect(style.reads.count).toBe(0);
+  } finally {
+    style.restore();
+  }
+});
+
+test("a_row_inserted_before_the_mark_does_not_enter_and_one_after_it_does", () => {
+  const clock = frameClock();
+  const scope = [scopeRoot(clock.view), null];
+  const motion = createMotion();
+  motion.gate(scope);
+  // The first frame styles the first tree: the mark is not set before it, nor in its callbacks.
+  expect(marked(scope)).toEqual([false, undefined]);
+  clock.frame();
+  expect(marked(scope)).toEqual([false, undefined]);
+  // A revision drawn before the mark is styled unmarked in the next frame, so the mark waits one more.
+  motion.gate(scope);
+  clock.frame();
+  expect(marked(scope)).toEqual([false, undefined]);
+  clock.frame();
+  expect(marked(scope)).toEqual([true, undefined]);
+  expect(clock.pending()).toBe(0);
+  // Once marked, a commit requests nothing.
+  motion.gate(scope);
+  expect(clock.pending()).toBe(0);
+});
+
+test("a_portal_mounted_before_the_mark_is_marked_with_the_wrapper", () => {
+  const clock = frameClock();
+  const wrapper = scopeRoot(clock.view);
+  const portal = scopeRoot(clock.view);
+  const motion = createMotion();
+  motion.gate([wrapper, null]);
+  clock.frame();
+  motion.gate([wrapper, portal]);
+  clock.frame();
+  clock.frame();
+  expect(marked([wrapper, portal])).toEqual([true, true]);
+});
+
+test("a_new_surface_id_waits_for_its_own_mark", () => {
+  // Both adapters dispose the old surface's motion and create a new one for a new `surfaceId`.
+  const clock = frameClock();
+  const scope = [scopeRoot(clock.view)];
+  const first = createMotion();
+  first.gate(scope);
+  clock.frame();
+  clock.frame();
+  expect(marked(scope)).toEqual([true]);
+  first.dispose(scope);
+  expect(marked(scope)).toEqual([false]);
+  createMotion().gate(scope);
+  clock.frame();
+  expect(marked(scope)).toEqual([false]);
+  clock.frame();
+  expect(marked(scope)).toEqual([true]);
+});
+
+test("an_unmount_before_the_mark_sets_nothing", () => {
+  const clock = frameClock();
+  const scope = [scopeRoot(clock.view)];
+  const motion = createMotion();
+  motion.gate(scope);
+  clock.frame();
+  motion.dispose(scope);
+  expect(clock.pending()).toBe(0);
+  clock.frame();
+  expect(marked(scope)).toEqual([false]);
+});
+
+test("server_and_detached_documents_are_marked_at_once", () => {
+  const scope = [scopeRoot(null), scopeRoot(null)];
+  createMotion().gate(scope);
+  expect(marked(scope)).toEqual([true, true]);
+});

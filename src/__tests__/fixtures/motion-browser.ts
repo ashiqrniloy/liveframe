@@ -102,6 +102,22 @@ export function motionBrowserTests(client: string, prefix = ""): void {
       ids,
       designSystem,
     ] as const);
+    await markSet(page);
+    return page;
+  }
+
+  /** Waits until the surface carries `data-lf-motion`, set once a frame has styled its first tree. */
+  async function markSet(page: Page): Promise<void> {
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("#app [data-lf-ds]")].every((element) => element.hasAttribute("data-lf-motion")),
+    );
+  }
+
+  /** A fresh page with nothing mounted. */
+  async function blank(): Promise<Page> {
+    const page = await browser.newPage();
+    await page.goto(server.url.href);
+    await page.waitForFunction(() => !!window.motionTest);
     return page;
   }
 
@@ -155,9 +171,84 @@ export function motionBrowserTests(client: string, prefix = ""): void {
       // A new surface is a first tree again.
       await page.evaluate(() => window.motionTest.arrive(["d"], { surfaceId: "other" }));
       expect(await motions(page, "d")).toEqual([]);
+      await markSet(page);
       await page.evaluate(() => window.motionTest.arrive(["d", "e"], { surfaceId: "other" }));
       expect(await motions(page, "e")).toContain("opacity");
       expect(await page.evaluate(() => window.motionTest.errors())).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test(named("the_first_commit_reads_no_computed_style"), async () => {
+    const page = await blank();
+    try {
+      const reads = await page.evaluate(() => {
+        const original = window.getComputedStyle;
+        let count = 0;
+        window.getComputedStyle = (...args) => {
+          count++;
+          return original(...args);
+        };
+        try {
+          window.motionTest.mount(["a", "b"], "motion");
+        } finally {
+          window.getComputedStyle = original;
+        }
+        return count;
+      });
+      expect(reads).toBe(0);
+      await markSet(page);
+      expect(await motions(page, "a")).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test(named("the_mark_waits_for_the_frame_that_styles_the_first_tree"), async () => {
+    const page = await blank();
+    try {
+      // Not in the commit, and not in the callbacks of the frame that first styles the tree.
+      const early = await page.evaluate(
+        () =>
+          new Promise<boolean[]>((resolve) => {
+            window.motionTest.mount(["a"], "motion");
+            const read = () =>
+              [...document.querySelectorAll("#app [data-lf-ds]")].some((element) =>
+                element.hasAttribute("data-lf-motion"),
+              );
+            const inCommit = read();
+            requestAnimationFrame(() => resolve([inCommit, read()]));
+          }),
+      );
+      expect(early).toEqual([false, false]);
+      await markSet(page);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test(named("a_row_inserted_before_the_mark_does_not_enter"), async () => {
+    const page = await blank();
+    try {
+      await page.evaluate(() => {
+        window.motionTest.mount(["a"], "motion");
+        window.motionTest.arrive(["a", "b"]);
+      });
+      expect(await motions(page, "b")).toEqual([]);
+      await markSet(page);
+      expect(await page.evaluate(() => getComputedStyle(window.motionTest.row("b") as HTMLElement).opacity)).toBe("1");
+      expect(await page.evaluate(() => window.motionTest.errors())).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test(named("a_row_inserted_after_the_mark_enters"), async () => {
+    const page = await open(["a"]);
+    try {
+      await page.evaluate(() => window.motionTest.arrive(["a", "b"]));
+      expect(await motions(page, "b")).toContain("opacity");
     } finally {
       await page.close();
     }

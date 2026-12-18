@@ -2,12 +2,13 @@
  * Design-system motion in the DOM (spec §6.2, §11). The projection decides
  * what moves: a root slot's rest recipe sets `--lf-m` (`fade`, `move` or `fade-move`) with its own
  * transition duration and easing, and the enter and exit rules apply once a surface carries
- * `data-lf-motion`. This module does what CSS alone cannot: it marks the surface after its first drawn
- * tree, keeps a removed element until its exit has played, and slides moved siblings from their old
- * boxes (FLIP). Exit and move run as Web Animations timed by the recipe's computed transition. The commit
- * itself only reads the style and boxes the last frame computed; the rest runs in the next animation frame,
- * before it is styled, laid out or painted, so it forces no layout of its own. It finds elements only by `domId`
- * inside the surface, assigns no names and animates only numbers it measured.
+ * `data-lf-motion`. This module does what CSS alone cannot: it marks the surface once a frame has styled
+ * its first drawn tree, keeps a removed element until its exit has played, and slides moved siblings from
+ * their old boxes (FLIP). Exit and move run as Web Animations timed by the recipe's computed transition. A
+ * commit only reads the style and boxes the last frame computed, and the first commit reads none; the rest
+ * runs in the next animation frame, before it is styled, laid out or painted, so it forces no style or layout
+ * of its own. It finds elements only by `domId` inside the surface, assigns no names and animates only
+ * numbers it measured.
  *
  * Framework-free and internal: `/react` calls it around its commit, and `/dom` around its own mutation.
  */
@@ -45,10 +46,11 @@ export type MotionPlan = {
 
 export type Motion = {
   /**
-   * After the commit that first draws a tree: style it, then mark the surface so later inserts enter.
-   * Marks only the scope roots not yet marked, so it may run after every commit.
+   * After every commit: marks the scope roots not yet marked, so later inserts enter, in the first animation
+   * frame that follows a frame with no commit before it. The tree that frame styled never enters, and neither
+   * does a revision drawn before the mark. Reads no style. Without animation frames it marks at once.
    */
-  gate(scope: MotionScope, identity: string): void;
+  gate(scope: MotionScope): void;
   /**
    * Before a commit: the pre-commit reads, or undefined when nothing can move. Asks whether the design system
    * moves (once per identity) before it diffs the trees, so a system without motion walks neither.
@@ -66,7 +68,7 @@ export type Motion = {
   after(plan: MotionPlan | undefined): void;
   /** A style switch is starting (spec §6.4): no motion plays, so every exit and move ends now. */
   halt(): void;
-  /** The surface is going: unmark it and end every exit and move now. */
+  /** The surface is going: cancel a pending mark, unmark it and end every exit and move now. */
   dispose(scope: MotionScope): void;
 };
 
@@ -177,6 +179,21 @@ export function createMotion(): Motion {
   /** The plan of the last commit, played in the next animation frame, and that frame's request. */
   let pending: MotionPlan | undefined;
   let frame: { readonly view: Window; readonly id: number } | undefined;
+  /** The pending mark: the scope to mark, its frame request, and whether a commit ran since the last frame. */
+  let marking: { scope: MotionScope; view: Window; id: number; committed: boolean } | undefined;
+
+  /** One frame callback of the pending mark: waits out a frame that follows a commit, then marks. */
+  function mark(): void {
+    if (!marking) return;
+    if (marking.committed) {
+      marking.committed = false;
+      marking.id = marking.view.requestAnimationFrame(mark);
+      return;
+    }
+    const { scope } = marking;
+    marking = undefined;
+    for (const root of scope) root?.setAttribute(MARK, "");
+  }
 
   /** Plays the pending plan: puts kept elements back, fades them out and slides the moved ones. */
   function settle(): void {
@@ -272,13 +289,21 @@ export function createMotion(): Motion {
   }
 
   return {
-    gate(scope, identity) {
+    gate(scope) {
       const unmarked = scope.filter((root): root is Element => root !== null && !root.hasAttribute(MARK));
       if (!unmarked.length) return;
-      const wrapper = scope[0];
-      // The first tree is styled before the mark, so `@starting-style` never plays for it.
-      if (wrapper && using(scope, identity) && "offsetWidth" in wrapper) void (wrapper as HTMLElement).offsetWidth;
-      for (const root of unmarked) root.setAttribute(MARK, "");
+      // A frame styles what this commit drew before the mark is set, so `@starting-style` never plays for it.
+      if (marking) {
+        marking.scope = scope;
+        marking.committed = true;
+        return;
+      }
+      const view = unmarked[0]?.ownerDocument.defaultView;
+      if (!view || typeof view.requestAnimationFrame !== "function") {
+        for (const root of unmarked) root.setAttribute(MARK, "");
+        return;
+      }
+      marking = { scope, view, id: view.requestAnimationFrame(mark), committed: true };
     },
 
     before(previous, next, scope, identity) {
@@ -332,6 +357,8 @@ export function createMotion(): Motion {
     },
 
     dispose(scope) {
+      if (marking) marking.view.cancelAnimationFrame(marking.id);
+      marking = undefined;
       this.halt();
       for (const root of scope) root?.removeAttribute(MARK);
     },

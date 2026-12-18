@@ -276,3 +276,31 @@ bun --conditions liveframe:source bench/surface-cost.bench.ts
 | One-row update, realistic, `<Surface>` / `/dom` / hand-written | — | 0.8 / 0.8 / 0.4 ms | load 17 to 30; reported, not compared |
 
 One single run of `bench/motion.bench.ts --production` at load 44 missed the commit budget (4.0 ms, keyframe 2.7 ms, against 2 ms); the run before it read 1.1 and 0.5 ms, and the A/B's base side, without this change, varied as widely. The rows are `wall` and are proved only on a quiet host (Task 10).
+
+## After Task 7 (2026-12-18)
+
+`motion.gate` reads no style and forces no layout. It requests an animation frame. If a commit has run since the frame before it, the callback waits one more frame. Otherwise it sets `data-lf-motion` on the wrapper and portal container. So the frame that first styles the tree, and any revision drawn before the mark, styles them unmarked. Without animation frames the mark is set at once. `dispose` cancels a pending mark. Load average 9 to 11 for the single runs, 15 to 51 during the surface-cost A/B, and 5 to 15 during the motion A/B.
+
+```bash
+bun --conditions liveframe:source bench/surface-cost.bench.ts --profile
+bun --conditions liveframe:source bench/surface-cost.bench.ts
+TMPDIR=~/.cache/lf-tmp bun bench/ab.ts HEAD bench/surface-cost.bench.ts --runs 5 --metric surfaceCost.cap.surface.commitMs …
+TMPDIR=~/.cache/lf-tmp bun bench/ab.ts HEAD bench/motion.bench.ts --runs 5 --metric motion.chromium.commitAddedMs motion.chromium.keyframeCommitAddedMs -- --production
+bun --conditions liveframe:source bench/motion.bench.ts --production
+```
+
+| Row | Before | After | Note |
+|---|---:|---:|---|
+| `getComputedStyle` calls in a surface's first commit (`the_first_commit_reads_no_computed_style`, both adapters) | 1 or more | 0 | the case fails on `c776290` |
+| `getPropertyValue` in the Chromium profile of a `<Surface>` mount at the cap | 18.7% (Task 1) | absent from the listed functions | the bench's own forced style and layout read (`settle`) is now 42.2% of the mount: the style pass left the commit for the read that charges every variant |
+| Commit alone, cap, `<Surface>` ÷ hand-written | 5.03× (184.2 ÷ 36.6 ms, Task 1, load 30–61) | 2.94–2.95× (52.3 ÷ 17.8, 63.4 ÷ 21.5 ms) | two single runs at load 9–11. Ratios within one run, because the load differs from Task 1's |
+| Commit alone, cap, `/dom` ÷ hand-written | 5.64× (206.6 ÷ 36.6 ms) | 1.85–2.26× (39.8 ÷ 21.5, 40.2 ÷ 17.8 ms) | same runs |
+| Mount with style and layout, cap, `<Surface>` / `/dom` ÷ hand-written | 2.29× / 2.53× (Task 1) | 1.94–2.12× / 1.39–1.65× | the row that charges style and layout to every variant does not regress |
+| A/B against `c776290`, 5 rounds, cap commit `<Surface>` / `/dom` | — | 0.731× [0.265, 3.668] / 0.543× [0.289, 2.146] | load 15–51: every interval spans 1, so the A/B proves nothing either way. The control rows spanned as widely |
+| `motion.chromium.commitAddedMs` (A/B, 5 rounds) | 0.4 ms | 0.3 ms | 0.750× [0.750, 1.250]; budget 2 ms holds |
+| `motion.chromium.keyframeCommitAddedMs` (A/B, 5 rounds) | 0.1 ms | 1.6 ms | 16.0× [15.0, ∞]: a real shift, explained below. Budget 2 ms holds; two single runs read 1.8 and 1.7 ms |
+| `bench/motion.bench.ts --production`, every engine | budgets hold | budgets hold (exit 0) | WebKit and Firefox keyframe commit rows: 0.0–1.0 ms added |
+
+**The keyframe row.** It times the first update after a mount. Before this task, `gate` asked "does this design system move" in the mount commit, so the timed update found the answer cached. Now the update asks first, through `before`. Since Task 6, `before` asks first on every changed tree, and the answer is still read once per identity. The bench commits inside an animation-frame callback. There, the keyframe system's infinite `pulse` animation on the 70 rows has already dirtied style for this frame, so the one `--lf-motion` read styles those rows. The cost comes once per surface, on its first update. It is bounded by what changed since the last frame, not by the size of the tree. An update that arrives between frames, from a network task, finds style clean and pays nothing. The `motion` system's row did not move, because its first update already reads computed style for its exits and moves. One way to put the cost back in no commit at all: read `--lf-motion` in the mark's frame callback before setting the mark. That is the variant the design note rejected because it forces a style pass outside the commit, so it is left to the owner.
+
+Browsers: Chromium, Firefox and WebKit through Playwright 1.64.1. Both motion suites pass 28 of 28 in each engine.

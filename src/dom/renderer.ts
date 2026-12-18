@@ -512,7 +512,7 @@ export function createDomRenderer(
       // Focus is restored before a removed element is put back to exit.
       restoreFocus(focus, wrapper);
       motion.motion.after(plan);
-      motion.motion.gate(scopes, identity());
+      motion.motion.gate(scopes);
       focusMark(snapshot.valid ? snapshot.tree : undefined, snapshot.focus, (nodeId) =>
         moveFocus(nodeId, domIdPrefix, scopes, options.onEvent),
       );

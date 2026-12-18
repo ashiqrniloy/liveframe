@@ -231,7 +231,7 @@ class Motion extends Component<{
   motion = createMotion();
 
   componentDidMount() {
-    this.motion.gate(this.props.scope(), this.props.identity);
+    this.motion.gate(this.props.scope());
   }
 
   getSnapshotBeforeUpdate(previous: Motion["props"]): MotionPlan | null {
@@ -243,7 +243,7 @@ class Motion extends Component<{
     if (this.props.switching) this.motion.halt();
     this.motion.after(plan ?? undefined);
     // A portal container that mounted after the first tree (hydration) is marked once it is styled.
-    this.motion.gate(this.props.scope(), this.props.identity);
+    this.motion.gate(this.props.scope());
   }
 
   componentWillUnmount() {

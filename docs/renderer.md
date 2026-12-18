@@ -757,9 +757,11 @@ rest recipe sets `motion` ([styling guide](styling.md#motion-enter-exit-and-reor
 fades in when a later revision adds it, fades out before it is removed, and
 slides when its siblings change. `Surface` takes no option for it. It:
 
-- marks the wrapper and portal with `data-lf-motion` once the first tree is
-  drawn, so the first tree (and the first after a new `surfaceId`) never
-  animates in;
+- marks the wrapper and portal with `data-lf-motion` in an animation frame
+  once a frame has styled the first tree, reading no style in the commit, so
+  the first tree (and the first after a new `surfaceId`) never animates in. A
+  revision drawn before the mark is part of the first draw and plays no enter
+  either; a surface without animation frames is marked at once;
 - keeps a removed element, `inert` and `aria-hidden`, until it has faded out,
   and slides moved siblings over the recipe's own duration and easing, in the
   frame after the commit and before it is painted;
@@ -768,7 +770,8 @@ slides when its siblings change. `Surface` takes no option for it. It:
 
 A commit that also switches the theme or design system plays no motion, and
 reduced motion plays none. A design system without `motion` costs one cached
-style read per surface.
+style read per surface, on its first update, from the style the last frame
+computed.
 
 ## Map layout semantics to elements
 

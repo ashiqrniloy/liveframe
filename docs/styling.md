@@ -346,7 +346,8 @@ there is no style prop for it, and the tree carries nothing new.
 For such slots only, the sheet adds a `--lf-m` marker to the rest rule, a
 `@starting-style` enter rule and a `[data-lf-exiting]` exit rule, all scoped by
 the design system and by `data-lf-motion`, which the renderer sets on the
-wrapper and portal container after the first drawn tree. A design system that
+wrapper and portal container once a frame has styled the first drawn tree (a
+revision drawn before then does not enter either). A design system that
 sets no `motion` projects byte-identical CSS. A host that uses `<Surface>` needs
 nothing else: the renderer keeps a removed element (inert and `aria-hidden`)
 until it has faded out and slides moved siblings (spec §11). Reduced motion and
