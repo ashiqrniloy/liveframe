@@ -144,6 +144,8 @@ describe("surface core work", () => {
     // Plan 057 Task 4: one record per node replaces the three tables of builds, bindings and subtrees. A node's
     // record is made by the subtree pass and read once more by the build, a rebuild changes its record in place
     // instead of writing a new entry, and an arrival notes whether the tree is responsive (one write).
+    // Plan 057 Task 9a: a next revision asks once in the reuse pass and once in the context build whether an
+    // application recorded the root's children as kept in place (two reads, which find no record for a whole tree).
     const none = { freezes: 0, mapGet: 0, setHas: 0, sets: 0, weakMapGet: 0, weakMapSet: 0, weakSetHas: 0 };
     expect(counts).toEqual({
       firstArrival: {
@@ -160,7 +162,7 @@ describe("surface core work", () => {
         mapGet: 923,
         setHas: 1245,
         sets: 154,
-        weakMapGet: 211,
+        weakMapGet: 213,
         weakMapSet: 105,
         weakSetHas: 0,
       },
@@ -270,7 +272,10 @@ describe("surface core work", () => {
     // Plan 057 Task 3: the two rebuilt contexts freeze no events, project no style and build no `Set`.
     // Plan 057 Task 4: the two new nodes' records (two writes), the old root's record for its children's note, one
     // record lookup each in the build, and one write noting the answer: three writes fewer than three tables.
-    expect(counts).toEqual({ freezes: 1, mapGet: 6, setHas: 0, sets: 0, weakMapGet: 11, weakMapSet: 4, weakSetHas: 0 });
+    // Plan 057 Task 9a: the reuse pass, the subtree pass and the context build each read the root's recorded
+    // in-place prefix once, the copy's record and its source's number (six reads), which spares them the 2,000
+    // rows before the patched one.
+    expect(counts).toEqual({ freezes: 1, mapGet: 6, setHas: 0, sets: 0, weakMapGet: 17, weakMapSet: 4, weakSetHas: 0 });
     if (!accepted?.ok) throw new Error("accepted");
     const identity = { id: "certified", version: "1.0.0" };
     expect(
@@ -400,6 +405,93 @@ describe("surface core work", () => {
       return counts;
     };
     expect(appendWork(2_000)).toEqual(appendWork(100));
+  });
+
+  // Plan 057 Task 9a: the children an application kept in place are not visited by the subtree pass, the reuse
+  // pass or the context build.
+  describe("the in-place prefix (plan 057 Task 9a)", () => {
+    /** A root holding `count` text rows, in a children array that counts each read of an index below `count`. */
+    function countedRows(count: number) {
+      const reads = new Uint32Array(count);
+      const rows: UiNode[] = Array.from({ length: count }, (_, i) => ({
+        id: `root/r${i}`,
+        kind: "text",
+        props: { text: `${i}` },
+      }));
+      const children = new Proxy(rows, {
+        get(target, key, receiver) {
+          if (typeof key === "string") {
+            const i = Number(key);
+            if (Number.isInteger(i) && i >= 0 && i < count) reads[i] = (reads[i] as number) + 1;
+          }
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      const tree: UiTree = {
+        format: "liveframe/1",
+        catalogId: catalog.catalogId,
+        surfaceId: "s",
+        revision: 1,
+        root: { id: "root", kind: "stack", props: {}, children },
+      };
+      return { tree, reads };
+    }
+    const patchOf = (base: UiTree, ops: readonly unknown[]) => ({
+      format: "liveframe/tree-patch/1",
+      catalogId: base.catalogId,
+      surfaceId: base.surfaceId,
+      base: base.revision,
+      revision: base.revision + 1,
+      ops,
+    });
+    const appended = (at: number) => ({
+      op: "insert",
+      parent: "root",
+      index: at,
+      node: { id: `root/n${at}`, kind: "text", props: { text: "new" } },
+    });
+
+    test("an_append_visits_only_the_new_children", () => {
+      const { tree, reads } = countedRows(4_000);
+      const core = createSurfaceCore({ catalog, validator, onIntent: () => {} });
+      expect(core.accept(tree).ok).toBe(true);
+      const before = core.snapshot().root?.items ?? [];
+      const patched = validatePatched(tree, patchOf(tree, [appended(4_000)]), validator);
+      if (!patched.ok) throw new Error(JSON.stringify(patched.errors));
+      reads.fill(0);
+      const accepted = core.accept(patched.value);
+      if (!accepted.ok) throw new Error("accepted");
+      // No kept row of the old children is read: each keeps its context by the recorded prefix alone.
+      expect(Math.max(...reads)).toBe(0);
+      const items = accepted.value.root?.items ?? [];
+      expect(items).toHaveLength(4_001);
+      expect(items[3_999]).toBe(before[3_999]);
+      expect(items[4_000]?.props).toEqual({ text: "new" });
+      expect(accepted.value.tree).toBe(patched.value);
+    });
+
+    test("a_child_replaced_inside_the_prefix_ends_it", () => {
+      const { tree } = countedRows(4_000);
+      const core = createSurfaceCore({ catalog, validator, onIntent: () => {} });
+      expect(core.accept(tree).ok).toBe(true);
+      const row = tree.root.children?.[3] as UiNode;
+      const before = core.snapshot().root?.items ?? [];
+      // An equal copy of row 3 in its place, and an append: the prefix ends at 3, so the reuse pass compares the
+      // copy with the row it replaces, finds it equal, and draws the accepted row's own object.
+      const patched = validatePatched(
+        tree,
+        patchOf(tree, [{ op: "set", id: "root/r3", kind: "text", props: { text: "3" } }, appended(4_000)]),
+        validator,
+      );
+      if (!patched.ok) throw new Error(JSON.stringify(patched.errors));
+      expect(patched.value.root.children?.[3]).not.toBe(row);
+      const accepted = core.accept(patched.value);
+      if (!accepted.ok) throw new Error("accepted");
+      expect((accepted.value.tree as UiTree).root.children?.[3]).toBe(row);
+      const items = accepted.value.root?.items ?? [];
+      expect(items[3]).toBe(before[3]);
+      expect(items[4_000]?.props).toEqual({ text: "new" });
+    });
   });
 
   test("surface_attributes_walks_a_tree_once", () => {

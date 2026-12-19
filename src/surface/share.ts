@@ -1,5 +1,6 @@
 import { sameJson } from "../formats/json.ts";
 import type { UiNode, UiTree } from "../index.ts";
+import { inPlacePrefix } from "../validate/patch.ts";
 
 /** Nodes that threw in the accepted tree, so they must be retried rather than reused. */
 type FailedNodes = { has(node: UiNode): boolean };
@@ -14,6 +15,15 @@ type Shared = { node: UiNode; equal: boolean; blocked: boolean };
 function idsOf(before: readonly UiNode[] | undefined, byId: Map<string, UiNode> | undefined, index: number) {
   if (byId || index < (before?.length ?? 0)) return byId ?? new Map(before?.map((node) => [node.id, node]));
   return undefined;
+}
+
+/** With no failed node, the children an application kept in place are unchanged and in position: not visited. */
+function firstChanged(
+  after: readonly UiNode[],
+  before: readonly UiNode[] | undefined,
+  failed: FailedNodes | undefined,
+) {
+  return failed ? 0 : inPlacePrefix(after, before);
 }
 
 // Bottom-up so a subtree is compared and substituted once. A node is reused only when its
@@ -45,7 +55,7 @@ function shareNode(previous: UiNode | undefined, next: UiNode, failed: FailedNod
   let byId: Map<string, UiNode> | undefined;
   // Copied only once a child is substituted.
   let children: UiNode[] | undefined;
-  for (let index = 0; index < after.length; index++) {
+  for (let index = firstChanged(after, before, failed); index < after.length; index++) {
     const child = after[index] as UiNode;
     let prior = before?.[index];
     // In place and the accepted tree's own object: an identity compare is the whole check.

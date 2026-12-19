@@ -4,7 +4,7 @@ import type { UiNode, UiTree } from "../formats/tree.ts";
 import { type Accepted, acceptedBy, ownsSets, recordAccepted, release } from "./accepted.ts";
 import { isGated } from "./bindings.ts";
 import { type CompiledValidator, factsOf } from "./compile.ts";
-import { type Applied, applyIndexed } from "./patch.ts";
+import { type Applied, applyIndexed, inPlacePrefix } from "./patch.ts";
 import {
   acceptedWithin,
   checkFocus,
@@ -74,14 +74,20 @@ type Pending = {
   readonly path: (string | number)[];
 };
 
-/** A rebuilt node: its base pair, its parent's id (`""` at the root), and whether any child left its base place. */
-type Rebuilt = { readonly base: UiNode; readonly parent: string; readonly moved: boolean };
+/**
+ * A rebuilt node: its base pair, its parent's id (`""` at the root), whether any child left its base place, and
+ * its in-place prefix: how many leading children the application kept as the base pair's own (`inPlacePrefix`).
+ * The passes over its children start there.
+ */
+type Rebuilt = { readonly base: UiNode; readonly parent: string; readonly moved: boolean; readonly from: number };
 
 type Kinds = {
   readonly reused: Map<UiNode, string>;
   readonly rebuilt: Map<UiNode, Rebuilt>;
   /** Each rebuilt node's base pair, to the rebuilt node. */
   readonly rebuiltBases: Map<UiNode, UiNode>;
+  /** How many base nodes are reused or rebuilt under each parent id, for the check that none is placed twice. */
+  readonly claims: Map<string, number>;
 };
 type Queue = [unknown, string | undefined][];
 
@@ -96,23 +102,27 @@ type Queue = [unknown, string | undefined][];
  * twice is a duplicate this step does not model.
  */
 function classify(result: UiTree, index: BaseIndex): Kinds | undefined {
-  const kinds: Kinds = { reused: new Map(), rebuilt: new Map(), rebuiltBases: new Map() };
-  const { reused, rebuilt, rebuiltBases } = kinds;
+  const kinds: Kinds = { reused: new Map(), rebuilt: new Map(), rebuiltBases: new Map(), claims: new Map() };
+  const { reused, rebuilt, rebuiltBases, claims } = kinds;
   const pending: Queue = [[result.root, undefined]];
   while (pending.length) {
     const [node, parentId] = pending.pop() as Queue[number];
     if (!isRecord(node)) continue;
     const match = baseOf(index, node, parentId);
     if (match && (reused.has(match) || rebuiltBases.has(match))) return undefined;
+    const parent = parentId ?? "";
     if (match === node) {
-      reused.set(match, parentId ?? "");
+      reused.set(match, parent);
+      claims.set(parent, (claims.get(parent) ?? 0) + 1);
       continue;
     }
     const children = Array.isArray(node.children) ? (node.children as unknown[]) : undefined;
     if (match && sameOwn(match, node) && Array.isArray(match.children) === (children !== undefined)) {
-      const moved = queueMoved(children ?? [], match.children ?? [], node.id as string, pending);
-      rebuilt.set(node as UiNode, { base: match, parent: parentId ?? "", moved });
+      const from = inPlacePrefix(children ?? [], match.children);
+      const moved = queueMoved(children ?? [], match.children ?? [], from, node.id as string, pending);
+      rebuilt.set(node as UiNode, { base: match, parent, moved, from });
       rebuiltBases.set(match, node as UiNode);
+      claims.set(parent, (claims.get(parent) ?? 0) + 1);
     } else if (children) for (const child of children) pending.push([child, node.id as string]);
   }
   return kinds;
@@ -124,15 +134,19 @@ function baseOf(index: BaseIndex, node: Record<string, unknown>, parentId: strin
   return found && "node" in found && found.parentId === parentId ? found.node : undefined;
 }
 
-/** Queues the children that are not the base pair's child at the same position; whether any is, or the count changed. */
+/**
+ * Queues the children that are not the base pair's child at the same position; whether any is, or the count
+ * changed. The first `from` children are known to be in place.
+ */
 function queueMoved(
   children: readonly unknown[],
   before: readonly UiNode[],
+  from: number,
   parentId: string,
   pending: Queue,
 ): boolean {
   let moved = before.length !== children.length;
-  for (let i = 0; i < children.length; i++) {
+  for (let i = from; i < children.length; i++) {
     if (children[i] === before[i]) continue;
     moved = true;
     pending.push([children[i], parentId]);
@@ -225,21 +239,30 @@ function leaving(key: object, base: UiTree, limits: ValidateTreeOptions["limits"
   return gone.errors.length ? undefined : gone;
 }
 
-/** A rebuilt base node's children member and the children that left their place; false for one placed twice. */
-function leaveChildren(gone: TreeContext, { node, depth }: Pending, { reused, rebuilt, rebuiltBases }: Kinds) {
+/**
+ * A rebuilt base node's children member and the children that left their place; false for one placed twice. The
+ * children before the in-place prefix's end are not visited: one of them claimed again elsewhere under this parent
+ * is found by count, since every claim under it must then be met among the children visited.
+ */
+function leaveChildren(gone: TreeContext, { node, depth }: Pending, { reused, rebuilt, rebuiltBases, claims }: Kinds) {
   const children = node.children;
   if (!children) return true;
   frameChildren(gone, children, node.id, node.kind, false);
   const copy = rebuiltBases.get(node) as UiNode;
-  if (!(rebuilt.get(copy) as Rebuilt).moved) return true;
+  const { moved, from } = rebuilt.get(copy) as Rebuilt;
+  if (!moved) return true;
   const after = copy.children ?? [];
-  for (let i = 0; i < children.length; i++) {
+  let met = 0;
+  for (let i = from; i < children.length; i++) {
     const child = children[i] as UiNode;
+    const claimed = reused.has(child) || rebuiltBases.has(child);
     // A base child kept in place and claimed again elsewhere under the same parent is placed twice.
-    if (after[i] !== child) walk(gone, child, "node", depth + 1, node.id, node.kind);
-    else if (reused.has(child) || rebuiltBases.has(child)) return false;
+    if (after[i] !== child) {
+      if (claimed) met++;
+      walk(gone, child, "node", depth + 1, node.id, node.kind);
+    } else if (claimed) return false;
   }
-  return true;
+  return met === (claims.get(node.id) ?? 0);
 }
 
 /**
@@ -352,13 +375,13 @@ function arriveChildren(ctx: TreeContext, { node, depth, parentKind, path }: Pen
   ctx.structure.node(parentKind, node.kind, depth, Object.hasOwn(node, "children"), ctx.structureSink);
   const children = node.children;
   if (!children) return;
-  const { base: pair, moved } = rebuilt.get(node) as Rebuilt;
+  const { base: pair, moved, from } = rebuilt.get(node) as Rebuilt;
   ctx.path.length = 0;
   ctx.path.push(...path, "children");
   frameChildren(ctx, children, node.id, node.kind, moved);
   if (!moved) return;
   const before = pair.children ?? [];
-  for (let i = 0; i < children.length && !ctx.stopped; i++) {
+  for (let i = from; i < children.length && !ctx.stopped; i++) {
     if (children[i] === before[i]) continue;
     ctx.path.push(i);
     walk(ctx, children[i], "node", depth + 1, node.id, node.kind);

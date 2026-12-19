@@ -351,3 +351,43 @@ bun --conditions liveframe:source bench/surface-cost.bench.ts --out <file>
 | `bench/validator.bench.ts` `*.compiledCpuMs`, eight trees (A/B, 9 rounds) | — | — | 0.79–0.95×, seven pass; the 5-node tree is inconclusive |
 | `surfaceCost.validate.*.chromiumUsPerNode`, stage run | 3.777 highest (Task 1) | 3.009 / 2.205 | gate 6 µs holds |
 | Chromium ÷ Bun, stage run | 1.02–1.37× | 1.20× / 1.13× | no cause specific to V8 found |
+
+## After Task 9a (2026-12-19)
+
+The patch application records, for each children array it copies, the number of the array it copied and the lowest index it changed since (`inPlacePrefix` in `src/validate/patch.ts`). Below that index the copy holds the source's own child objects at the same positions. `validatePatched`'s passes (`queueMoved` in `classify`, `leaveChildren`, `arriveChildren`) and the core's (`shareNode`, `subtreeOf`, `drawnItems`) ask for it once per rebuilt parent and start there. Load average 22 to 61 from an unrelated campaign.
+
+```bash
+bun --cpu-prof --conditions liveframe:source bench/stream-e2e.bench.ts --rows 4000 --runs 1
+bun bench/ab.ts c616f97 bench/stream-e2e.bench.ts --runs 7 --gate streamE2e.4003.everyChange.cpuMs -- --runs 1
+bun bench/ab.ts c616f97 bench/patched.bench.ts --runs 7
+bun bench/ab.ts c616f97 bench/surface-cost.bench.ts --runs 5 --metric surfaceCost.cap.surface.updateMs …
+# Self time per function: a scratch reader of the .cpuprofile, not kept.
+```
+
+**Profile before** (Bun, the every-change row at 4,003 nodes, the whole stage): the six passes held 25.9% of the self time, which confirms plan 050's split after Tasks 3 and 4. `validatePatched`: `leaveChildren` 6.6%, `queueMoved` 4.0%, `arriveChildren` 3.4%. The core: `drawnItems` 6.1%, `shareNode` 3.0%, `subtreeOf` 2.8%. After the change, `queueMoved` and `leaveChildren` are gone from the listed functions, `arriveChildren` is at 1.1%, and `drawnItems` keeps its copy of the kept contexts.
+
+**A regression found and fixed in execution.** The first version held the source array in each copy's record. That source is itself a copy with a record, so the chain kept every earlier children array of the stream alive: 4,000 arrays of up to 4,000 entries. The first A/B read 6.17× [5.75, 7.34] on the every-change row. A `WeakRef` to the source did not help, because a `WeakRef` keeps its target alive until the current job ends, and the whole stream runs in one chain of microtasks. The record now names its source by a number kept in a second `WeakMap`, so it holds no array.
+
+| Metric | Base median | Head median | Head ÷ base [95%] | Control ÷ base [95%] | Target |
+|---|---:|---:|---:|---:|---|
+| `streamE2e.4003.everyChange.cpuMs` (gated) | 1,794 | 1,256 | 0.684 [0.654, 0.744] | 0.965 [0.833, 1.171] | under 500 ms on a quiet host: not provable here |
+| `streamE2e.4003.everyChange.ms` | 1,923 | 903.2 | 0.559 [0.444, 0.597] | 1.151 [0.619, 1.381] | — |
+| `streamE2e.4003.everyChange.clientMs` | 1,555 | 669.7 | 0.504 [0.403, 0.519] | 1.151 [0.630, 1.310] | — |
+| `streamE2e.4003.perFrame.cpuMs` | 298.9 | 264.1 | 0.756 [0.674, 0.884] | 0.957 [0.673, 1.174] | — |
+| `streamE2e.1003.everyChange.cpuMs` | 811.1 | 692.3 | 0.869 [0.739, 0.992] | 1.129 [0.929, 1.158] | — |
+| `patched.accept4900.cpuMs` (gated) | 0.6342 | 0.4815 | 0.759 [0.715, 0.929] | 0.925 [0.871, 1.043] | no regression: met (a one-row set at row 2,000 skips the 2,000 rows before it) |
+
+Chromium (V8), the `/surface` and `/dom` one-row update rows, five rounds against the same parent at load 30 to 60. The update rows move in steps of 0.1 ms, and their controls are as wide as their intervals, so no row is proven either way. The heap rows are unchanged.
+
+| Metric | Base median | Head median | Head ÷ base [95%] | Control ÷ base [95%] |
+|---|---:|---:|---:|---:|
+| `surfaceCost.cap.surface.updateMs` | 3.400 | 4.200 | 1.235 [1.029, 1.531] | 1.000 [0.969, 1.912] |
+| `surfaceCost.cap.dom.updateMs` | 3.500 | 4.100 | 1.233 [0.811, 1.500] | 0.971 [0.929, 1.306] |
+| `surfaceCost.realistic.surface.updateMs` | 1.300 | 1.600 | 1.077 [1.000, 1.600] | 0.769 [0.750, 0.900] |
+| `surfaceCost.realistic.dom.updateMs` | 1.200 | 1.700 | 1.200 [0.846, 1.800] | 0.900 [0.692, 1.083] |
+| `surfaceCost.cap.surface.focusedUpdateMs` | 6.600 | 7.800 | 1.441 [1.152, 1.485] | 0.981 [0.894, 2.176] |
+| `surfaceCost.cap.dom.focusedUpdateMs` | 6.800 | 8.200 | 1.321 [0.986, 1.871] | 1.170 [0.836, 1.735] |
+| `surfaceCost.cap.surface.heapBytesPerNode` | 2,142 | 2,143 | 1.000 [1.000, 1.001] | 1.000 [0.999, 1.001] |
+| `surfaceCost.cap.dom.heapBytesPerNode` | 1,176 | 1,175 | 0.999 [0.999, 1.002] | 1.000 [1.000, 1.001] |
+
+Two intervals lie wholly above 1, so the head's own Chromium profile of the cap update (`--profile`, load 33 to 69) was read for the new code. `inPlacePrefix`, `copied` and `changed` are not among the listed functions (the floor is 0.6%). The samples go to the bench's `settle` (42.6%) and the garbage collector (13.4%); `subtreeOf` (1.0%), `classify` (0.8%) and `acceptTouched` (0.6%) are the core and validator functions listed. The change adds a constant number of table reads per rebuilt parent and takes out loops over its children, so nothing in it can cost 0.8 ms on one update. Even so, the rows stay unproven until a quiet host reads them (Task 10).

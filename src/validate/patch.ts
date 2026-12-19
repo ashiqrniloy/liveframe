@@ -41,6 +41,48 @@ function indexOf(tree: UiTree): Index {
   indexes.set(tree, index);
   return index;
 }
+/**
+ * Each children array an application copied: the number of the array it was copied from, and the lowest index the
+ * application changed in the copy since. Below that index the copy holds the source's own child objects at the same
+ * positions, so a pass that compares the two by identity can start there. Keyed by the copy's
+ * identity: an array this module did not copy, such as a copy of a tree made elsewhere, has no entry. The source is
+ * named by a number, not held: it is itself a copy with a record, so a reference would keep every earlier children
+ * array of a stream alive through the chain.
+ */
+const copies = new WeakMap<readonly UiNode[], { readonly source: number; from: number }>();
+/** The number of each array a copy was made from. */
+const sources = new WeakMap<readonly unknown[], number>();
+let sourceCount = 0;
+
+/**
+ * @internal How many leading children of `after` are `before`'s own objects at the same positions, as an
+ * application that copied `before` into `after` recorded it; 0 when no application did.
+ */
+export function inPlacePrefix(after: readonly unknown[], before: readonly unknown[] | undefined): number {
+  if (!before?.length) return 0;
+  const copy = copies.get(after as readonly UiNode[]);
+  if (!copy || sources.get(before) !== copy.source) return 0;
+  return Math.min(copy.from, after.length, before.length);
+}
+
+/** A copy of `source` that records its source, for `inPlacePrefix`. */
+function copied(source: readonly UiNode[]): UiNode[] {
+  let number = sources.get(source);
+  if (number === undefined) {
+    number = ++sourceCount;
+    sources.set(source, number);
+  }
+  const copy = source.slice();
+  copies.set(copy, { source: number, from: copy.length });
+  return copy;
+}
+
+/** Notes that a copied children array changes from index `at` on. */
+function changed(children: readonly UiNode[], at: number): void {
+  const copy = copies.get(children);
+  if (copy && at < copy.from) copy.from = Math.max(0, at);
+}
+
 /** @internal A tree's index, built once on first use and kept while the tree lives. */
 export const indexTree = (tree: UiTree): TreeIndex => indexOf(tree);
 
@@ -217,7 +259,7 @@ export function applyIndexed(base: UiTree, patch: unknown): Result<Applied> {
         swap(before.children as UiNode[], old, replacement);
         return;
       }
-      const children = swap((before.children ?? []).slice(), old, replacement);
+      const children = swap(before.children ? copied(before.children) : [], old, replacement);
       replacement = { ...before, children };
       made.add(replacement);
       old = before;
@@ -234,7 +276,7 @@ export function applyIndexed(base: UiTree, patch: unknown): Result<Applied> {
       working.children ??= [];
       return working;
     }
-    const copy = { ...node, children: node.children?.slice() ?? [] };
+    const copy = { ...node, children: node.children ? copied(node.children) : [] };
     update(entry, copy);
     made.add(copy);
     return copy;
@@ -278,7 +320,9 @@ export function applyIndexed(base: UiTree, patch: unknown): Result<Applied> {
       if (op.index > (node.children?.length ?? 0))
         return failure("invalid-document", `${path}/index`, "Index outside children");
       const nodes = insertedBy(op);
-      own(entry).children.splice(op.index, 0, ...nodes);
+      const children = own(entry).children;
+      children.splice(op.index, 0, ...nodes);
+      changed(children, op.index);
       add(nodes, node.id);
       return { ok: true, value: undefined };
     }
@@ -298,6 +342,7 @@ export function applyIndexed(base: UiTree, patch: unknown): Result<Applied> {
     children.splice(position, 1);
     if (op.op === "move") children.splice(op.index, 0, node);
     else remove(entry);
+    changed(children, op.op === "move" ? Math.min(position, op.index) : position);
     // As a copy without the member and then with it: `children` goes last, and an empty list is omitted.
     delete parent.children;
     if (children.length) parent.children = children;
@@ -363,7 +408,10 @@ type Working = { children: UiNode[] };
 
 /** Replaces every `old` in `children` with `node`, by identity. */
 function swap(children: UiNode[], old: UiNode, node: UiNode): UiNode[] {
-  for (let at = children.indexOf(old); at >= 0; at = children.indexOf(old, at + 1)) children[at] = node;
+  for (let at = children.indexOf(old); at >= 0; at = children.indexOf(old, at + 1)) {
+    children[at] = node;
+    changed(children, at);
+  }
   return children;
 }
 

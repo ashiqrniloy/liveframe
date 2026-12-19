@@ -26,6 +26,7 @@ import {
 import { complete } from "../validate/complete.ts";
 import { type DragEntry, dragEntry, offeredPayloads, offers, type Payloads } from "../validate/drag.ts";
 import { carriesCheck } from "../validate/intent.ts";
+import { inPlacePrefix } from "../validate/patch.ts";
 import { compileSchema, type SchemaCheck } from "../validate/schema.ts";
 import { acceptedWithin, type ValidateTreeOptions } from "../validate/tree.ts";
 import { type Announcements, type AnnouncePriority, createAnnouncements, type Speaker } from "./announce.ts";
@@ -1441,7 +1442,8 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     const quiet = quietChildren(node, previous);
     let responsive = hasResponsiveStyle(node);
     let childrenNoted = false;
-    for (let i = 0; i < children.length; i++) {
+    // The quiet children an application kept in place are not visited at all.
+    for (let i = quiet ? inPlacePrefix(children, quiet) : 0; i < children.length; i++) {
       const child = children[i] as UiNode;
       if (quiet?.[i] === child) continue;
       const prior = old?.[i];
@@ -1706,9 +1708,13 @@ export function createStagedCore(options: SurfaceCoreOptions): StagedSurfaceCore
     const children = node.children ?? [];
     const old = previous?.children ?? [];
     const reuse = drawnBefore(node, local, previous);
-    // The children still in place from the first keep their contexts as one copy, as an append leaves them.
+    // The children still in place from the first keep their contexts as one copy, as an append leaves them. Those an
+    // application recorded as kept in place are not compared.
     let i = 0;
-    if (reuse) while (i < children.length && children[i] === old[i]) i++;
+    if (reuse) {
+      i = inPlacePrefix(children, old);
+      while (i < children.length && children[i] === old[i]) i++;
+    }
     const items: NodeContext[] = reuse ? reuse.slice(0, i) : [];
     for (; i < children.length; i++) {
       const child = children[i] as UiNode;

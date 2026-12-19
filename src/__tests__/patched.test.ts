@@ -12,7 +12,7 @@ import {
 import { type Accepted, acceptedBy } from "../validate/accepted.ts";
 import { factsOf } from "../validate/compile.ts";
 import { reframe } from "../validate/framed.ts";
-import { findNode, indexTree } from "../validate/patch.ts";
+import { findNode, indexTree, inPlacePrefix } from "../validate/patch.ts";
 import { acceptedWithin } from "../validate/tree.ts";
 import { loadCases } from "./corpus-cases.ts";
 import manifest from "./fixtures/proof/agent-home.manifest.json" with { type: "json" };
@@ -413,6 +413,87 @@ describe("validatePatched hands the base's index and id sets on (plan 050 Task 9
       expect(findNode(base, "root/y")).toBeUndefined();
       expect(findNode(base, "root/r2")?.props).toEqual({ text: "row 2" });
     }
+  });
+});
+
+// Plan 057 Task 9a: the children an application kept in place at the front of a rebuilt parent are not visited.
+describe("the in-place prefix (plan 057 Task 9a)", () => {
+  /** `rows(count)` whose root children array counts each read of an index below `count`, by index. */
+  function countedRows(count: number) {
+    const tree = rows(count);
+    const reads = new Uint32Array(count);
+    const children = new Proxy(tree.root.children as UiNode[], {
+      get(target, key, receiver) {
+        if (typeof key === "string") {
+          const i = Number(key);
+          if (Number.isInteger(i) && i >= 0 && i < count) reads[i] = (reads[i] as number) + 1;
+        }
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    return { tree: known({ ...tree, root: { ...tree.root, children } }), reads };
+  }
+  const append = (tree: UiTree, at: number, extra: readonly PatchOp[] = []) =>
+    patchOf(tree, [
+      ...extra,
+      { op: "insert", parent: "root", index: at, node: { id: `root/n${at}`, kind: "text", props: { text: "new" } } },
+    ]);
+
+  test("an_append_visits_only_the_new_children", () => {
+    const { tree, reads } = countedRows(4_000);
+    // The first patch on a base builds its id index; the append after it is the one measured.
+    findNode(tree, "root/r0");
+    reads.fill(0);
+    const { result, walks } = patched(tree, append(tree, 4_000));
+    // Each kept child is read once, by the copy of the children array the application makes, and by no pass.
+    expect(Math.max(...reads)).toBe(1);
+    expect(Math.min(...reads)).toBe(1);
+    expect(walks).toBe(0);
+    expect(result).toEqual(expected(tree, append(tree, 4_000)));
+  });
+
+  test("a_child_replaced_inside_the_prefix_ends_it", () => {
+    let reads = 0;
+    const { tree } = countedRows(4_000);
+    const copy = new Proxy(
+      { text: "row 3" },
+      {
+        ownKeys(target) {
+          reads++;
+          return Reflect.ownKeys(target);
+        },
+      },
+    );
+    // An equal copy of row 3, set in its place, and an append: the prefix ends at 3, so the copy is walked. Checking
+    // the patch document reads it too, so the walk shows as reads beyond what applying the patch alone makes.
+    const patch = append(tree, 4_000, [{ op: "set", id: "root/r3", kind: "text", props: copy }]);
+    expect(applyPatch(tree, patch).ok).toBe(true);
+    const applying = reads;
+    reads = 0;
+    const { result, walks } = patched(tree, patch);
+    expect(result.ok).toBe(true);
+    expect(walks).toBe(0);
+    expect(reads).toBeGreaterThan(applying);
+    expect(result).toEqual(expected(tree, patch));
+  });
+
+  test("a_base_child_inserted_again_after_itself_is_placed_twice", () => {
+    const tree = known(rows(6));
+    const kept = tree.root.children?.[2] as UiNode;
+    // The application keeps rows 0 to 4 in place, so the row's first place is in the skipped prefix.
+    const { result, walks } = same(tree, patchOf(tree, [{ op: "insert", parent: "root", index: 5, node: kept }]));
+    expect(result.ok).toBe(false);
+    expect(walks).toBe(1);
+  });
+
+  test("a_copy_of_the_result_finds_no_prefix", () => {
+    const tree = known(rows(10));
+    const result = validatePatched(tree, append(tree, 10), validator);
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    const children = result.value.root.children as UiNode[];
+    expect(inPlacePrefix(children, tree.root.children as UiNode[])).toBe(10);
+    expect(inPlacePrefix(children.slice(), tree.root.children as UiNode[])).toBe(0);
+    expect(inPlacePrefix(children, (tree.root.children as UiNode[]).slice())).toBe(0);
   });
 });
 
