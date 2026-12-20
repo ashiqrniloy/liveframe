@@ -130,7 +130,12 @@ function stateFixtures(): NonNullable<BrowserFixtures["states"]> {
             ...(drives
               ? {
                   async drive(page: Page) {
-                    if (kind === "menuItem") await page.locator(".lf_menu_default_trigger").click();
+                    // A focused menu item is reached from the keyboard: ArrowDown on the trigger opens the menu
+                    // and focuses the item. Opened by a click, the item's focus is not visible, and a key press
+                    // that leaves focus where it is makes it visible in Chromium but not in Firefox.
+                    const trigger = page.locator(".lf_menu_default_trigger");
+                    if (kind === "menuItem" && state === "focus") await trigger.focus();
+                    else if (kind === "menuItem") await trigger.click();
                     if (kind === "select" && selected) await page.locator(".lf_select_default_trigger").click();
                     if (state === "focus") {
                       await page.keyboard.press(kind === "menuItem" ? "ArrowDown" : "Tab");

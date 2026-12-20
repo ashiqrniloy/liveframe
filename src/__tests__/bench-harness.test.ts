@@ -182,6 +182,16 @@ test("ci_runs_the_companion_packages_on_three_platforms", () => {
   }
 });
 
+// Plan 056 Task 2: WebKit and Firefox run the whole suite in their own parallel jobs, each with a limit.
+test("ci_runs_webkit_and_firefox_in_their_own_jobs", () => {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const job = ci.slice(ci.indexOf("\n  browsers:"), ci.indexOf("\n  platforms:"));
+  expect(job).toMatch(/browser: \[webkit, firefox\]/);
+  expect(job).toMatch(/timeout-minutes: \d+/);
+  expect(job).toMatch(/run: LIVEFRAME_BROWSER=\$\{\{ matrix\.browser \}\} bun run test\n/);
+  expect(job).not.toContain("continue-on-error");
+});
+
 // Plan 049 Task 3: every row budgeted in plan 034's baseline §4 is gated in `bench/host.bench.ts` at its confirmed limit.
 test("host_bench_gates_every_budgeted_row", () => {
   const baseline = readFileSync(join(root, "plans/evidence/034-baseline.md"), "utf8");
