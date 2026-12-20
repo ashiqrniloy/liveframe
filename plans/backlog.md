@@ -110,6 +110,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
   - Synapta: provide an isolated backend `Runner` for organisation/agent widgets and use it for preview and production. Reference runners do not restrict host access; import validation and SHA-256 do not grant trust. Tenant scoping, data resolution, approval and action authorisation remain the app's.
   - Clay: `fileStore(dir)` fits a desktop host with one writing process and atomic per-record replacement. Persist packages, placements and state, report load errors and state resets, and decide explicitly whether to save reset state. Multiple writing processes, power-loss durability and transactions across records are not provided; choose a host backend if those become requirements. No production adoption is proved by the library's reopen tests.
 - Why: these are the source apps' own gaps, plus the look data this repo tuned in a copy. Record them for the adopters; never bend the library to them (problem class first).
+- Status (2026-12-20): scheduled in [plan 056](056-Phase-7-Part-AQ-Release-0-5-0.md). Its Task 8 writes the 0.5.0 adoption-gate table (`plans/evidence/056-adoption-gate.md`) for every LF-18–LF-65 request and every raised backlog item, and adds a 0.5.0 bullet here that links it. The [gates decision](../decision-logs/2026-12-20-2324-release-0-5-0-gates.md) defines `settled`.
 
 ## Reconcile proof grid tracks before SDK and CSS integration
 
