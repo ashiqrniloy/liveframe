@@ -409,6 +409,8 @@ const NO_LOCAL: LocalState = Object.freeze({});
 /** What every node without `events` or without `style` shares (both frozen, so no implementation can change them). */
 const NO_EVENTS: Readonly<Record<string, EventMeta>> = Object.freeze({});
 const NO_STYLE: Readonly<Record<string, string>> = Object.freeze({});
+/** The `emit` of every node without `events`: its own returned before doing anything, as this does. */
+const NO_EMIT: NodeContext["emit"] = () => undefined;
 /** Every event meta, by intent type, then by `confirm * 2 + irreversible`: they hold no node data, so nodes share them. */
 const metasOf = (type: EventMeta["type"]): readonly EventMeta[] =>
   [false, true].flatMap((confirm) =>
@@ -440,6 +442,8 @@ type KindSpec = {
   readonly handles: ReadonlySet<string>;
   /** The compiled `viewState` check; undefined when the kind declares none. */
   readonly view: SchemaCheck | undefined;
+  /** The `resource` every node of a kind with no handle prop shares: it refuses every prop, as a node's own did. */
+  readonly noResource: NodeContext["resource"];
   /** Recipe classes by variant key, then by declared slot, filled as `slot()` asks for them. */
   readonly slotClasses: Map<string, Map<string, string>>;
 };
@@ -453,6 +457,9 @@ function specsFor(catalog: Catalog): ReadonlyMap<string, KindSpec> {
       catalog.definitions.map((definition) => [
         definition.kind,
         {
+          noResource: (prop: string): never => {
+            throw readFailure("unknown-name", at("/props", prop), `Not a handle prop of ${definition.kind}: ${prop}`);
+          },
           definition,
           eventChecks: new Map(
             Object.entries(definition.events).map(([event, { carries }]) => [event, carriesCheck(carries)]),
@@ -923,6 +930,48 @@ function delay(
   return new Promise((done) => void rate.waiters.push(done));
 }
 
+/**
+ * Sends a checked event's intent (spec §8, §11): a navigation to the app's router, anything else to `offer` once its
+ * local writes are staged; a confirm-required event on a surface that cannot confirm sends and writes nothing.
+ */
+function deliver(
+  core: CoreState,
+  node: UiNode,
+  tree: UiTree,
+  rates: ReadonlyMap<string, EventRate>,
+  meta: EventMeta | undefined,
+  intent: Exclude<NonNullable<NonNullable<UiNode["events"]>[string]>, { readonly type: "setLocal" }>,
+  event: string,
+  value: Json | undefined,
+): Promise<void> | undefined {
+  const originOf = () =>
+    Object.freeze({
+      surfaceId: tree.surfaceId,
+      revision: tree.revision,
+      nodeId: node.id,
+      event,
+      intentId: (core.options.intentId ?? weakIntentId)(),
+    });
+  if (intent.type === "navigate") return navigate(core, intent.to, originOf());
+  // Nobody can confirm: send nothing and write nothing (spec §11).
+  if (meta?.confirm && !core.options.confirm) {
+    if (core.options.onEvent)
+      notify(core.options, { type: "emit-rejected", nodeId: node.id, event, reason: "no-confirm" });
+    return undefined;
+  }
+  const written = intent.local?.length
+    ? core.writeLocal(node, event, intent.local, value, Boolean(meta?.confirm))
+    : undefined;
+  // A confirmed event applies its writes after approval, so a `fromLocal` read is completed again then (spec §8).
+  const apply = written
+    ? () => {
+        written();
+        return intent.fromLocal === undefined ? undefined : complete(intent, value, core.local);
+      }
+    : undefined;
+  return offer(core, rates, complete(intent, value, core.local), originOf(), meta, value, apply);
+}
+
 /** Raises an act's host intent, through its event's rate when the kind declares one and the core has timers. */
 function offer(
   core: CoreState,
@@ -1236,7 +1285,7 @@ function context(
 ): NodeContext {
   const { prefix } = core;
   const { catalog } = core.options;
-  const { definition, eventChecks, rates, handles, view: viewCheck, slotClasses } = spec(core, node.kind);
+  const { definition, eventChecks, rates, handles, view: viewCheck, slotClasses, noResource } = spec(core, node.kind);
   // Law 3's check runs for every node that carries style; a node without style has nothing to project.
   const projected = node.style ? styleDeclarations(node.style, catalog) : undefined;
   const styled = projected?.classes.length ? projected.classes.join(" ") : undefined;
@@ -1286,52 +1335,28 @@ function context(
       return root;
     },
     style: projected?.style ?? NO_STYLE,
-    emit(event, value) {
-      const { tree } = core;
-      if (!core.valid || !tree || !node.events || !Object.hasOwn(node.events, event)) return;
-      const intent = node.events[event];
-      if (!intent) return;
-      if (
-        !carried(core, node.kind, definition, eventChecks, event, value) ||
-        !onScreen(core, node, definition, event, value, items)
-      )
-        rejected(core, node, event, "invalid-value");
-      if (intent.type === "setLocal") {
-        core.writeLocal(node, event, [intent], value);
-        return;
-      }
-      const originOf = () =>
-        Object.freeze({
-          surfaceId: tree.surfaceId,
-          revision: tree.revision,
-          nodeId: node.id,
-          event,
-          intentId: (core.options.intentId ?? weakIntentId)(),
-        });
-      if (intent.type === "navigate") return navigate(core, intent.to, originOf());
-      const meta = events[event];
-      // Nobody can confirm: send nothing and write nothing (spec §11).
-      if (meta?.confirm && !core.options.confirm) {
-        if (core.options.onEvent)
-          notify(core.options, { type: "emit-rejected", nodeId: node.id, event, reason: "no-confirm" });
-        return undefined;
-      }
-      const written = intent.local?.length
-        ? core.writeLocal(node, event, intent.local, value, Boolean(meta?.confirm))
-        : undefined;
-      // A confirmed event applies its writes after approval, so a `fromLocal` read is completed again then (spec §8).
-      const apply = written
-        ? () => {
-            written();
-            return intent.fromLocal === undefined ? undefined : complete(intent, value, core.local);
+    emit: node.events
+      ? (event, value) => {
+          const { tree } = core;
+          if (!core.valid || !tree || !node.events || !Object.hasOwn(node.events, event)) return;
+          const intent = node.events[event];
+          if (!intent) return;
+          if (
+            !carried(core, node.kind, definition, eventChecks, event, value) ||
+            !onScreen(core, node, definition, event, value, items)
+          )
+            rejected(core, node, event, "invalid-value");
+          if (intent.type === "setLocal") {
+            core.writeLocal(node, event, [intent], value);
+            return;
           }
-        : undefined;
-      return offer(core, rates, complete(intent, value, core.local), originOf(), meta, value, apply);
-    },
+          return deliver(core, node, tree, rates, events[event], intent, event, value);
+        }
+      : NO_EMIT,
     announce(message, options) {
       core.announcements.announce(node.id, message, options);
     },
-    resource: (prop) => readerOf(core, node, handles, prop),
+    resource: handles.size ? (prop) => readerOf(core, node, handles, prop) : noResource,
     upload: (bytes, options) => upload(core, node.id, bytes, options),
     view: viewOf(core, node, viewCheck),
     items,

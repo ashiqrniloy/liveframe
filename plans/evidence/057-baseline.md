@@ -475,3 +475,27 @@ Every ratio improved on Task 1's. Beside the audit, the heap ratio did not: 2.60
 | `stream-e2e` | `streamE2e.4003.everyChange.cpuMs` | `cpu` | recorded | under 500 ms | 306–361 ms at load 3; 395–487 ms at load 15–20 |
 
 A `cpu` budget fails the stage on any host. The every-change row read 1,256 ms at load 22 to 44 in Task 9a and the context build 2.2 µs at load 48 here, so a heavily loaded run can fail either; the owner accepted that.
+
+## After Task 10b (2026-12-20)
+
+Task 10b shares the `emit` of a node without `events` (one no-op) and the `resource` of a kind without a handle prop (one per kind and catalog, on `KindSpec`). Paired A/B against `cc31080` (Task 10a), at load 12 to 21, from other projects' builds.
+
+```bash
+TMPDIR=~/.cache/lf-tmp bun bench/ab.ts HEAD bench/surface-core.bench.ts --runs 7
+TMPDIR=~/.cache/lf-tmp bun bench/ab.ts HEAD bench/surface-core.bench.ts --runs 9 --gate surfaceCore.realistic.buildUsPerNode
+TMPDIR=~/.cache/lf-tmp bun bench/ab.ts HEAD bench/surface-cost.bench.ts --runs 3
+```
+
+| Row | Before | After | Head ÷ base [95%] | Control |
+|---|---:|---:|---|---|
+| Core heap per node, 675 / 4,994 nodes (Bun) | 990.6 / 993.9 B | 940.3 / 943.6 B | 0.949 [0.949, 0.949] at both sizes | 1.000 |
+| First context build, 675 nodes (18 rounds, gated) | 0.872 µs | 0.866 µs | 0.956 [0.866, 1.073], inconclusive | 0.972 [0.857, 1.162] |
+| First context build, 4,994 nodes | 0.598 µs | 0.568 µs | 0.937 [0.804, 1.022]; a 9-round run read 0.880 [0.752, 0.994], pass | 1.079 [0.807, 1.297] |
+| `<Surface>` heap per node, 675 / 4,994 (Chromium) | 2,413 / 2,142 B | 2,371 / 2,098 B | 0.983 / 0.979 | 0.999 / 1.000 |
+| `/dom` heap per node, 675 / 4,994 | 1,306 / 1,177 B | 1,261 / 1,129 B | 0.967 / 0.960 | 0.999 |
+| `<Surface>` heap ratio to hand-written, 675 / 4,994 | 2.57× / 2.60× | 2.52× / 2.54× | 0.982 / 0.979 | 1.000 / 0.999 |
+| `/dom` heap ratio, 675 / 4,994 | 1.39× / 1.43× | 1.34× / 1.37× | 0.967 / 0.960 | 1.000 / 0.999 |
+
+- **About 50 B per node in Bun and 44–48 B in Chromium:** one closure for most nodes (the queue's rows carry no events) and one for every node of a kind without a handle prop.
+- **The heap ratio is still above the audit's 2.5×** (2.54× at the cap). The rest of `<Surface>`'s cost over `/dom`, about 970 B per node, is React's: the per-node `Boundary` (§11 keeps it), the implementation's fiber and the element. Of the remaining closures, `slot`, `announce` and `upload` read the node's id or classes.
+- **Not proved: the Chromium mount and update rows.** Their controls ran from 1.0× to 6.2× at this load, so they are unusable. Every head point estimate is at or below 1 (0.71–1.00).

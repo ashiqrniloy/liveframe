@@ -645,7 +645,7 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
     - **Change.** `CHANGELOG.md` § 0.5.0 Changed gains "`<Surface>` draws an implementation directly under its node's error boundary", after the shared frozen `style` line. `docs/migration-0.5.md` § "Other changes to check" gains "`<Surface>` mounts one component fewer per node". The renderer reference gains "Client cost invariants" (seven items). `.claude/skills` is a link to `.agents/skills`, so one file changed. Every symbol it names (`records`, `NodeRecord`, `NO_STYLE`, `NO_EVENTS`, `METAS`, `KindSpec.slotClasses`, `noteResponsive`, `inPlacePrefix`, `drawnItems`, `subtreeOf`, `shareNode`, `NEAR`) exists.
     - **Check.** `bun run check:static` passes. `migration-guide`, `docs-links` and `docs-wording` pass (17 pass, 0 fail).
 
-- [ ] Task 10b: Share the `emit` and `resource` of a node that cannot use them (Task 11 F2)
+- [x] Task 10b: Share the `emit` and `resource` of a node that cannot use them (Task 11 F2)
   - Added 2026-12-20 by Task 11, on the owner's disposition "Execute" for F2. The heap ratio to hand-written React did not improve on the audit's (2.60× against 2.5×). Besides the per-node `Boundary` that §11 keeps, each context allocates five closures: `slot`, `emit`, `announce`, `resource` and `upload`.
   - Acceptance Criteria:
     - Functional:
@@ -664,6 +664,22 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
   - Test Cases to Write:
     - `a_node_without_events_or_handles_shares_emit_and_resource`: identity across two such nodes; `emit` returns undefined and raises nothing; `resource("x")` throws `unknown-name` naming the kind. Fails if a per-node closure returns.
     - Existing `resource`, `emit` and renderer suites pass unchanged.
+  - Notes (executed 2026-12-20):
+    - **Change.** `src/surface/core.ts`: `NO_EMIT` sits beside `NO_EVENTS`, and a node without `events` gets it in place of its own `emit`. `KindSpec.noResource` is made once per kind and catalog in `specsFor`, and a kind with no handle prop gives it to every node. It throws the same `RendererError` its own did. `upload`, `announce` and `slot` stay per node.
+    - **Amended in execution: `deliver`.** Choosing `emit` with a ternary put its body one level deeper, and Biome scored it at 31 against the limit of 25. The second half of the body (the origin, navigation, the no-confirm refusal, the staged local writes and `offer`) moved unchanged into the module function `deliver`. A named `emit` built before the item would have allocated it for every node, so that was not used. No export, no register entry, no spec change.
+    - **Docs.** `docs/adopters-0.5.md` § "Client cost" gains row 10b. The shared-values line in `CHANGELOG.md` and its migration bullet name the shared `emit` and `resource`.
+    - **Measured** ([baseline § After Task 10b](evidence/057-baseline.md#after-task-10b-2026-12-20)). Paired A/B against `cc31080` at load 12 to 21:
+      - Core heap per node in Bun: 991 → 940 B and 994 → 944 B (0.949×).
+      - Chromium heap per node: `<Surface>` 2,142 → 2,098 B at the cap (0.979×), and `/dom` 1,177 → 1,129 B (0.960×).
+      - `<Surface>`'s heap ratio to hand-written React: 2.60× → 2.54× at the cap, and 2.57× → 2.52× at 675 nodes.
+      - First context build: 0.937× [0.804, 1.022] at the cap and 0.956× [0.866, 1.073] at 675 nodes over 18 rounds, so no regression shows.
+      - The Chromium time rows are unusable: their controls ran from 1.0× to 6.2×.
+    - **Not met: the audit's heap ratio.** The cap ratio is 2.54×, still above 2.5×. What `<Surface>` holds beyond `/dom`, about 970 B per node, is React's: the `Boundary` §11 keeps, the implementation's fiber, and the element.
+    - **Tests.** Added `a_node_without_events_or_handles_shares_emit_and_resource` to `surface-core.test.ts`. It failed before the change, on `emit`'s identity. These pass:
+      - `bun run check:static`.
+      - 230 pass, 0 fail: `surface-core`, `surface-core-work`, `surface-resources`, `local-bindings`, `local-membership`, `react-surface`, `conformance-renderer`, `surface-dom-parity`, `migration-guide`, `docs-links`, `source-comments`, `portability` and `api-stability`.
+      - Each file alone at load 26 to 42: `dom.test.ts` 11. Before `deliver` and again after it: `react-browser` 74, `dom-browser` 17 and `conformance-dom-browser` 43.
+      - `conformance-renderer-browser` lost its first case to a 120 s timeout at load 26, and every case after it failed on the closed browser. Run alone, it passed 55 of 55.
 
 - [ ] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:

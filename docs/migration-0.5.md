@@ -506,9 +506,10 @@ These are not registered breaks, but code that relied on the old behaviour notic
 
 - **An implementation's empty `style` and `events` are shared and frozen.** Every node without style receives one
   frozen empty `style`, and every node without events one frozen empty `events`, in `/react`, `/dom` and on a bare
-  `NodeContext`; event metas are shared too. Values are unchanged. An implementation that assigned into `style` (for
-  example `style.width = "100%"`) now throws `TypeError` in strict mode: spread it into a new object instead
-  (`{ ...style, width: "100%" }`). `props`, `style` and `events` were always meant read-only
+  `NodeContext`; event metas are shared too, as are the `emit` of a node without events and the `resource` of a
+  kind without a handle prop, which behave as before. Values are unchanged. An implementation that assigned into
+  `style` (for example `style.width = "100%"`) now throws `TypeError` in strict mode: spread it into a new object
+  instead (`{ ...style, width: "100%" }`). `props`, `style` and `events` were always meant read-only
   ([implementations](renderer.md#write-primitive-implementations)).
 
 - **`data-lf-motion` arrives a frame or two after the first tree.** The adapters used to set the mark in the first

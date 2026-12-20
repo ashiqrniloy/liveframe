@@ -1480,6 +1480,28 @@ describe("context build", () => {
     expect(Object.isFrozen(a?.style)).toBe(true);
   });
 
+  test("a_node_without_events_or_handles_shares_emit_and_resource", () => {
+    const seen: unknown[] = [];
+    const { core, intents } = open({ onEvent: (event) => void seen.push(event) });
+    const result = core.accept(tree([row("a"), row("b"), field]));
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    const [a, b, input] = result.value.root?.items ?? [];
+    expect(a?.emit).toBe(b?.emit as NodeContext["emit"]);
+    expect(a?.resource).toBe(b?.resource as NodeContext["resource"]);
+    // A node with events keeps its own `emit`; another kind gets its own shared `resource`.
+    expect(input?.emit).not.toBe(a?.emit as NodeContext["emit"]);
+    expect(input?.resource).not.toBe(a?.resource as NodeContext["resource"]);
+    expect(a?.emit("onPress", undefined)).toBeUndefined();
+    expect(intents).toEqual([]);
+    expect(seen).toEqual([]);
+    expect(() => a?.resource("text")).toThrow(
+      expect.objectContaining({
+        name: "RendererError",
+        errors: [{ kind: "unknown-name", pointer: "/props/text", message: "Not a handle prop of text: text" }],
+      }),
+    );
+  });
+
   test("nodes_with_events_of_one_kind_share_their_metas", () => {
     const { core } = open({ validator: confirming });
     const press = (name: string): UiNode => ({
