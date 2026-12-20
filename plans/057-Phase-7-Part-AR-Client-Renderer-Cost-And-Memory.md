@@ -681,7 +681,7 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
       - Each file alone at load 26 to 42: `dom.test.ts` 11. Before `deliver` and again after it: `react-browser` 74, `dom-browser` 17 and `conformance-dom-browser` 43.
       - `conformance-renderer-browser` lost its first case to a 120 s timeout at load 26, and every case after it failed on the closed browser. Run alone, it passed 55 of 55.
 
-- [ ] Task 11: Analyze architectural impact and dispose of every finding
+- [x] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/057-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to `plans/backlog.md` and Further Actions.
     - Performance: the sweep lists every row of `plans/evidence/057-baseline.md` before and after, with host load, and says which budgets were proved on a qualifying host. It re-reads plan 050 Task 9's rows, which share the one-row update.
@@ -706,6 +706,25 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
       - `plans/evidence/057-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-20):
+    - **Sweep** ([057-impact-analysis.md](evidence/057-impact-analysis.md)). It records all twelve areas, the law each task touches with the test that holds it, and every baseline row before and after with its load. It also re-reads plan 050 Task 9's rows: `patched.accept4900.cpuMs` 0.163 ms, and `applyPatch.chain100at4900.cpuMs` 3.45 ms against 8.0.
+      - The core holds one per-node `WeakMap` (`records`), and `Node` is gone.
+      - No file under `conformance/` changed in this plan. The one pre-050 file changed since, `conformance/runner/fixtures.json`, is plan 054's.
+      - No arrival check and no style check was removed.
+      - The starter and the demo host never write into `style` or `events` and never read `data-lf-motion`.
+      - Plans 051 to 053 added no context field after Task 1 measured.
+    - **Findings and dispositions** (owner, 2026-12-20):
+      - F1 (docs) "Execute": Task 10a.
+      - F2 (heap) "Execute", where backlog was recommended: Task 10b.
+      - F3 (no `wall` or `ratio` budget proved under the quiet rule) "Plan 056 hosted run".
+      - F4 and F5 "Update both": the existing backlog entries on a motion conformance case and on test timeouts under load.
+    - **Verification.**
+      - `bun run check` on `05e152e`: 3,422 pass, 6 skip, 0 fail in 54 minutes at load 4 to 11.
+      - `bun run bench --only` with the thirteen stages in the plan's verification list: every stage passed, at load 4 rising to 28 from another project's builds. Two `wall` rows missed under that load (the keyframe commit at 2.5 ms against 2, and the validator's `core-queue.large`); both passed on Task 10's record at load 3.
+      - `bun run guide:test` and `bun run release:gate` pass.
+      - `bun run demo:test`: 157 of 158. `demo_preview_captures_every_cell` failed at load 24 and passed alone, 5 of 5, at load 30.
+      - Tasks 10a and 10b ran `check:static` and their tests (see their notes).
+    - **Close.** Compromises Made and Further Actions are filled. `roadmap.md` §3 marks the plan complete, with plan 056 next.
 
 ## Verification (whole plan)
 
@@ -717,8 +736,13 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **No `wall` or `ratio` budget was proved under plan 049's quiet rule.** Another project held 1.2 to 2 cores at the quietest. The closing record ran at load 2.4 to 3 and passed every budget, and the sweep's run at load 4 to 28 missed two `wall` rows (`motion.chromium.keyframeCommitAddedMs` 2.5 ms against 2, and the validator's `core-queue.large`). Plan 056's hosted run proves them (impact F3).
+- **The heap ratio to hand-written React stays above the audit's.** It is 2.54× at the cap after Task 10b, against the audit's 2.5×, though it fell from Task 1's 3.10×. The rest is React's per-node `Boundary`, which §11 keeps, and the implementation's fiber.
+- **Task 7 moved the one `--lf-motion` read to the first update.** That update pays about 1.5 ms in Chromium (budget 2 ms). Reading it in the mark's frame callback instead would take it out of every commit, but the design note rejected that read.
+- **The focus snapshot is bounded at 32 candidates per side (Task 9b).** When an update removes the focused element and all 32 on a side that held more, focus now moves to the nearest surviving ancestor's first tabbable element, not the next survivor further on. The spec, the renderer guide and the adopter notes say so.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **Prove the client budgets on a quiet hosted runner** (P1, plan 056): the `wall` and `ratio` rows of `surface-core` and `surface-cost`, the keyframe commit, `focus.host5000.diffMs` and the every-change stream row. Carried by plan 056's handoff, so it has no backlog entry.
+- **Add a motion case to the renderer conformance suites** (P3, existing backlog entry, updated): a case must wait for the mark (impact F4).
+- **Stop browser and timing tests timing out under load in `bun run check`** (P3, existing backlog entry, updated) with this plan's runs (impact F5).
