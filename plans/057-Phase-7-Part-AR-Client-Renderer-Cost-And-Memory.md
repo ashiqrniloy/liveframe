@@ -564,7 +564,7 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
       - `conformance-dom-browser`: 42 pass, 1 fail. The failing case, `dom_suite_runs_the_slot_case_and_catches_a_renderer_that_ignores_fill`, failed after 20 ms, passes alone, and does not reach focus.
     - **Docs.** `CHANGELOG.md` § 0.5.0 Changed gains a line. This task's row in `docs/adopters-0.5.md` § "Client cost" is committed with Task 10, which adds that table's Task column.
 
-- [ ] Task 10: State what a surface costs, and set the final budgets
+- [x] Task 10: State what a surface costs, and set the final budgets
   - Acceptance Criteria:
     - Functional:
       - `docs/model.md` "Performance: where the time goes" gains a table of what `<Surface>` and `/dom` cost beside hand-written React for the same DOM: the mount, a one-row update and the heap per node, at the realistic size and at the node limit, with the bench that produces each figure and the date and host of the record.
@@ -600,6 +600,32 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
   - Test Cases to Write:
     - `docs_links_resolve` (existing): fails if the new section links a page that is not shipped.
     - `renderer_guide_names_the_cost_table` in `src/__tests__/renderer-guide.test.tsx` (tentative — if the guide test already checks headings): fails if the section is removed.
+
+  - Notes (executed 2026-12-20):
+    - **Host.** The host never met plan 049's quiet rule. `scripts/bench-quiet.ts --only surface-core,surface-cost,stream-e2e,motion-production,validator --wait 300` found 1.96 cores busy outside the stages: another project's pilot, at 1.2 to 2 cores throughout. The closing record ran at load 2.4 to 3, after five loaded runs at load 16 to 62. Every budget passed there, so the `wall` and `ratio` rows are read on a near-quiet host, not proved under the rule ([baseline § After Task 10](evidence/057-baseline.md#after-task-10-2026-12-20)).
+    - **Owner decisions** ([2026-12-20 decision](../decision-logs/2026-12-20-2015-client-renderer-final-budgets-and-bounded-focus-snapshot.md)):
+      - The final budgets: "Confirm as proposed".
+      - The every-change stream row: "Gate at 500 ms CPU now".
+      - Task 8's focus finding: "I do not accept 2x and we do everything necessary to get the performance back". That became Task 9b, executed before this task closed.
+    - **Budgets set.**
+      - `surface-core`: context build 1.6 µs, `slot("root")` 0.06 µs, core heap 1,150 B.
+      - `surface-cost`: heap 2,700 and 1,450 B; mount and heap ratios 3×; update ratio 4×; cap mount 170 ms; update 4 ms; focused update 4 ms; `validateTree` in Chromium 3 µs per node.
+      - `stream-e2e`: `streamE2e.4003.everyChange.cpuMs` under 500 ms, `cpu`. It read 306 ms.
+      - The focused-update budget is 4 ms, not the 8 ms the owner confirmed, by the same rule: Task 9b brought its median from 3.6 to 1.8–1.9 ms.
+    - **Rows handed here.**
+      - `bench/validator.bench.ts` (Task 9) passes every budget at load 3: agent-home 1.300 µs per node against 1.5. At load 44 it missed nine `wall` rows.
+      - `motion.chromium.keyframeCommitAddedMs` (Task 7) reads 1.5 ms against 2 at load 3 (2.4 ms at load 21 to 28), so Task 7's alternative is not needed.
+      - `focus.host5000.diffMs` reads 0.2 ms against 0.5.
+    - **Docs.**
+      - `docs/model.md` § "Performance" gains "What a surface costs in the browser", whose table is copied from the record. `bench/surface-cost.bench.ts` now prints that table in its `--out` record, and nothing in it is typed by hand. The stream table and its paragraph are updated for Task 9a.
+      - `docs/renderer.md` gains "What a surface costs": nodes on screen, patches, and one renderer per page. The last item is corrected against the code: the slot table is cached per catalog object, not per renderer, so the guide says to pass one catalog object.
+      - `docs/adopters-0.5.md` § "Client cost" gains a Task column and rows for Tasks 2, 9 and 9b. It now has one row per task that changed code, and says which rows need an adopter to act (Tasks 3 and 7, and 9b in its rare case).
+      - `CHANGELOG.md` § 0.5.0 Changed gains the frozen empty `style` and `events`, the motion mark's timing, and the bounded focus snapshot. `docs/migration-0.5.md` § "Other changes to check" gains the motion mark.
+    - **Audit ratios restated** (baseline § "The audit's ratios, after this plan").
+      - `<Surface>`: cap mount 1.69× (audit 2.0×), realistic mount 1.77× (2.3×), cap update 1.42× (2–5×).
+      - `/dom`: cap mount 1.44×, cap update 1.33×.
+      - The heap ratio did not improve on the audit: 2.60× against 2.5×. `<Surface>` keeps less than the audit measured (2,142 B against 2,301 B), but the bench's hand-written reference keeps less too (825 B against 931 B), and plans 051 to 053 added context fields since. It did improve on Task 1's 3.10×.
+    - **Tests.** Added `renderer_guide_names_the_cost_table` to `renderer-guide.test.tsx`. These pass: `bun run check:static`; `renderer-guide`, `docs-links`, `migration-guide`, `docs-wording`, `docs-spec-structure`, `acceptance-script`, `bench-harness` and `source-comments` (53 pass, 0 fail); and the starter's six browser suites (73 pass, 0 fail). The Task 9b runs above cover the adapters.
 
 - [ ] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:

@@ -69,3 +69,11 @@ test("renderer_guide_patch_example_runs", () => {
   expect(asked).toBe(1);
   expect(set).toHaveLength(1);
 });
+
+test("renderer_guide_names_the_cost_table", async () => {
+  const guide = await Bun.file(new URL("../../docs/renderer.md", import.meta.url)).text();
+  const model = await Bun.file(new URL("../../docs/model.md", import.meta.url)).text();
+  const section = guide.split("\n## What a surface costs\n")[1]?.split("\n## ")[0] ?? "";
+  expect(section).toContain("(model.md#what-a-surface-costs-in-the-browser)");
+  expect(model).toContain("\n### What a surface costs in the browser\n");
+});

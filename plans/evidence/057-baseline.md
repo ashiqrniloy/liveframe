@@ -411,3 +411,67 @@ bun bench/ab.ts HEAD bench/surface-cost.bench.ts --runs 3   # TMPDIR=~/.cache/lf
 | `surfaceCost.cap.surface.heapBytesPerNode` | 2,142 | 2,143 | 1.000 [1.000, 1.001] | 1.000 [1.000, 1.001] |
 
 The focused update at the cap is now level with the unfocused one (1.9 against 1.9 ms for `<Surface>`, 1.8 against 1.8 ms for `/dom` in the A/B; 1.8 against 1.7 and 1.6 ms in the closing record below), against 1.9–2.0× after Task 8: Task 8's target, within 20%, is met. `bench/streaming.bench.ts --production`'s `focus.host5000.diffMs` read 0.2 ms (budget 0.5 ms).
+
+## After Task 10 (2026-12-20)
+
+The closing record, at load 2.4 to 3: [`057-surface-cost-final.md`](057-surface-cost-final.md), with `bench/surface-core.bench.ts`, `bench/stream-e2e.bench.ts` and `bench/streaming.bench.ts --production` run straight after it. The host does not meet plan 049's quiet rule: `scripts/bench-quiet.ts --only surface-core,surface-cost,stream-e2e,motion-production,validator` waited 300 s and found 1.96 cores busy outside the stages (another project's pilot, 1.2 to 2 cores throughout). So the `wall` and `ratio` rows below are read on a near-quiet host, not proved under the rule. Every budget passed.
+
+```bash
+bun --conditions liveframe:source bench/surface-cost.bench.ts --out plans/evidence/057-surface-cost-final.md
+bun --conditions liveframe:source bench/surface-core.bench.ts
+bun --conditions liveframe:source bench/stream-e2e.bench.ts
+bun --conditions liveframe:source bench/streaming.bench.ts --production
+bun --conditions liveframe:source bench/motion.bench.ts --production
+bun --conditions liveframe:source bench/validator.bench.ts
+```
+
+### Every row, before and after
+
+| Row | Task 1 (load 30–61) | Closing (load 2.4–3) |
+|---|---:|---:|
+| First context build, CPU µs per node, 675 / 4,994 nodes | 1.318–2.106 / 1.189–1.642 | 0.662 / 0.484 |
+| `slot("root")`, CPU µs per call, 675 / 4,994 nodes | 0.154–0.302 / 0.191–0.301 | 0.0076 / 0.0104 |
+| Core heap per node, 675 / 4,994 nodes | 1,409 / 1,428 B | 991 / 994 B |
+| `<Surface>` heap per node, 675 / 4,994 nodes | 2,848 / 2,563 B | 2,415 / 2,142 B |
+| `/dom` heap per node, 675 / 4,994 nodes | 1,394 / 1,288 B | 1,304 / 1,177 B |
+| `<Surface>` cap mount, style and layout included | 229.6 ms | 84.0 ms |
+| `<Surface>` cap one-row update | 5.4 ms | 1.7 ms |
+| `<Surface>` cap one-row update, focus inside | 18.0 ms | 1.8 ms |
+| `validateTree` in Chromium, µs per node, agent-home / cap | 3.777 / 2.395 | 1.425 / 1.215 |
+| `validateTree` in Bun (`bench/validator.bench.ts`), agent-home | 2.1–3.4 µs per node (Task 9, load 14) | 1.300 (budget 1.5: holds) |
+| `motion.chromium.keyframeCommitAddedMs` | 1.6 ms (Task 7, load 5–15) | 1.5 ms (budget 2: holds) |
+| `streamE2e.4003.everyChange.cpuMs` | 759.7 ms | 306.2 ms (now gated under 500) |
+| `focus.host5000.diffMs` (`streaming --production`) | 1.800 ms | 0.200 ms |
+
+The Chromium millisecond rows of Task 1 ran at load 30 to 61 and are inflated. The ratios below are the fair comparison.
+
+### The audit's ratios, after this plan
+
+| Ratio to hand-written React | Audit (2026-12-04) | Task 1 | Closing: `<Surface>` | Closing: `/dom` |
+|---|---:|---:|---:|---:|
+| Mount, 4,994 nodes | 2.0× | 2.29× | 1.69× | 1.44× |
+| Mount, 675 nodes | 2.3× | 1.96× | 1.77× | 1.46× |
+| One-row update, 4,994 nodes | 2–5× | 3.00× | 1.42× | 1.33× |
+| One-row update with focus inside, 4,994 nodes | — | 10.59× | 1.50× | 1.50× |
+| Heap per node, 4,994 nodes | 2.5× | 3.10× | 2.60× | 1.43× |
+
+Every ratio improved on Task 1's. Beside the audit, the heap ratio did not: 2.60× against 2.5×. `<Surface>` now keeps less per node than the audit measured (2,142 B against 2,301 B), but the bench's hand-written reference keeps less too (825 B against 931 B, a leaner fixture than the audit's), and plans 051 to 053 added context fields since. The 675-node update ratios (2.0–2.3×) divide by a 0.3 ms reference at Chromium's 0.1 ms timer resolution.
+
+### Final budgets (confirmed by the owner, 2026-12-20)
+
+| Stage | Budget | Class | Provisional | Final | Basis |
+|---|---|---|---:|---:|---|
+| `surface-core` | First context build, µs CPU per node | `cpu` | 3 | 1.6 | highest quiet median 0.799 |
+| `surface-core` | `slot("root")`, µs CPU per call | `cpu` | 0.4 | 0.06 | highest quiet median 0.027 |
+| `surface-core` | Core heap per node | `count` | 1,650 B | 1,150 B | 994 B, about 15% headroom |
+| `surface-cost` | `<Surface>` / `/dom` heap per node | `count` | 3,200 / 1,600 B | 2,700 / 1,450 B | 2,415 / 1,305 B, about 12% headroom |
+| `surface-cost` | Mount ratio | `ratio` | 3.5× | 3× | quiet 1.4–2.0× |
+| `surface-cost` | One-row update ratio | `ratio` | 8× | 4× | quiet 1.3–2.3× over 0.3–1.2 ms references |
+| `surface-cost` | Heap ratio | `ratio` | 3.5× | 3× | 2.6× |
+| `surface-cost` | `<Surface>` cap mount | `wall` | 400 ms | 170 ms | quiet 78.0–84.7 ms |
+| `surface-cost` | `<Surface>` cap one-row update | `wall` | 10 ms | 4 ms | quiet 1.7–2.0 ms |
+| `surface-cost` | `<Surface>` cap update, focus inside | `wall` | 15 ms | 4 ms | quiet 1.8–1.9 ms after Task 9b (the owner confirmed 8 ms from 3.6 ms before it; the same rule gives 4) |
+| `surface-cost` | `validateTree` in Chromium, µs per node | `wall` | 6 | 3 | quiet 1.425–1.509 |
+| `stream-e2e` | `streamE2e.4003.everyChange.cpuMs` | `cpu` | recorded | under 500 ms | 306–361 ms at load 3; 395–487 ms at load 15–20 |
+
+A `cpu` budget fails the stage on any host. The every-change row read 1,256 ms at load 22 to 44 in Task 9a and the context build 2.2 µs at load 48 here, so a heavily loaded run can fail either; the owner accepted that.

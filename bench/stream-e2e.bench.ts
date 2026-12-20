@@ -24,12 +24,12 @@ import { budget, metric } from "./metrics.ts";
 // - everyChange: every push is a new frame, so each push that reports a change is taken and sent (the worst case).
 // - perFrame: one frame per 1,024 characters, about one 16 ms frame of a 64 KB/s source.
 // Gates at 4,003 nodes, on the per-frame row: the total under 500 ms and the bytes sent under 1.5 times the
-// document's (plan 050 Task 8: the new children of a frame go in one multi-node insert). The every-change row is recorded,
-// not gated: plan 057 Task 9a took the per-child identity passes over the growing list out of `validatePatched` and
-// the surface core (they start after the in-place prefix the application records), but each of its 4,002 updates
-// still copies the list's children and the contexts drawn for them, which an immutable tree needs, so its total
-// still grows with the square of the document. Its 500 ms CPU target waits for a host that meets plan 049's quiet
-// rule (plan 057 Task 10). The 1,003-node rows show the growth.
+// document's (plan 050 Task 8: the new children of a frame go in one multi-node insert). The every-change row is gated
+// under 500 ms of CPU (plan 057 Task 10, confirmed by the owner): plan 057 Task 9a took the per-child identity passes
+// over the growing list out of `validatePatched` and the surface core (they start after the in-place prefix the
+// application records). Each of its 4,002 updates still copies the list's children and the contexts drawn for them,
+// which an immutable tree needs, so its total still grows with the square of the document, and a heavily loaded host
+// inflates its CPU time past the gate. The 1,003-node rows show the growth.
 //
 // boundPerFrame (plan 054 Task 7): the same tree from a data-bound document, whose rows come from `data`
 // through one `$each` node, so the text is small and the rows are drawn when that node closes. It runs the
@@ -249,7 +249,15 @@ for (const size of sizes) {
         `${ms.toFixed(1)} ms (CPU ${cpuMs.toFixed(1)}, client ${clientMs.toFixed(1)}); ${updates} updates; ` +
         `sent ${ratio.toFixed(2)}× the document`,
     );
-    if (nodes !== GATED || name !== "perFrame") continue;
+    if (nodes !== GATED) continue;
+    if (name === "everyChange") {
+      budget(
+        cpuMs < BUDGET_MS,
+        `streamE2e everyChange at ${nodes} nodes: ${cpuMs.toFixed(1)} ms CPU exceeds ${BUDGET_MS} ms`,
+        "cpu",
+      );
+      continue;
+    }
     budget(ms < BUDGET_MS, `streamE2e perFrame at ${nodes} nodes: ${ms.toFixed(1)} ms exceeds ${BUDGET_MS} ms`, "wall");
     budget(ratio < BYTES_BUDGET, `streamE2e perFrame bytes ${ratio.toFixed(2)}× exceed ${BYTES_BUDGET}×`, "count");
   }

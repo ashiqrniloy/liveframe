@@ -11,7 +11,7 @@
 //   4. `validator.validateTree` in Chromium on the 679-node agent-home tree and on the cap tree, in µs per node,
 //      beside the same measure in Bun (the method of `bench/validator.bench.ts`).
 // `--profile` also records the self-time shares of a `<Surface>` mount and of its one-row updates at the cap.
-// Budgets: plans/evidence/057-baseline.md § "Chromium rows". The record is written only to `--out <file>`.
+// Budgets: plans/evidence/057-baseline.md § "After Task 10". The record is written only to `--out <file>`.
 //
 //   bun --conditions liveframe:source bench/surface-cost.bench.ts [--out <file>] [--profile]
 
@@ -41,19 +41,19 @@ const SIZES = [
 ] as const;
 const VARIANTS: readonly Variant[] = ["hand", "surface", "dom"];
 
-// The budgets (plans/evidence/057-baseline.md § "Chromium rows"), under plan 049's rule: about twice the highest quiet
-// median for `wall`, the measured figure with stated headroom for heap (`count`) and the surface-to-hand-written
-// ratios (`ratio`). Provisional until the owner confirms them in Task 1's decision; Task 10 sets the final figures.
+// The budgets, under plan 049's rule: about twice the highest quiet median for `wall`, the measured figure with about
+// 12% headroom for heap (`count`), and a margin over the surface-to-hand-written ratios (`ratio`). Set from the runs
+// of 2026-12-19 at load 3 and confirmed by the owner (plans/evidence/057-baseline.md § "After Task 10").
 const BUDGET = {
-  mountRatio: 3.5,
-  updateRatio: 8,
-  heapRatio: 3.5,
-  surfaceHeapBytesPerNode: 3_200,
-  domHeapBytesPerNode: 1_600,
-  capSurfaceMountMs: 400,
-  capSurfaceUpdateMs: 10,
-  capSurfaceFocusedUpdateMs: 15,
-  validateUsPerNode: 6,
+  mountRatio: 3,
+  updateRatio: 4,
+  heapRatio: 3,
+  surfaceHeapBytesPerNode: 2_700,
+  domHeapBytesPerNode: 1_450,
+  capSurfaceMountMs: 170,
+  capSurfaceUpdateMs: 4,
+  capSurfaceFocusedUpdateMs: 4,
+  validateUsPerNode: 3,
 };
 
 function value<T>(result: Result<T>): T {
@@ -361,6 +361,29 @@ try {
           `| ${size} | ${v} | ${(median(outcome.mountMs[v]) / median(outcome.mountMs.hand)).toFixed(2)}× | ${(median(outcome.updateMs[v]) / median(outcome.updateMs.hand)).toFixed(2)}× | ${(median(outcome.focusedUpdateMs[v]) / median(outcome.focusedUpdateMs.hand)).toFixed(2)}× | ${(heap[v] / heap.hand).toFixed(2)}× |`,
       ),
     ),
+    "",
+    "The cost table of `docs/model.md` § Performance, copied from here:",
+    "",
+    "| Row | Hand-written React | `<Surface>` | `/dom` |",
+    "|---|---:|---:|---:|",
+    ...Object.values(results).flatMap(({ nodes, outcome, heap }) => {
+      const figure = (value: number, unit: string, digits: number) =>
+        `${value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${unit}`;
+      const row = (label: string, values: Record<Variant, number>, unit: string, digits: number) =>
+        `| ${label}, ${nodes.toLocaleString("en-US")} nodes | ${figure(values.hand, unit, digits)} | ${(
+          ["surface", "dom"] as const
+        )
+          .map((v) => `${figure(values[v], unit, digits)} (${(values[v] / values.hand).toFixed(1)}×)`)
+          .join(" | ")} |`;
+      const medians = (spans: Record<Variant, readonly number[]>) =>
+        Object.fromEntries(VARIANTS.map((v) => [v, median(spans[v])])) as Record<Variant, number>;
+      return [
+        row("Mount, style and layout included", medians(outcome.mountMs), "ms", 1),
+        row("One-row update", medians(outcome.updateMs), "ms", 1),
+        row("One-row update with focus inside", medians(outcome.focusedUpdateMs), "ms", 1),
+        row("Heap per node", heap, "B", 0),
+      ];
+    }),
     "",
     "| `validateTree` | Nodes | Chromium wall µs/node | Bun CPU µs/node | Chromium ÷ Bun |",
     "|---|---:|---:|---:|---:|",

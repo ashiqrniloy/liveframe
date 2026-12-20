@@ -176,9 +176,9 @@ A streamed surface is gated end to end: the loop of [Draw agent JSON while it st
 | Row, 4,003 nodes (Bun 1.4.5, host load 16–18, wall time) | Total | Updates | Bytes sent |
 |---|---|---|---|
 | One take per 1,024 characters (gate: under 500 ms and 1.5 times the document) | 154 ms | 226 | 2.26×; 1.34× with the multi-node `insert` (plan 050 Task 8, load 36) |
-| A take after every change (recorded) | 1,018 ms; 965 ms after plan 050 Task 9 (2,682 ms before it at load 22, load 14 after) | 4,002 | 4.36× |
+| A take after every change (recorded) | 1,018 ms; 965 ms after plan 050 Task 9 (2,682 ms before it at load 22, load 14 after); 239 ms (361 ms CPU) after plan 057 Task 9a, at load 3 | 4,002 | 4.36× |
 
-Since plan 050 Task 9 a patched tree takes over its base's id index and id sets instead of copying them. Each update of a growing list still costs the client work that grows with that list: one copy of its children array, and the passes of `validatePatched` and of the surface core that compare its children by identity. So sending every change still grows with the square of the list, and a take per frame is the way to stream.
+Since plan 050 Task 9 a patched tree takes over its base's id index and id sets instead of copying them. Each update of a growing list still costs the client work that grows with that list: one copy of its children array and of the contexts drawn for them. The passes of `validatePatched` and of the surface core that compare its children by identity start after the children the patch kept in place at the front. So sending every change still grows with the square of the list, and a take per frame is the way to stream.
 
 Request-time host pipeline measured in Plan 034 on the 204.6 KB `agent-home` code package (171.7 KB scenarios, 679 emitted nodes, `inProcessRunner()`, `verifiedPackages()` with deeply frozen install documents; Linux, Bun 1.4.4 under concurrent host load ~13–17, `bun --conditions liveframe:source bench/host.bench.ts`, CPU time):
 
@@ -205,6 +205,23 @@ Viewers with equal inputs can share one render ([host guide](host.md#share-a-ren
 | Of a shared render: the lookup, the framing and R9 | about 0.06 ms |
 
 An isolated runner's cost is mostly the sandbox, not the library. Inside the sandbox, the runner kit renders `agent-home` warm in 3.2–5.9 ms of CPU and with a new configuration (parse, compile, render) in 11–13 ms; the single-file bundle costs the same (`bench/runner-kit.bench.ts`). The QuickJS runner's warm render of the same widget is about 50 ms of wall time. Its `concurrency` option spreads renders across child processes: four children gave 2.3 to 4.9 times one child's renders per second (`bench/runner.bench.ts`; Bun 1.4.5, 16 logical CPUs, host load 12–27; both tables are in [Build a runner with the kit](packages.md#build-a-runner-with-the-kit) and [Choosing a runner](packages.md#choosing-a-runner)).
+
+### What a surface costs in the browser
+
+`<Surface>` and `/dom` beside hand-written, memoised React components that draw the same elements, classes and inline styles from the same tree data: the queue of `bench/fixtures/scale.ts` at the realistic size and at the node limit (`bench/surface-cost.bench.ts`, React's production build in headless Chromium; 2026-12-20, Ryzen 9 PRO 7940HS, 16 logical CPUs, host load 3; [record](https://github.com/ashiqrniloy/liveframe/blob/main/plans/evidence/057-surface-cost-final.md)). A mount is charged the style and layout its tree owes; an update to a surface is a `validatePatched` patch, and to the hand-written tree new row data. Ratios are to hand-written React.
+
+| Row | Hand-written React | `<Surface>` | `/dom` |
+|---|---:|---:|---:|
+| Mount, style and layout included, 675 nodes | 5.6 ms | 9.9 ms (1.8×) | 8.2 ms (1.5×) |
+| One-row update, 675 nodes | 0.3 ms | 0.7 ms (2.3×) | 0.6 ms (2.0×) |
+| One-row update with focus inside, 675 nodes | 0.3 ms | 0.8 ms (2.7×) | 0.7 ms (2.3×) |
+| Heap per node, 675 nodes | 940 B | 2,415 B (2.6×) | 1,304 B (1.4×) |
+| Mount, style and layout included, 4,994 nodes | 49.7 ms | 84.0 ms (1.7×) | 71.7 ms (1.4×) |
+| One-row update, 4,994 nodes | 1.2 ms | 1.7 ms (1.4×) | 1.6 ms (1.3×) |
+| One-row update with focus inside, 4,994 nodes | 1.2 ms | 1.8 ms (1.5×) | 1.8 ms (1.5×) |
+| Heap per node, 4,994 nodes | 825 B | 2,142 B (2.6×) | 1,177 B (1.4×) |
+
+The heap per node is where a surface costs most. `/dom` keeps about half of what `<Surface>` keeps, so most of the difference is React's two components per node (the error boundary and the implementation) and their props, not the core: the core itself keeps 991–994 B per node (`bench/surface-core.bench.ts`, Bun). A one-row update with focus inside the surface costs about what the same update costs without focus: the snapshot that keeps focus in place when an update removes the focused element walks only to the 32 tabbable elements nearest it on each side ([focus continuity](renderer.md#keep-focus-in-the-surface-when-a-row-disappears)). What an app controls is in [What a surface costs](renderer.md#what-a-surface-costs).
 
 ## Who owns what
 

@@ -18,13 +18,13 @@ import { createSurfaceCore, type NodeContext } from "../src/surface/index.ts";
 import { CAP_ROWS, queueNodes, queueTree, queueValidator, REALISTIC_ROWS } from "./fixtures/scale.ts";
 import { budget, metric, timed } from "./metrics.ts";
 
-// The budgets (plans/evidence/057-baseline.md § "Bun rows"), under plan 049's rule: about twice the highest quiet
-// median for CPU, the measured figure with stated headroom for heap. Provisional until the owner confirms them in
-// Task 1's decision; Task 10 sets the final figures.
+// The budgets, under plan 049's rule: about twice the highest quiet median for CPU, the measured figure with about
+// 15% headroom for heap. Set from the runs of 2026-12-19 at load 3 and confirmed by the owner
+// (plans/evidence/057-baseline.md § "After Task 10").
 const BUDGET = {
-  buildUsPerNode: 3,
-  slotUsPerCall: 0.4,
-  coreHeapBytesPerNode: 1_650,
+  buildUsPerNode: 1.6,
+  slotUsPerCall: 0.06,
+  coreHeapBytesPerNode: 1_150,
 };
 
 function value<T>(result: Result<T>): T {

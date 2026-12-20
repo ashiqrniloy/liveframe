@@ -1311,6 +1311,25 @@ server markup and invalid-tree fallback. Existing renderer browser tests exercis
 hydration, streamed hydration beside a pending boundary, state retention, overlays
 and switching.
 
+## What a surface costs
+
+[The model's cost table](model.md#what-a-surface-costs-in-the-browser) sets `<Surface>`
+and `/dom` beside hand-written React components that draw the same DOM: the mount, a
+one-row update and the heap per node, at 675 nodes and at the 4,994-node limit.
+What a surface adds grows with the nodes it holds, so what your app controls is:
+
+- **Nodes on screen.** Draw the rows around the visible range, not the whole list
+  ([lists longer than the node limit](sdk.md#lists-longer-than-the-node-limit)), and mark
+  long repeated content `deferOffscreen` so the engine skips its layout and paint while
+  it is offscreen.
+- **Patches, not whole trees.** Pass `validatePatched`'s result to the surface. Only the
+  touched path is visited, where a whole tree is walked and compared node by node.
+- **One renderer per page.** Call `createRenderer` once, at startup, and draw every
+  surface with its `Surface`: the implementations are checked once, and a renderer made
+  during a render is a new component type, which mounts its tree again. Pass the same
+  catalog object everywhere: each kind's event checks and slot classes are cached per
+  catalog object.
+
 ## Render without a framework
 
 `@arnilo/liveframe/dom` draws a surface with plain DOM: no React, no JSX, no templates. It sits on the same

@@ -511,6 +511,12 @@ These are not registered breaks, but code that relied on the old behaviour notic
   (`{ ...style, width: "100%" }`). `props`, `style` and `events` were always meant read-only
   ([implementations](renderer.md#write-primitive-implementations)).
 
+- **`data-lf-motion` arrives a frame or two after the first tree.** The adapters used to set the mark in the first
+  commit, after reading the wrapper's computed style, which styled the whole new tree inside that commit. They now
+  set it in an animation frame once a frame has styled the first tree, and read no style in the first commit. A
+  revision drawn before the mark plays no enter motion, as the first tree never did. A test that reads the mark
+  synchronously after mounting waits for it instead ([motion](renderer.md#enter-exit-and-reorder-motion)).
+
 - **`render()` returns a deeply frozen tree.** A successful `render()`, template build or reference runner render
   freezes the tree it returns, including arrays and objects a widget passed as props, and the host no longer walks
   it again at R9 (LF-31). A widget that keeps a prop container and changes it after returning, for example a
