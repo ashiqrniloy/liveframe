@@ -517,6 +517,12 @@ These are not registered breaks, but code that relied on the old behaviour notic
   revision drawn before the mark plays no enter motion, as the first tree never did. A test that reads the mark
   synchronously after mounting waits for it instead ([motion](renderer.md#enter-exit-and-reorder-motion)).
 
+- **`<Surface>` mounts one component fewer per node.** The pass-through component between a node's error boundary
+  and its implementation is gone: an implementation that declares no portal is drawn directly, with the node's item
+  as its props. Props and markup are unchanged. In a development build React freezes an element's props, so an item
+  a parent reads from `items` is frozen there too; code that wrote into one copies it instead. A test that looked
+  for the pass-through in React DevTools or a test renderer's tree finds the implementation under the boundary.
+
 - **`render()` returns a deeply frozen tree.** A successful `render()`, template build or reference runner render
   freezes the tree it returns, including arrays and objects a widget passed as props, and the host no longer walks
   it again at R9 (LF-31). A widget that keeps a prop container and changes it after returning, for example a

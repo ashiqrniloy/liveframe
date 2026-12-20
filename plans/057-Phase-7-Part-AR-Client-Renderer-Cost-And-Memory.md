@@ -627,6 +627,44 @@ The audit's figures, which Task 1 reproduces (Ryzen 9 PRO 7940HS, 16 logical CPU
       - The heap ratio did not improve on the audit: 2.60× against 2.5×. `<Surface>` keeps less than the audit measured (2,142 B against 2,301 B), but the bench's hand-written reference keeps less too (825 B against 931 B), and plans 051 to 053 added context fields since. It did improve on Task 1's 3.10×.
     - **Tests.** Added `renderer_guide_names_the_cost_table` to `renderer-guide.test.tsx`. These pass: `bun run check:static`; `renderer-guide`, `docs-links`, `migration-guide`, `docs-wording`, `docs-spec-structure`, `acceptance-script`, `bench-harness` and `source-comments` (53 pass, 0 fail); and the starter's six browser suites (73 pass, 0 fail). The Task 9b runs above cover the adapters.
 
+- [x] Task 10a: Name every observable change in the changelog and the renderer reference (Task 11 F1)
+  - Added 2026-12-20 by Task 11, on the owner's disposition "Execute" for F1.
+  - Acceptance Criteria:
+    - Functional:
+      - `CHANGELOG.md` § 0.5.0 Changed gains a line for Task 5: the pass-through component is gone, the item is the implementation's props, and a development build freezes it. `docs/migration-0.5.md` § "Other changes to check" says the same.
+      - `.agents/skills/liveframe-execution/references/renderer.md` states the invariants this plan leaves: one per-node record in the core, the shared frozen empty values and per-catalog slot classes, the responsive memo and note, no pass-through in `/react`, the in-place prefix, the motion mark's timing and the bounded focus snapshot.
+    - Performance: n/a — documentation.
+    - Code Quality: every name the reference cites exists in the tree.
+    - Security: n/a.
+  - Approach:
+    - Skills to Use: `verify-and-stop`.
+    - Files to Create/Edit: `CHANGELOG.md`, `docs/migration-0.5.md`, `.agents/skills/liveframe-execution/references/renderer.md`.
+  - Test Cases to Write:
+    - none new; `migration-guide`, `docs-links`, `docs-wording` and `source-comments` pass.
+  - Notes (executed 2026-12-20):
+    - **Change.** `CHANGELOG.md` § 0.5.0 Changed gains "`<Surface>` draws an implementation directly under its node's error boundary", after the shared frozen `style` line. `docs/migration-0.5.md` § "Other changes to check" gains "`<Surface>` mounts one component fewer per node". The renderer reference gains "Client cost invariants" (seven items). `.claude/skills` is a link to `.agents/skills`, so one file changed. Every symbol it names (`records`, `NodeRecord`, `NO_STYLE`, `NO_EVENTS`, `METAS`, `KindSpec.slotClasses`, `noteResponsive`, `inPlacePrefix`, `drawnItems`, `subtreeOf`, `shareNode`, `NEAR`) exists.
+    - **Check.** `bun run check:static` passes. `migration-guide`, `docs-links` and `docs-wording` pass (17 pass, 0 fail).
+
+- [ ] Task 10b: Share the `emit` and `resource` of a node that cannot use them (Task 11 F2)
+  - Added 2026-12-20 by Task 11, on the owner's disposition "Execute" for F2. The heap ratio to hand-written React did not improve on the audit's (2.60× against 2.5×). Besides the per-node `Boundary` that §11 keeps, each context allocates five closures: `slot`, `emit`, `announce`, `resource` and `upload`.
+  - Acceptance Criteria:
+    - Functional:
+      - A node without `events` gets one shared `emit` that returns undefined, which is what its own `emit` did on every call (`!node.events` returns before any work).
+      - A node whose kind declares no handle prop gets one `resource` per kind and catalog, kept on `KindSpec`, that throws the same `RendererError` (`unknown-name` at `/props/<prop>`, "Not a handle prop of <kind>: <prop>") its own did.
+      - `upload`, `announce` and `slot` stay per node: each reads the node's id or its classes. No value an implementation receives changes, only the identity of these two functions.
+    - Performance: `bench/surface-core.bench.ts` core heap per node and `bench/surface-cost.bench.ts` heap rows are lower, paired with `bench/ab.ts` against the parent commit in both engines; the first context build does not regress. The task records how much of the heap ratio this moves.
+    - Code Quality: two shared values beside `NO_EVENTS` and on `KindSpec`; no new module and no export.
+    - Security: law 4 — a node without events still raises nothing; law 2 — a reader is still made only for a declared handle prop.
+  - Approach:
+    - Skills to Use: `surgical-patch`, `liveframe-execution` (`references/renderer.md`).
+    - Options Considered:
+      - Share `upload` for a kind with no `{ handle: "file" }` event — rejected: spec §11 lets any implementation upload, and `upload-rejected` names the node.
+      - Methods on a shared prototype — rejected in Task 4: implementations receive the functions detached.
+    - Files to Create/Edit: `src/surface/core.ts`; `src/__tests__/surface-core.test.ts`; `plans/evidence/057-baseline.md`; `docs/adopters-0.5.md` § "Client cost".
+  - Test Cases to Write:
+    - `a_node_without_events_or_handles_shares_emit_and_resource`: identity across two such nodes; `emit` returns undefined and raises nothing; `resource("x")` throws `unknown-name` naming the kind. Fails if a per-node closure returns.
+    - Existing `resource`, `emit` and renderer suites pass unchanged.
+
 - [ ] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/057-impact-analysis.md` records each of the twelve impact areas, or `None — <reason>`. Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to `plans/backlog.md` and Further Actions.
