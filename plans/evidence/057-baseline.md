@@ -391,3 +391,23 @@ Chromium (V8), the `/surface` and `/dom` one-row update rows, five rounds agains
 | `surfaceCost.cap.dom.heapBytesPerNode` | 1,176 | 1,175 | 0.999 [0.999, 1.002] | 1.000 [1.000, 1.001] |
 
 Two intervals lie wholly above 1, so the head's own Chromium profile of the cap update (`--profile`, load 33 to 69) was read for the new code. `inPlacePrefix`, `copied` and `changed` are not among the listed functions (the floor is 0.6%). The samples go to the bench's `settle` (42.6%) and the garbage collector (13.4%); `subtreeOf` (1.0%), `classify` (0.8%) and `acceptTouched` (0.6%) are the core and validator functions listed. The change adds a constant number of table reads per rebuilt parent and takes out loops over its children, so nothing in it can cost 0.8 ms on one update. Even so, the rows stay unproven until a quiet host reads them (Task 10).
+
+## After Task 9b (2026-12-20)
+
+`focusSnapshot` (`src/dom/focus.ts`) walks out from the focused element in document order across the wrapper and the portal container, never into a nested surface, and keeps up to `NEAR` (32) tabbable candidates on each side. It runs no `querySelectorAll` over the surface. When a side held more, it also keeps the focused element's ancestors, so a removal that takes every kept candidate falls back to the first tabbable element in or after the nearest surviving ancestor. `openOverlay` keeps an unbounded snapshot. Load average 3 to 8.
+
+```bash
+bun bench/ab.ts HEAD bench/surface-cost.bench.ts --runs 3   # TMPDIR=~/.cache/lf-tmp, against fa107cf
+```
+
+| Metric | Base median | Head median | Head ÷ base [95%] | Control ÷ base [95%] |
+|---|---:|---:|---:|---:|
+| `surfaceCost.cap.surface.focusedUpdateMs` | 3.500 | 1.900 | 0.529 [0.528, 0.543] | 1.029 [0.861, 1.057] |
+| `surfaceCost.cap.dom.focusedUpdateMs` | 3.500 | 1.800 | 0.543 [0.514, 0.563] | 0.914 [0.886, 1.094] |
+| `surfaceCost.realistic.surface.focusedUpdateMs` | 1.000 | 0.800 | 0.800 [0.727, 0.900] | 1.000 [1.000, 1.182] |
+| `surfaceCost.realistic.dom.focusedUpdateMs` | 1.000 | 0.800 | 0.800 [0.800, 0.889] | 1.000 [1.000, 1.000] |
+| `surfaceCost.cap.surface.updateMs` | 1.800 | 1.900 | 1.056 [0.842, 1.167] | 1.000 [1.000, 1.000] |
+| `surfaceCost.cap.dom.updateMs` | 1.800 | 1.800 | 1.000 [0.944, 1.056] | 0.944 [0.944, 1.056] |
+| `surfaceCost.cap.surface.heapBytesPerNode` | 2,142 | 2,143 | 1.000 [1.000, 1.001] | 1.000 [1.000, 1.001] |
+
+The focused update at the cap is now level with the unfocused one (1.9 against 1.9 ms for `<Surface>`, 1.8 against 1.8 ms for `/dom` in the A/B; 1.8 against 1.7 and 1.6 ms in the closing record below), against 1.9–2.0× after Task 8: Task 8's target, within 20%, is met. `bench/streaming.bench.ts --production`'s `focus.host5000.diffMs` read 0.2 ms (budget 0.5 ms).

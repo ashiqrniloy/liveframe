@@ -1,5 +1,6 @@
 // Browser half of `dom-browser.test.ts`: mounts `/dom` surfaces over the proof catalog's generic DOM fixture.
 import { baseCss, designSystemCss, themeCss } from "../../css/index.ts";
+import { focusSnapshot, restoreFocus } from "../../dom/focus.ts";
 import { createDomRenderer, type DomSurface, type MountOptions, RendererError } from "../../dom/index.ts";
 import type { PatchOp } from "../../formats/tree-patch.ts";
 import {
@@ -15,14 +16,13 @@ import {
   validatePatched,
 } from "../../index.ts";
 import type { SurfaceEvent } from "../../surface/index.ts";
-import { focusSnapshot } from "../../dom/focus.ts";
 import { domImplementations } from "./dom-renderer.ts";
-import { countStyleReads } from "./style-reads.ts";
 import manifest from "./proof/agent-home.manifest.json" with { type: "json" };
 import capabilities from "./proof/capabilities.json" with { type: "json" };
 import rawCatalog from "./proof/catalog.json" with { type: "json" };
 import rawSystem from "./proof/certified.design-system.json" with { type: "json" };
 import rawTheme from "./proof/certified.theme.json" with { type: "json" };
+import { countStyleReads } from "./style-reads.ts";
 
 const catalog = rawCatalog as Catalog;
 const validator = compileValidator({ catalog, capabilities, manifest });
@@ -98,6 +98,8 @@ declare global {
       sharedStyle(a: string, b: string): { same: boolean; frozen: boolean };
       /** The adapters' focus snapshot, over any scope. */
       focusSnapshot: typeof focusSnapshot;
+      /** The adapters' restore after an update, for a hand-built snapshot. */
+      restoreFocus: typeof restoreFocus;
     };
     ready: boolean;
   }
@@ -239,5 +241,6 @@ window.domTest = {
     return this.container.querySelector<HTMLElement>(`[data-lf-node="${id}"]`);
   },
   focusSnapshot,
+  restoreFocus,
 };
 window.ready = true;

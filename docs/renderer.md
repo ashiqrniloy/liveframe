@@ -326,13 +326,16 @@ inside the surface by default:
 ```
 
 While focus is inside the wrapper or portal container, the surface records the
-elements inside them that the Tab key may reach, in document order, immediately
-before the update. If the focused element is gone after it, focus moves to the
-next of those that is still connected and still tabbable after the update, else
-the closest previous one, else the wrapper. Candidates come from the surface only:
-focus never moves to a host element before or after it, and the snapshot reads no
-style or layout, so a large host page adds no cost. Style is read only when focus
-was actually lost, and only for the candidates tried. The wrapper carries
+32 elements on each side of it that the Tab key may reach, in document order,
+immediately before the update. If the focused element is gone after it, focus moves
+to the next of those that is still connected and still tabbable after the update,
+else the closest previous one. When an update removes every one of them and more
+lay beyond, focus moves to the first tabbable element in or after the nearest
+ancestor that survived, else the last one before it. Else it moves to the wrapper.
+Candidates come from the surface only: focus never moves to a host element before
+or after it. The snapshot reads no style or layout and walks only as far as those
+candidates, so neither a large host page nor a long surface adds cost. Style is
+read only when focus was actually lost, and only for the candidates tried. The wrapper carries
 `tabIndex={-1}` in this mode only, so it can take focus without joining the tab
 order, and every move uses `focus({ preventScroll: true })` so the page does not
 jump. Focus the host or a primitive has already placed elsewhere is never taken

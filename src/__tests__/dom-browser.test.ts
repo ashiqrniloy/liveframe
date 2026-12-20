@@ -474,8 +474,7 @@ test("dom_focus_continuity_matches_the_spec", async () => {
 
 /**
  * A wrapper and a portal container of hand-built elements, the snapshot taken with focus on each `places` element,
- * and each snapshot's `after` and `before` set beside those a position compare gives (the loop plan 057 Task 8
- * replaced). `null` when the snapshot is.
+ * and each snapshot's `after` and `before` set beside those a position compare gives. `null` when the snapshot is.
  */
 async function snapshotBesideCompare(page: Page, editable: boolean) {
   return page.evaluate((editable) => {
@@ -546,13 +545,87 @@ test("the_snapshot_equals_the_position_compare_for_every_focus_place", async () 
   });
 }, 30000);
 
-test("a_focused_element_the_selector_does_not_match_uses_the_compare", async () => {
+test("a_focused_element_the_selector_does_not_match_is_placed_by_its_position", async () => {
   await withPage(async (page) => {
     const [place] = await snapshotBesideCompare(page, true);
     expect(place?.before).toEqual(["first", "middle", "group", "nested", "after-nested"]);
     expect(place?.after).toEqual(["last", "portal"]);
     expect(place?.after).toEqual(place?.compareAfter as string[]);
     expect(place?.before).toEqual(place?.compareBefore as string[]);
+  });
+}, 30000);
+
+/**
+ * A wrapper holding a list of 100 rows, each a `div` with one button, then a toolbar button; focus on row 50's
+ * button. `remove` takes rows `[from, to)` out (or the whole list when `from` is -1) after the snapshot, then the
+ * adapters' restore runs. Returns the snapshot's shape and where focus went.
+ */
+async function removeAround(page: Page, from: number, to: number) {
+  return page.evaluate(
+    ([from, to]) => {
+      const wrapper = document.createElement("div");
+      wrapper.tabIndex = -1;
+      const portal = document.createElement("div");
+      document.body.append(wrapper, portal);
+      const list = document.createElement("div");
+      const rows = Array.from({ length: 100 }, (_, i) => {
+        const row = document.createElement("div");
+        const button = document.createElement("button");
+        button.textContent = `row ${i}`;
+        row.append(button);
+        list.append(row);
+        return row;
+      });
+      const toolbar = document.createElement("button");
+      toolbar.textContent = "toolbar";
+      wrapper.append(list, toolbar);
+      const focused = rows[50]?.firstElementChild as HTMLElement;
+      focused.focus();
+      const t = window.domTest;
+      const snapshot = t.focusSnapshot([wrapper, portal], focused);
+      const unbounded = t.focusSnapshot([wrapper, portal], focused, Infinity);
+      if (from < 0) list.remove();
+      else for (const row of rows.slice(from, to)) row.remove();
+      t.restoreFocus(snapshot, wrapper);
+      const text = (element: Element | null | undefined) => element?.textContent ?? null;
+      const result = {
+        after: snapshot?.after.map(text),
+        before: snapshot?.before.map(text),
+        ancestors: snapshot?.ancestors?.length,
+        unboundedAfter: unbounded?.after.length,
+        unboundedBefore: unbounded?.before.length,
+        unboundedAncestors: unbounded?.ancestors,
+        focused: document.activeElement === wrapper ? "wrapper" : text(document.activeElement),
+      };
+      wrapper.remove();
+      portal.remove();
+      return result;
+    },
+    [from, to] as const,
+  );
+}
+
+test("an_update_snapshot_keeps_the_nearest_candidates_on_each_side", async () => {
+  await withPage(async (page) => {
+    const outcome = await removeAround(page, 50, 51);
+    const rows = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `row ${from + i}`);
+    expect(outcome.after).toEqual(rows(51, 83));
+    expect(outcome.before).toEqual(rows(18, 50));
+    // Both sides held more, so the list is kept as the ancestor to fall back to.
+    expect(outcome.ancestors).toBe(2);
+    // The overlay's unbounded snapshot keeps every candidate and needs no fallback.
+    expect([outcome.unboundedAfter, outcome.unboundedBefore, outcome.unboundedAncestors]).toEqual([50, 50, undefined]);
+    // A removal inside the kept candidates moves focus as before: to the next row.
+    expect(outcome.focused).toBe("row 51");
+  });
+}, 30000);
+
+test("a_removal_past_the_kept_candidates_moves_focus_into_the_nearest_surviving_ancestor", async () => {
+  await withPage(async (page) => {
+    // Rows 10 to 89 go: every kept candidate on both sides. The list survives, so focus moves to its first button.
+    expect((await removeAround(page, 10, 90)).focused).toBe("row 0");
+    // The whole list goes: the first tabbable element left in the surface.
+    expect((await removeAround(page, -1, -1)).focused).toBe("toolbar");
   });
 }, 30000);
 

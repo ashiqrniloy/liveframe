@@ -6,7 +6,7 @@
  * Framework-free: a `/react` or a `/dom` primitive calls it on the element it drew into the surface's portal. It runs
  * no tree data and emits nothing: dismissal only calls the implementation's `onDismiss` (laws 1 and 4).
  */
-import { focusNearest, focusSnapshot, type FocusSnapshot, tabbableNow, tabbables } from "./focus.ts";
+import { type FocusSnapshot, focusNearest, focusSnapshot, tabbableNow, tabbables } from "./focus.ts";
 
 export type OverlayOptions = {
   /** Trap focus, lock page scroll and make the background inert. Default true. */
@@ -112,7 +112,7 @@ export function openOverlay(content: HTMLElement, options: OverlayOptions = {}):
   // Both adapters draw the portal container right after the surface's wrapper.
   const wrapper = portal?.hasAttribute("data-lf-portal") ? (portal.previousElementSibling as HTMLElement | null) : null;
   const opener = options.restoreFocus ?? (root.activeElement as HTMLElement | null) ?? undefined;
-  const around = opener ? focusSnapshot([wrapper, portal], opener) : null;
+  const around = opener ? focusSnapshot([wrapper, portal], opener, Infinity) : null;
   // The exiting content is never a neighbour to return to.
   const outside = (element: HTMLElement) => !content.contains(element);
   const snapshot: FocusSnapshot | null = around && {

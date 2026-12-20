@@ -47,9 +47,13 @@ function hostOf(node: Element): Element | null {
  */
 const tabbableSelector =
   "a[href], area[href], button, input, select, textarea, iframe, object, embed, summary, [tabindex]";
-// `Node.compareDocumentPosition` bitmasks.
-const FOLLOWING = 4;
-const PRECEDING = 2;
+
+/**
+ * How many candidates an update's snapshot keeps on each side of the focused element. The walk stops there, so its
+ * cost does not grow with the surface; a removal that takes every one of them falls back to the nearest surviving
+ * ancestor (`focusNearest`).
+ */
+export const NEAR = 32;
 
 export function tabbableNow(element: HTMLElement): boolean {
   if (element.tabIndex < 0 || element.hasAttribute("disabled")) return false;
@@ -77,41 +81,106 @@ export type FocusSnapshot = {
   readonly focused: HTMLElement;
   /** The focused text control's selection, put back when a move blurred it. */
   readonly selection: readonly [number, number] | undefined;
+  /** The candidates after the focused element, nearest first, and before it, in document order. */
   readonly after: readonly HTMLElement[];
   readonly before: readonly HTMLElement[];
+  /** Set when a side held more than the snapshot kept: the focused element's ancestors inside the surface, nearest first. */
+  readonly ancestors: readonly Element[] | undefined;
+  /** The surface's wrapper and portal container. */
+  readonly roots: readonly Element[];
 };
 
+/** The surface's own roots, the wrapper first. */
+const rootsOf = (scope: FocusScope): Element[] => scope.filter((root): root is Element => !!root);
+
+/** A surface nested in a slot: its elements are its own, never this surface's candidates (spec §11). */
+const nested = (element: Element, roots: readonly Element[]) =>
+  element.hasAttribute("data-lf-ds") && !roots.includes(element);
+
+const candidate = (element: Element, roots: readonly Element[]): element is HTMLElement =>
+  !roots.includes(element) && !nested(element, roots) && element.matches(tabbableSelector) && isHTMLElement(element);
+
+/** The next element in document order across the surface's roots, without entering a nested surface. */
+function following(element: Element, roots: readonly Element[]): Element | null {
+  const child = nested(element, roots) ? null : element.firstElementChild;
+  if (child) return child;
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const index = roots.indexOf(node);
+    if (index >= 0) {
+      for (const root of roots.slice(index + 1)) if (root.firstElementChild) return root.firstElementChild;
+      return null;
+    }
+    if (node.nextElementSibling) return node.nextElementSibling;
+  }
+  return null;
+}
+
+/** The previous element in document order across the surface's roots (ancestors precede), never a root itself. */
+function preceding(element: Element, roots: readonly Element[]): Element | null {
+  const deepest = (node: Element) => {
+    while (!nested(node, roots) && node.lastElementChild) node = node.lastElementChild;
+    return node;
+  };
+  const before = (index: number) => {
+    for (const root of roots.slice(0, index).reverse())
+      if (root.lastElementChild) return deepest(root.lastElementChild);
+    return null;
+  };
+  const index = roots.indexOf(element);
+  if (index >= 0) return before(index);
+  if (element.previousElementSibling) return deepest(element.previousElementSibling);
+  const parent = element.parentElement;
+  if (!parent) return null;
+  const parentIndex = roots.indexOf(parent);
+  return parentIndex >= 0 ? before(parentIndex) : parent;
+}
+
+/** Up to `limit` candidates met by stepping from `start`, and whether more were left. */
+function collect(
+  start: Element,
+  roots: readonly Element[],
+  step: typeof following,
+  limit: number,
+): [HTMLElement[], boolean] {
+  const found: HTMLElement[] = [];
+  for (let node = step(start, roots); node; node = step(node, roots)) {
+    if (!candidate(node, roots)) continue;
+    if (found.length === limit) return [found, true];
+    found.push(node);
+  }
+  return [found, false];
+}
+
 /**
- * Before an update: the focused element, when it is inside the surface, and the tabbable elements on either side.
- * One query over the wrapper and the portal container, with no style or layout read, so its cost does not depend
- * on the host page.
+ * Before an update: the focused element, when it is inside the surface, and up to `limit` tabbable candidates on
+ * either side, found by walking out from it. No style or layout is read, and an update reads only the elements
+ * between the focused element and its `NEAR` nearest candidates, so its cost depends on neither the host page nor
+ * the surface's size. An overlay passes `Infinity`, since its opener's neighbours are needed long after.
  */
 export function focusSnapshot(
   scope: FocusScope,
   focused: Element | null | undefined = rootOf(scope)?.activeElement,
+  limit = NEAR,
 ): FocusSnapshot | null {
   const root = rootOf(scope);
   if (!root || !isHTMLElement(focused)) return null;
   // Focus inside a surface nested in a slot is that surface's to keep, and its elements are never candidates here.
   if (!owned(focused, scope)) return null;
-  // The wrapper precedes the portal container, so concatenation keeps document order.
-  // Only a surface nested in the light DOM puts foreign elements in this query (a shadow root's stay out of it), so
-  // candidates are checked one by one only when the root holds another surface's `data-lf-ds` element.
-  const order = scope.flatMap((root) => {
-    const found = [...(root?.querySelectorAll<HTMLElement>(tabbableSelector) ?? [])];
-    return root?.querySelector("[data-lf-ds]") ? found.filter((element) => owned(element, scope)) : found;
-  });
-  // `order` is in tree order, where ancestors precede and descendants follow, so a focused element the selector matched
-  // splits it at its own index. One the selector did not match (a `contenteditable`) is placed by comparing positions.
-  const index = order.indexOf(focused);
-  const after = index < 0 ? [] : order.slice(index + 1);
-  const before = index < 0 ? [] : order.slice(0, index);
-  if (index < 0)
-    for (const element of order) {
-      const position = focused.compareDocumentPosition(element);
-      if (position & FOLLOWING) after.push(element);
-      else if (position & PRECEDING) before.push(element);
-    }
+  const roots = rootsOf(scope);
+  // An element inside a shadow root of the surface's own is placed where its host is.
+  let start: Element = focused;
+  while (!roots.includes(start) && !roots.some((root) => root.contains(start))) {
+    const host = hostOf(start);
+    if (!host) break;
+    start = host;
+  }
+  const [after, moreAfter] = collect(start, roots, following, limit);
+  const [nearestBefore, moreBefore] = collect(start, roots, preceding, limit);
+  let ancestors: Element[] | undefined;
+  if (moreAfter || moreBefore) {
+    ancestors = [];
+    for (let node = start.parentElement; node && !roots.includes(node); node = node.parentElement) ancestors.push(node);
+  }
   const control = focused as Partial<HTMLInputElement>;
   let selection: [number, number] | undefined;
   try {
@@ -120,7 +189,7 @@ export function focusSnapshot(
   } catch {
     // An input type without a selection.
   }
-  return { root, focused, selection, after, before };
+  return { root, focused, selection, after, before: nearestBefore.reverse(), ancestors, roots };
 }
 
 /**
@@ -150,14 +219,40 @@ export function restoreFocus(snapshot: FocusSnapshot | null, wrapper: HTMLElemen
   focusNearest(snapshot, wrapper);
 }
 
-/** Focuses the nearest tabbable successor of the snapshot's element, else its closest predecessor, else the wrapper. */
+/**
+ * Focuses the nearest tabbable successor of the snapshot's element, else its closest predecessor. When a side held
+ * more than the snapshot kept and none of those is left, the first tabbable element in or after the nearest
+ * ancestor still connected, else the last before it. Else the wrapper.
+ */
 export function focusNearest(snapshot: FocusSnapshot, wrapper: HTMLElement | null): void {
-  for (const candidate of [...snapshot.after, ...snapshot.before.slice().reverse()]) {
-    if (!candidate.isConnected || !tabbableNow(candidate)) continue;
-    candidate.focus({ preventScroll: true });
-    if (candidate.matches(":focus")) return;
+  if (tryFocus([...snapshot.after, ...snapshot.before.slice().reverse()])) return;
+  const { ancestors, roots } = snapshot;
+  if (ancestors) {
+    // With none of its ancestors left, the removed element's place is somewhere in the surface: search all of it.
+    const ancestor = ancestors.find((node) => node.isConnected);
+    const from = ancestor ?? roots[0];
+    if (from && tryFocus(walk(from, roots, following), ancestor)) return;
+    if (ancestor && tryFocus(walk(ancestor, roots, preceding))) return;
   }
   wrapper?.focus({ preventScroll: true });
+}
+
+/** Candidates met by stepping from `start`, lazily. */
+function* walk(start: Element, roots: readonly Element[], step: typeof following): Generator<HTMLElement> {
+  for (let node = step(start, roots); node; node = step(node, roots)) if (candidate(node, roots)) yield node;
+}
+
+/** Focuses the first of `candidates` that takes focus now; `self` is tried first when given. */
+function tryFocus(candidates: Iterable<HTMLElement>, self?: Element): boolean {
+  if (self && candidate(self, []) && tryOne(self)) return true;
+  for (const element of candidates) if (tryOne(element)) return true;
+  return false;
+}
+
+function tryOne(element: HTMLElement): boolean {
+  if (!element.isConnected || !tabbableNow(element)) return false;
+  element.focus({ preventScroll: true });
+  return element.matches(":focus");
 }
 
 /** Reports to the host's `onEvent`; a host's logger must never break rendering. */
