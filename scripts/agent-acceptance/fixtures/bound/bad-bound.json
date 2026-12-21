@@ -1,0 +1,84 @@
+{
+  "kind": "stack",
+  "props": {
+    "label": "Host task table"
+  },
+  "children": [
+    {
+      "kind": "heading",
+      "key": "title",
+      "props": {
+        "text": "Tasks from the host",
+        "level": 2
+      }
+    },
+    {
+      "kind": "table",
+      "key": "table",
+      "props": {
+        "label": "Host tasks"
+      },
+      "children": [
+        {
+          "$each": {
+            "in": {
+              "$path": "data.tasks"
+            },
+            "as": "task",
+            "key": {
+              "$path": "task.id"
+            }
+          },
+          "kind": "tableRow",
+          "children": [
+            {
+              "kind": "tableCell",
+              "key": "id",
+              "children": [
+                {
+                  "kind": "text",
+                  "key": "id-text",
+                  "props": {
+                    "text": {
+                      "$path": "task.id"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "tableCell",
+              "key": "title",
+              "children": [
+                {
+                  "kind": "text",
+                  "key": "title-text",
+                  "props": {
+                    "text": {
+                      "$path": "task.title"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "tableCell",
+              "key": "owner",
+              "children": [
+                {
+                  "kind": "text",
+                  "key": "owner-text",
+                  "props": {
+                    "label": {
+                      "$path": "task.id"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

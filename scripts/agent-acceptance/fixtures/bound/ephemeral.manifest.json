@@ -1,0 +1,32 @@
+{
+  "format": "liveframe-manifest/1",
+  "id": "ephemeral",
+  "version": "0.0.0",
+  "catalogId": "starter.ui@2",
+  "params": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "state": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "context": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "initialState": {},
+  "sources": {
+    "tasks": {
+      "source": "demo.tasks",
+      "params": {}
+    }
+  },
+  "actions": []
+}

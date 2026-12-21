@@ -14,15 +14,34 @@
  * failure, for `liveframe check` (LF-63); and no browser client: the agent writes `client.tsx` and `view.tsx` with
  * `createTransport` (LF-62).
  *
+ * Plan 056 Task 7 extends the host for the 0.5.0 acceptance paths: `region` (the slot kind, LF-52), the two layout
+ * widgets, an installed status-card template package and MCP configs with and without the authoring hooks (LF-57,
+ * LF-56), a live source route and resolver (LF-61), the bound stream fixture and `digest-run.ts` (LF-54, LF-58,
+ * LF-59), and the demo client page, so the layout page can be rearranged.
+ *
  *   timeout 900s bun scripts/agent-acceptance/prepare.ts --out <empty dir outside the repo>
  */
 import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import catalogV2Json from "../../packages/starter/src/catalog.v2.json" with { type: "json" };
 import { themes } from "../../packages/starter/src/themes.ts";
 import { streamLoopDocument } from "../../src/__tests__/fixtures/stream-loop.ts";
-import { selectionSchema, str } from "../../src/index.ts";
+import {
+  type Result,
+  selectionSchema,
+  str,
+  validateCapabilities,
+  validateCatalog,
+  validateManifest,
+} from "../../src/index.ts";
+import { pack } from "../../src/pack/index.ts";
 import { packageDirs, readManifest, root } from "../release/packages.ts";
 import { stagePackage } from "../release/publish-manifest.ts";
+import editManifestJson from "./fixtures/edit-template/manifest.json" with { type: "json" };
+import editScenariosJson from "./fixtures/edit-template/scenarios.json" with { type: "json" };
+import editTemplateJson from "./fixtures/edit-template/template.json" with { type: "json" };
+import boundManifestJson from "./fixtures/bound/ephemeral.manifest.json" with { type: "json" };
+import boundBadJson from "./fixtures/bound/bad-bound.json" with { type: "json" };
 
 const flag = process.argv.indexOf("--out");
 const out = flag > 0 ? resolve(process.argv[flag + 1] ?? "") : "";
@@ -33,6 +52,10 @@ const run = (args: string[], cwd: string) => {
   if (proc.exitCode !== 0) throw new Error(`${args.join(" ")} exited ${proc.exitCode}`);
 };
 const read = (path: string) => Bun.file(path).text();
+const valid = <T>(result: Result<T>): T => {
+  if (!result.ok) throw new Error(JSON.stringify(result.errors));
+  return result.value;
+};
 
 await rm(out, { recursive: true, force: true });
 const host = join(out, "host");
@@ -63,13 +86,21 @@ for (const name of [
   "preview.html",
   "preview-client.tsx",
   "page.html",
+  "client.tsx",
+  "view.tsx",
   "tsconfig.json",
 ]) {
   await cp(join(demo, name), join(host, name));
 }
+// The embed route is outside the 0.5.0 acceptance paths; an empty page keeps the demo server self-contained.
+await Bun.write(join(host, "embed.html"), "<!doctype html><html><body></body></html>\n");
+await Bun.write(join(host, "embed-client.ts"), "export {};\n");
 /** Every acceptance fixture's widget targets the host's catalog. */
 const hostCatalogId = "starter.ui@2";
-const retarget = (text: string) => text.replaceAll('"catalogId": "starter.ui@1"', `"catalogId": "${hostCatalogId}"`);
+const retarget = (text: string) =>
+  text
+    .replaceAll('"catalogId": "starter.ui@1"', `"catalogId": "${hostCatalogId}"`)
+    .replaceAll('"catalogId": "demo.ui@1"', `"catalogId": "${hostCatalogId}"`);
 async function copyRetargeted(from: string, to: string) {
   await Bun.write(to, retarget(await read(from)));
 }
@@ -95,16 +126,9 @@ capabilitiesDocument.actions["tasks.archive"] = {
 };
 await Bun.write(join(host, "capabilities.json"), `${JSON.stringify(capabilitiesDocument, null, 2)}\n`);
 
-// The browser side is the agent's to write (LF-62): the page loads /client.js, built from client.tsx at start-up.
-await Bun.write(
-  join(host, "client.tsx"),
-  `// Write the browser client here: draw each placement named by ?placement=<id> into #app, and send its intents to
-// the host. The host rebuilds /client.js from this file when it starts.
-const status = document.getElementById("status");
-if (status) status.textContent = "No client yet";
-`,
-);
+// The page loads /client.js, built from client.tsx at start-up (the demo's page and transport).
 await cp(new URL("./mcp-session.ts", import.meta.url).pathname, join(host, "mcp-session.ts"));
+await cp(new URL("./digest-run.ts", import.meta.url).pathname, join(host, "digest-run.ts"));
 await cp(
   new URL("./fixtures/task-summary.a2ui.jsonl", import.meta.url).pathname,
   join(host, "task-summary.a2ui.jsonl"),
@@ -127,6 +151,7 @@ await Bun.write(
 import { catalogV2 as starterCatalog, designSystem, themes } from "@arnilo/liveframe-starter";
 import capabilitiesDocument from "./capabilities.json" with { type: "json" };
 import { multiSelect } from "./primitives/multi-select.tsx";
+import { region } from "./primitives/region.tsx";
 import { rowPicker } from "./primitives/row-picker.tsx";
 
 function valid<T>(result: Result<T>): T {
@@ -137,7 +162,7 @@ function valid<T>(result: Result<T>): T {
 export { designSystem, themes };
 export const catalog = valid(validateCatalog({
   ...starterCatalog,
-  definitions: [...starterCatalog.definitions, multiSelect, rowPicker],
+  definitions: [...starterCatalog.definitions, multiSelect, rowPicker, region],
 }));
 export const capabilities = valid(validateCapabilities(capabilitiesDocument));
 export const theme = themes[0];
@@ -170,15 +195,16 @@ export const sheets: Record<string, string> = {
 `,
 );
 await mkdir(join(host, "primitives"), { recursive: true });
-for (const name of ["multi-select.tsx", "row-picker.tsx"])
+for (const name of ["multi-select.tsx", "row-picker.tsx", "region.tsx"])
   await cp(new URL(`./fixtures/${name}`, import.meta.url).pathname, join(host, "primitives", name));
 await Bun.write(
   join(host, "primitives/index.tsx"),
   `import { implementationsV2 as starterImplementations } from "@arnilo/liveframe-starter";
 import { multiSelectImplementation } from "./multi-select.tsx";
+import { regionImplementation } from "./region.tsx";
 import { rowPickerImplementation } from "./row-picker.tsx";
 
-export const implementations = [...starterImplementations, multiSelectImplementation, rowPickerImplementation];
+export const implementations = [...starterImplementations, multiSelectImplementation, rowPickerImplementation, regionImplementation];
 `,
 );
 
@@ -200,8 +226,8 @@ const patches: [string, string][] = [
   };`,
   ],
   [
-    `may: new Set(["demo.notify", "tasks.claim", "selection.select"])`,
-    `may: new Set(["demo.notify", "tasks.claim", "selection.select", "tasks.archive"])`,
+    `may: new Set(["demo.notify", "tasks.claim", "selection.select", "tasks.export"])`,
+    `may: new Set(["demo.notify", "tasks.claim", "selection.select", "tasks.export", "tasks.archive"])`,
   ],
   [
     `"selection.select": ["selection.current"],\n};`,
@@ -237,6 +263,25 @@ const patches: [string, string][] = [
     actions.push`,
   ],
   [
+    `      "/resources": {
+        POST: readPage,
+      },`,
+    `      "/resources": {
+        POST: readPage,
+      },
+      // Read-only live preview source resolution for the authoring MCP server and digest-run (LF-61).
+      "/preview-source": {
+        POST: async (request: Request<"/preview-source">) => {
+          const body: unknown = await request.json().catch(() => undefined);
+          if (!isRecord(body) || typeof body.source !== "string" || !isRecord(body.params))
+            return error("Expected { source, params }", 400);
+          const read = reads[body.source];
+          if (!read) return error("Source unavailable", 404);
+          return Response.json(read(body.params, viewer));
+        },
+      },`,
+  ],
+  [
     `      "/client.js": () => new Response(bundle, { headers: { "Content-Type": "text/javascript" } }),`,
     `      "/client.js": () => new Response(bundle, { headers: { "Content-Type": "text/javascript" } }),
       // The operator's log: every dispatch call, every runner call and the host events, oldest first.
@@ -262,6 +307,14 @@ for (const name of ["manifest", "template", "scenarios"]) {
   await Bun.write(join(host, "widgets/hello", `${name}.json`), retarget(block[1] ?? ""));
 }
 
+// Two layout widgets with three slots each, for the LF-52/LF-55/LF-56 acceptance path.
+for (const name of ["layout-stacked", "layout-columns"]) {
+  const dir = join(host, "widgets", name);
+  await mkdir(dir, { recursive: true });
+  for (const file of ["manifest.json", "template.json", "scenarios.json"])
+    await copyRetargeted(join(demo, "widgets", name, file), join(dir, file));
+}
+
 // 5. The MCP config the agent registers: the host's catalog and capabilities, the isolated runner, its own preview,
 // and the shared library the operator supplies (`libraries/rows`, also installed on the running host: see the brief).
 await cp(new URL("./library/rows", import.meta.url).pathname, join(host, "libraries/rows"), { recursive: true });
@@ -269,11 +322,39 @@ await copyRetargeted(
   new URL("./library/rows/manifest.json", import.meta.url).pathname,
   join(host, "libraries/rows/manifest.json"),
 );
-// The agent completes this config: as prepared, `liveframe mcp` refuses it (LF-26).
+
+// The installed status-card template package (LF-57, LF-56) and the two hosts: with hooks, and without them.
+const installed = join(host, "installed/status-card");
+await mkdir(installed, { recursive: true });
+const statusCatalog = valid(validateCatalog(catalogV2Json));
+const statusCapabilities = valid(validateCapabilities(capabilitiesDocument));
+const statusManifest = valid(
+  validateManifest(
+    { ...editManifestJson, catalogId: hostCatalogId },
+    { catalog: statusCatalog, capabilities: statusCapabilities },
+  ),
+);
+const statusPackage = valid(
+  pack(
+    { template: editTemplateJson, manifest: statusManifest, scenarios: editScenariosJson },
+    { catalog: statusCatalog, capabilities: statusCapabilities },
+  ),
+);
+await Bun.write(join(installed, "package.json"), `${JSON.stringify(statusPackage, null, 2)}\n`);
 await Bun.write(
-  join(host, "mcp.config.ts"),
+  join(installed, "ref.json"),
+  `${JSON.stringify(
+    { id: statusPackage.manifest.id, version: statusPackage.manifest.version, hash: statusPackage.hash },
+    null,
+    2,
+  )}\n`,
+);
+
+await Bun.write(
+  join(host, "mcp.base.ts"),
   `import { pack } from "@arnilo/liveframe/pack";
 import type { AuthoringConfig } from "@arnilo/liveframe/preview";
+import { quickjsRunner } from "@arnilo/liveframe-runner-quickjs";
 import { capabilities, catalog } from "./app.ts";
 import { previewRoutes } from "./preview.ts";
 import { readDraft } from "./widgets/draft.ts";
@@ -284,23 +365,75 @@ const rows = pack(await readDraft(new URL("./libraries/rows/", import.meta.url).
 });
 if (!rows.ok) throw new Error(JSON.stringify(rows.errors));
 
-const config: AuthoringConfig = {
+export const base: AuthoringConfig = {
   catalog,
   capabilities,
+  runner: await quickjsRunner(),
   libraries: [rows.value],
   async preview(binding) {
     const server = Bun.serve({ hostname: "127.0.0.1", port: 0, routes: await previewRoutes(binding) });
     return { url: new URL("/preview", server.url).href, close: () => server.stop(true) };
   },
 };
+`,
+);
+await Bun.write(
+  join(host, "mcp.config.ts"),
+  `import { appendFileSync } from "node:fs";
+import type { AuthoringConfig } from "@arnilo/liveframe/preview";
+import ref from "./installed/status-card/ref.json" with { type: "json" };
+import installed from "./installed/status-card/package.json" with { type: "json" };
+import { base } from "./mcp.base.ts";
+
+const proposalsLog = new URL("./proposals.jsonl", import.meta.url).pathname;
+let seq = 0;
+
+const config: AuthoringConfig = {
+  ...base,
+  async loadPackage(request) {
+    if (request.id === ref.id && request.version === ref.version && request.hash === ref.hash)
+      return { package: installed };
+    return undefined;
+  },
+  async proposeInstall(pkg) {
+    const proposalId = \`prop-install-\${++seq}\`;
+    appendFileSync(proposalsLog, \`\${JSON.stringify({ kind: "install", proposalId, id: pkg.manifest.id, version: pkg.manifest.version, hash: pkg.hash })}\n\`);
+    return { proposalId };
+  },
+  async proposePlacement(input) {
+    const proposalId = \`prop-placement-\${++seq}\`;
+    appendFileSync(proposalsLog, \`\${JSON.stringify({ kind: "placement", proposalId, ...input })}\n\`);
+    return { proposalId };
+  },
+  async resolvePreviewSource({ source, params }) {
+    const response = await fetch("http://127.0.0.1:3300/preview-source", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source, params }),
+    });
+    if (!response.ok) throw new Error("Preview source unavailable");
+    return response.json();
+  },
+};
 
 export default config;
+`,
+);
+await Bun.write(
+  join(host, "mcp.bare.config.ts"),
+  `import { base } from "./mcp.base.ts";
+
+// The same host without loadPackage, proposeInstall, proposePlacement or resolvePreviewSource (LF-57, LF-61).
+export default base;
 `,
 );
 
 // 6. Plan 042 Task 8's inputs: a 1,003-node element document to stream (the stream-loop bench's own document),
 // and a template draft whose scenarios carry about 1.2 MB of sample notes, over the 1 MiB inline draft bound.
+await mkdir(join(host, "stream"), { recursive: true });
 await Bun.write(join(host, "stream/session.elements.json"), JSON.stringify(streamLoopDocument(1_000)));
+await Bun.write(join(host, "stream/ephemeral.manifest.json"), `${JSON.stringify(boundManifestJson, null, 2)}\n`);
+await Bun.write(join(host, "stream/bad-bound.json"), `${JSON.stringify(boundBadJson, null, 2)}\n`);
 const notes = join(host, "drafts/notes");
 for (const name of ["manifest.json", "template.json"])
   await copyRetargeted(new URL(`./fixtures/notes-draft/${name}`, import.meta.url).pathname, join(notes, name));
@@ -375,5 +508,5 @@ run(["bun", "install"], host);
 run(["bun", "run", "typecheck"], host);
 
 console.log(
-  `Host ready: ${host}\nStart it: cd ${host} && bun server.ts   (http://127.0.0.1:3300)\nThen install the library: bun install-widget.ts libraries/rows`,
+  `Host ready: ${host}\nStart it: cd ${host} && bun server.ts   (http://127.0.0.1:3300)\nInstall a library: bun install-widget.ts libraries/rows\nThe bound stream fixture is stream/bad-bound.json; use bun digest-run.ts stream <file>.`,
 );
