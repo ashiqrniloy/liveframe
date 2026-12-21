@@ -263,7 +263,8 @@ test("starter_dom_entry_resolves_without_react_installed", async () => {
   const work = await mkdtemp(join(tmpdir(), "liveframe-starter-dom-only-"));
   try {
     const run = (args: string[], cwd: string) => {
-      const proc = Bun.spawnSync(["timeout", "60s", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+      // Bun's own timeout: the `timeout` executable is not on macOS, where the `platforms` job runs this file.
+      const proc = Bun.spawnSync(args, { cwd, stdout: "pipe", stderr: "pipe", timeout: 60_000 });
       if (proc.exitCode !== 0) throw new Error(`${args.join(" ")} failed:\n${proc.stderr.toString()}`);
     };
     const pack = async (name: string, packageDir: string) => {

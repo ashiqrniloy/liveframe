@@ -182,13 +182,15 @@ test("ci_runs_the_companion_packages_on_three_platforms", () => {
   }
 });
 
-// Plan 056 Task 2: WebKit and Firefox run the whole suite in their own parallel jobs, each with a limit.
-test("ci_runs_webkit_and_firefox_in_their_own_jobs", () => {
+// Plan 056 Task 2: the whole suite runs in every engine, sharded over parallel jobs that each keep a limit.
+test("ci_runs_every_shard_of_the_suite_in_every_engine", () => {
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
-  const job = ci.slice(ci.indexOf("\n  browsers:"), ci.indexOf("\n  platforms:"));
-  expect(job).toMatch(/browser: \[webkit, firefox\]/);
+  const job = ci.slice(ci.indexOf("\n  tests:"), ci.indexOf("\n  platforms:"));
+  expect(job).toMatch(/browser: \[chromium, webkit, firefox\]/);
+  const shards = Number(/bun run test --shard=\$\{\{ matrix\.shard \}\}\/(\d+)\n/.exec(job)?.[1]);
+  expect(job).toContain(`shard: [${Array.from({ length: shards }, (_, i) => i + 1).join(", ")}]`);
+  expect(job).toMatch(/run: LIVEFRAME_BROWSER=\$\{\{ matrix\.browser \}\} bun run test --shard/);
   expect(job).toMatch(/timeout-minutes: \d+/);
-  expect(job).toMatch(/run: LIVEFRAME_BROWSER=\$\{\{ matrix\.browser \}\} bun run test\n/);
   expect(job).not.toContain("continue-on-error");
 });
 

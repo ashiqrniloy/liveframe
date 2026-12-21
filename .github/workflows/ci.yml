@@ -34,7 +34,8 @@ jobs:
         run: bun audit
         continue-on-error: true
       - run: bunx playwright install --with-deps chromium webkit firefox
-      - run: bun run check
+      # The test suites run in the `tests` jobs below.
+      - run: bun run check:static
       - name: Corpus replay (every release from v0.2.3 against the checkout)
         run: timeout 300 bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3
       - name: Audit bundled code (fails on high or critical)
@@ -62,15 +63,16 @@ jobs:
       - name: Bench (cpu and count budgets enforced)
         run: bun run bench
 
-  # Plan 056 Task 2 (decision 2026-12-20 23:24, item 5): the WebKit and Firefox suites run beside `check`, one
-  # engine per job, so no job runs near its limit. Chromium runs inside `check` (`bun run check`); these jobs
-  # install it too, because the proof suites under `proof/tests/` launch Chromium whatever the engine.
-  browsers:
+  # Plan 056 Task 2 (decision 2026-12-20 23:24, item 5): the whole suite runs in each engine beside `check`, in
+  # four shards per engine, so no job runs near its limit. Every job installs Chromium, because the proof suites
+  # under `proof/tests/` launch Chromium whatever the engine.
+  tests:
     strategy:
       fail-fast: false
       matrix:
-        browser: [webkit, firefox]
-    name: Browser suites (${{ matrix.browser }})
+        browser: [chromium, webkit, firefox]
+        shard: [1, 2, 3, 4]
+    name: Tests (${{ matrix.browser }}, ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -86,9 +88,9 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium ${{ matrix.browser }}
+      - run: bunx playwright install --with-deps chromium ${{ matrix.browser != 'chromium' && matrix.browser || '' }}
       - run: bun run build
-      - run: LIVEFRAME_BROWSER=${{ matrix.browser }} bun run test
+      - run: LIVEFRAME_BROWSER=${{ matrix.browser }} bun run test --shard=${{ matrix.shard }}/4
 
   # Plan 049 Task 6: the companion packages on macOS and Windows (Linux is the `check` job). The READMEs claim a
   # platform only while its job is green; a red job does not block a release (decision 2026-12-03).
