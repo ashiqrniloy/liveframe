@@ -38,13 +38,15 @@ afterAll(async () => {
   await browser?.close();
   await server?.stop(true);
 });
+// The hook loads a page, so it gets the page's own wait rather than bun's 5 s hook default: the first load in WebKit
+// took longer than 5 s on a loaded CI runner (plan 056 Task 2, run 50736319256).
 beforeEach(async () => {
   await page?.close();
   page = await browser.newPage();
   page.setDefaultTimeout(10000);
   await page.goto(server.url.href);
   await page.waitForFunction(() => !!window.tables);
-});
+}, 20000);
 
 // The view state crosses as JSON text: Playwright's serializable-argument type cannot expand `Json`.
 const show = (node: UiNode, count: number, viewState: Record<string, Json> = {}) =>
