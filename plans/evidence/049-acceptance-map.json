@@ -10,7 +10,7 @@
     "043.T9": "timeout 300 bun test --conditions liveframe:source packages/starter/src/__tests__/suites.test.ts",
     "043.T11a.F3": "! grep -q '\"hostAction\": \"None\\. ' scripts/release/api/register-0.5.0*.json && test \"$(grep -o 'pass .urlHosts., and compile the browser' docs/adopters-0.5.md | wc -l)\" -eq 1",
     "044.T5": "timeout 300 bun test --conditions liveframe:source src/__tests__/store-memory.test.ts src/__tests__/store-file.test.ts src/__tests__/conformance-store.test.ts",
-    "044.T10": "timeout 1500 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts",
+    "044.T10": "timeout 3000 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts",
     "044.T11": "timeout 300 bun test --conditions liveframe:source src/__tests__/conformance-host.test.ts",
     "045.T2": "timeout 300 bun test --conditions liveframe:source src/__tests__/host-render.test.ts src/__tests__/host-intent.test.ts src/__tests__/host-guide.test.ts",
     "045.T3": "timeout 300 bun test --conditions liveframe:source src/__tests__/host-served.test.ts src/__tests__/cli-check.test.ts src/__tests__/corpus.test.ts src/__tests__/format-schema-differential.test.ts src/__tests__/schemas.test.ts",
@@ -4759,15 +4759,8 @@
       "due": "049 T9"
     },
     "049.EO.10": {
-      "docs": [
-        "plans/evidence/049-release.md",
-        "scripts/release/api/0.5.0.json",
-        "scripts/release/api/0.5.0-runner-quickjs.json",
-        "scripts/release/api/0.5.0-starter.json",
-        "scripts/release/api/0.5.0-a2ui.json",
-        "scripts/release/api/register-0.5.1.json"
-      ],
-      "due": "049 T13"
+      "declined": "decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md",
+      "note": "Moved to plan 056 (Expected Outcome; Tasks 9 and 10), which publishes 0.5.0 and writes the `0.5.0*.json` baselines."
     },
     "049.T1.F1": {
       "docs": [

@@ -6,45 +6,45 @@ Statuses: **pass** (all mapped proofs passed); **pending** (the quiet-host bench
 
 ## Run
 
-- Tests: 467 named, 467 found in the report.
+- Tests: 472 named, 472 found in the report.
 
 | Command | Result | Seconds |
 | --- | --- | --- |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/api-stability.test.ts src/__tests__/migration-guide.test.ts` | pass | 6.3 |
-| `timeout 60 bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3` | pass | 0.5 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/corpus-replay.test.ts src/__tests__/corpus.test.ts` | pass | 0.6 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/cli-check.test.ts` | pass | 1.7 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/store-load.test.ts src/__tests__/conformance-store.test.ts src/__tests__/corpus.test.ts` | pass | 1.2 |
-| `timeout 300 bun test --conditions liveframe:source packages/starter/src/__tests__/suites.test.ts` | pass | 2.6 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/url.test.ts src/__tests__/conformance-catalog.test.ts src/__tests__/corpus.test.ts` | pass | 2.4 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/api-stability.test.ts src/__tests__/migration-guide.test.ts` | pass | 3.5 |
+| `timeout 60 bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3` | pass | 0.3 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/corpus-replay.test.ts src/__tests__/corpus.test.ts` | pass | 0.4 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/cli-check.test.ts` | pass | 1.2 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/store-load.test.ts src/__tests__/conformance-store.test.ts src/__tests__/corpus.test.ts` | pass | 0.7 |
+| `timeout 300 bun test --conditions liveframe:source packages/starter/src/__tests__/suites.test.ts` | pass | 2.2 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/url.test.ts src/__tests__/conformance-catalog.test.ts src/__tests__/corpus.test.ts` | pass | 1.3 |
 | `! grep -q '"hostAction": "None\. ' scripts/release/api/register-0.5.0*.json && test "$(grep -o 'pass .urlHosts., and compile the browser' docs/adopters-0.5.md | wc -l)" -eq 1` | pass | 0.0 |
-| `timeout 900 bun run demo:test` | pass | 91.6 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/store-memory.test.ts src/__tests__/store-file.test.ts src/__tests__/conformance-store.test.ts` | pass | 0.4 |
-| `timeout 1500 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts` | pass (second run) | 1716.2 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/conformance-host.test.ts` | pass | 0.2 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/host-render.test.ts src/__tests__/host-intent.test.ts src/__tests__/host-guide.test.ts` | pass | 0.7 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/conformance-store.test.ts src/__tests__/store-memory.test.ts src/__tests__/store-file.test.ts` | pass | 0.3 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/host-served.test.ts src/__tests__/cli-check.test.ts src/__tests__/corpus.test.ts src/__tests__/format-schema-differential.test.ts src/__tests__/schemas.test.ts` | pass | 16.6 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/host-session.test.ts src/__tests__/host-render.test.ts src/__tests__/host-intent.test.ts src/__tests__/host-guide.test.ts` | pass | 0.9 |
+| `timeout 900 bun run demo:test` | pass | 76.8 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/store-memory.test.ts src/__tests__/store-file.test.ts src/__tests__/conformance-store.test.ts` | pass | 0.5 |
+| `timeout 3000 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts` | pass | 1819.8 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/conformance-host.test.ts` | pass | 0.3 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/host-render.test.ts src/__tests__/host-intent.test.ts src/__tests__/host-guide.test.ts` | pass | 0.9 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/conformance-store.test.ts src/__tests__/store-memory.test.ts src/__tests__/store-file.test.ts` | pass | 0.4 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/host-served.test.ts src/__tests__/cli-check.test.ts src/__tests__/corpus.test.ts src/__tests__/format-schema-differential.test.ts src/__tests__/schemas.test.ts` | pass | 21.2 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/host-session.test.ts src/__tests__/host-render.test.ts src/__tests__/host-intent.test.ts src/__tests__/host-guide.test.ts` | pass | 1.1 |
 | `timeout 300 bun test --conditions liveframe:source src/__tests__/host-render-many.test.ts src/__tests__/host-guide.test.ts` | pass | 0.3 |
 | `test "$(wc -l < src/surface/transport.ts)" -lt 150` | pass | 0.0 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/docs-links.test.ts src/__tests__/security-guide.test.ts src/__tests__/migration-guide.test.ts src/__tests__/docs-spec-structure.test.ts` | pass | 2.2 |
-| `timeout 900 bun run guide:test` | pass | 9.2 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/docs-links.test.ts src/__tests__/security-guide.test.ts src/__tests__/migration-guide.test.ts src/__tests__/docs-spec-structure.test.ts` | pass | 2.5 |
+| `timeout 900 bun run guide:test` | pass | 7.6 |
 | `test -z "$(timeout 60 grep -rn markValidated src)"` | pass | 0.0 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/patched.test.ts src/__tests__/tree-patch.test.ts src/__tests__/patch-differential.test.ts src/__tests__/tree-rule-parity.test.ts` | pass | 2.8 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/patched.test.ts src/__tests__/tree-patch.test.ts src/__tests__/patch-differential.test.ts src/__tests__/tree-rule-parity.test.ts` | pass | 3.8 |
 | `timeout 300 bun test --conditions liveframe:source src/__tests__/local-arrays.test.tsx src/__tests__/schema.test.ts` | pass | 0.2 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/array-carry-fills.test.tsx src/__tests__/object-events.test.tsx` | pass | 0.1 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/navigate.test.tsx src/__tests__/tree-rule-parity.test.ts src/__tests__/conformance-host.test.ts` | pass | 0.3 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/array-carry-fills.test.tsx src/__tests__/object-events.test.tsx` | pass | 0.2 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/navigate.test.tsx src/__tests__/tree-rule-parity.test.ts src/__tests__/conformance-host.test.ts` | pass | 0.6 |
 | `timeout 300 bun test --conditions liveframe:source src/__tests__/url-state.test.ts src/__tests__/host-guide.test.ts` | pass | 0.2 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/authoring.test.ts src/__tests__/cli-mcp.test.ts src/__tests__/local-membership.test.tsx` | pass | 34.5 |
-| `timeout 600 bun test --conditions liveframe:source src/__tests__/react-motion-browser.test.tsx src/__tests__/dom-motion-browser.test.ts` | pass | 7.8 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/css-style-props.test.ts src/__tests__/vocabulary.test.ts src/__tests__/validator-node.test.ts src/__tests__/corpus.test.ts` | pass | 0.5 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/authoring.test.ts src/__tests__/cli-mcp.test.ts src/__tests__/local-membership.test.tsx` | pass | 55.1 |
+| `timeout 600 bun test --conditions liveframe:source src/__tests__/react-motion-browser.test.tsx src/__tests__/dom-motion-browser.test.ts` | pass | 9.8 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/css-style-props.test.ts src/__tests__/vocabulary.test.ts src/__tests__/validator-node.test.ts src/__tests__/corpus.test.ts` | pass | 0.7 |
 | `test -z "$(timeout 60 git diff --name-only 970c1c9~1 970c1c9 -- src ':!src/__tests__' scripts/release/api)"` | pass | 0.0 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/docs-links.test.ts src/__tests__/docs-wording.test.ts src/__tests__/docs-spec-structure.test.ts src/__tests__/migration-guide.test.ts src/__tests__/api-stability.test.ts` | pass | 3.1 |
-| `timeout 600 bun run demo:test` | pass | 54.8 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/docs-links.test.ts src/__tests__/docs-wording.test.ts src/__tests__/docs-spec-structure.test.ts src/__tests__/migration-guide.test.ts src/__tests__/api-stability.test.ts` | pass | 3.8 |
+| `timeout 600 bun run demo:test` | pass | 73.0 |
 | `test -z "$(timeout 60 git diff --diff-filter=MDR --name-only f8226cc 970c1c9 -- conformance/corpus)"` | pass | 0.0 |
-| `timeout 300 bun test --conditions liveframe:source packages/runner-quickjs` | pass | 15.1 |
-| `timeout 300 bun test --conditions liveframe:source src/__tests__/docs-wording.test.ts src/__tests__/docs-links.test.ts src/__tests__/docs-spec-structure.test.ts src/__tests__/migration-guide.test.ts` | pass | 2.0 |
+| `timeout 300 bun test --conditions liveframe:source packages/runner-quickjs` | pass | 38.7 |
+| `timeout 300 bun test --conditions liveframe:source src/__tests__/docs-wording.test.ts src/__tests__/docs-links.test.ts src/__tests__/docs-spec-structure.test.ts src/__tests__/migration-guide.test.ts` | pass | 2.5 |
 
 ## Summary
 
@@ -56,8 +56,8 @@ Statuses: **pass** (all mapped proofs passed); **pending** (the quiet-host bench
 | 046 | 96 | 0 | 0 | 5 | 0 | 0 |
 | 047 | 91 | 0 | 0 | 1 | 0 | 0 |
 | 048 | 108 | 0 | 0 | 3 | 0 | 0 |
-| 049 | 86 | 25 | 0 | 10 | 0 | 0 |
-| **all** | 675 | 25 | 0 | 32 | 0 | 0 |
+| 049 | 123 | 0 | 15 | 25 | 0 | 0 |
+| **all** | 712 | 0 | 15 | 47 | 0 | 0 |
 
 ## Rows carried from `plans/evidence/040-acceptance.md`
 
@@ -157,7 +157,7 @@ Rows of the earlier release's log that were still `pending` when this log was fi
 | 043.T4.F1 | `liveframe migrate <dir> --to <version> [--write]` applies the registered record migrations between the directory's documents and `<version>`. Without… | `migrate_dry_run_changes_nothing_and_exits_1_when_work_exists`<br>`migrate_write_rewrites_then_checks_and_is_idempotent`<br>`migrate_usage_errors_exit_2` | pass |
 | 043.T4.F2 | A migration is a pure function from one JSON document to another, registered under the migration heading that describes it. 0.5.0 registers one only… | `migrate_with_no_registered_migration_exits_0`<br>`migrate_write_rewrites_then_checks_and_is_idempotent`<br>src/store/migrations.ts ("export const recordMigrations: readonly RecordMigration[] = [];")<br>No break needs a migration, so the registry is empty. RecordMigration gained a `release` field so `--to` can select migrations (Task 4 notes). | pass |
 | 043.T4.F3 | A package is never rewritten: packages are immutable and their hash covers their content. A break that reaches packages is reported with its heading… | `migrate_never_rewrites_a_package` | pass |
-| 043.T4.F4 | `docs/compatibility.md` gains "Criteria for 1.0": the conditions under which the 0.x break rule ends, as Task 1 approved them: two consecutive minors… | docs/compatibility.md ("## Criteria for 1.0")<br>docs/compatibility.md ("- two consecutive minor releases with no break to a stored format;")<br>docs/compatibility.md ("- a clean quiet-host benchmark pass.") | pass |
+| 043.T4.F4 | `docs/compatibility.md` gains "Criteria for 1.0": the conditions under which the 0.x break rule ends, as Task 1 approved them: two consecutive minors… | docs/compatibility.md ("## Criteria for 1.0")<br>docs/compatibility.md ("- two consecutive minor releases with no break to a stored format;")<br>docs/compatibility.md ("- a clean quiet-host benchmark pass, which since 0.5.0 means") | pass |
 | 043.T4.P1 | n/a — an offline command. | n/a | n/a |
 | 043.T4.Q1 | the migration registry is one array in `src/cli/migrate.ts`. No migration framework and no plugin interface. | src/store/migrations.ts ("export const recordMigrations")<br>src/cli/migrate.ts ("import { type RecordMigration, recordMigrations } from "../store/migrations.ts";")<br>The one array lives in src/store/migrations.ts, not src/cli/migrate.ts, because Task 1 approved exporting recordMigrations from /store; the CLI imports it. | pass |
 | 043.T4.S1 | law 2. Every rewritten document is validated before it is written, and the write is to a temporary file renamed into place, so a failed run leaves the… | `migrate_write_validates_before_it_writes`<br>`migrate_never_rewrites_a_package`<br>docs/compatibility.md ("writes each file through a temporary file renamed into place") | pass |
@@ -247,7 +247,7 @@ Rows of the earlier release's log that were still `pending` when this log was fi
 | 043.T11a.F1 | F1: the `docs/security-checklist.md` row "Agent drafts under `liveframe mcp`" states Task 10's refusal and `trustDrafts`, and cites its tests. The… | docs/security-checklist.md ("The server refuses to start with neither `runner` nor `trustDrafts: true`")<br>docs/security-checklist.md ("`HostWiring.admit`, when you give it, receives each verified `{ id, version, hash }`") | pass |
 | 043.T11a.F2 | F2: the capture-default break is a `Changed:` entry in `CHANGELOG.md`. | CHANGELOG.md ("- **Capture reaches only the preview page's origin (LF-20).**")<br>The entry sits under the Unreleased section's "Changed:" list. | pass |
 | 043.T11a.F3 | F3: no register `hostAction` begins with "None. ", none repeats another's, and the LF-20 row of `docs/adopters-0.5.md` states each action once. | `register_host_actions_appear_in_adopter_notes`<br>`! grep -q '"hostAction": "None\. ' scripts/release/api/register-0.5.0*.json && test "$(grep -o 'pass .urlHosts., and compile the browser' docs/adopters-0.5.md \| wc -l)" -eq 1`<br>The command checks that no 0.5.0 register hostAction begins with "None. " and that the shared urlHosts action appears once in docs/adopters-0.5.md. Identical actions shared by several entries (the six urlHosts entries) are one action, stated once. | pass |
-| 043.T11a.F4 | F4: `AuthoringConfig.urlHosts?: readonly string[]` is passed to `createAuthoring`, so a malformed list exits 2 at `/urlHosts/<i>`. Spec §13's config… | `mcp_config_url_hosts_reach_authoring`<br>src/preview/authoring.ts ("readonly urlHosts?: readonly string[];")<br>docs/spec.md ("`{ catalog, capabilities, runner?, trustDrafts?, urlHosts?, limits?, libraries?, preview?, capture?, captureAllowHosts?, maxCaptureCells?, exposeMeta?, draftRoot? }`") | pass |
+| 043.T11a.F4 | F4: `AuthoringConfig.urlHosts?: readonly string[]` is passed to `createAuthoring`, so a malformed list exits 2 at `/urlHosts/<i>`. Spec §13's config… | `mcp_config_url_hosts_reach_authoring`<br>src/preview/authoring.ts ("readonly urlHosts?: readonly string[];")<br>docs/spec.md ("`{ catalog, capabilities, runner?, trustDrafts?, urlHosts?, limits?, libraries?, loadPackage?, proposeInstall?, proposePlacement?, resolvePreviewSource?, preview?, capture?, captureAllowHosts?, maxCaptureCells?, exposeMeta?, draftRoot? }`") | pass |
 | 043.T11a.F5 | F5: `docs/compatibility.md` says that a crash part-way through `migrate --write` can leave a mix, and that rerunning finishes the job. | docs/compatibility.md ("a crash part-way through the renames can leave some files migrated and others not") | pass |
 | 043.T11a.P1 | n/a — docs and one optional config field. | n/a | n/a |
 | 043.T11a.Q1 | one optional field. `mcp()` already spreads the config into `createAuthoring`, so the runtime path is unchanged. | `mcp_config_url_hosts_reach_authoring` | pass |
@@ -390,7 +390,7 @@ Rows of the earlier release's log that were still `pending` when this log was fi
 | --- | --- | --- | --- |
 | 044.T9.F1 | A definition's event may declare one of `debounceMs` or `throttleMs`, an integer from 16 to 5,000. Both together, a value outside the bound, or either… | `catalog_rejects_both_rates_or_a_rate_out_of_bounds`<br>conformance/corpus/catalog/event-rate-both.json<br>conformance/corpus/catalog/event-rate-out-of-bounds.json<br>conformance/corpus/catalog/event-rate-without-carries.json | pass |
 | 044.T9.F2 | The core delays the host intent of a debounced event until the event has been quiet for that long, and sends the last value. A throttled event sends… | `debounced_event_sends_one_intent_per_pause`<br>`throttled_event_sends_first_and_last_per_window` | pass |
-| 044.T9.F3 | A debounced text field sends one intent per pause (LF-42 acceptance). | `debounced_event_sends_one_intent_per_pause`<br>`timeout 1500 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts`<br>The browser proof is the shared renderer case debounced_event_sends_once, run by both adapters' conformance suites (Task 10). | pass |
+| 044.T9.F3 | A debounced text field sends one intent per pause (LF-42 acceptance). | `debounced_event_sends_one_intent_per_pause`<br>`timeout 3000 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts`<br>The browser proof is the shared renderer case debounced_event_sends_once, run by both adapters' conformance suites (Task 10). | pass |
 | 044.T9.F4 | A delayed send keeps the intent id minted for the act that supplied its value. If the action is confirm-required, confirmation runs when the delayed… | `delayed_send_is_confirmed_when_it_fires`<br>`delayed_send_is_raised_from_the_tree_accepted_by_then` | pass |
 | 044.T9.F5 | `setLocal` events and compound local writes are never delayed. A pending send is flushed through the queue of Task 8 and dropped with `emit-dropped`… | `local_writes_are_never_delayed`<br>`detach_drops_a_pending_send_and_reports_it` | pass |
 | 044.T9.F6 | Timers come from `SurfaceCoreOptions.timers`; `/react` and `/dom` supply the platform's. A core without timers sends at once (S4). | `a_core_without_timers_sends_a_rated_event_at_once`<br>src/dom/timers.ts ("platformTimers") | pass |
@@ -404,10 +404,10 @@ Rows of the earlier release's log that were still `pending` when this log was fi
 | ID | Acceptance bullet | Evidence | Result |
 | --- | --- | --- | --- |
 | 044.T10.F1 | The shared renderer cases (`src/conformance/renderer/`) gain: a renderer mounted without `confirm` raises no intent for a confirm-required action; an… | `both_adapters_pass_the_intent_cases`<br>src/conformance/renderer/intents.ts ("confirm_required_action_without_confirm_raises_nothing")<br>src/conformance/renderer/intents.ts ("approved_emit_carries_confirmed_and_an_intent_id")<br>src/conformance/renderer/intents.ts ("held_emit_is_sent_at_the_newer_revision")<br>src/conformance/renderer/intents.ts ("debounced_event_sends_once") | pass |
-| 044.T10.F2 | `rendererBrowserSuite()` and `domRendererBrowserSuite()` run them, so both adapters are covered (LF-22 acceptance: "The renderer conformance suites… | `both_adapters_pass_the_intent_cases`<br>`timeout 1500 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts` | pass |
+| 044.T10.F2 | `rendererBrowserSuite()` and `domRendererBrowserSuite()` run them, so both adapters are covered (LF-22 acceptance: "The renderer conformance suites… | `both_adapters_pass_the_intent_cases`<br>`timeout 3000 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts` | pass |
 | 044.T10.F3 | The app's page host gets what the cases need: a confirm-required action in the fixture capabilities, and a delayed `onIntent`. | `intent_cases_name_missing_fixtures`<br>docs/conformance.md ("\| `queue` \|")<br>docs/conformance.md ("\| `debounced` \|")<br>The confirm-required action and the debounced catalog live in the test fixture src/__tests__/fixtures/conformance-intents.ts, not src/conformance/fixture.ts (Task 10 notes); the page API gains configure({ confirm, hold }) and release(). | pass |
 | 044.T10.F4 | A renderer that emits without confirmation fails the suite; a renderer that sends the second emit at the old revision fails it. | `renderer_suite_catches_an_emit_without_confirmation`<br>`renderer_suite_catches_a_second_emit_at_the_old_revision`<br>`renderer_suite_catches_an_ignored_debounce` | pass |
-| 044.T10.F5 | `docs/conformance.md` lists the cases and what an app's page must supply. The demo host and the starter pass. | `timeout 1500 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts`<br>`timeout 900 bun run demo:test`<br>docs/conformance.md ("\| `queue` \|")<br>docs/conformance.md ("`queue` is always needed.") | pass |
+| 044.T10.F5 | `docs/conformance.md` lists the cases and what an app's page must supply. The demo host and the starter pass. | `timeout 3000 bun test --conditions liveframe:source src/__tests__/conformance-renderer-browser.test.tsx src/__tests__/conformance-dom-browser.test.ts packages/starter/src/__tests__/browser.test.ts proof/tests/conformance-browser.test.ts`<br>`timeout 900 bun run demo:test`<br>docs/conformance.md ("\| `queue` \|")<br>docs/conformance.md ("`queue` is always needed.") | pass |
 | 044.T10.P1 | n/a — conformance cases; no wall-clock assertion (rule 5). | n/a | n/a |
 | 044.T10.Q1 | one case list for both adapters, as plan 038 arranged; no adapter-specific copy. | `both_adapters_pass_the_intent_cases`<br>src/conformance/renderer/intents.ts | pass |
 | 044.T10.S1 | law 4. The cases prove the surface half of the confirmation and identity rules for an app's own renderer. | `renderer_suite_catches_an_emit_without_confirmation`<br>`renderer_suite_catches_a_second_emit_at_the_old_revision` | pass |
@@ -596,7 +596,7 @@ Rows of the earlier release's log that were still `pending` when this log was fi
 
 | ID | Acceptance bullet | Evidence | Result |
 | --- | --- | --- | --- |
-| 045.T11a.F1 | `docs/security-checklist.md`'s "Keying `Served`" and "Serialising calls" rows describe `createSession` and cite its tests, not LF-28 (F1);… | `security_guide_citations_name_existing_tests`<br>`docs_links_resolve`<br>`timeout 900 bun run demo:test`<br>docs/security-checklist.md ("`createSession` keeps each `Served` and its action statuses in your `ServedStore`")<br>docs/security-checklist.md ("`createSession` serialises its writes per key with the `ServedStore` compare-and-set")<br>docs/host.md ("[`createSession`](#several-replicas), which serialises them through your `ServedStore`'s")<br>docs/spec.md ("**`renderPlacements`.**")<br>README.md ("`renderPlacement()`, `renderPlacements()`, `handleIntent()` and `dependents()`")<br>README.md ("and `createTransport()`, which applies a host session's")<br>.agents/skills/liveframe-execution/references/architecture.md ("`SurfaceFrame` and `createTransport()`")<br>docs/conformance.md ("when the store has `load`, one answer per request in order")<br>docs/migration-0.5.md ("## Other changes to check")<br>docs/migration-0.5.md ("**`SourceCall` gains `id` and `placementId`.**")<br>docs/migration-0.5.md ("**`fileStore` lists by the ids its file names encode.**")<br>CHANGELOG.md ("`fileStore` lists by the ids its file names encode and reads only the requested page")<br>examples/demo-host/server.ts ("calls.map(({ id, source, params }) =>")<br>plans/046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md ("`createTransport`'s `patched` step")<br>plans/049-Phase-7-Part-AJ-Release-0-5-0.md ("Plan 045's revive cache: not added.")<br>plans/evidence/045-host-session-design.md ("## As shipped") | pass |
+| 045.T11a.F1 | `docs/security-checklist.md`'s "Keying `Served`" and "Serialising calls" rows describe `createSession` and cite its tests, not LF-28 (F1);… | `security_guide_citations_name_existing_tests`<br>`docs_links_resolve`<br>`timeout 900 bun run demo:test`<br>docs/security-checklist.md ("`createSession` keeps each `Served` and its action statuses in your `ServedStore`")<br>docs/security-checklist.md ("`createSession` serialises its writes per key with the `ServedStore` compare-and-set")<br>docs/host.md ("[`createSession`](#several-replicas), which serialises them through your `ServedStore`'s")<br>docs/spec.md ("**`renderPlacements`.**")<br>README.md ("`renderPlacement()`, `renderPlacements()`, `handleIntent()`, `dependents()` and `linked()`")<br>README.md ("view state, uploads and `createTransport()`")<br>.agents/skills/liveframe-execution/references/architecture.md ("`SurfaceFrame` and `createTransport()`")<br>docs/conformance.md ("when the store has `load`, one answer per request in order")<br>docs/migration-0.5.md ("## Other changes to check")<br>docs/migration-0.5.md ("**`SourceCall` gains `id` and `placementId`.**")<br>docs/migration-0.5.md ("**`fileStore` lists by the ids its file names encode.**")<br>CHANGELOG.md ("`fileStore` lists by the ids its file names encode and reads only the requested page")<br>examples/demo-host/server.ts ("calls.map(({ id, source, params }) =>")<br>plans/046-Phase-7-Part-AG-Incremental-Validation-Streaming-And-Hydration.md ("`createTransport`'s `patched` step")<br>plans/049-Phase-7-Part-AJ-Release-0-5-0.md ("Plan 045's revive cache: not added.")<br>plans/evidence/045-host-session-design.md ("## As shipped") | pass |
 | 045.T11a.P1 | n/a — documentation, plan text and a two-line demo change. | n/a | n/a |
 | 045.T11a.Q1 | no new code path; `bun run check`, `bun run demo:test` and `bun run guide:test` pass. | `timeout 300 bun test --conditions liveframe:source src/__tests__/docs-links.test.ts src/__tests__/security-guide.test.ts src/__tests__/migration-guide.test.ts src/__tests__/docs-spec-structure.test.ts`<br>`timeout 900 bun run demo:test`<br>`timeout 900 bun run guide:test`<br>bun run check is the release gate's own step; the task's docs, demo and guide tests run here. | pass |
 | 045.T11a.S1 | the checklist rows cite tests that exist (`security_guide_citations_name_existing_tests`). | `security_guide_citations_name_existing_tests` | pass |
@@ -691,7 +691,7 @@ Rows of the earlier release's log that were still `pending` when this log was fi
 | 046.T5.F2 | `take()` returns the tree of the nodes completed so far, numbered one above the last taken tree (the first is `revision + 1`), or `undefined` when… | `take_returns_each_change_once_and_numbers_from_revision`<br>`taken_trees_equal_the_trees_the_old_push_returned` | pass |
 | 046.T5.F3 | `end()` returns what `renderElements` returns for the whole text, as today. After a successful `end()`, one more `take()` returns the final tree when… | `take_after_end_returns_the_final_tree_once`<br>`stream_end_equals_renderElements` | pass |
 | 046.T5.F4 | Every taken tree is valid. Taken trees are not written to Task 2's record: the stream build is the third implementation of the tree rules, not the… | `taken_trees_fit_the_byte_budget`<br>`corpus_trees_get_one_verdict_from_all_three`<br>docs/spec.md ("Taken trees are not recorded as accepted (§10)") | pass |
-| 046.T5.F5 | Spec §7.2 states this contract in place of "After each chunk it returns a new `Result<UiTree>`". | docs/spec.md ("`push(chunk)` reads the chunk and returns `{ changed }`") | pass |
+| 046.T5.F5 | Spec §7.2 states this contract in place of "After each chunk it returns a new `Result<UiTree>`". | docs/spec.md ("`push(chunk)` reads the chunk and returns `{ changed, errors?, lateMember? }`") | pass |
 | 046.T5.F6 | This is a break of `ElementStream.push`. It has a `changed` register entry, the heading "streamElements: push reports a change, take builds the tree"… | `every_0_5_break_has_a_migration_heading_and_a_changelog_line`<br>`every_0_5_migration_sample_compiles`<br>`register_host_actions_appear_in_adopter_notes`<br>scripts/release/api/register-0.5.0.json (""name": "ElementStream"")<br>docs/migration-0.5.md ("### streamElements: push reports a change, take builds the tree")<br>CHANGELOG.md ("**`streamElements`: `push` reports a change, `take` builds the tree (LF-36).**") | pass |
 | 046.T5.P1 | `push()` does no work proportional to the open siblings (today `snapshot` copies each open element's shown children per returned tree,… | `push_builds_no_tree`<br>`stream_work_is_linear_in_open_containers`<br>plans/evidence/049-bench.md: \| `bench/stream-elements.bench.ts` \| pass \| | pass |
 | 046.T5.Q1 | `/sdk`, host-API-free. `snapshot` moves behind `take()` unchanged in what it builds. No second reader and no mode option. | `taken_trees_equal_the_trees_the_old_push_returned`<br>`sdk_bundles_for_browser_without_host_apis`<br>src/sdk/stream.ts ("take()") | pass |
@@ -1134,7 +1134,7 @@ Rows of the earlier release's log that were still `pending` when this log was fi
 | 049.EO.7 | `plans/evidence/049-g29-audit.md` holds filled results, or the decision log says who owns the gap. | plans/evidence/049-g29-audit.md<br>decision-logs/2026-12-03-1257-benchmark-gate-rule-and-0-5-0-release-gates.md ("The owner owns the gap.")<br>CHANGELOG.md ("G29 was declined again for 0.5.0.")<br>Decline branch, decided by the owner on 2026-12-03: the decision log names the owner as holding the gap; the audit record has empty result cells. | pass |
 | 049.EO.8 | `CHANGELOG.md` § 0.5.0, `docs/compatibility.md` § 0.5.0, `docs/migration-0.5.md` and `docs/adopters-0.5.md` are complete. | `every_0_5_migration_sample_compiles`<br>`every_0_5_break_has_a_migration_heading_and_a_changelog_line`<br>`adopter_notes_0_5_name_every_request_item_of_plans_043_to_048`<br>CHANGELOG.md ("## 0.5.0 — unreleased")<br>docs/compatibility.md ("## 0.5.0")<br>docs/migration-0.5.md ("## Breaking changes")<br>docs/adopters-0.5.md ("## Not delivered")<br>The CHANGELOG heading is dated at release (Task 13). | pass |
 | 049.EO.9 | `plans/evidence/049-acceptance.md` lists every acceptance bullet of plans 043–048 with its proof. | `acceptance_map_covers_every_bullet_of_plans_043_to_049`<br>plans/evidence/049-acceptance-map.json<br>plans/evidence/049-acceptance.md | pass |
-| 049.EO.10 | All four packages are on npm at `0.5.0` with provenance; `latest` and `next` point at `0.5.0`; `scripts/release/api/` holds the `0.5.0*.json`… | plans/evidence/049-release.md<br>scripts/release/api/0.5.0.json<br>scripts/release/api/0.5.0-runner-quickjs.json<br>scripts/release/api/0.5.0-starter.json<br>scripts/release/api/0.5.0-a2ui.json<br>scripts/release/api/register-0.5.1.json<br>due from 049 T13 | pending |
+| 049.EO.10 | All four packages are on npm at `0.5.0` with provenance; `latest` and `next` point at `0.5.0`; `scripts/release/api/` holds the `0.5.0*.json`… | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056 (Expected Outcome; Tasks 9 and 10), which publishes 0.5.0 and writes the `0.5.0*.json` baselines. | declined |
 
 ### Task 1: Decide the benchmark gate rule and the 0.5.0 release gates (LF-41; backlog "Re-run the full benchmark suite on…
 
@@ -1285,45 +1285,137 @@ Rows of the earlier release's log that were still `pending` when this log was fi
 
 | ID | Acceptance bullet | Evidence | Result |
 | --- | --- | --- | --- |
-| 049.T11.F1 | A fresh agent works from only the packed archives' READMEs and docs, the `liveframe mcp` tools and a demo-shaped host built by… | plans/evidence/049-agent-acceptance.md<br>due from 049 T11 | pending |
-| 049.T11.F2 | A step whose LF item was declined is dropped with a note. The transcript, tool calls and outcome are in `plans/evidence/049-agent-acceptance.md`. | plans/evidence/049-agent-acceptance.md<br>due from 049 T11 | pending |
+| 049.T11.F1 | A fresh agent works from only the packed archives' READMEs and docs, the `liveframe mcp` tools and a demo-shaped host built by… | plans/evidence/049-agent-acceptance.md | pass |
+| 049.T11.F2 | A step whose LF item was declined is dropped with a note. The transcript, tool calls and outcome are in `plans/evidence/049-agent-acceptance.md`. | plans/evidence/049-agent-acceptance.md | pass |
 | 049.T11.P1 | n/a. | n/a | n/a |
-| 049.T11.Q1 | scripted parts extend `scripts/agent-acceptance/` (`prepare.ts`, `mcp-session.ts`, `digest-run.ts`); nothing is copied. | plans/evidence/049-agent-acceptance.md<br>scripts/agent-acceptance/prepare.ts<br>scripts/agent-acceptance/mcp-session.ts<br>scripts/agent-acceptance/digest-run.ts<br>due from 049 T11 | pending |
-| 049.T11.S1 | law 4 — the transcript shows that no MCP tool dispatched an action, that the swapped package ran no code, and that the unconfirmed intent never… | plans/evidence/049-agent-acceptance.md<br>due from 049 T11 | pending |
+| 049.T11.Q1 | scripted parts extend `scripts/agent-acceptance/` (`prepare.ts`, `mcp-session.ts`, `digest-run.ts`); nothing is copied. | plans/evidence/049-agent-acceptance.md<br>scripts/agent-acceptance/prepare.ts<br>scripts/agent-acceptance/mcp-session.ts<br>scripts/agent-acceptance/digest-run.ts | pass |
+| 049.T11.S1 | law 4 — the transcript shows that no MCP tool dispatched an action, that the swapped package ran no code, and that the unconfirmed intent never… | plans/evidence/049-agent-acceptance.md | pass |
 
-### Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
+### Task 11a: Keep the demo host's served revisions across a restart (Task 11 finding F1)
 
 | ID | Acceptance bullet | Evidence | Result |
 | --- | --- | --- | --- |
-| 049.T12.F1 | Prerequisite, before the tag: all four packages' trusted publishers still allow `npm publish` and `npm dist-tag`. | plans/evidence/049-release-candidate.md<br>due from 049 T12 | pending |
-| 049.T12.F2 | One commit: all four packages at `0.5.0-rc.1`, companions peering on `~0.5.0-0`; `src/__tests__/workspace.test.ts`, the companion READMEs and… | plans/evidence/049-release-candidate.md<br>scripts/release/api/0.5.0.json<br>scripts/release/api/0.5.0-runner-quickjs.json<br>scripts/release/api/0.5.0-starter.json<br>scripts/release/api/0.5.0-a2ui.json<br>scripts/release/api/register-0.5.1.json<br>due from 049 T12 | pending |
-| 049.T12.F3 | `release:versions --tag v0.5.0-rc.1` passes. With the owner's go, the tag is pushed and the protected workflow publishes all four packages under… | plans/evidence/049-release-candidate.md<br>due from 049 T12 | pending |
-| 049.T12.F4 | From a fresh directory: each package's archive gate against the registry; the installed API against the baselines; `getting-started-test.ts… | plans/evidence/049-release-candidate.md<br>due from 049 T12 | pending |
-| 049.T12.F5 | `plans/evidence/049-release-candidate.md` records the commands and outputs. | plans/evidence/049-release-candidate.md<br>due from 049 T12 | pending |
+| 049.T11a.F1 | after a restart, and after a placement is placed again and the host restarted, the demo host dispatches the next intent. No `intent-refused` event is… | examples/demo-host/tests/state.test.ts ("intents_after_restart_are_not_refused_as_duplicates") | pass |
+| 049.T11a.P1 | n/a. | n/a | n/a |
+| 049.T11a.Q1 | the demo host keeps its served records in a `ServedStore` of its own that passes `servedSuite()`. No library change. | examples/demo-host/tests/served-store.test.ts ("demo_served_store_passes_served_suite") | pass |
+| 049.T11a.S1 | law 4 unchanged. A claim still refuses a repeated `intentId` within a revision. | `duplicate_returns_the_given_frame_and_actions` | pass |
+
+### Task 11b: Say that a claim holds within one revision, and run each demo operation once per emit (Task 11 finding F2)
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T11b.F1 | in the demo host, one emit whose origin is posted again at a newer revision runs its operation once and gets the first result; the next emit runs it… | examples/demo-host/tests/intents.test.ts ("one_emit_runs_its_operation_once_across_revisions") | pass |
+| 049.T11b.P1 | n/a. | n/a | n/a |
+| 049.T11b.Q1 | no library change. The spec, `docs/host.md`, `docs/adopters-0.5.md` (LF-23), `docs/security-checklist.md` and `docs/security.md` say "at most once per… | docs/spec.md ("at most one dispatch per intent id within one revision")<br>docs/host.md ("The claim is")<br>docs/adopters-0.5.md ("That holds within one revision")<br>docs/security-checklist.md ("at most once per revision")<br>docs/security.md ("one intent id dispatches once per revision") | pass |
+| 049.T11b.S1 | law 4 unchanged. Claims still refuse a repeated `intentId` within a revision. | `duplicate_returns_the_given_frame_and_actions` | pass |
+
+### Task 11c: Say what a `liveframe check` failure without a heading means, and where a pin's hash comes from (Task 11…
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T11c.F1 | `docs/packages.md` and `docs/compatibility.md` say that a failure without `migration` is a wrong document to fix at its pointer, and that 0.5.0 names… | `a_hand_typed_pin_fails_at_its_pointer_with_no_heading_and_the_package_hash_fixes_it`<br>docs/packages.md ("Without `migration`, no release break explains it")<br>docs/packages.md ("never type or derive one by hand")<br>docs/compatibility.md ("A failure with no heading is not an upgrade break") | pass |
+| 049.T11c.P1 | n/a. | n/a | n/a |
+| 049.T11c.Q1 | no library change and no register change. | docs/packages.md ("0.5.0 registers no break that reaches a stored document") | pass |
+| 049.T11c.S1 | n/a. A hand-typed pin still fails closed. | n/a | n/a |
+
+### Task 11d: Say which documents `liveframe check` needs the catalog for, and how a host that builds it in code writes the…
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T11d.F1 | `docs/packages.md` says the two flags go together, what is checked without them, that a theme or design system uses only the catalog (with a valid… | `a_catalog_and_capabilities_built_in_code_are_written_for_check`<br>docs/packages.md ("The two flags go together")<br>docs/packages.md ("JSON.stringify(catalog, null, 2)")<br>docs/compatibility.md ("writes it to a file") | pass |
+| 049.T11d.P1 | n/a. | n/a | n/a |
+| 049.T11d.Q1 | no CLI or library change. | docs/packages.md ("a valid empty capabilities file") | pass |
+| 049.T11d.S1 | n/a. `check` still reads only and runs no widget code. | n/a | n/a |
+
+### Task 11e: Bring `docs/demo-agent.md`'s intent step up to 0.5 (Task 11 finding F5)
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T11e.F1 | the walkthrough's intent body carries `intentId`, says when to add `confirmed` and what `accepted` does, and says what each status means: 409 stale,… | examples/demo-host/tests/intents.test.ts ("the_agent_walkthrough_intent_body_and_statuses_hold")<br>docs/demo-agent.md ("surfaceId, revision, nodeId, event, intentId")<br>docs/demo-agent.md ("The status says whether the post was well formed") | pass |
+| 049.T11e.P1 | n/a. | n/a | n/a |
+| 049.T11e.Q1 | no demo or library change. A demo test holds each claim. | examples/demo-host/tests/intents.test.ts ("the_agent_walkthrough_intent_body_and_statuses_hold") | pass |
+| 049.T11e.S1 | law 4 unchanged. The doc still tells the agent not to send intents unless the operator asks, and to send `confirmed` only after the operator approves. | docs/demo-agent.md ("only after the operator approves") | pass |
+
+### Task 11f: Lead the MCP guide with an isolated runner (Task 11 finding F6)
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T11f.F1 | the first `liveframe mcp` config in `docs/mcp.md` uses `quickjsRunner()`, its install step adds the package, and the `runner` bullet says the runner… | `mcp_guide_config_starts_and_lists_the_tools`<br>docs/mcp.md ("The check accepts any runner") | pass |
+| 049.T11f.P1 | n/a. | n/a | n/a |
+| 049.T11f.Q1 | the guide's config is still the fixture `mcp_guide_config_starts_and_lists_the_tools` starts, so the copied text runs. | `mcp_guide_config_starts_and_lists_the_tools` | pass |
+| 049.T11f.S1 | law 1 unchanged; the guide no longer leads an untrusted agent's host to a runner with process permissions. | docs/mcp.md ("runner: await quickjsRunner(),") | pass |
+
+### Task 11g: List every command in the CLI's usage text (Task 11 finding F7)
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T11g.F1 | `liveframe` with no command, an unknown one, `preview` without `capture`, or `--help` exits 2 with every command's usage line: `gen`, `check`,… | `cli_without_a_known_command_lists_every_command` | pass |
+| 049.T11g.P1 | n/a. | n/a | n/a |
+| 049.T11g.Q1 | the list is built from each command's existing usage constant, so a changed flag shows in both places. | src/cli/liveframe.ts ("const usage = [") | pass |
+| 049.T11g.S1 | n/a. | n/a | n/a |
+
+### Task 11h: Build the checkout in the peer-floor copy (CI failure on the candidate commit)
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T11h.F1 | `bun scripts/release/peer-floors.ts` passes all three floors. `mcp_guide_config_starts_and_lists_the_tools` starts the guide's QuickJS config in the… | `mcp_guide_config_starts_and_lists_the_tools`<br>scripts/release/peer-floors.ts ("run(["bun", "run", "build"], dir);") | pass |
+| 049.T11h.P1 | n/a. | n/a | n/a |
+| 049.T11h.Q1 | the floor copy builds the way CI's checkout does. The test and the guide keep the isolated runner. | scripts/release/peer-floors.ts ("run(["bun", "run", "build"], dir);") | pass |
+| 049.T11h.S1 | n/a. | n/a | n/a |
+
+### Task 12: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry — stopped…
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T12.F1 | Prerequisite, before the tag: all four packages' trusted publishers still allow `npm publish` and `npm dist-tag`. | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T12.F2 | One commit: all four packages at `0.5.0-rc.1`, companions peering on `~0.5.0-0`; `src/__tests__/workspace.test.ts`, the companion READMEs and… | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T12.F3 | `release:versions --tag v0.5.0-rc.1` passes. With the owner's go, the tag is pushed and the protected workflow publishes all four packages under… | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T12.F4 | From a fresh directory: each package's archive gate against the registry; the installed API against the baselines; `getting-started-test.ts… | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T12.F5 | `plans/evidence/049-release-candidate.md` records the commands and outputs. | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
 | 049.T12.P1 | n/a. | n/a | n/a |
-| 049.T12.Q1 | CI publishes; no manual publish. | plans/evidence/049-release-candidate.md<br>due from 049 T12 | pending |
-| 049.T12.S1 | every package has provenance attestations at `0.5.0-rc.1`. | plans/evidence/049-release-candidate.md<br>due from 049 T12 | pending |
+| 049.T12.Q1 | CI publishes; no manual publish. | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T12.S1 | every package has provenance attestations at `0.5.0-rc.1`. | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
 
-### Task 13: Review readiness with the owner, then publish `0.5.0` and verify it from the registry
+### Task 13: Review readiness with the owner, then publish `0.5.0` and verify it from the registry — moved to plan 056…
 
 | ID | Acceptance bullet | Evidence | Result |
 | --- | --- | --- | --- |
-| 049.T13.F1 | `plans/evidence/049-release-readiness-review.md` lists every item as `fixed` with evidence, `declined` with its decision log, or `deferred` with the… | plans/evidence/049-release-readiness-review.md<br>due from 049 T13 | pending |
-| 049.T13.F2 | After the go: all four packages at `0.5.0`, peers `~0.5.0`, `CHANGELOG.md` dated; baselines regenerated only if a declaration changed since the… | plans/evidence/049-release.md<br>due from 049 T13 | pending |
-| 049.T13.F3 | In the release commit (found in Task 8): `SECURITY.md` names 0.5.x as supported, and `no_doc_presents_a_later_release_item_as_shipped` checks the… | plans/evidence/049-release-readiness-review.md<br>SECURITY.md ("currently 0.5.x")<br>due from 049 T13 | pending |
-| 049.T13.F4 | Task 12's registry verification is repeated and recorded in `plans/evidence/049-release.md`. `roadmap.md` §3 records Phase 7's 0.5.0 as published. | plans/evidence/049-release.md<br>due from 049 T13 | pending |
-| 049.T13.P1 | cites Task 10. | plans/evidence/049-release-readiness-review.md<br>due from 049 T13 | pending |
-| 049.T13.Q1 | CI only. | plans/evidence/049-release.md<br>due from 049 T13 | pending |
-| 049.T13.S1 | provenance verified for each package; the four laws reviewed in the readiness document. | plans/evidence/049-release-readiness-review.md<br>plans/evidence/049-release.md<br>due from 049 T13 | pending |
+| 049.T13.F1 | `plans/evidence/049-release-readiness-review.md` lists every item as `fixed` with evidence, `declined` with its decision log, or `deferred` with the… | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T13.F2 | After the go: all four packages at `0.5.0`, peers `~0.5.0`, `CHANGELOG.md` dated; baselines regenerated only if a declaration changed since the… | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T13.F3 | In the release commit (found in Task 8): `SECURITY.md` names 0.5.x as supported, and `no_doc_presents_a_later_release_item_as_shipped` checks the… | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T13.F4 | Task 12's registry verification is repeated and recorded in `plans/evidence/049-release.md`. `roadmap.md` §3 records Phase 7's 0.5.0 as published. | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T13.P1 | cites Task 10. | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T13.Q1 | CI only. | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+| 049.T13.S1 | provenance verified for each package; the four laws reviewed in the readiness document. | declined: decision-logs/2026-12-05-0445-hold-0-5-0-and-release-it-with-the-0-6-0-work.md<br>Moved to plan 056, which releases 0.5.0 with plans 050–055 and 057. | declined |
+
+### Task 14a: Complete the 0.5.0 security audit for plans 043–048, and state the recorded benchmark run in the release…
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T14a.F1 | `docs/security.md` § "0.5.0 audit" has a bullet for LF-35, LF-36, LF-39, LF-42, LF-43, LF-45 and LF-63. Each bullet names the law it touches and cites… | `security_guide_citations_name_existing_tests`<br>docs/security.md ("**Stored documents and `liveframe check` (LF-63)")<br>docs/security.md ("**A second emit from one revision (LF-42)")<br>docs/security.md ("**Incremental acceptance (LF-35)")<br>docs/security.md ("**The pull stream (LF-36)")<br>docs/security.md ("**Hydration and streaming server rendering (LF-39)")<br>docs/security.md ("**Wider carriers, selections and parent kinds (LF-43)")<br>docs/security.md ("**Layout vocabulary (LF-45)") | pass |
+| 049.T14a.F2 | `docs/compatibility.md`'s 1.0 criterion says what "a clean quiet-host benchmark pass" means since the 2026-12-03 and 2026-12-04 decisions, and the… | docs/compatibility.md ("- a clean quiet-host benchmark pass, which since 0.5.0 means")<br>docs/compatibility.md ("2. The benchmark record is taken on that commit: dispatch `.github/workflows/bench.yml`") | pass |
+| 049.T14a.P1 | n/a — documentation. | n/a | n/a |
+| 049.T14a.Q1 | docs only. The one acceptance-map needle that quotes the 1.0 criterion follows the new text. | plans/evidence/049-acceptance-map.json ("- a clean quiet-host benchmark pass, which since 0.5.0 means") | pass |
+| 049.T14a.S1 | this task is the audit; no claim without a test that fails when the law is broken. | `security_guide_citations_name_existing_tests` | pass |
+
+### Task 14b: Let the hosted A/B job run browser stages and QuickJS rows (Task 14 finding F2)
+
+| ID | Acceptance bullet | Evidence | Result |
+| --- | --- | --- | --- |
+| 049.T14b.F1 | `.github/workflows/bench.yml`'s `ab` job installs the three Playwright browsers and builds the head, as the record job does (`:36-38`). | `ab_job_installs_browsers_and_builds_both_sides`<br>.github/workflows/bench.yml ("- run: bunx playwright install --with-deps chromium webkit firefox") | pass |
+| 049.T14b.F2 | `bench/ab.ts` builds its base worktree after installing it, as `scripts/bench-quiet.ts` does, so the QuickJS child finds its bundle on both sides. | `ab_job_installs_browsers_and_builds_both_sides`<br>bench/ab.ts ("await must(["bun", "run", "build"], base);") | pass |
+| 049.T14b.P1 | n/a — the A/B reports; it gates nothing. The job runs longer by one install and two builds. | n/a | n/a |
+| 049.T14b.Q1 | two workflow lines and one driver line. No new script. | `ab_job_installs_browsers_and_builds_both_sides` | pass |
+| 049.T14b.S1 | n/a — no runtime path; the workflow keeps `permissions: contents: read`. | n/a | n/a |
 
 ### Task 14: Analyze architectural impact and dispose of every finding
 
 | ID | Acceptance bullet | Evidence | Result |
 | --- | --- | --- | --- |
-| 049.T14.F1 | The twelve impact areas are swept against the whole 0.5.0 release (plans 043–049, the four published packages, the registry archives and the outsider… | plans/evidence/049-impact-analysis.md<br>due from 049 T14 | pending |
-| 049.T14.F2 | Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to… | plans/evidence/049-impact-analysis.md<br>due from 049 T14 | pending |
-| 049.T14.F3 | `plans/README.md` and `roadmap.md` §3 record plan 049's actual status. | plans/evidence/049-impact-analysis.md<br>due from 049 T14 | pending |
-| 049.T14.P1 | the sweep lists every budget added in Tasks 3–5 with its figure in Task 10's record, and every baseline that plan 050 inherits (1,000 viewers, runner… | plans/evidence/049-impact-analysis.md<br>due from 049 T14 | pending |
-| 049.T14.Q1 | findings cite `file:line`; the sweep checks that every register entry has a migration or changelog line. | plans/evidence/049-impact-analysis.md<br>due from 049 T14 | pending |
-| 049.T14.S1 | the four laws reviewed across every 0.5.0 surface, each with the rejection test that holds it. | plans/evidence/049-impact-analysis.md<br>due from 049 T14 | pending |
+| 049.T14.F1 | The twelve impact areas are swept against plans 043–049's work on `main`, the locally packed archives and the outsider docs. Nothing was published, so… | plans/evidence/049-impact-analysis.md | pass |
+| 049.T14.F2 | Findings go to the owner in one table with a recommended disposition. `execute` findings become tasks above this one; `backlog` findings go to… | plans/evidence/049-impact-analysis.md | pass |
+| 049.T14.F3 | `plans/README.md` and `roadmap.md` §3 record plan 049's actual status. | roadmap.md ("Plan 049 closed with its Task 14 impact analysis (2026-12-17).")<br>plans/README.md ("and the release-level impact analysis of plans 043–049") | pass |
+| 049.T14.P1 | the sweep lists every budget added in Tasks 3–5 with its figure in Task 10's record, and every baseline that plan 050 inherits (1,000 viewers, runner… | plans/evidence/049-impact-analysis.md | pass |
+| 049.T14.Q1 | findings cite `file:line`; the sweep checks that every register entry has a migration or changelog line. | plans/evidence/049-impact-analysis.md | pass |
+| 049.T14.S1 | the four laws reviewed across every 0.5.0 surface, each with the rejection test that holds it. | `security_guide_citations_name_existing_tests`<br>plans/evidence/049-impact-analysis.md ("## Laws per 0.5.0 surface of plans 043–048") | pass |
 

@@ -9,6 +9,8 @@
  *
  *   bun scripts/release/acceptance.ts --plans 026-031 --out plans/evidence/032-acceptance.md
  *
+ * `--plans` takes one range or comma-separated ranges (`050-055,057`).
+ *
  * Exit code is 1 when a row is unmapped, a mapping key is stale, or any proof fails.
  */
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -160,14 +162,16 @@ export function isNotApplicable(text: string): boolean {
   return /^n\/a\b/i.test(text.trim());
 }
 
-export function planFiles(dir: string, range: string): { plan: string; path: string }[] {
-  const [from, to] = range.split("-");
-  const lo = Number(from);
-  const hi = Number(to ?? from);
+/** The plan files in `ranges`: comma-separated, each `NNN` or `NNN-NNN` (e.g. `050-055,057`). */
+export function planFiles(dir: string, ranges: string): { plan: string; path: string }[] {
+  const bounds = ranges.split(",").map((range) => {
+    const [from, to] = range.trim().split("-");
+    return [Number(from), Number(to ?? from)] as const;
+  });
   return readdirSync(dir)
     .filter((f) => /^\d{3}-.*\.md$/.test(f))
     .map((f) => ({ plan: f.slice(0, 3), path: join(dir, f) }))
-    .filter(({ plan }) => Number(plan) >= lo && Number(plan) <= hi)
+    .filter(({ plan }) => bounds.some(([lo, hi]) => Number(plan) >= lo && Number(plan) <= hi))
     .sort((a, b) => a.plan.localeCompare(b.plan));
 }
 
@@ -274,10 +278,11 @@ function runTests(names: string[], reportPath: string): { results: Map<string, T
 
 type CommandResult = { command: string; ok: boolean; seconds: number; retried: boolean };
 
+/** Each mapped command bounds itself with `timeout <s>`; the hour here only stops a command that hangs. */
 function runCommand(command: string): CommandResult {
   const started = performance.now();
   const attempt = () =>
-    Bun.spawnSync(["sh", "-c", command], { stdout: "ignore", stderr: "ignore", timeout: 900_000 }).exitCode === 0;
+    Bun.spawnSync(["sh", "-c", command], { stdout: "ignore", stderr: "ignore", timeout: 3_600_000 }).exitCode === 0;
   const first = attempt();
   const ok = first || attempt();
   return { command, ok, seconds: (performance.now() - started) / 1000, retried: !first };

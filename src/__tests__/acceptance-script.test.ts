@@ -2,7 +2,14 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generate, isNotApplicable, listBullets, type Proof, titleMatches } from "../../scripts/release/acceptance.ts";
+import {
+  generate,
+  isNotApplicable,
+  listBullets,
+  type Proof,
+  planFiles,
+  titleMatches,
+} from "../../scripts/release/acceptance.ts";
 
 const fixture = `# Plan
 
@@ -122,6 +129,27 @@ test("acceptance_map_covers_every_bullet_of_plans_043_to_049", () => {
   expect(counts.unmapped).toBe(0);
   expect(counts.fail).toBe(0);
 }, 20000);
+
+test("acceptance_map_covers_every_bullet_of_plans_050_to_055_and_057", () => {
+  // Plan 057 is numbered after the release plan, so the range skips 056. Bench rows wait on 056 Task 6's record.
+  const { counts, problems } = generate({
+    plans: "050-055,057",
+    map: "plans/evidence/056-acceptance-map.json",
+    plansDir: "plans",
+    benchRecord: "plans/evidence/056-bench.md",
+    skipRuns: true,
+  });
+  expect(problems).toEqual([]);
+  expect(counts.unmapped).toBe(0);
+  expect(counts.fail).toBe(0);
+}, 20000);
+
+test("plans_option_takes_comma_separated_ranges", () => {
+  const plans = (range: string) => planFiles("plans", range).map((p) => p.plan);
+  expect(plans("050-055,057")).toEqual(["050", "051", "052", "053", "054", "055", "057"]);
+  expect(plans("026-031")).toEqual(["026", "027", "028", "029", "030", "031"]);
+  expect(plans("057")).toEqual(["057"]);
+});
 
 test("a_declined_row_names_an_existing_decision_log", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-"));

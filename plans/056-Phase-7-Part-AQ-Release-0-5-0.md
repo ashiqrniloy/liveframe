@@ -354,7 +354,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - These tests passed: `migration-guide`, `docs-wording`, `docs-links`, `docs-spec-structure`, `api-stability`, `cli-check`, `stored-documents` and `corpus-replay`.
       - No code changed outside tests, so no dependents or browser suites ran.
 
-- [ ] Task 5: Prove every acceptance criterion of plans 043–055 and 057 against the checkout
+- [x] Task 5: Prove every acceptance criterion of plans 043–055 and 057 against the checkout
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/056-acceptance.md` is generated with one row per acceptance bullet of plans 050–055 and 057, joined through `plans/evidence/056-acceptance-map.json`.
@@ -388,6 +388,35 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Test Cases to Write:
     - `acceptance_map_covers_every_bullet_of_plans_050_to_055_and_057`: the real plans against the real map, without running the proofs; fails on an unmapped bullet or a stale key.
     - `plans_option_takes_comma_separated_ranges`: `050-055,057` reads seven plans and skips 056; `026-031` reads what it read before. Fails if a list is parsed as one range.
+  - Notes (executed 2026-12-21):
+    - **Generator.** `--plans` now takes comma-separated ranges (`planFiles`, `scripts/release/acceptance.ts`); a single range reads what it read before.
+      - `runCommand`'s own cap rose from 900 s to an hour. Each mapped command bounds itself with `timeout <s>`, and the old cap would kill a command that its own `timeout` still allowed.
+      - Tests: `plans_option_takes_comma_separated_ranges` (seen failing before the change: `050-055,057` read no plan) and `acceptance_map_covers_every_bullet_of_plans_050_to_055_and_057`.
+    - **`plans/evidence/056-acceptance.md`** covers 791 bullets: 698 `pass`, 74 `pending`, 19 `n/a`, 0 `fail`, 0 `unmapped`. Per plan, pass/pending/n/a: 050 119/15/4, 051 103/8/0, 052 87/7/1, 053 104/9/1, 054 87/9/0, 055 103/2/6, 057 95/24/7. All 534 named tests passed on their first run, and all 21 commands passed (`demo:test` on its second run).
+      - 73 `pending` rows are bench rows waiting on Task 6's `plans/evidence/056-bench.md`.
+      - One is not a bench row: `055.T12.F3` waits on Task 7's `plans/evidence/056-agent-evaluation.md` (`due: "056 T7"`). Task 7 was amended to regenerate this log, after which the row must read `pass`.
+      - No row is `declined`. The declined parts that Task 1 lists sit inside bullets that were otherwise delivered, so those rows pass on the delivered part and their notes name the decline and its log: LF-40's `@scope` mode (`052.T1.F2`, `052.T6.F4`) and LF-53's `$count` (`054.EO.2`, `054.T1.F3`).
+      - The owner's three narrowings are cited by their impact-analysis dispositions: plan 050 Task 3's gate scope (`050.T3.P1`), the three of four throughput rows (`050.T7.P1`), and plan 057's heap ratio (`057.T10.F7`, `057.T10b.P1`).
+      - Bullets whose shipped shape differs from the text carry a note citing the owning task's notes. Examples: 052 Task 4's `limit-exceeded` for over 512 sources; 054 Task 4's format rates (64, after Task 9a F8); 057 Task 8, superseded by Task 9b.
+      - Some proofs are commands: shared-suite cases whose titles are built at run time (QuickJS runner suite, storeSuite cases, starter browser cases, motion cases defined in a fixture), and the demo's tests under `examples/`, which the script does not search for titles.
+      - Security rows cite rejection tests.
+    - **Carried rows.** `plans/evidence/049-acceptance.md` has no `pending` row after regeneration. `plans/evidence/042-acceptance.md` still has 20, all bench rows that plan 042's record never settled. The 056 map carries each with the stage that settles it in Task 6 (`template`, `host`, `runner`, `a2ui`, `validator`, `stream-loop`, `stream-elements`). The generator fails if one is not carried.
+    - **`plans/evidence/049-acceptance.md`**, regenerated on this commit: 712 `pass`, 15 `declined`, 47 `n/a`, 0 `fail`. That corrects Task 1's finding of 0 `declined`.
+      - `049.EO.10` (all four packages at `0.5.0` on npm) was still `pending` on plan 049 Task 13. It is now `declined` under the hold decision, like the Task 12 and 13 rows, with a note that this plan's Tasks 9 and 10 carry it.
+    - **Finding: the browser conformance command outgrew its limits on a loaded host (load-only).** The command is `044.T10` in the 049 map: the React, DOM, starter and proof renderer browser suites together.
+      - It failed in four runs at load 17–60 (other projects' builds on the workstation).
+      - Each failure was a 120 s in-test limit or a 10 s `goto`, followed by every later test failing with "browser has been closed".
+      - At load 6–10 it failed the same 3 tests twice. Those were the last tests to run, cut off when the command's own `timeout 1500` (and the generator's 900 s cap) signalled the process group, Chromium included. The command took about 1,770 s.
+      - Alone, every case passed: the 41 proof-host cases took 84–157 s in total; the renderer browser file passed alone (55 tests, 882 s at load 5); the three cut-off tests passed alone.
+      - The command now has `timeout 3000`. It passed on its first run in 1,820 s at load about 5. On 2026-12-14 it took 1,716 s over two runs. No test, budget or in-test limit changed.
+      - The proof host's renderer case loop sums to 84 s at low load, against its 120 s limit. It leaves little margin as plans add shared cases. This goes to Task 10's readiness review.
+      - Row `047.T9a.F1` (authoring, cli-mcp and local-membership) failed once in a loaded run and then passed twice alone (152 tests at load 10–15): load-only.
+    - **Checks:**
+      - `bun run check:static` passed.
+      - `acceptance-script.test.ts` passed: 11 tests, 2 of them new.
+      - Both full acceptance runs are as above.
+      - The browser suites ran as part of both logs.
+      - The generator is a release script with no dependents outside its test.
 
 - [ ] Task 6: Run the whole benchmark suite under the decided rule and record a pass
   - Acceptance Criteria:
@@ -441,6 +470,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
         3. writes a widget with a handle-backed table, declared view state, a select-all bulk action, a keyboard shortcut and a reorder, and previews it against live data with no action dispatched (LF-37, LF-44, LF-43, LF-46, LF-47, LF-61);
         4. installs a layout widget with three slots, replaces it to rearrange the page with no deployment, rolls a placement back one revision without touching state, and reads `classifyPackageChange` and the rebase result on an upgrade (LF-52, LF-55, LF-56).
       - A step whose LF item Task 1 lists as declined is dropped with a note. The transcript, tool calls and outcome are in `plans/evidence/056-agent-acceptance.md`.
+      - **Amended by Task 5 (2026-12-21).** Row `055.T12.F3` of `plans/evidence/056-acceptance.md` is `pending` with `due: "056 T7"`: its proof is `plans/evidence/056-agent-evaluation.md` naming `compare.ts`. Once that record exists, Task 5's log is regenerated, and the row must read `pass`.
     - Performance: n/a. Token counts are reported, not budgeted.
     - Code Quality: the evaluation is plan 055's harness, unchanged; the acceptance run extends `scripts/agent-acceptance/` (`prepare.ts`, `mcp-session.ts`, `digest-run.ts`). Nothing is copied.
     - Security: law 4 and spec §14 rule 2 — the transcript shows that no MCP tool or authoring hook installed, placed, approved or dispatched anything, and that the model was sent the shape of the bound source, never its rows. No API key, token or account name appears in a committed file; the evidence is searched for the key prefixes before it is saved.
