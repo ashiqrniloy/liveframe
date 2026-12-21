@@ -64,7 +64,7 @@
 What a surface costs the browser (plan 057). Bun figures are from `bench/surface-core.bench.ts` on the queue of
 `bench/fixtures/scale.ts` (675 and 4,994 nodes), paired with `bench/ab.ts` against the commit before each change.
 
-Tasks 1 and 10 measure and document only. Every row says whether you must do anything; only Tasks 3 and 7 can ask it, and Task 9b only in the rare case it names.
+Tasks 1 and 10 measure and document only, Task 10a names each observable change in the changelog, and Task 11 reviews the plan's architectural impact. Every row says whether you must do anything; only Tasks 3 and 7 can ask it, and Task 9b only in the rare case it names.
 
 | Task | Change | Cost before | Cost after | What you may notice |
 |---|---|---|---|---|
@@ -80,10 +80,25 @@ Tasks 1 and 10 measure and document only. Every row says whether you must do any
 | 9b | The focus snapshot walks out from the focused element and keeps the 32 tabbable elements nearest it on each side, instead of querying every tabbable element in the surface. | A one-row update at 4,994 nodes with focus inside cost 1.9–2.0× the same update without focus (3.5 ms in Chromium) | 1.8–1.9 ms (0.53–0.54×), level with the update without focus | Nothing, unless an update removes the focused element and every one of the 32 on each side: focus then moves to the first tabbable element in or after the nearest surviving ancestor, where it used to move to the next survivor further on. |
 | 10b | A node without events gets one shared `emit`, and a node whose kind has no handle prop one shared `resource` per kind, instead of a closure of its own. | Core heap 991–994 B per node in Bun; `<Surface>` 2,142 B and `/dom` 1,177 B per node at 4,994 nodes in Chromium | 940–944 B (0.95×); 2,098 B (0.98×) and 1,129 B (0.96×); the `<Surface>` heap ratio to hand-written React 2.60× → 2.54× | Nothing: `emit` still does nothing for a node without events, and `resource` still throws `RendererError` for a prop that is not a handle. Only the functions' identity is shared. |
 
+## Synapta
+
+- 0.5.0 answers every request of Synapta's evaluation of 0.4.0 that 0.4.1 did not close ([0.4.1 notes](adopters-0.4.md#041--security-hardening)), apart from the parts listed under [Not delivered](#not-delivered). The request makes adoption wait until every item is delivered, or declined with a decision log that names who owns the problem. The release records that table with its proofs. [Synapta's 0.4.0 requests](https://github.com/ashiqrniloy/liveframe/blob/main/plans/requests/synapta-0.4.0-requests.md)
+- The seventeen backlog items the request raised shipped too, except the native Windows audit (G29), which the owner holds. The atomic-class CSP route was evaluated, and building it moves to a later minor release. Until that route ships, Synapta's CSP keeps `style-src-attr 'unsafe-inline'` for server-rendered layout.
+- Rendering a production Synapta surface through Liveframe stays Synapta's step.
+
+## Clay
+
+- Clay's request recorded three needs as "considered and not filed" because Clay could meet them itself. Each now has a library route that Clay may use or ignore: keyboard shortcuts on offered events (LF-46) in place of a `keys` prop on Clay's primitives, resource handles (LF-37) for live primitives that read host data, and nested surfaces with slot kinds (LF-52). [Clay requests](https://github.com/ashiqrniloy/liveframe/blob/main/plans/requests/clay-adoption-requests.md)
+- `/dom` and `@arnilo/liveframe-starter/dom` draw a surface without React (LF-40), and the client cost work of plan 057 lowers the per-node heap and update cost of both adapters ([client cost](#client-cost)).
+- Two of Clay's backlog items stay open and are not part of 0.5.0: placeholder and scrollbar recipe properties, and a cap or report for the in-process runner's module memory.
+
 ## Not delivered
 
 | Item | Status |
 |---|---|
 | LF-53: a `$count` operator | Declined: `$len` over `$filter` counts the same rows at the same cost ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-12-12-1425-template-language-data-bound-surfaces-and-stream-repair.md)) |
 | LF-43: larger events (a higher array-carry ceiling) | Declined ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-30-1058-carriers-navigation-and-parent-kinds-for-0-5-0.md)): the value would still grow with the collection. Use the selection carry. |
+| LF-23: an `AbortSignal` that cancels an operation at `dispatchTimeoutMs` | Declined ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-26-0037-intent-boundary-for-0-5-0.md), item 8): past the bound the action is recorded `failed` and a late result is ignored, but the operation is not cancelled. Make the operation idempotent; the app owns cancelling it. |
+| LF-40: an `@scope` isolation mode | Declined ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-12-08-2003-shortcuts-drag-drop-and-embedding-for-0-5-0.md), option 6): `@scope` is outside the Baseline 2024 floor, and a light-DOM reset cannot stop a page rule with `!important`. Use `isolation: "shadow"`. |
+| Backlog: the atomic-class route for strict style CSP | Moved to a later additive minor release. The evaluation shipped (plan 048 Task 12) and the owner chose to build it. Until then, server-rendered layout needs `style-src-attr 'unsafe-inline'`; a surface drawn only in the browser does not. |
 | G29: a native Windows forced-colours and assistive-technology audit | Declined again for 0.5.0; the owner holds the gap ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-12-03-1257-benchmark-gate-rule-and-0-5-0-release-gates.md)). Forced colours are tested in Chromium and Firefox emulation only. |

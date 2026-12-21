@@ -97,14 +97,27 @@ test("adopter_notes_0_5_name_every_request_item_of_plans_043_to_048", async () =
   for (const [, id, plan] of scope.matchAll(/^\| (LF-\d+)[^|]*\| \[?(\d{3})\]?[^|]*\|/gm))
     if (Number(plan) >= 43 && Number(plan) <= 48) held.add(id as string);
   expect(held.size).toBeGreaterThanOrEqual(20);
+  expect(await absentFromAdopterNotes050(held)).toEqual([]);
+});
 
-  // Each is a row of the notes, or named in the first cell of the "Not delivered" table.
+/** The LF ids that are neither a row of `docs/adopters-0.5.md` nor named in the first cell of its "Not delivered" table. */
+async function absentFromAdopterNotes050(held: Set<string>): Promise<string[]> {
   const notes = await Bun.file(new URL("docs/adopters-0.5.md", root)).text();
   const [shipped = "", notDelivered = ""] = notes.split("\n## Not delivered\n");
-  const rows = new Set([...shipped.matchAll(/^\| (LF-\d+) \|/gm)].map((match) => match[1]));
+  // A row may qualify its id, as in `| LF-53 (case) |`.
+  const rows = new Set([...shipped.matchAll(/^\| (LF-\d+)\b[^|]*\|/gm)].map((match) => match[1]));
   const declined = [...notDelivered.matchAll(/^\| ([^|]*)\|/gm)].map((match) => match[1] as string).join(" ");
-  const absent = [...held].filter((id) => !rows.has(id) && !new RegExp(`\\b${id}\\b`).test(declined));
-  expect(absent).toEqual([]);
+  return [...held].filter((id) => !rows.has(id) && !new RegExp(`\\b${id}\\b`).test(declined));
+}
+
+test("adopter_notes_0_5_name_every_request_item_of_plans_050_to_055", async () => {
+  // The items the scope-extension decision gave plans 050–055, from its "Rows" table (row, title, plan, disposition).
+  const scope = await Bun.file(new URL("decision-logs/2026-12-05-1641-release-0-5-0-scope-extension.md", root)).text();
+  const held = new Set<string>();
+  for (const [, id, plan] of scope.matchAll(/^\| (LF-\d+) \|[^|]*\| (\d{3})\b[^|]*\|/gm))
+    if (Number(plan) >= 50 && Number(plan) <= 55) held.add(id as string);
+  expect(held.size).toBeGreaterThanOrEqual(20);
+  expect(await absentFromAdopterNotes050(held)).toEqual([]);
 });
 
 /** Drops the text where a later release may be named: the adopter notes' "Not delivered" table and the checklist's request column. */

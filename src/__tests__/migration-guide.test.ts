@@ -106,7 +106,7 @@ const registers050 = [register050, starterRegister050, runnerRegister050, a2uiRe
 })[];
 
 test("migration_0_5_guide_is_structured", () => checkBreaks(guide05, registers050));
-test("every_0_5_migration_sample_compiles", () => checkSamples(guide05, 14), 30000);
+test("every_0_5_migration_sample_compiles", () => checkSamples(guide05, 15), 30000);
 
 /** GitHub's anchor for a heading: lower case, punctuation dropped, spaces as hyphens. */
 const anchor = (heading: string): string =>

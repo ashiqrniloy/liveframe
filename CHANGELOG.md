@@ -168,6 +168,10 @@ Fixed:
 
 Known limitations:
 
+- **A timed-out dispatch is not cancelled (LF-23).** `dispatchTimeoutMs` records the action `failed` and ignores a late result, but no `AbortSignal` reaches the operation ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-26-0037-intent-boundary-for-0-5-0.md), item 8). Make the operation idempotent.
+- **No `@scope` isolation mode for embedded surfaces (LF-40).** Declined ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-12-08-2003-shortcuts-drag-drop-and-embedding-for-0-5-0.md), option 6): `@scope` is outside the Baseline 2024 floor. Use `isolation: "shadow"`.
+- **No higher array-carry ceiling (LF-43) and no `$count` (LF-53).** Both declined: an event payload that grows with its collection is the app's, so use the selection carry ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-30-1058-carriers-navigation-and-parent-kinds-for-0-5-0.md), option 7); `$len` over `$filter` counts the same rows at the same cost ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-12-12-1425-template-language-data-bound-surfaces-and-stream-repair.md), item 2).
+- **Server-rendered layout still needs `style-src-attr 'unsafe-inline'`.** The atomic-class route for a strict style CSP moves to a later additive minor release (plan 048 Task 12). A surface drawn only in the browser needs no such allowance.
 - **No native Windows forced-colours and assistive-technology audit.** G29 was declined again for 0.5.0. Its definition now has 110 rows, adding recipe motion under reduced motion, the `/dom` adapter, the starter's controls and table, the overlay helpers, the announcement queue and the layout props ([`plans/evidence/049-g29-audit.md`](plans/evidence/049-g29-audit.md)). It has not been run. Chromium and Firefox automation proves the projection and the adapters' DOM. It cannot show the Windows palette, native control geometry or a screen reader's speech.
 
 ### API register entries

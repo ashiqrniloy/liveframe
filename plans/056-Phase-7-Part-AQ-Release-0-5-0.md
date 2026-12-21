@@ -283,7 +283,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - These tests passed: `stored-documents`, `cli-check`, `cli-migrate`, `corpus-replay`, `docs-wording`, `docs-links`, `docs-spec-structure` and `validator-tree` (it globs fixtures).
       - No adapter changed, so no browser suite was needed.
 
-- [ ] Task 4: Write the release documentation
+- [x] Task 4: Write the release documentation
   - Acceptance Criteria:
     - Functional:
       - `CHANGELOG.md` has `## 0.5.0 — unreleased` (Task 10 dates it) with a line for every `register-0.5.0*.json` entry and a `Changed` (action needed) entry that links each break's heading in `docs/migration-0.5.md`.
@@ -314,6 +314,45 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Test Cases to Write:
     - `every_0_5_migration_sample_compiles` and `every_0_5_break_has_a_migration_heading_and_a_changelog_line` already exist (`src/__tests__/migration-guide.test.ts:109`, `:119`; found by Task 1). This task re-runs them against the final registers and raises `checkSamples`'s minimum (14) if plans 050–057 added samples. It adds no second copy.
     - `adopter_notes_0_5_name_every_request_item_of_plans_050_to_055`: written beside `adopter_notes_0_5_name_every_request_item_of_plans_043_to_048` (`src/__tests__/docs-wording.test.ts:93`), sharing its helper. Fails when an LF id held by those plans is in neither table.
+  - Notes (executed 2026-12-21):
+    - **Most of the documents were already written** by plans 043–055 and 057. This pass checked each against the registers and Task 1's scope list and filled the gaps.
+    - **`CHANGELOG.md` § 0.5.0.** Every one of the 396 entries in the four `register-0.5.0*.json` files is named in the section, and each of the 20 break entries has a `Changed` line that links its heading. "Known limitations" gains the parts Task 1 recorded as declined or moved:
+      - LF-23's `AbortSignal`;
+      - LF-40's `@scope` mode;
+      - LF-43's "larger events" and LF-53's `$count`;
+      - the atomic-class CSP route.
+
+      G29 was already there.
+    - **`docs/migration-0.5.md`** has a heading with a before, an after, a sample and a checklist for each of the 13 migration headings the registers name. It holds 15 `ts`/`tsx` samples, so `checkSamples`' minimum rose from 14 to 15.
+    - **`docs/adopters-0.5.md`:**
+      - Every LF item of plans 050–055 has a row.
+      - The "Client cost" table has one row per plan 057 task that changed code (2–9b, 10b). Its intro now also accounts for Tasks 10a and 11.
+      - New "Synapta" and "Clay" sections. Clay's section names the three needs Clay's request had left "considered and not filed" (shortcuts, live primitives and nested surfaces), which 0.5.0 now routes. It also names two Clay backlog items that stay open. (A third, implementation types for JSON-loaded catalogs, was closed by plan 017.)
+      - "Not delivered" gains LF-23's `AbortSignal`, LF-40's `@scope` mode and the moved atomic-class CSP route, beside LF-43, LF-53 and G29.
+    - **`docs/compatibility.md` § 0.5.0.**
+      - The breaks paragraph gains the one it missed: runners pass a template package's libraries to `renderTemplatePackage` (LF-53).
+      - Task 3's stored-document result moved from the `fileStore` layout section into § 0.5.0, as "The proof".
+      - The packages paragraph, the peer ranges and the 0.5.x promise were already current.
+    - **`docs/security.md` § "0.5.0 audit"** already covered each surface the criteria list, each with its law and a rejection test, except two. These were added:
+      - LF-44 view state, laws 2 and 4 (`view_state_never_reaches_an_intent_or_origin`, `invalid_stored_view_state_is_dropped_with_an_event`);
+      - plan 057's validator changes, law 2: the in-place key-path check (`is_key_path_matches_the_grammar_for_a_seeded_stream_of_ids`) and the identity-only prefix skip (`a_child_replaced_inside_the_prefix_ends_it`).
+
+      No surface lacks a rejection test, so there is no finding.
+    - **`docs/security-checklist.md`** (plan 042's checklist) gains three rows for 0.5.0 surfaces that leave a duty with the app, each linking its tests:
+      - who may change a placement, its overrides and its bindings;
+      - shared renders across viewers (`renderCache`);
+      - embedding a surface in a page (shadow isolation stops styles, not script).
+
+      Handles, uploads, served sessions, `authorize`, proposals, authoring hooks, `classifyPackageChange` and drafts already had rows.
+    - **`docs/model.md`.** Plan 057's handoff line: the core heap prose said 991–994 B, which predates Task 10b. It now says 940–944 B and gives Task 10b's paired figures. The table stays the Task 10 record, and Task 6 was amended to refresh it from its own record.
+    - **`README.md`, `SECURITY.md` and the package READMEs** name the 0.5.0 subpaths and features. Their version lines (latest release 0.4.1, peers on `~0.4.1`, "currently 0.4.x" in `SECURITY.md`) are true of the tree today. They change with the version bump: Task 9 for the peers, and the release commit for `SECURITY.md` (handoff from plan 049 Task 13).
+    - **Test.** `adopter_notes_0_5_name_every_request_item_of_plans_050_to_055` reads the 20 LF rows of the [scope-extension decision](../decision-logs/2026-12-05-1641-release-0-5-0-scope-extension.md)'s "Rows" table.
+      - It shares `absentFromAdopterNotes050` with the 043–048 test. The helper's row pattern now accepts a qualified id such as `| LF-53 (case) |`.
+      - Seen failing with the LF-56 row renamed.
+    - **Checks:**
+      - `bun run check:static` passed.
+      - These tests passed: `migration-guide`, `docs-wording`, `docs-links`, `docs-spec-structure`, `api-stability`, `cli-check`, `stored-documents` and `corpus-replay`.
+      - No code changed outside tests, so no dependents or browser suites ran.
 
 - [ ] Task 5: Prove every acceptance criterion of plans 043–055 and 057 against the checkout
   - Acceptance Criteria:
@@ -359,6 +398,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - Task 1 allows at most three full dispatches, plus the `ab_base` dispatches for the 2% gates that plans 051, 052 and 057 hand on ([gates decision](../decision-logs/2026-12-20-2324-release-0-5-0-gates.md) item 3).
       - If no qualifying pass is obtained after the attempts Task 1 allows, the best record goes to Task 10's readiness review under a new decision log, and the release notes claim no performance proof.
       - Task 5's log is regenerated so its `pending` rows turn `pass`.
+      - **Amended by Task 4 (2026-12-21).** `docs/model.md` § "What a surface costs in the browser" holds plan 057's Task 10 record, which predates Task 10b. If this run records `bench/surface-cost.bench.ts`, its table is refreshed from the record and the prose sentence on Task 10b's paired figures is dropped.
     - Performance: this task is the proof. The record lists every budget, its class, the figure and the limit.
     - Code Quality: the existing runner and sampler; no new harness.
     - Security: n/a — measurement.
