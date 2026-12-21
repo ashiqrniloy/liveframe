@@ -1,0 +1,89 @@
+#!/usr/bin/env bun
+/**
+ * Writes the documents a published release stores, so a later release can prove it still reads them (LF-63, plan 056
+ * Task 3). In a fresh directory it installs the release's packages from the registry, writes the getting-started
+ * guide's files as that release's tag has them, and runs a writer against the installed packages: it packs the
+ * guide's widget and stores it in a `fileStore` with a placement, two states and two style records. The output
+ * directory receives the store, the guide's widget documents and the catalog and capabilities to check them with.
+ * Nothing from this checkout runs in the writer: every stored document is the release's own.
+ *
+ *   timeout 600s bun scripts/release/fixtures/stored-documents.ts [--version 0.4.1] [--out <dir>]
+ */
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { blocks } from "../../getting-started-test.ts";
+import { root } from "../packages.ts";
+
+// The writer runs inside the scratch directory, against the installed release.
+const writer = `
+import { pack, verifyPackage } from "@arnilo/liveframe/pack";
+import { validatePlacement, validateState, validateStyleRecord } from "@arnilo/liveframe/store";
+import { fileStore } from "@arnilo/liveframe/store/fs";
+import { designSystem, themes } from "@arnilo/liveframe-starter";
+import { capabilities, catalog } from "./app.ts";
+import { readWidget } from "./widget.ts";
+
+function valid(result) {
+  if (!result.ok) throw new Error(JSON.stringify(result.errors));
+  return result.value;
+}
+const out = process.argv[2];
+const store = fileStore(out);
+const install = { catalog, capabilities };
+const pkg = valid(verifyPackage(valid(pack(await readWidget("widget"), install)), install));
+await store.putPackage(pkg);
+await store.putPlacement(
+  valid(validatePlacement({ id: "hello", slot: "home.main", widget: { id: "hello", version: "1.0.0" }, params: { name: "Ada" } })),
+);
+await store.putState("hello", "", valid(validateState(pkg.manifest.initialState)));
+await store.putState("hello", "grace", valid(validateState({ count: 3 })));
+const [theme] = themes;
+await store.putStyle(valid(validateStyleRecord({ kind: "theme", id: theme.id, version: "1.0.0", body: theme })));
+await store.putStyle(valid(validateStyleRecord({ kind: "designSystem", id: "starter", version: "1.0.0", body: designSystem })));
+await Bun.write(\`\${out}/catalog.json\`, JSON.stringify(catalog, null, 2));
+await Bun.write(\`\${out}/capabilities.json\`, JSON.stringify(capabilities, null, 2));
+`;
+
+const flag = (name: string) => {
+  const at = process.argv.indexOf(name);
+  return at < 0 ? undefined : process.argv[at + 1];
+};
+const version = flag("--version") ?? "0.4.1";
+const out = resolve(flag("--out") ?? join(root, `src/__tests__/fixtures/stored-${version}`));
+
+const sh = (command: string[], cwd: string) => {
+  const proc = Bun.spawnSync(command, { cwd, stdout: "pipe", stderr: "pipe", timeout: 300_000 });
+  if (proc.exitCode !== 0)
+    throw new Error(`${command.join(" ")} exited ${proc.exitCode}\n${proc.stdout.toString()}${proc.stderr.toString()}`);
+  return proc.stdout.toString();
+};
+
+const work = await mkdtemp(join(tmpdir(), "liveframe-stored-"));
+try {
+  const guide = blocks(sh(["git", "show", `v${version}:docs/getting-started.md`], root));
+  // The guide's own install line, with each of this repository's packages pinned to the release.
+  const install = guide.find((block) => block.lang === "sh" && /^bun add @arnilo\//m.test(block.body));
+  const add = install?.body.split("\n").find((line) => line.startsWith("bun add @arnilo/"));
+  if (!add) throw new Error(`The v${version} guide installs no @arnilo package`);
+  await Bun.write(join(work, "package.json"), JSON.stringify({ name: "stored", private: true, type: "module" }));
+  sh(
+    add.split(/\s+/).map((word) => (word.startsWith("@arnilo/") ? `${word}@${version}` : word)),
+    work,
+  );
+
+  const files = guide.filter(
+    (block) => ["app.ts", "widget.ts"].includes(block.file ?? "") || block.file?.startsWith("widget/"),
+  );
+  for (const block of files) await Bun.write(join(work, block.file ?? ""), block.body);
+  await Bun.write(join(work, "write.ts"), writer);
+
+  await rm(out, { recursive: true, force: true });
+  sh(["bun", "write.ts", out], work);
+  for (const block of files.filter((entry) => entry.file?.startsWith("widget/")))
+    await Bun.write(join(out, block.file ?? ""), block.body);
+  const stored = await Array.fromAsync(new Bun.Glob("**/*.json").scan({ cwd: out }));
+  console.log(`wrote ${stored.length} documents of ${version} to ${out}:\n${stored.sort().join("\n")}`);
+} finally {
+  await rm(work, { recursive: true, force: true });
+}

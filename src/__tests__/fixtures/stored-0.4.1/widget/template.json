@@ -1,0 +1,33 @@
+{
+  "format": "liveframe-template/1",
+  "root": {
+    "kind": "stack",
+    "props": { "label": "Hello" },
+    "style": { "gap": "space.3", "padding": "space.4" },
+    "children": [
+      { "kind": "heading", "props": { "text": { "$concat": ["Hello, ", { "$path": "params.name" }] }, "level": 2 } },
+      { "kind": "text", "props": { "text": { "$concat": ["Pressed ", { "$text": { "$path": "state.count" } }, " times"] } } },
+      {
+        "kind": "button",
+        "key": "press",
+        "variant": "primary",
+        "props": { "label": "Press" },
+        "events": {
+          "onPress": { "type": "setState", "key": "count", "value": { "$add": [{ "$path": "state.count" }, 1] } }
+        }
+      },
+      {
+        "kind": "button",
+        "key": "notify",
+        "props": { "label": "Notify" },
+        "events": {
+          "onPress": {
+            "type": "action",
+            "name": "demo.notify",
+            "args": { "message": { "$concat": ["Hello from ", { "$path": "params.name" }] } }
+          }
+        }
+      }
+    ]
+  }
+}

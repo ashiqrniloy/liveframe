@@ -217,7 +217,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - The changed test files in all three engines.
       - The full CI run above.
 
-- [ ] Task 3: Prove that documents stored under 0.4.1 stay valid under 0.5.0 (LF-63's rule at its first release)
+- [x] Task 3: Prove that documents stored under 0.4.1 stay valid under 0.5.0 (LF-63's rule at its first release)
   - Acceptance Criteria:
     - Functional:
       - `bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3` passes against the checkout, with `v0.4.0` and `v0.4.1` included. Every case a release expected valid is valid now, or is in `scripts/release/corpus-replay.exceptions.json` with the register break entry that allowed it.
@@ -259,6 +259,29 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `migrate_finds_nothing_to_do_on_a_0_4_1_store`: fails when any registered step applies to the fixture.
     - `replay_exceptions_name_no_0_4_tag`: fails when `corpus-replay.exceptions.json` holds an entry for a `v0.4.x` tag.
     - CI evidence: the replay output over every tag, logged in the task notes.
+  - Notes (executed 2026-12-21):
+    - **Replay.** `bun --conditions liveframe:source scripts/release/corpus-replay.ts --from v0.2.3` passes against the checkout in 0.3 s. It replays 12 once-valid cases of `v0.2.3`, 32 of `v0.3.0`, 44 of `v0.4.0` and 46 of `v0.4.1`, with 0 exceptions. `corpus-replay.exceptions.json` is `[]`, so no exception names a `v0.4.x` tag. CI's `check` job already runs the replay (green in run 50751885749, Task 2).
+    - **Fixture.** `scripts/release/fixtures/stored-documents.ts --version 0.4.1` writes `src/__tests__/fixtures/stored-0.4.1/`. In a fresh directory it runs the guide's own `bun add` line from the `v0.4.1` tag, with each `@arnilo/` package pinned to `0.4.1` from the registry. It writes that tag's `app.ts`, `widget.ts` and `widget/*.json`, then runs a writer that imports only the installed packages. The writer packs and verifies the guide's widget and stores it in a `fileStore` with:
+      - the `hello` placement;
+      - two states, scope `""` and scope `grace`;
+      - a theme style record and a design-system style record (the starter's light theme and design system).
+
+      The directory also holds the guide's widget documents, and the catalog and capabilities to check them with: 11 documents. Regenerating into a scratch directory gives a byte-identical copy. The fixture keeps 0.4.1's own file names, `design%53ystem` among them, and the checkout's `fileStore` reads them.
+    - **`liveframe check`** on the fixture with `--catalog` and `--capabilities` (the fixture's own files) reports 11 files, 0 failed and 1 skipped (`widget/scenarios.json`, which has no format). Without the install flags, the package, manifest and template fail with "needs --catalog and --capabilities to be checked". That is the command's documented behaviour, not a break, so the task's API example needs the two flags.
+    - **`liveframe migrate <fixture> --to 0.5.0`** prints "nothing to migrate" and exits 0.
+    - **Tests** (`src/__tests__/stored-documents.test.ts`):
+      - `documents_stored_by_0_4_1_pass_check_under_the_checkout`: also asserts that every stored format (package, manifest, template, placement, state, style) was checked, not skipped.
+      - `checkout_file_store_reads_a_0_4_1_directory_unchanged`: added for "the same meaning". The checkout's `fileStore` reads back each package, placement, state and style record as 0.4.1 wrote it.
+      - `migrate_finds_nothing_to_do_on_a_0_4_1_store`.
+      - `replay_exceptions_name_no_0_4_tag`.
+    - **Release wiring.** `publish.yml` did not run the replay. It now checks out with full history and tags, and runs the replay after `bun run check`. The release checklist's step 1 and the "Release process" paragraph name it, and so does the "Stored documents" section: CI runs it after `check:static` since Task 2's split.
+    - **`docs/compatibility.md` § 0.5.0** gains the "Stored documents" paragraph. Task 4 keeps it when it writes the rest of the section.
+    - **Performance.** The replay stays outside `bun run check` (0.3 s here, with a 300 s step limit). The new test file runs in about 140 ms.
+    - **Law 2.** The replay and `liveframe check` only validate. The fixture's package is verified by the checkout and never run.
+    - **Checks:**
+      - `bun run check:static` passed.
+      - These tests passed: `stored-documents`, `cli-check`, `cli-migrate`, `corpus-replay`, `docs-wording`, `docs-links`, `docs-spec-structure` and `validator-tree` (it globs fixtures).
+      - No adapter changed, so no browser suite was needed.
 
 - [ ] Task 4: Write the release documentation
   - Acceptance Criteria:
@@ -462,7 +485,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - Prerequisites, before the tag: every package's trusted publisher allows `npm publish` and `npm dist-tag`; a new package of Task 1 has its `0.0.0-stage` claim and a publisher no more than 2 days old.
       - One commit: every package at `0.5.0-rc.1`, companions peering on `~0.5.0-0`; `src/__tests__/workspace.test.ts`, the companion READMEs and `bun.lock` updated; one `0.5.0*.json` baseline per package generated from the checkout with `scripts/release/api-surface.ts`; empty `register-0.5.1*.json`; `api-stability.test.ts` switched to the 0.5.0 baselines, with the earlier baselines and registers kept as history.
       - `release:versions --tag v0.5.0-rc.1` passes. With the owner's go, the tag is pushed and the protected workflow publishes every package under `next` with provenance.
-      - From a fresh directory: each package's archive gate against the registry (`archive-gate.ts --dir <dir> --package <name>@0.5.0-rc.1`); the installed API against the baselines; `getting-started-test.ts --registry` and `demo-test.ts --registry`; `liveframe check` from the installed package on Task 3's fixture; `npm audit signatures --include-attestations` with an empty cache; `npm view <pkg> dist-tags` reads `next` = `0.5.0-rc.1` for each.
+      - From a fresh directory: each package's archive gate against the registry (`archive-gate.ts --dir <dir> --package <name>@0.5.0-rc.1`); the installed API against the baselines; `getting-started-test.ts --registry` and `demo-test.ts --registry`; `liveframe check` from the installed package on Task 3's fixture, with `--catalog` and `--capabilities` set to the fixture's `catalog.json` and `capabilities.json` (amended by Task 3); `npm audit signatures --include-attestations` with an empty cache; `npm view <pkg> dist-tags` reads `next` = `0.5.0-rc.1` for each.
       - `plans/evidence/056-release-candidate.md` records the commands and outputs.
     - Performance: n/a.
     - Code Quality: CI publishes; no manual publish beyond Task 1's name claim.
