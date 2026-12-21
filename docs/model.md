@@ -208,20 +208,20 @@ An isolated runner's cost is mostly the sandbox, not the library. Inside the san
 
 ### What a surface costs in the browser
 
-`<Surface>` and `/dom` beside hand-written, memoised React components that draw the same elements, classes and inline styles from the same tree data: the queue of `bench/fixtures/scale.ts` at the realistic size and at the node limit (`bench/surface-cost.bench.ts`, React's production build in headless Chromium; 2026-12-20, Ryzen 9 PRO 7940HS, 16 logical CPUs, host load 3; [record](https://github.com/ashiqrniloy/liveframe/blob/main/plans/evidence/057-surface-cost-final.md)). A mount is charged the style and layout its tree owes; an update to a surface is a `validatePatched` patch, and to the hand-written tree new row data. Ratios are to hand-written React.
+`<Surface>` and `/dom` beside hand-written, memoised React components that draw the same elements, classes and inline styles from the same tree data: the queue of `bench/fixtures/scale.ts` at the realistic size and at the node limit (`bench/surface-cost.bench.ts`, React's production build in headless Chromium; 2026-12-21, AMD EPYC 9V45, 4 logical CPUs, host load 2; [record](https://github.com/ashiqrniloy/liveframe/blob/main/plans/evidence/056-bench.md)). A mount is charged the style and layout its tree owes; an update to a surface is a `validatePatched` patch, and to the hand-written tree new row data. Ratios are to hand-written React.
 
 | Row | Hand-written React | `<Surface>` | `/dom` |
 |---|---:|---:|---:|
-| Mount, style and layout included, 675 nodes | 5.6 ms | 9.9 ms (1.8×) | 8.2 ms (1.5×) |
-| One-row update, 675 nodes | 0.3 ms | 0.7 ms (2.3×) | 0.6 ms (2.0×) |
-| One-row update with focus inside, 675 nodes | 0.3 ms | 0.8 ms (2.7×) | 0.7 ms (2.3×) |
-| Heap per node, 675 nodes | 940 B | 2,415 B (2.6×) | 1,304 B (1.4×) |
-| Mount, style and layout included, 4,994 nodes | 49.7 ms | 84.0 ms (1.7×) | 71.7 ms (1.4×) |
-| One-row update, 4,994 nodes | 1.2 ms | 1.7 ms (1.4×) | 1.6 ms (1.3×) |
-| One-row update with focus inside, 4,994 nodes | 1.2 ms | 1.8 ms (1.5×) | 1.8 ms (1.5×) |
-| Heap per node, 4,994 nodes | 825 B | 2,142 B (2.6×) | 1,177 B (1.4×) |
+| Mount, style and layout included, 675 nodes | 5.8 ms | 9.0 ms (1.6×) | 7.8 ms (1.3×) |
+| One-row update, 675 nodes | 0.3 ms | 0.6 ms (2.0×) | 0.6 ms (2.0×) |
+| One-row update with focus inside, 675 nodes | 0.3 ms | 0.8 ms (2.7×) | 0.8 ms (2.7×) |
+| Heap per node, 675 nodes | 955 B | 2,371 B (2.5×) | 1,261 B (1.3×) |
+| Mount, style and layout included, 4,994 nodes | 42.5 ms | 68.9 ms (1.6×) | 62.5 ms (1.5×) |
+| One-row update, 4,994 nodes | 0.8 ms | 1.6 ms (2.0×) | 1.6 ms (2.0×) |
+| One-row update with focus inside, 4,994 nodes | 0.8 ms | 1.5 ms (1.9×) | 1.9 ms (2.4×) |
+| Heap per node, 4,994 nodes | 825 B | 2,098 B (2.5×) | 1,129 B (1.4×) |
 
-The heap per node is where a surface costs most. `/dom` keeps about half of what `<Surface>` keeps, so most of the difference is React's two components per node (the error boundary and the implementation) and their props, not the core: the core itself keeps 940–944 B per node (`bench/surface-core.bench.ts`, Bun). The table predates plan 057 Task 10b, which shares the `emit` and `resource` of a node that cannot use them: in a paired run against the commit before it, the heap per node at 4,994 nodes fell to 2,098 B for `<Surface>` (2.54×) and 1,129 B for `/dom`. A one-row update with focus inside the surface costs about what the same update costs without focus: the snapshot that keeps focus in place when an update removes the focused element walks only to the 32 tabbable elements nearest it on each side ([focus continuity](renderer.md#keep-focus-in-the-surface-when-a-row-disappears)). What an app controls is in [What a surface costs](renderer.md#what-a-surface-costs).
+The heap per node is where a surface costs most. `/dom` keeps about half of what `<Surface>` keeps, so most of the difference is React's two components per node (the error boundary and the implementation) and their props, not the core: the core itself keeps 940–944 B per node (`bench/surface-core.bench.ts`, Bun). A one-row update with focus inside the surface costs about what the same update costs without focus: the snapshot that keeps focus in place when an update removes the focused element walks only to the 32 tabbable elements nearest it on each side ([focus continuity](renderer.md#keep-focus-in-the-surface-when-a-row-disappears)). What an app controls is in [What a surface costs](renderer.md#what-a-surface-costs).
 
 ## Who owns what
 
