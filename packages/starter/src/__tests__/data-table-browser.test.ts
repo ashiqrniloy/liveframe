@@ -68,14 +68,20 @@ test(`data_table_scrolls_a_long_source_without_an_intent (${browserName})`, asyn
   await show(dataTableNode("root/rows"), 100000);
   await page.getByRole("row").filter({ hasText: "Row 0" }).first().waitFor();
   // Scroll in steps, as a user does: each step reads on only when the visible rows near the end of what is loaded.
-  for (let i = 0; i < 40; i++) {
-    await viewport().evaluate((element) => {
+  // A step waits two frames, not a fixed 16 ms: the table reads on from the frame's `scroll` event, so steps faster
+  // than the frames merge into one scroll that stops at the end of what is loaded. With fixed steps, the row never
+  // passed 999 on loaded CI runners (WebKit and macOS Chromium, plan 056 Task 2).
+  const drawn = await viewport().evaluate(async (element) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    for (let i = 0; i < 400; i++) {
       element.scrollTop += element.clientHeight * 3;
-    });
-    await page.waitForTimeout(16);
-  }
-  // The slice follows the scroll on the next frame.
-  await page.waitForFunction(() => /Row \d{4}/.test(document.querySelector("tbody > tr")?.textContent ?? ""));
+      await frame();
+      // The slice follows the scroll on the next frame.
+      if (/Row \d{4}/.test(element.querySelector("tbody > tr")?.textContent ?? "")) return true;
+    }
+    return false;
+  });
+  expect(drawn).toBe(true);
   const reached = await page.evaluate(() => {
     const element = document.querySelector(".lf_dataTable_default_viewport");
     const rows = [...document.querySelectorAll("tbody > tr")];
