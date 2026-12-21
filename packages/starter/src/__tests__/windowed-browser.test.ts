@@ -39,12 +39,14 @@ afterAll(async () => {
   await browser?.close();
   await server?.stop(true);
 });
+// The hook loads a page, so it gets more than bun's 5 s hook default: a first load on a loaded CI runner took longer
+// (plan 056 Task 2).
 beforeEach(async () => {
   await page?.close();
   page = await browser.newPage();
   await page.goto(server.url.href);
   await page.waitForFunction(() => !!window.windowed);
-});
+}, 20000);
 
 let revision = 0;
 const show = (start: number, end: number) =>
