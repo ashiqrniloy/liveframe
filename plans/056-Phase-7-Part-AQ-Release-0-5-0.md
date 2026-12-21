@@ -130,7 +130,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - **Backlog.** "Hand adopter gaps to Synapta and Clay" has a status line naming this plan.
     - Checks: documentation and decision only. No code changed, so no test ran.
 
-- [ ] Task 2: Make the release gates green and trustworthy for every package
+- [x] Task 2: Make the release gates green and trustworthy for every package
   - Acceptance Criteria:
     - Functional:
       - With the owner's go to push `main`, CI is green on the pushed commit: Chromium, WebKit, Firefox, the archive gate for every package, peer floors, demo, guide, the enforced bench classes and the `platforms` job of plan 049 (or its recorded disposition). The run id is in the notes.
@@ -168,6 +168,54 @@ The sixteen plans of this family were drafted in parallel from one request docum
   - Test Cases to Write:
     - `every_workspace_package_has_an_archive_rule`: reads `packageDirs()` against `archiveRules`; fails when a package is added with no rule. Written only if no existing test already fails for that case.
     - Existing gate tests named above pass against the 0.5.0 registers.
+  - Notes (executed 2026-12-21):
+    - **CI is green on the pushed commit:** run [50751885749](https://github.com/ashiqrniloy/liveframe/actions/runs/50751885749) on `b2f4c51`, with the owner's go to push `main` (2026-12-21). Each job against its limit:
+
+      | Job | Minutes | Limit |
+      |---|---|---|
+      | `check` (static checks, versions, audits, corpus replay, SBOM, archive gate, peer floors, demo, guide, bench) | 31.7 | 75 |
+      | Tests, Chromium shards 1–4 | 13.1, 6.3, 8.7, 20.5 | 45 |
+      | Tests, WebKit shards 1–4 | 13.6, 8.1, 8.9, 21.2 | 45 |
+      | Tests, Firefox shards 1–4 | 13.8, 9.0, 9.6, 25.1 | 45 |
+      | `platforms` macOS / Windows | 21.6 / 16.3 | 45 |
+
+    - **CI split (gates decision item 5), as built.** The suite had grown from 16 to 46 minutes under Chromium since the last green run (47445987874). With WebKit and Firefox in two jobs of their own, run 50726873246 hit every limit: `check` at 75, both engine jobs at 45. So `check` now runs `check:static` and the release gates. A `tests` matrix runs the whole suite in each of Chromium, WebKit and Firefox as four `bun test --shard` shards.
+      - No suite is skipped: the shards cover all 251 test files, 63 + 63 + 63 + 62.
+      - No limit was raised.
+      - Each job installs Chromium beside its own engine, because the suites under `proof/tests/` launch Chromium whatever the engine.
+      - `ci_runs_every_shard_of_the_suite_in_every_engine` (`src/__tests__/bench-harness.test.ts`) guards the matrix.
+    - **Bun pin.** Bun 1.4.2 and 1.4.3 cannot install the workspace once the starter declares optional peers (plan 052 T9, `9d67673`, found by bisect). Every job of run 50696317222 failed at `bun install`. The repository pin moved to 1.4.5, and the public floor stays at 1.4.2, which still installs the packed archives ([decision](../decision-logs/2026-12-21-1015-pin-bun-1-4-5-for-the-repository.md), owner's choice). 1.4.5 also brings `bun test --shard`.
+    - **Defects found and fixed** (each repeated, so none is load-only):
+      - `every_styled_state_is_reachable` failed in Firefox for `menuItem.default.focus` under `/dom`, both modes, on every run since plan 052 T9.
+        - Cause: the fixture opened the menu by a click, and its ArrowDown left focus on the menu's only item. Chromium marks such an element `:focus-visible` on a key press, but Firefox does not.
+        - Fix: the fixture now reaches the state from the keyboard (focus the trigger, then ArrowDown). The assertion is unchanged.
+      - `starter_dom_entry_resolves_without_react_installed` failed on macOS. It spawned the `timeout` executable, which macOS lacks; it now uses `Bun.spawnSync`'s `timeout` option.
+      - `data_table_scrolls_a_long_source_without_an_intent` failed in two runs, on WebKit and on macOS Chromium.
+        - First cause: its page-loading `beforeEach` ran under bun's 5 s hook default.
+        - Second cause: its fixed 16 ms scroll steps were not tied to frames. The table reads on from the frame's `scroll` event, so on a loaded runner the steps merged into a scroll that stopped at the end of what was loaded.
+        - Fix: the steps now wait two frames each, up to a bound. The assertions are unchanged.
+        - Not reproduced locally, even at 3× and 6× CPU throttle. Each step costs about 200 ms locally in this development-mode React page, the same at plan 051 (`1c54b32`) and before plan 057, so this is not a regression.
+      - `chart_has_a_name_and_a_text_alternative` hit the same 5 s hook default in WebKit. Every page-loading `beforeEach` in `packages/starter/src/__tests__/` now has a 20 s limit: `content`, `controls`, `dom-kinds`, `windowed` and `data-table`. This is a raised test timeout, needed on GitHub's hosted runners; it is not a performance claim.
+    - **Load-only** (passed twice or more alone, recorded, not edited):
+      - Locally, at load average 8–13, with a suspend during the run:
+        - `authoring_results_match_mcp_json` ("Render exceeded 100 ms");
+        - `scripted_adapter_run_reports_first_pass_validity_and_repair_turns`;
+        - four WebKit tests in `preview-libraries`, `sdk-stream`, `preview-session` and `react-browser`;
+        - a Firefox browser crash that failed the rest of `packages/starter/src/__tests__/browser.test.ts`;
+        - the bench `cpu` row "template worst operator per step", at 31.19 ns against 25. Run alone it gave 19.12 and 17.91.
+      - In CI run 50746744547, `focus_scroll_and_local_state_survive_revisions` failed once in Firefox, shadow mode: scroll 31 against 32. The scroll range shrank by a pixel. It passed in the two CI runs before and five times locally. This is a §11 law check and is not loosened.
+    - **Gates confirmed:**
+      - `bun run release:versions`: four packages at 0.4.1 on the lockstep range.
+      - `bun run release:gate`: every package. This includes "installed package DOM entry resolves without optional peers" for the starter, and `starter_dom_entry_resolves_without_react_installed` installs the core and starter with no React.
+      - The 0.5.0 registers are read by `baseline_0_4_1_matches_the_checkout_through_the_0_5_0_register` and its companion-package test, through `migration050`. These go through `compareApiSurface`, whose stale, shipped-`deferred` and missing-heading failures the three named gate tests prove.
+      - The baselines hash `conformance/override` and the whole `conformance/corpus` tree, so plan 053's paths are covered.
+      - The `platforms` job is green on macOS and Windows.
+      - There is no new package (Task 1), so no release surface changed. `every_workspace_package_has_an_archive_rule` was not written: `each_package_archive_matches_exports` (`src/__tests__/workspace.test.ts`) already fails for a package with no rule, and `archive-gate.ts` throws for one.
+    - **Checks:**
+      - `bun run check:static` passed.
+      - Locally, every step of the CI job before the split. `bun run test` ran on Chromium, WebKit and Firefox, and the failures are diagnosed above.
+      - The changed test files in all three engines.
+      - The full CI run above.
 
 - [ ] Task 3: Prove that documents stored under 0.4.1 stay valid under 0.5.0 (LF-63's rule at its first release)
   - Acceptance Criteria:
