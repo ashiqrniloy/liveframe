@@ -1435,3 +1435,91 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plans/049-Phase-7-Part-AJ-Release-0-5-0.md Task 14, plans/evidence/049-impact-analysis.md F4
 - What: on a hosted runner, `bench/validator.bench.ts`'s `validateCatalog.cpuMs` read 1.218 [1.155, 1.963] times its figure at `09cd978` (0.306 → 0.374 ms, control 0.989; [record](evidence/049-bench-ab-09cd978.md)). Profile `validateCatalog` on the proof catalog at both commits, name the checks the time went to (plan 048's layers, densities and icon checks are the likely cause; unconfirmed), and either remove a repeated walk or record the cost as accepted. Decide in the same change whether catalog install needs a `cpu` budget.
 - Why: catalog validation runs once per install, so 0.07 ms is not a request-time cost today. No budget gates it, though, so a larger rise would go unnoticed, and an adopter with many catalogs pays it at every start.
+
+## Clarify the `generated_types` digest with `kinds` and `bound`
+
+- Section: Agent authoring (spec §7.2)
+- Priority: P3
+- Source: plan 056 Task 7 acceptance F1; [go log](../decision-logs/2026-12-22-1720-go-on-0-5-0.md)
+- What: the `generated_types` digest drops `bound` when `kinds` is set and `docs/mcp.md` is silent about it. Document that narrowing the digest by `kinds` also omits bound forms, or include `bound` when `kinds` is set if it fits the digest budget; add a test for the combination. The agent used the whole or index digest for bound directives.
+- Why: an author following the digest saw no bound form and could not tell whether the feature was unavailable or the digest had narrowed it.
+
+## Give the preview page a resources reader
+
+- Section: Preview (spec §7.5, §11)
+- Priority: P3
+- Source: plan 056 Task 7 acceptance F2; [go log](../decision-logs/2026-12-22-1720-go-on-0-5-0.md)
+- What: the demo host's preview page passes no `resources` reader to `<Preview>`, so a live `dataTable` shows no rows even though the handle is issued and validated. Document that a host preview page needs a resources reader and wire the demo preview page; add a `bun run demo:test` case for a live resource handle in preview.
+- Why: an adopter copying the preview page sees an empty table and cannot tell that the preview needs the app's reader.
+
+## Tell authors to bump a template widget's version after `patch_template`
+
+- Section: Agent authoring (spec §7.2)
+- Priority: P3
+- Source: plan 056 Task 7 acceptance F3; [go log](../decision-logs/2026-12-22-1720-go-on-0-5-0.md)
+- What: `patch_template` changes the package hash while leaving `manifest.version` alone, so installing the result under the same id and version is `version-conflict`. Add to `docs/mcp.md` and the migration notes that an author bumps the version after a template patch, with a worked example; do not change the tool's version behaviour in this follow-up.
+- Why: `patch_template` is safe by law 4, but an author following the tool output alone hits a version conflict at install.
+
+## Pass action args in the template action example
+
+- Section: Agent authoring (spec §7.2)
+- Priority: P3
+- Source: plan 056 Task 7 acceptance F4; [go log](../decision-logs/2026-12-22-1720-go-on-0-5-0.md)
+- What: a template `action` requires an `args` object even when every argument is filled from `fromLocal`; validation stays fail-closed. Clarify the example and guide to include `args` (for example `{}`) with `fromLocal`, and add a test for the documented form.
+- Why: the documented example omitted `args`, so a reader copied a template that failed validation even though every action argument was local-filled.
+
+## List capture widths in the capture error
+
+- Section: Preview sessions and capture (spec §7.5)
+- Priority: P3
+- Source: plan 056 Task 7 acceptance F6; plan 049 Task 11 F8; [go log](../decision-logs/2026-12-22-1720-go-on-0-5-0.md)
+- What: capture widths are fixed by the host page and only discoverable from the error. List the declared widths in the capture error or expose them before capture, and update the acceptance guide that records the workaround. Include the existing test for the error shape.
+- Why: an author asking for an undeclared width waits for a failed capture to learn which widths the host page accepts.
+
+## Document `pack_draft` icons and digest local intents
+
+- Section: Agent authoring (spec §7.2)
+- Priority: P4
+- Source: plan 049 Task 11 F9b; plan 056 Task 10 readiness review; [go log](../decision-logs/2026-12-22-1720-go-on-0-5-0.md)
+- What: `pack_draft` accepts an icon name the catalog does not declare, while render rejects it; and the digest's Intents omits local intents when `local` is hidden. Record in `docs/mcp.md` that packing checks the package while rendering checks the tree and catalog, and that digest local omission matches the requested local-free digest; add clarifying error text only if an adopter hits it.
+- Why: the owner deferred this as a documentation note or close-as-designed P4; generated types and render already fail closed, and no law or gate fails.
+
+## Check a style record's body in `liveframe check` without a catalog
+
+- Section: CLI and stored documents (spec §13)
+- Priority: P3
+- Source: plan 049 Task 11d gap; plan 056 Task 10 readiness review; [go log](../decision-logs/2026-12-22-1720-go-on-0-5-0.md)
+- What: without `--catalog` and `--capabilities`, `liveframe check` passes a stored style record on its own fields while its body goes unchecked; a bare theme fails. `docs/compatibility.md` and the CLI guide now state the flags needed. Make the CLI fail closed or report the unchecked style record in 0.5.1, and add a test for the flagless case.
+- Why: fail-closed validation is law 2; a host could accept an unchecked stored style record if it omits the catalog flags. Task 9's stored-0.4.1 fixture passed with both flags, so no release gate failed.
+
+## Trim the cumulative 0.5.0 `render()` cost against v0.4.1
+
+- Section: SDK (spec §7.2)
+- Priority: P3
+- Source: plan 056 Task 6 A/B record (`056-bench-ab-v0-4-1.md`); Task 10 readiness review; [go log](../decision-logs/2026-12-22-1720-go-on-0-5-0.md)
+- What: gated render CPU rows are 1.047–1.431× v0.4.1 (agent-home 1.159 [1.057, 1.320], core-queue small 1.431 [1.135, 1.537], medium 1.180, large 1.206, full 1.229, rack-module 1.137, elements 1.047); every absolute budget passes. Profile the 0.5.0 sealing and node-context changes, attribute the cost, and trim it or record an accepted threshold with a decision log; no threshold change here.
+- Why: the 2% A/B gate exists to catch cumulative regressions; 0.5.0 compiled and shipped while absolute budgets remain green.
+
+## Move the docs-wording later-release test past 0.5.0
+
+- Section: Release automation (spec §13)
+- Priority: P3
+- Source: plan 056 Task 11, [impact analysis](evidence/056-impact-analysis.md) F1; plan 056 Task 1 handoff
+- What: `no_doc_presents_a_later_release_item_as_shipped` in `src/__tests__/docs-wording.test.ts:131-145` still matches `0.(5|6).0` as a later release although 0.5.0 is shipped. Move the pattern to releases after 0.5.0 (for example `0.(6|7).0`) and add a regression fixture.
+- Why: the check is meant to keep future-release claims out of current docs; it passes only because no current shipped-doc paragraph uses the matching phrasing, not because it enforces the rule plan 049 Task 13 asked for.
+
+## Update cross-spawn to clear the dev advisory
+
+- Section: Dependencies (repository-only)
+- Priority: P3
+- Source: plan 056 Task 11, [impact analysis](evidence/056-impact-analysis.md) F2; plan 056 Task 1 handoff; plan 049 Task 13 acceptance
+- What: `bun audit` reports GHSA-ghv9-86vm-4v8m (critical) and two high advisories for `cross-spawn@7.0.6`, pulled through dev dependency `@modelcontextprotocol/client@2.4.0` (`package.json:203-206`, `bun.lock:134,208`). Update the lock to `cross-spawn@7.1.2` within the client's `^7.0.5` range (or bump the client), run `bun audit` to confirm clean, and rerun the MCP client tests. It is Windows batch-file code in the repository-only MCP client, not shipped in any package or SBOM; `bun audit --prod` and `audit-bundled.ts` pass.
+- Why: the advisory is a known dev-tool risk and plan 056 Task 1 handed it to the release commit to be fixed or deferred; it should not linger on Windows developers' machines.
+
+## Print the CSS bench `browserSwitch` metrics
+
+- Section: Benchmarks (spec §13)
+- Priority: P3
+- Source: plan 056 Task 11, [impact analysis](evidence/056-impact-analysis.md) F3; plan 056 Task 6 record
+- What: `bench/css.bench.ts:141-154` gates `browserSwitch.threeNested.maxMs` at 16.67 ms and calls `metric()`, but prints no figure, so `056-bench.md:126-145` reports the CSS stage passing without its value; plan 053's impact analysis still says the row is "not gated". Print the three `browserSwitch.*.maxMs` values in the stage output, correct the plan 053 statement, and include the figures in the next bench record.
+- Why: every added budget should carry its figure in the record so a failure can be attributed without rerunning; no threshold changes here.

@@ -667,7 +667,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - **Publish and registry verification.** `v0.5.0` was pushed at `caba035` with the owner's go; the protected deployment was approved and [Publish run 51052268968](https://github.com/ashiqrniloy/liveframe/actions/runs/51052268968) passed (`bun run check` 3,440 passed/6 skipped/0 failed; corpus replay, bundled audit, SBOM, archive gates, all three peer floors, demo 158 passed; all four published under `latest` and `next` moved to `0.5.0`). Registry checks in [056-release.md](evidence/056-release.md): all four archive gates, fresh consumer API comparisons zero differences, installed `liveframe check` 11 files/0 failed/1 skipped, getting-started 7.0 s, demo 158 passed, `npm audit signatures` invalid/missing empty with two bundles each, SLSA provenance names `v0.5.0` and `caba035`.
     - **Close-out.** `056-adoption-gate.md` rows drop the candidate marker and state the gate is met; `plans/requests/synapta-0.4.0-requests.md` has the Delivery status line; `roadmap.md` §3 records 0.5.0 published and the gate met; `docs/compatibility.md`, `docs/adopters-0.5.md` and `docs/migration-0.5.md` record the release. Task 11 remains the release-level architectural impact sweep.
 
-- [ ] Task 11: Analyze architectural impact and dispose of every finding
+- [x] Task 11: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional:
       - The twelve impact areas are swept against the whole 0.5.0 release (plans 043–057, every published package, the registry archives and the outsider docs) and recorded in `plans/evidence/056-impact-analysis.md`, each area filled or `None — <reason>`.
@@ -694,6 +694,10 @@ The sixteen plans of this family were drafted in parallel from one request docum
       - `plans/evidence/056-impact-analysis.md`; `plans/backlog.md`; `roadmap.md`; `plans/README.md`; this plan's Compromises Made and Further Actions.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-22):
+    - **Sweep and close-out.** [056-impact-analysis.md](evidence/056-impact-analysis.md) sweeps the twelve areas against the published `0.5.0` release, closes the adoption gate (64 delivered, 1 declined G29, 0 open; declined parts mapped to decision logs/backlog/adopter), tables all 46 security-audit surfaces with their rejection tests, and lists every budget added by plans 050–055 and 057 with its figure in Task 6's record.
+    - **Owner dispositions.** The three new findings F1–F3 went to the owner in one table with recommended dispositions; the owner answered verbatim `Approve all three backlog P3 dispositions`. All three are added to [plans/backlog.md](../backlog.md) and Further Actions: move the docs-wording later-release test past 0.5.0, update `cross-spawn` to clear the dev advisory, and print the CSS bench `browserSwitch` metrics. Task 10's owner-approved deferrals (Task 7 F1–F4/F6, plan 049 F8/F9b and the style-record check gap, the renderer A/B cost) have backlog entries after this handoff.
+    - **Status.** [plans/README.md](README.md) and [roadmap.md](../roadmap.md) §3 record plan 056 complete. No source, format or threshold changed in Task 11; `bun run check:static` and the targeted docs/acceptance tests passed.
 
 ## Verification (whole plan)
 
@@ -714,8 +718,19 @@ The sixteen plans of this family were drafted in parallel from one request docum
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- **The release record omits one budget figure.** Task 6's record reports the CSS stage passing but not `browserSwitch.threeNested.maxMs`, because `bench/css.bench.ts` records the metric without printing it. No budget changed; finding F3 is backlogged P3 rather than rerunning the suite after the release.
+- **Task 10's readiness review missed two carry-overs.** The docs-wording later-release check still included 0.5.0 and the `cross-spawn` dev advisory was unlisted. Task 11 put both in the owner table; the owner approved backlog P3 and no shipped package or threshold changed. Task 10's other approved deferrals were recorded in the go log but had not been added to the backlog until this handoff.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **P3: Move the docs-wording later-release test past 0.5.0** (impact F1) — the regexp still treats 0.5.0 as a later release; backlog entry `Move the docs-wording later-release test past 0.5.0`.
+- **P3: Update cross-spawn to clear the dev advisory** (impact F2) — repository-only MCP client dependency, not shipped; update the lock and verify `bun audit`; backlog entry `Update cross-spawn to clear the dev advisory`.
+- **P3: Print the CSS bench `browserSwitch` metrics** (impact F3) — the Task 6 record lacks `browserSwitch.threeNested.maxMs`; backlog entry of that name.
+- **P3: Clarify the `generated_types` digest with `kinds` and `bound`** (Task 10 approved deferral, Task 7 F1) — backlog entry of that name.
+- **P3: Give the preview page a resources reader** (Task 10 approved deferral, Task 7 F2) — backlog entry of that name.
+- **P3: Tell authors to bump a template widget's version after `patch_template`** (Task 10 approved deferral, Task 7 F3) — backlog entry of that name.
+- **P3: Pass action args in the template action example** (Task 10 approved deferral, Task 7 F4) — backlog entry of that name.
+- **P3: List capture widths in the capture error** (Task 10 approved deferral, Task 7 F6 / plan 049 F8) — backlog entry of that name.
+- **P3: Check a style record's body in `liveframe check` without a catalog** (Task 10 approved deferral, plan 049 Task 11d gap) — backlog entry of that name.
+- **P3: Trim the cumulative 0.5.0 `render()` cost against v0.4.1** (Task 10 approved deferral, Task 6 A/B) — backlog entry of that name.
+- **P4: Document `pack_draft` icons and digest local intents** (Task 10 approved deferral, plan 049 F9b) — backlog entry of that name.
