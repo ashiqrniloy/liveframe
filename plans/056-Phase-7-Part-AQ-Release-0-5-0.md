@@ -531,7 +531,7 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - **Acceptance log.** Regenerated `plans/evidence/056-acceptance.md`: 772 pass, 0 pending, 0 declined, 19 n/a, 0 fail, 0 unmapped; `055.T12.F3` now reads `pass`.
     - **Checks.** `bun run check:static` passed; targeted tests `agent-eval`, `acceptance-script`, `docs-wording`, `docs-links`, `docs-spec-structure` passed (listed in the commit run). No source file changed.
 
-- [ ] Task 8: Write the adoption-gate table for the whole request document and hand it to the reference host
+- [x] Task 8: Write the adoption-gate table for the whole request document and hand it to the reference host
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/056-adoption-gate.md` has three tables:
@@ -578,6 +578,11 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `adoption_gate_delivered_rows_name_proofs_that_exist`: fails when a named test is not found in the checkout or a plan link does not resolve.
     - `adoption_gate_declined_rows_link_an_existing_decision_log`: fails when the link is missing or the file is.
     - `adoption_gate_counts_match_its_rows`: fails when the closing counts disagree with the tables, so an `open` row cannot be hidden.
+  - Notes (executed 2026-12-22):
+    - **Table.** `plans/evidence/056-adoption-gate.md` has the three tables: 48 requests (LF-18 to LF-65, titles taken from the request Summary), 17 raised backlog headings and 6 boundary decisions from "Decisions needed before any plan". Requests: 48 delivered. Backlog: 16 delivered, 1 declined (G29, owner holds the gap per the 2026-12-03 decision); 0 open. Counts: 64 delivered, 1 declined, 0 open, so no follow-up task is added above Task 9. Releases: 0.4.1 rows name 0.4.1; 0.5.0 rows read `0.5.0 (candidate)`; LF-26 and LF-36 name both releases. Every delivered row names a plan link with task ids, at least one proof test (all found in the checkout), at least one pass row in `042`/`049`/`056-acceptance.md`, and bench-proved rows cite `056-bench.md` stage rows. Declined rows link a decision log that names the owner; all plan, decision-log and boundary links resolve.
+    - **Findings for Task 10.** Task 7's F1–F4 are recorded in the LF-57, LF-59 and LF-61 "still owns" cells (digest `kinds` drops `bound`, preview page has no resources reader, patched package keeps its version, template action needs `args`). They remain Task 10 readiness items; no request row is open because its named proof tests and acceptance rows pass. The table is not evidence that either production host conforms.
+    - **Backlog.** `plans/backlog.md` "Hand adopter gaps to Synapta and Clay" gains the 0.5.0 bullet linking `plans/evidence/056-adoption-gate.md` and `docs/adopters-0.5.md`, lists the declined row (G29), the declined parts and moved atomic-class route, and the duties in `docs/security-checklist.md`, and states the table is not evidence that either production host conforms. Its status line names Task 8.
+    - **Checks.** `bun run check:static` passed; `adoption-gate`, `acceptance-script`, `docs-links` and `docs-wording` tests passed. No runtime, spec, shipped-doc or export changed.
 
 - [ ] Task 9: Bump to `0.5.0-rc.1`, set the 0.5.0 API baselines, publish under `next` and verify from the registry
   - Acceptance Criteria:
