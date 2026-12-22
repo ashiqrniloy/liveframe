@@ -166,8 +166,8 @@ test("adoption_gate_delivered_rows_name_proofs_that_exist", () => {
   for (const row of rows) {
     const label = row.ID ?? "";
     const release = row.Release ?? "";
-    expect(["0.4.1", "0.5.0 (candidate)", "0.4.1; 0.5.0 (candidate)"], label).toContain(release);
-    if (release.includes("0.5.0")) expect(release, label).toContain("0.5.0 (candidate)");
+    expect(["0.4.1", "0.5.0", "0.4.1; 0.5.0"], label).toContain(release);
+    if (release.includes("0.5.0")) expect(release, label).not.toContain("candidate");
     expect(release, label).not.toBe("—");
 
     assertLinks(row["Plan and task"] ?? "", `${label} plan`);
@@ -234,6 +234,10 @@ test("adoption_gate_counts_match_its_rows", () => {
   expect(counts.delivered + counts.declined + counts.open).toBe(65);
   expect(gate).toContain("The gate is met when no row is `open`");
   expect(
-    gate.trimEnd().endsWith("Until the release is verified from the registry, 0.5.0 rows read `0.5.0 (candidate)`."),
+    gate
+      .trimEnd()
+      .endsWith(
+        "The gate is met when no row is `open`; no row is open, and the 0.5.0 release is verified from the registry ([release evidence](056-release.md)).",
+      ),
   ).toBe(true);
 });

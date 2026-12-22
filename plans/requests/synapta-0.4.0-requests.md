@@ -4,6 +4,7 @@
 - **Date:** 2026-11-22
 - **Status:** requests, not decisions. Each item names the general problem first; Synapta is the evidence, not the reason. Settle each one with a decision log and a plan before you build it. Every proposal is a starting point, not a design.
 - **Adoption gate:** the owner wants every item here settled in Liveframe before Synapta adopts it. Settled means delivered, or declined with a decision log that says who owns the problem instead.
+- **Delivery status:** delivered or declined for 0.5.0 — 64 delivered, 1 declined, 0 open; the [adoption-gate table](../evidence/056-adoption-gate.md) records each item, its proofs and decision log, and [What 0.5.0 gives adopters](../../docs/adopters-0.5.md) lists the API and limits. The gate is met.
 - **How each claim was checked.** Every item says which of these applies:
   - **Reproduced:** a script run for this report (Bun 1.4.5, Linux, host not quiet, so timings are indicative).
   - **Read:** the cited code path was read end to end.
