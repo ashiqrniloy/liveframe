@@ -4741,12 +4741,12 @@
         "adopter_notes_0_5_name_every_request_item_of_plans_043_to_048"
       ],
       "docs": [
-        "CHANGELOG.md :: ## 0.5.0 — unreleased",
+        "CHANGELOG.md :: ## 0.5.0 — 2026-12-22",
         "docs/compatibility.md :: ## 0.5.0",
         "docs/migration-0.5.md :: ## Breaking changes",
         "docs/adopters-0.5.md :: ## Not delivered"
       ],
-      "note": "The CHANGELOG heading is dated at release (Task 13)."
+      "note": "The CHANGELOG heading is dated at release (plan 056 Task 10)."
     },
     "049.EO.9": {
       "tests": [
@@ -5188,7 +5188,7 @@
         "every_0_5_break_has_a_migration_heading_and_a_changelog_line"
       ],
       "docs": [
-        "CHANGELOG.md :: ## 0.5.0 — unreleased",
+        "CHANGELOG.md :: ## 0.5.0 — 2026-12-22",
         "CHANGELOG.md :: ### API register entries"
       ]
     },
@@ -5213,15 +5213,15 @@
     },
     "049.T8.F5": {
       "docs": [
-        "README.md :: 0.5.0 is being prepared",
-        "SECURITY.md :: currently 0.4.x",
+        "README.md :: The latest published release is `0.5.0`",
+        "SECURITY.md :: currently 0.5.x",
         "docs/security.md :: ## 0.5.0 audit",
         "packages/starter/README.md :: Tested on Linux, macOS and Windows"
       ],
       "cmds": [
         "049.T8"
       ],
-      "note": "SECURITY.md still names 0.4.x because 0.5.0 is unpublished; Task 13 moves it to 0.5.x."
+      "note": "SECURITY.md moves to 0.5.x in the release commit."
     },
     "049.T8.F6": {
       "tests": [

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes ship as patches of the latest minor release, currently 0.4.x. Upgrade to the newest 0.4.x patch to receive them; earlier minors receive no fixes.
+Security fixes ship as patches of the latest minor release, currently 0.5.x. Upgrade to the newest 0.5.x patch to receive them; earlier minors receive no fixes.
 
 ## Reporting a vulnerability
 

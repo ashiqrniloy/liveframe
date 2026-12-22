@@ -933,12 +933,12 @@
     "042.T5.F4": {
       "due": "042 T10",
       "docs": [
-        "README.md :: The latest published release is `0.4.1`"
+        "README.md :: The latest published release is `0.5.0`"
       ]
     },
     "042.T5.F5": {
       "docs": [
-        "SECURITY.md :: currently 0.4.x"
+        "SECURITY.md :: currently 0.5.x"
       ]
     },
     "042.T5.F6": {

@@ -1,6 +1,6 @@
 # What 0.5.0 gives adopters
 
-0.5.0 is unreleased. Use the [migration guide](migration-0.5.md) for upgrade steps and the [compatibility policy](compatibility.md#the-050-gate) for what this minor may break. Sections refer to the [specification](spec.md). The [scope decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-24-2209-release-0-5-0-scope.md) lists each item's plan. Each row names the request in general terms, the API that answers it, the spec section and the limit. What 0.5.0 does not deliver is listed [at the end](#not-delivered).
+0.5.0 was released on 2026-12-22. Use the [migration guide](migration-0.5.md) for upgrade steps and the [compatibility policy](compatibility.md#the-050-gate) for what this minor may break. Sections refer to the [specification](spec.md). The [scope decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-11-24-2209-release-0-5-0-scope.md) lists each item's plan. Each row names the request in general terms, the API that answers it, the spec section and the limit. What 0.5.0 does not deliver is listed [at the end](#not-delivered).
 
 | Item | Problem | Shipped API or behavior | Spec | Limit |
 |---|---|---|---|---|

@@ -53,7 +53,7 @@ The 0.x rule that a minor may break the public API ends at 1.0. 1.0 ships when a
 
 ## 0.5.0
 
-0.5.0 is unreleased. This section describes the release as prepared.
+0.5.0 was released on 2026-12-22 from protected CI.
 
 **The release holds plans 043–057.** The owner held 0.5.0 before its candidate was published. The work first planned as 0.6.0 now ships in it: throughput, resource handles, interaction, layouts as widgets, the template language and agent customization, plus the 2026-12-04 performance audit ([decision](https://github.com/ashiqrniloy/liveframe/blob/main/decision-logs/2026-12-05-1641-release-0-5-0-scope-extension.md)). Those plans may break the same groups of contracts listed below, each with its own migration heading, and still break no stored document.
 
