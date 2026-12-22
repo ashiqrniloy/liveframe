@@ -622,6 +622,9 @@ The sixteen plans of this family were drafted in parallel from one request docum
     - `register_0_5_1_holds_only_additive_entries`.
 
       Each breaks on an unregistered declaration change.
+  - Notes (local preparation 2026-12-22):
+    - Bumped all four packages to `0.5.0-rc.1` with companion peers at `~0.5.0-0`, refreshed `bun.lock`, the companion READMEs and `src/__tests__/workspace.test.ts`. Generated the four `0.5.0*.json` baselines from the checkout and added four empty `register-0.5.1*.json` registers; switched `api-stability.test.ts` to the 0.5.0 baselines while keeping the earlier baselines and registers as history and the historical test names for the acceptance maps. Updated `docs/compatibility.md` when the gate moves to the 0.5.0 baselines.
+    - The [release candidate record](evidence/056-release-candidate.md) has the local results and registry preflight. `release:versions --tag v0.5.0-rc.1` reports `4 packages at 0.5.0-rc.1`; `api-stability` and `workspace` pass 35 tests; `check:static` passes. A local `bun run check` was attempted under host load 16–110 and stopped after browser timeouts; the tag's Publish workflow runs the full check on a clean runner.
 
 - [ ] Task 10: Review readiness with the owner, then publish `0.5.0` and verify it from the registry
   - Acceptance Criteria:

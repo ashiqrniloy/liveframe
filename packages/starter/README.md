@@ -2,7 +2,7 @@
 
 A starting point for a [Liveframe](https://github.com/ashiqrniloy/liveframe) host: a reference catalog, React and framework-free DOM implementations, three themes and a design system that pass every conformance suite. **Copy it or extend it; it is not part of the core contract.** The core package ships no components (spec §3) — this one is an app's worth of them, so you can see the pieces working before you write your own.
 
-Requires Bun ≥ 1.4.2 and `@arnilo/liveframe` `~0.4.1`. React 19 (`react`, `react-dom`), `react-aria-components` and `@internationalized/date` are optional peers: install them for the root React entry, or skip all four when using only `@arnilo/liveframe-starter/dom`.
+Requires Bun ≥ 1.4.2 and `@arnilo/liveframe` `~0.5.0-0`. React 19 (`react`, `react-dom`), `react-aria-components` and `@internationalized/date` are optional peers: install them for the root React entry, or skip all four when using only `@arnilo/liveframe-starter/dom`.
 
 Tested on Linux, macOS and Windows: CI runs the package's tests (the browser suites in Chromium) and its installed-archive gate (including a no-React install of `./dom`) on all three with Bun 1.4.2, first green on macOS and Windows in [run 47104284949](https://github.com/ashiqrniloy/liveframe/actions/runs/47104284949). WebKit and Firefox run on Linux only.
 

@@ -1,0 +1,16 @@
+{
+  "generatedFrom": "v0.5.0-rc.1 checkout",
+  "exports": {
+    ".": {
+      "QuickJsRunner": "export type QuickJsRunner = Required<Runner> & { close(): void; };",
+      "QuickJsRunnerOptions": "export type QuickJsRunnerOptions = { readonly memoryBytes?: number; readonly stackBytes?: number; readonly timeoutMs?: number; readonly reuse?: \"none\" | \"package\"; readonly maxRuntimes?: number; readonly concurrency?: number; };",
+      "quickjsRunner": "export declare function quickjsRunner(options?: QuickJsRunnerOptions): Promise<QuickJsRunner>;"
+    }
+  },
+  "schemas": {},
+  "corpus": {},
+  "hash": {},
+  "override": {},
+  "patch": {},
+  "runner": {}
+}
