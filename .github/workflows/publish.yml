@@ -17,7 +17,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     # Protected environment: required reviewers and a `v*` tag rule are set in the repository settings.
     environment: release
     steps:
