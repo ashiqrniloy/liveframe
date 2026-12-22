@@ -3451,8 +3451,8 @@
         "README.md :: `classifyPackageChange()` (what an upgrade asks for)",
         "README.md :: the customization helpers `resolvePlacement()`, `diffPlacement()` and `rebasePlacement()`",
         "README.md :: `dependents()` and `linked()`",
-        ".claude/skills/liveframe-execution/references/architecture.md :: `change.ts` holds `classifyPackageChange`",
-        ".claude/skills/liveframe-execution/references/architecture.md :: `scope.ts` rewrites a sheet for `nested: true`"
+        ".agents/skills/liveframe-execution/references/architecture.md :: `change.ts` holds `classifyPackageChange`",
+        ".agents/skills/liveframe-execution/references/architecture.md :: `scope.ts` rewrites a sheet for `nested: true`"
       ],
       "cmds": [
         "053.notDelivered"
@@ -4317,7 +4317,7 @@
         "docs/adopters-0.5.md :: | LF-53: a `$count` operator | Declined",
         "docs/adopters-0.5.md :: | LF-54 |",
         "docs/adopters-0.5.md :: | LF-58 |",
-        ".claude/skills/liveframe-execution/references/sdk.md :: Agent-written UI: `src/sdk/elements.ts`"
+        ".agents/skills/liveframe-execution/references/sdk.md :: Agent-written UI: `src/sdk/elements.ts`"
       ],
       "note": "The only LF-53/54/58 item left under \"Not delivered\" is the declined `$count`."
     },
