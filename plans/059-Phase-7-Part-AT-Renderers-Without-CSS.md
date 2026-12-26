@@ -136,7 +136,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - 13 planted errors in the code: the new tests catch 11, the existing byte tests the other two.
     - `winningStates`, which Task 4's suite shares, is in `src/design.ts` from this task's commit on.
 
-- [ ] Task 3: Ship the surface core as one file
+- [x] Task 3: Ship the surface core as one file
   - Acceptance Criteria:
     - Functional:
       - `bun run build` writes `dist/surface.bundle.js`, exported as `@arnilo/liveframe/surface.bundle.js`: one minified ES module with no import and no `node:` or `bun:` reference.
@@ -173,6 +173,11 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - `surface_bundle_runs_a_surface_in_a_bare_engine` (tentative: `packages/runner-quickjs/src/__tests__/surface-bundle.test.ts`, where the engine is already installed): fails if any host API is needed.
     - `surface_bundle_agrees_with_the_corpus`: fails on any difference between engines.
     - `archive.test.ts`, `exports.test.ts`: the new subpath.
+  - Notes (executed 2026-12-26):
+    - The bundle is 249,337 B, 82,096 B gzip (limits 262,144 and 90,112). It has the root exports and `/surface`, without a name collision.
+    - In QuickJS with a 128 KiB stack and no host API it gives the same verdicts, error kinds and pointers as Bun for every `ui-tree`, `tree-patch` and `conformance/patch` case.
+    - **Cost in that engine**, at load 30, with the proof's 679 nodes: load 229 ms, compile 88 ms, accept 137 ms, a one-node patch 2.0 ms; 2.6 MiB. Memory grows with each patch, as Task 1 found (1.9 to 4.8 MB over 1,000 patches of a small surface), and a new core gives it back.
+    - `docs/compatibility.md` is unchanged: its sections are notes of past releases, and the release plan writes the next one. There is no register entry, because the bundle has no declarations; `package.json` and `exports.test.ts` hold the subpath.
 
 - [ ] Task 4: Conformance cases that need no browser
   - Acceptance Criteria:

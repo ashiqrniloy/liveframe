@@ -977,6 +977,17 @@ context so they belong to its realm.
 shows the complete Node VM harness; the tests compare its corpus validation and
 accepted/forged intent results with the root module in a bare context.
 
+### Draw without a browser
+
+`@arnilo/liveframe/surface.bundle.js` (`dist/surface.bundle.js` in the archive) is one
+self-contained ES module with the root exports and everything from `/surface`. A client
+that embeds a JavaScript engine loads it to validate trees, keep local state, raise
+intents and read a design as values. It needs no host API: the app passes timers and
+intent ids in. It has no SDK, `renderModule` or `linkPackage`, so it never runs widget code.
+
+Load the text as an ES module, keep the namespace, and pass documents as JSON text that is
+parsed inside the engine. Load it once: a validator from a second copy is not recognised.
+
 ## Executable proof
 
 [`phase-2-loop.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/phase-2-loop.test.ts) runs this guide's

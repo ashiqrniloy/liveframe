@@ -167,7 +167,8 @@
       "default": "./dist/template/index.js"
     },
     "./runner-kit.bundle.js": "./dist/runner-kit.bundle.js",
-    "./validator.bundle.js": "./dist/validator.bundle.js"
+    "./validator.bundle.js": "./dist/validator.bundle.js",
+    "./surface.bundle.js": "./dist/surface.bundle.js"
   },
   "files": [
     "dist",

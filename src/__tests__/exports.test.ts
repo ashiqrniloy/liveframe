@@ -50,6 +50,12 @@ import catalog from "./fixtures/proof/catalog.json" with { type: "json" };
 import designSystem from "./fixtures/proof/certified.design-system.json" with { type: "json" };
 import theme from "./fixtures/proof/certified.theme.json" with { type: "json" };
 
+test("surface_bundle_subpath_resolves", () => {
+  expect(import.meta.resolve("@arnilo/liveframe/surface.bundle.js")).toBe(
+    new URL("../../dist/surface.bundle.js", import.meta.url).href,
+  );
+});
+
 test("validator_bundle_subpath_resolves", () => {
   expect(import.meta.resolve("@arnilo/liveframe/validator.bundle.js")).toBe(
     new URL("../../dist/validator.bundle.js", import.meta.url).href,

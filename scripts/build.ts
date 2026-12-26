@@ -90,6 +90,7 @@ async function buildBundle(name: string): Promise<void> {
 }
 await buildBundle("runner-kit");
 await buildBundle("validator");
+await buildBundle("surface");
 
 // The workspace packages build after the root: their declarations resolve `@arnilo/liveframe` through its `dist/`.
 // A package that needs more than tsc (a wasm copy, a bundled child entry) adds a `build.ts` that runs after it.
