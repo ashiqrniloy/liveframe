@@ -1523,3 +1523,19 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plan 056 Task 11, [impact analysis](evidence/056-impact-analysis.md) F3; plan 056 Task 6 record
 - What: `bench/css.bench.ts:141-154` gates `browserSwitch.threeNested.maxMs` at 16.67 ms and calls `metric()`, but prints no figure, so `056-bench.md:126-145` reports the CSS stage passing without its value; plan 053's impact analysis still says the row is "not gated". Print the three `browserSwitch.*.maxMs` values in the stage output, correct the plan 053 statement, and include the figures in the next bench record.
 - Why: every added budget should carry its figure in the record so a failure can be attributed without rerunning; no threshold changes here.
+
+## Make the proof exporter reproduce the committed manifest
+
+- Section: Test infrastructure
+- Priority: P3
+- Source: plan 058 Task 7, [impact analysis](evidence/058-impact-analysis.md) F7
+- What: `proof/scripts/export-formats.ts` writes `src/__tests__/fixtures/proof/agent-home.manifest.json` without the `locale` the committed file has. Add `locale` to the source, or drop it from the fixture, and check in CI that the export changes nothing.
+- Why: whoever runs the exporter for another reason silently loses the field.
+
+## Keep tests off the published package
+
+- Section: Test infrastructure
+- Priority: P3
+- Source: plan 058 Task 7, [impact analysis](evidence/058-impact-analysis.md) F8
+- What: a test that writes a config or module to the temp folder and imports `@arnilo/liveframe` by name gets the last published version from Bun's cache. Four `mcp-capture` tests did, until plan 058 Task 4. Add a check that fails when a file a test writes outside the checkout names the package.
+- Why: such a test passes or fails for the last release, not for the change under test.

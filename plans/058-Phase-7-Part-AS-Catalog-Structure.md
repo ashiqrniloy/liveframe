@@ -315,7 +315,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - Time on the proof catalog: 6.6 s of the suite's 141 s, 4.7% (budget 10%), at load 40 on 16 CPUs.
     - Ran: `check:static`; the proof, starter (React and `/dom`), demo and reference conformance suites. On this loaded host the reference suite's longest test once passed its 120 s limit and passed on the next run.
 
-- [ ] Task 7: Analyze architectural impact and dispose of every finding
+- [x] Task 7: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/058-impact-analysis.md` records all twelve impact areas. It answers three questions by name: does spec §6.2 still draw one clear line between look and structure; what must Clay do to adopt the table (four part names, and look that only its component CSS holds); and what would a renderer without CSS still miss. Every finding is put to the owner with a recommended disposition, and the answer is recorded.
     - Performance: every budget of Tasks 2 to 6 is listed with its result and the machine's load.
@@ -340,6 +340,10 @@ This plan implements a gap reported by the evaluation of a native renderer for C
       - `plans/evidence/058-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-26):
+    - [`evidence/058-impact-analysis.md`](evidence/058-impact-analysis.md) holds the twelve areas, the three answers, the laws, the budgets with their load, the verification and eight findings. The owner accepted every recommendation, and chose **0.6.0** as the release ([decision](../decision-logs/2026-12-26-1739-release-the-structure-table-as-0-6-0.md)).
+    - The full test run found one miss of Tasks 4 to 6: `css-browser.test.ts` narrows the proof catalog and kept its table. Fixed here.
+    - Every check of "Verification" passes, with one exception on this loaded machine: `stream_patch_matches_diff_trees_in_effect` misses its 5 s limit, as it does on the commit before this plan, and passes with a longer one. `guide:test` and `release:gate` needed a second run, for the same reason.
 
 ## Verification (whole plan)
 
@@ -351,8 +355,16 @@ This plan implements a gap reported by the evaluation of a native renderer for C
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- The starter's `primitiveCss` is 18% larger gzipped, over this plan's 10% line. The owner accepted it.
+- The callout's tracks and the switch's thumb stay in app CSS. The table's `1fr` keeps a part's longest word, and the thumb would move by up to 2 px.
+- Two states do not combine words that share a CSS property; the later one starts from `rest` (spec §6.4).
+- Two surfaces of different catalog majors on one page mix their structure when their tables differ.
+- The conformance case compares display form, placement and fixed sizes. It does not compare alignment, overflow, or sizes that depend on content.
+- Everything was measured on a busy machine, so budgets are judged in CPU time.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **0.6.0 release plan (next):** rename the 0.5.1 registers, raise the starter's peer range, and write the adopter and migration notes.
+- **Plan 059:** the resolved table, `combineStates` and the state order as public values, for a renderer without CSS.
+- **P3, backlog:** the exporter that drops `locale`; a check that keeps tests off the published package.
+- **Clay's own work:** name four parts in its catalog, and move the look its component CSS holds into recipes.

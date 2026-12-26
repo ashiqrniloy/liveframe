@@ -20,8 +20,10 @@ const proofSystem: DesignSystem = await read("certified.design-system");
 const proofSystems = [proofSystem, (await read("rack.design-system")) as DesignSystem];
 const button = proofCatalog.definitions.find((d) => d.kind === "button");
 if (!button) throw new Error("Missing button fixture");
+// The table names every kind of the proof, so it goes with them.
+const { structure: _structure, ...proofRest } = proofCatalog;
 const catalog: Catalog = {
-  ...proofCatalog,
+  ...proofRest,
   definitions: [{ ...button, variants: ["default"], slots: ["root", "label"] }],
 };
 const colours = [
