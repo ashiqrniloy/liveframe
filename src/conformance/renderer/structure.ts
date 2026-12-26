@@ -17,7 +17,7 @@ import { unknownKind } from "../shared.ts";
 import { FILL_ATTRIBUTE, type Structure } from "./page.ts";
 
 /** The root slot class of a node: its variant (or the default) and, for a kind with axes, its axis values. */
-function rootClass(definition: Catalog["definitions"][number] | undefined, node: UiTree["root"]): string {
+export function rootClass(definition: Catalog["definitions"][number] | undefined, node: UiTree["root"]): string {
   const axes = definition && nodeAxisValues(definition, node.props);
   return slotClass(node.kind, node.variant ?? definition?.defaultVariant ?? "", "root", axes);
 }

@@ -237,6 +237,15 @@ function DragBox({ input }: { input: ImplementationProps }) {
     </div>
   );
 }
+/** The `shorthand` subject's style: `padding` and `paddingTop` in place of the four longhands. */
+function shorthand(style: ImplementationProps["style"]): ImplementationProps["style"] {
+  const { paddingBlockStart, paddingBlockEnd: _end, paddingInlineStart, paddingInlineEnd: _last, ...rest } = style;
+  return {
+    ...rest,
+    ...(paddingInlineStart === undefined ? {} : { padding: paddingInlineStart }),
+    ...(paddingBlockStart === undefined ? {} : { paddingTop: paddingBlockStart }),
+  };
+}
 export function implementations(mode = "") {
   return conformanceCatalog(mode !== "no-rate").definitions.map((definition) => {
     // biome-ignore lint/correctness/noComponentHookFactories: Test bindings are created once before mounting.
@@ -358,7 +367,7 @@ export function implementations(mode = "") {
         );
       return (
         <ThemeContext value={theme}>
-          <div className={input.slot("root")} style={input.style}>
+          <div className={input.slot("root")} style={mode === "shorthand" ? shorthand(input.style) : input.style}>
             {definition.kind === "stack" && mode === "stale-children" ? (
               <StaleChildren items={input.items} />
             ) : definition.kind === "stack" && mode === "index" ? (

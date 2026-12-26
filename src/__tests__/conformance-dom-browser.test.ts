@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Browser } from "playwright";
 import { type DomSuiteOptions, domRendererBrowserSuite } from "../conformance/dom/index.ts";
 import { ConformanceFailure } from "../conformance/index.ts";
+import { validateCatalog } from "../index.ts";
 import { launchBrowser } from "./fixtures/browser.ts";
 import { examples, fixtures, overlayFixtures, textFixtures } from "./fixtures/conformance-browser.tsx";
 import { browserHost } from "./fixtures/conformance-browser-host.ts";
@@ -11,7 +12,7 @@ import {
   domSlotImplementations,
   domSlotPageOptions,
 } from "./fixtures/conformance-dom.ts";
-import { structuredCatalog } from "./fixtures/conformance-intents.ts";
+import { conformanceCatalog, structuredCatalog } from "./fixtures/conformance-intents.ts";
 import * as slots from "./fixtures/slot-layout.tsx";
 
 let server: Awaited<ReturnType<typeof browserHost>>;
@@ -112,7 +113,47 @@ test("dom_suite_runs_the_shared_cases", () => {
     "announcement_is_spoken_once_in_order",
     "overlay_responsive_values_follow_the_surface",
     "text_input_counts_code_points",
+    "a_style_update_draws_what_a_fresh_mount_draws",
   ]);
+});
+
+const updateRule = "a_style_update_draws_what_a_fresh_mount_draws";
+test("style_update_case_fails_a_renderer_that_writes_shorthands: dom", async () => {
+  const run = (mode: string) =>
+    suite(mode, domImplementations(mode))
+      .find((c) => c.name === updateRule)
+      ?.run();
+  await run("");
+  expect(await run("shorthand")?.catch((error) => error)).toMatchObject({
+    rule: updateRule,
+    details: [expect.stringMatching(/^Padding is (\S+) \1 \1 \1 after an update of padding beside paddingTop, and /)],
+  });
+}, 120000);
+test("style_update_case_needs_a_root_with_both_props_and_two_space_names: dom", () => {
+  const names = (catalog: object) =>
+    domRendererBrowserSuite({
+      ...shared,
+      implementations: domImplementations(),
+      examples: [current, refs],
+      fixtures: allFixtures,
+      page: () => browser.newPage(),
+      url: "",
+      catalog,
+    } as never).map((c) => c.name);
+  const { structure: _structure, ...base } = conformanceCatalog(true);
+  const definitions = base.definitions.map((each) => ({
+    ...each,
+    styleProps: each.styleProps.filter((prop) => prop !== "paddingTop"),
+  }));
+  const vocabulary = { ...base.vocabulary, space: base.vocabulary.space.slice(0, 1) };
+  expect(names(base)).toContain(updateRule);
+  for (const catalog of [
+    { ...base, definitions },
+    { ...base, vocabulary },
+  ]) {
+    expect(validateCatalog(catalog)).toMatchObject({ ok: true });
+    expect(names(catalog)).not.toContain(updateRule);
+  }
 });
 
 const partsRule = "parts_are_built_as_the_catalog_says";

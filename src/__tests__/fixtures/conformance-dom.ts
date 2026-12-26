@@ -56,8 +56,22 @@ function styled(element: HTMLElement, node: Node, mode: string): void {
   const root = node.slot("root");
   if (mode === "slot" && node.kind === "text") element.removeAttribute("class");
   else element.className = root;
+  if (mode === "shorthand" && node.kind === "stack") {
+    writeChanged(element, node.style);
+    return;
+  }
   element.removeAttribute("style");
   for (const [name, value] of Object.entries(node.style)) element.style.setProperty(name, value);
+}
+const written = new WeakMap<Element, Readonly<Record<string, string>>>();
+/** The `shorthand` subject: writes `padding` and `padding-top`, and on an update only those that changed. */
+function writeChanged(element: HTMLElement, style: Readonly<Record<string, string>>): void {
+  const next: Record<string, string> = {};
+  if (style["padding-inline-start"]) next.padding = style["padding-inline-start"];
+  if (style["padding-block-start"]) next["padding-top"] = style["padding-block-start"];
+  const last = written.get(element);
+  for (const [name, value] of Object.entries(next)) if (last?.[name] !== value) element.style.setProperty(name, value);
+  written.set(element, next);
 }
 
 /** The native form whose fields stay local until a submit, as the React fixture's `ObjectForm`. */

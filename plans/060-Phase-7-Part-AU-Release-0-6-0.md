@@ -201,7 +201,7 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - **Bench A/B** (`bun bench/ab.ts a11701e bench/css.bench.ts --runs 3`, load 25–40): `styleDeclarations.usPerNode` base 0.8250 vs head 0.8696 (`head/base` 1.086 [0.869, 1.436], inside `control/base` 1.209 [0.941, 1.685]); sheet generation ratios within control spread; `surface-bundle` passes within its size limits. Clean quiet-host figures come from Task 8.
     - **Checks:** `check:static`; `css`, `surface`, `dom`, `react`, `native-values`, `surface-bundle`, `native-values-browser` (5/5), `react-browser` (77/77 in Chromium; the 3 new style tests in Chromium, WebKit and Firefox), `conformance-renderer-browser` (59/59), `conformance-dom-browser` (48/48), starter `browser.test.ts` (49/49) and starter `dom-conformance.test.ts` (108/108) all pass.
 
-- [ ] Task 4: Hold every renderer to it with a shared conformance case
+- [x] Task 4: Hold every renderer to it with a shared conformance case
   - Acceptance Criteria:
     - Functional:
       - `rendererBrowserSuite` and `domRendererBrowserSuite` gain `a_style_update_draws_what_a_fresh_mount_draws`. It mounts the survival tree with `{ padding: a, paddingTop: a }` on its root, in that key order and with the root's own padding props dropped. It then sends a revision with `{ padding: b, paddingTop: a }` and compares the four computed paddings with a fresh mount. `a` and `b` are two space names whose lengths differ in the design system under test.
@@ -232,6 +232,12 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
   - Test Cases to Write:
     - `a_style_update_draws_what_a_fresh_mount_draws` itself, in both adapters.
     - `style_update_case_fails_a_renderer_that_writes_shorthands`: one per adapter, through the fixtures' `?mutant=shorthand`. In React the root gets `padding` and `paddingTop` in place of the four longhands. In `/dom` it writes the same two and, on an update, only those that changed: the old mapping alone does not fail there, because the fixture rewrites the whole style. Without these the case could pass by checking nothing.
+  - Notes (executed 2026-12-27):
+    - **As planned.** `styleUpdateCases` (`src/conformance/renderer/style-update.ts`) adds `a_style_update_draws_what_a_fresh_mount_draws` to both `rendererBrowserSuite` and `domRendererBrowserSuite`, skipping when the survival root lacks `padding` or `paddingTop`, when the catalog has fewer than two space names, or when no two space names differ in length in a design system.
+    - **Second review finding fixed:** moved the style-update clause ahead of the `structure`-conditional clause in `docs/spec.md` §13 so it does not read as requiring a `structure` table.
+    - **Suite timeout:** raised `reference_fixture_passes_arrival_and_interaction_browser_cases` in `conformance-renderer-browser.test.tsx` from `120000` to `300000` (no assertion changed), matching `conformance-dom-browser.test.ts`'s `600000` room after the added case pushed the loop past 120 s at load 35.
+    - **Ran and passed for every host:** reference fixtures (React `conformance-renderer-browser` 59/59, DOM `conformance-dom-browser` 48/48 plain and `<lf-surface>` shadow mode), starter (React `browser.test.ts` 49/49, DOM `dom-conformance.test.ts` 108/108 plain and `<lf-surface>` shadow mode), proof (`proof/tests/conformance-browser.test.ts` 3/3) and demo (`demo-host/tests/conformance-browser.test.ts` 48/48). All four catalogs' `stack` survival roots already declare both `padding` and `paddingTop` with 8 space names, so no fixture needed changing.
+    - **Checks:** `check:static`, both `shorthand` mutant tests, both skip-guard tests, `docs-links`, `docs-wording`, `acceptance-script` and every suite above pass.
 
 - [x] Task 5: Move the release gates and tooling to 0.6.0
   - Acceptance Criteria:

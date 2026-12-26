@@ -14,6 +14,7 @@ import { type ResourceFixtures, resourceCases } from "./resources.ts";
 import { conformanceHtml } from "./shadow.ts";
 import { type ShortcutFixtures, shortcutCases } from "./shortcuts.ts";
 import { type StateFixtures, styledStates } from "./states.ts";
+import { styleUpdateCases } from "./style-update.ts";
 import { type UploadFixtures, uploadCases } from "./upload.ts";
 import { type ViewFixtures, viewCases } from "./view-state.ts";
 
@@ -430,6 +431,7 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       },
       settle,
     ),
+    ...styleUpdateCases(options, { open, mount: (page, tree, styles) => mount(page, tree, styles) }),
     ...partCases(options, { open, mount: (page, tree, styles) => mount(page, tree, styles), settle }),
   };
   return cases;
