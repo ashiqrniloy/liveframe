@@ -244,7 +244,8 @@ Your `./renderer-host.ts` exports `pageOptions: PageOptions`, containing
 `{ catalog, capabilities, manifest, implementations, themes, designSystems,
 fallback }`. Here `themes` and `designSystems` are complete, installed documents,
 not just identities. Share this configuration between the test process and the
-page. Load your primitives' structural CSS in the page as well.
+page. Load your primitives' structural CSS in the page as well. The page adds
+`structureCss(catalog)` itself, before your CSS.
 
 The app-owned page entry is:
 
@@ -308,6 +309,28 @@ closes the page in `finally`. Supply at least two distinct theme identities and
 two design-system identities for switching. A browser case's runner timeout is
 120 seconds per theme × design-system pair, and its Playwright operations time
 out after 10 seconds.
+
+### Parts built as the catalog says
+
+For a catalog with a [`structure` table](formats.md#the-structure-table) both
+browser suites add one case, `parts_are_built_as_the_catalog_says`. It mounts
+your examples and your state, survival and overlay fixtures, and compares the
+computed style of every drawn part with its entry: how it arranges its content,
+where it is placed, its fixed minimum and maximum sizes, a fixed width or height
+nothing can stretch, and that a part with `hidden` is not shown. A difference
+names the part and the word:
+
+```text
+tab.default.root: "minHeight" is 2.25rem in the catalog, 0px on the page
+```
+
+- App CSS that overrides an entry on purpose fails: change the entry.
+- What a style prop or the implementation sets inline wins, and is not compared.
+- A part with an entry must be drawn at least once. If the case reports `no
+  element carries its slot class`, the implementation forgot the class, or no
+  example or fixture draws the part (an icon, a heading in a formatted text).
+- The case does not compare content-dependent sizes, alignment or overflow, and
+  a catalog without a table does not get it.
 
 Keep example sets explicit:
 

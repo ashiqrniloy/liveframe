@@ -1,4 +1,4 @@
-import { baseCss, designSystemCss, surfaceAttributes, themeCss } from "../../css/index.ts";
+import { baseCss, designSystemCss, structureCss, surfaceAttributes, themeCss } from "../../css/index.ts";
 import { defineSurfaceElement, type SurfaceElement, type SurfaceElementOptions } from "../../dom/element.ts";
 import { domBinding } from "../../dom/implement.ts";
 import {
@@ -26,6 +26,7 @@ import {
   conformanceUploader,
   FILL_ATTRIBUTE,
   type PageSettings,
+  prependStructure,
   type Styles,
   type SuiteOptions,
 } from "../renderer/page.ts";
@@ -101,8 +102,10 @@ export function domConformancePage(options: DomPageOptions) {
   const registry = Object.fromEntries(
     options.designSystems.map((system) => [`${system.id}@${system.version}`, system]),
   );
+  const structure = value(structureCss(catalog));
   const sheets = [
     value(baseCss(catalog)),
+    ...(options.element && structure ? [structure] : []),
     ...(options.sheets ?? []),
     ...options.themes.map((theme) => value(themeCss(theme, catalog))),
     ...options.designSystems.map((system) => value(designSystemCss(system, { catalog, registry }))),
@@ -118,6 +121,7 @@ export function domConformancePage(options: DomPageOptions) {
     const sheet = document.createElement("style");
     sheet.textContent = sheets.join("\n");
     document.head.append(sheet);
+    prependStructure(structure);
     container = document.createElement("div");
     container.setAttribute("data-lf-conformance", "");
     document.body.append(container);

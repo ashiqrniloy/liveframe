@@ -1,7 +1,7 @@
 import { Profiler, type ReactNode, Suspense, useEffect, useLayoutEffect } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
-import { baseCss, designSystemCss, themeCss } from "../../css/index.ts";
+import { baseCss, designSystemCss, structureCss, themeCss } from "../../css/index.ts";
 import {
   compileValidator,
   type Intent,
@@ -19,6 +19,7 @@ import {
   conformanceFetcher,
   conformanceUploader,
   type PageSettings,
+  prependStructure,
   type Styles,
   type SuiteOptions,
 } from "../renderer/page.ts";
@@ -91,6 +92,7 @@ export function conformancePage(options: PageOptions) {
   const sheet = document.createElement("style");
   sheet.textContent = sheets.join("\n");
   document.head.append(sheet);
+  prependStructure(value(structureCss(catalog)));
   const container = document.createElement("div");
   container.setAttribute("data-lf-conformance", "");
   document.body.append(container);

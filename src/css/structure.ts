@@ -134,7 +134,7 @@ const body = (stated: Declarations) =>
 
 /**
  * The body of each state of one part. A state writes the properties of the words it names, so states that hold at
- * once combine and the later one wins. A value equal to `rest` is left out only when no other state sets the property.
+ * once combine and the later one wins; words that share a property are written together (`combineStates`). A value equal to `rest` is left out only when no other state sets the property.
  */
 function stateBodies(part: StructurePart): ReadonlyMap<string, string> {
   const rest = declarations(part.rest);
@@ -148,7 +148,11 @@ function stateBodies(part: StructurePart): ReadonlyMap<string, string> {
     const others = named.filter((other) => other.state !== state);
     const result: Record<string, string> = {};
     for (const property of [...properties].sort()) {
-      const contested = others.some((other) => other.properties.has(property) && Object.hasOwn(other.stated, property));
+      // Another state sets the property to its own value, or back when `rest` has one.
+      const contested = others.some(
+        (other) =>
+          other.properties.has(property) && (Object.hasOwn(other.stated, property) || Object.hasOwn(rest, property)),
+      );
       const value = stated[property] ?? (contested || Object.hasOwn(rest, property) ? resets[property] : undefined);
       if (value !== undefined && (contested || value !== rest[property])) result[property] = value;
     }

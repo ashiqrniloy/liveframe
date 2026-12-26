@@ -15,6 +15,7 @@ import { type DragFixtures, dragCases } from "./drag.ts";
 import { type IntentFixtures, type Interaction, intentCases } from "./intents.ts";
 import { type LifecycleFixtures, lifecycleCases } from "./overlays.ts";
 import type { PageSettings, Styles, SuiteOptions } from "./page.ts";
+import { partCases } from "./parts.ts";
 import { type ResourceFixtures, resourceCases } from "./resources.ts";
 import { conformanceHtml } from "./shadow.ts";
 import { type ShortcutFixtures, shortcutCases } from "./shortcuts.ts";
@@ -80,6 +81,7 @@ function need<T>(fixture: T | undefined, rule: string, field: string): T {
 }
 
 export type BrowserSuiteOptions = SuiteOptions & {
+  examples: readonly unknown[];
   page(): Page | Promise<Page>;
   url: string;
   fixtures: BrowserFixtures;
@@ -458,6 +460,7 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       },
       settle,
     ),
+    ...partCases(options, { open, mount: (page, tree, styles) => mount(page, tree, styles), settle }),
   };
   return cases;
 }

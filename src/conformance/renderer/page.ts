@@ -130,3 +130,15 @@ declare global {
     liveframeConformance: ConformancePageApi;
   }
 }
+
+/**
+ * The structure sheet of a catalog that has a `structure` table. It goes first in the document: the app's own CSS is in
+ * the page already, and must keep winning, as it does on a page that loads the sheet before it.
+ */
+export function prependStructure(css: string): void {
+  if (!css) return;
+  const sheet = document.createElement("style");
+  sheet.setAttribute("data-lf-structure", "");
+  sheet.textContent = css;
+  document.head.prepend(sheet);
+}

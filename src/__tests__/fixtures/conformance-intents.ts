@@ -91,8 +91,10 @@ const debounceMs = 500;
  */
 export function conformanceCatalog(rated = true): Catalog {
   const selection = { carries: { selection: { items: rowKey, maxItems: 16 } }, description: "Selected rows." };
+  // The proof's `structure` table describes the proof's implementations, not these.
+  const { structure: _proof, ...base } = formCatalog;
   return {
-    ...formCatalog,
+    ...base,
     definitions: [
       ...formCatalog.definitions.map((definition: Definition): Definition => {
         const commit = definition.events.onCommit;
@@ -113,6 +115,16 @@ export function conformanceCatalog(rated = true): Catalog {
   };
 }
 export const catalog = conformanceCatalog();
+/** The same catalog with a `structure` table, which the fixtures' implementations keep. */
+export const structuredCatalog: Catalog = {
+  ...catalog,
+  structure: {
+    "button.*.root.rest": { arrange: "row", hug: true, minHeight: "3rem" },
+    "textField.*.root.rest": { width: "120px", shrink: 0 },
+    "stack.*.root.rest": { arrange: "column", holds: true },
+    "dialog.*.backdrop.rest": { arrange: "flow", cover: true },
+  },
+};
 
 export const conformanceCapabilities: Capabilities = {
   ...capabilities,

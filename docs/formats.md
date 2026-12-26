@@ -454,8 +454,9 @@ reaches, at `rest` or in the same state. A word that needs another one, such as
 `justify` in a `flow`, says nothing and is not refused.
 
 The table and `definitions` go together. If you filter another catalog's
-`definitions` into a smaller one, take the entries of the removed kinds out as
-well, or leave `structure` out; otherwise they are `unknown-name`.
+`definitions` into a smaller one, or take a variant, slot or axis value out of
+a kind, take the entries that name them out as well, or leave `structure` out;
+otherwise they are `unknown-name`.
 
 [`structureCss`](styling.md#app-primitive-css) writes the CSS. A catalog without
 the table behaves as it did.

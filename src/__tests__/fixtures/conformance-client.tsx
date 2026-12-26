@@ -1,12 +1,26 @@
 import { conformancePage } from "../../conformance/react/index.ts";
 import { compoundAction, forwarded, fromLocalAction, implementations, pageOptions } from "./conformance-browser.tsx";
-import { archiveAction, attachAction, conformanceCatalog, removeAction } from "./conformance-intents.ts";
+import {
+  archiveAction,
+  attachAction,
+  conformanceCatalog,
+  removeAction,
+  structuredCatalog,
+} from "./conformance-intents.ts";
 
 const mode = new URL(location.href).searchParams.get("mutant") ?? "";
 // `no-rate`: a renderer that ignores `debounceMs`, as one built from the catalog without it would.
+// `parts-css`: the app's own CSS contradicts the table.
+if (mode === "parts-css")
+  document.head.append(
+    Object.assign(document.createElement("style"), {
+      textContent: ".lf_button_default_root{min-height:1rem;display:block}",
+    }),
+  );
 const page = conformancePage({
   ...pageOptions,
-  catalog: conformanceCatalog(mode !== "no-rate"),
+  // `parts…`: a catalog with a structure table.
+  catalog: mode.startsWith("parts") ? structuredCatalog : conformanceCatalog(mode !== "no-rate"),
   implementations: implementations(mode),
 });
 const emissions = page.emissions;

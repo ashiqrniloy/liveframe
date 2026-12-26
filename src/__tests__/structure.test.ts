@@ -6,6 +6,7 @@ import { formats } from "../formats/registry.ts";
 import { resolveStructure } from "../formats/structure.ts";
 import { type Catalog, classifyCatalogChange, type StructureEntry, validateCatalog } from "../index.ts";
 import { generate, generateDigest, generateElementsSchema, generateTemplateSchema } from "../sdk/gen.ts";
+import { structureCatalog } from "./fixtures/structure.ts";
 import { packageOptions } from "./fixtures/widgets/drafts.ts";
 
 const key = "button.*.root.rest";
@@ -262,4 +263,38 @@ test("generated_output_ignores_structure", async () => {
     }
   };
   expect(await listed(withTable)).toBe(await listed(without));
+});
+
+test("a_check_costs_what_the_table_says", () => {
+  // Every kind, slot and variant is within its bound; expanding them took more than ten seconds of CPU.
+  const catalog = structureCatalog();
+  const [base] = catalog.definitions;
+  if (!base) throw new Error("Missing definition");
+  const names = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}${index}`);
+  const slots = ["root", ...names("s", 15)];
+  const definitions = names("k", 256).map((kind) => ({
+    ...base,
+    kind,
+    variants: names("v", 256),
+    defaultVariant: "v0",
+    slots,
+    events: {},
+    children: [],
+  }));
+  const structure = Object.fromEntries(
+    definitions.flatMap(({ kind }) =>
+      slots.map((slot) => [
+        `${kind}.*.${slot}.rest`,
+        slot === "s0" ? { place: "over", top: "0px" } : { arrange: "row" },
+      ]),
+    ),
+  );
+  const large = JSON.parse(JSON.stringify({ ...catalog, definitions, structure }));
+  const start = process.cpuUsage();
+  const checked = validateCatalog(large);
+  expect(checked.ok ? [] : checked.errors).toEqual([]);
+  expect(process.cpuUsage(start).user / 1000).toBeLessThan(2000);
+  // The variant no key names is still checked, and one that is named is checked on its own.
+  const edge = { ...large, structure: { "k0.v3.root.rest": { place: "over" }, "k0.*.root.rest": { top: "0px" } } };
+  expect(validateCatalog(edge)).toMatchObject({ ok: false, errors: [{ pointer: "/structure/k0.*.root.rest/top" }] });
 });

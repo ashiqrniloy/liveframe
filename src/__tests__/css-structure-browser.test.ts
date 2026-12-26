@@ -248,6 +248,42 @@ test(
       // A part follows its root's state.
       expect(await size("data-selected", "#a")).toMatchObject({ width: 7 });
     }
+    // A later state brings back what `rest` says when an earlier one set it back, though it equals `rest`.
+    const both = part("root", "", "data-selected data-disabled");
+    await draw(
+      {
+        "box.*.root.rest": { lines: "cut" },
+        "box.*.root.selected": { lines: "one" },
+        "box.*.root.disabled": { lines: "cut" },
+      },
+      both,
+      async (page) => {
+        expect(await style(page, "#root", "overflow-x")).toBe("hidden");
+        expect(await style(page, "#root", "text-overflow")).toBe("ellipsis");
+      },
+    );
+    await draw(
+      {
+        "box.*.root.rest": { arrange: "grid" },
+        "box.*.root.selected": { arrange: "row" },
+        "box.*.root.disabled": { arrange: "grid" },
+      },
+      both,
+      async (page) => expect(await style(page, "#root", "align-content")).toBe("start"),
+    );
+    // Words that share a property are stated together: the later state starts from `rest`, not from the earlier one.
+    await draw(
+      {
+        "box.*.root.rest": { arrange: "row" },
+        "box.*.root.selected": { arrange: "column" },
+        "box.*.root.disabled": { hug: true },
+      },
+      both,
+      async (page) => {
+        expect(await style(page, "#root", "display")).toBe("inline-flex");
+        expect(await style(page, "#root", "flex-direction")).toBe("row");
+      },
+    );
   },
   WAIT,
 );

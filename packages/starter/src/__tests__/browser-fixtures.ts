@@ -223,7 +223,7 @@ function controlStateFixtures(): NonNullable<BrowserFixtures["states"]> {
     kind: "dateField",
     props: { label, value: "2026-11-19", ...props },
   });
-  const rich: UiNode = { id: "root", kind: "richText", props: { text: "See the [report](#state)." } };
+  const rich: UiNode = { id: "root", kind: "richText", props: { text: "## Report\n\nSee the [report](#state)." } };
   const link = first(".lf_richText_default_link");
   const radioInput = first(".lf_radio_default_root input");
   const thumbInput = first(".lf_slider_default_thumb input");

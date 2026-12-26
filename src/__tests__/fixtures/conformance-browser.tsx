@@ -337,7 +337,7 @@ export function implementations(mode = "") {
           <button
             type="button"
             id={mode === "no-key-id" ? undefined : input.domId}
-            className={input.slot("root")}
+            className={mode === "parts-no-class" ? undefined : input.slot("root")}
             style={input.style}
             data-context={context}
             data-selected={mode !== "selected" && input.props.pressed ? "" : undefined}

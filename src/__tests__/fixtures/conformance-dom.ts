@@ -127,6 +127,7 @@ function button(node: Node, element: Element | undefined, mode: string): Element
   else root.id = node.domId;
   root.toggleAttribute("data-selected", mode !== "selected" && Boolean(node.props.pressed));
   styled(root, node, mode);
+  if (mode === "parts-no-class") root.removeAttribute("class");
   return root;
 }
 

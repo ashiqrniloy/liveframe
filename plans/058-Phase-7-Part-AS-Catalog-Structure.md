@@ -275,7 +275,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - The declared type of `primitiveCss` widened from its literal text to `string` (register entries for `.` and `./dom`).
     - React Aria Components 1.22.1: its overlays are placed inline and its disclosure panels use `hidden="until-found"`; the table sets neither.
 
-- [ ] Task 6: Check the table in the conformance suites
+- [x] Task 6: Check the table in the conformance suites
   - Acceptance Criteria:
     - Functional:
       - `conformancePage()` and `domConformancePage()` load `structureCss(catalog)` after the base sheet, so an app needs no new option.
@@ -307,6 +307,13 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - `conformance_catches_ignored_structure`: a planted implementation without its class, and planted app CSS, each fail the case.
     - `conformance_without_structure_is_unchanged`: same case list and results as 0.5.0.
     - The proof, starter and demo conformance suites pass with their tables.
+  - Notes (executed 2026-12-26):
+    - The case is in `src/conformance/renderer/parts.ts`. The page only reads computed styles; the test process judges them, with the structure sheet's own selectors and `combineStates`, so the case and the sheet cannot disagree about a state.
+    - `structureCss` goes in its own `<style>` before everything in the head (in `<lf-surface>`, after the base sheet), so app CSS still wins as it does on a host's page.
+    - A part with an entry that no example or fixture draws fails the case, because a forgotten class looks the same. The starter's fixture gained a heading for it.
+    - **An adversarial review of the whole change found thirteen real defects, all fixed.** One was in Task 2: checking a hostile catalog within every bound took 13.9 s of CPU, and now takes 0.13 s. Two were in Task 3: a state could lose its value to an earlier one that had set the property back, and the spec did not say that words sharing a property are restated together. Eight were false failures of the new case, for example a selected stack around an unselected one, padding wider than a fixed size, or an open modal dialog. The rest were upgrade notes. `conformance-parts-browser.test.ts` holds them, with every pair of states that share a property, in Chromium, Firefox and WebKit.
+    - Time on the proof catalog: 6.6 s of the suite's 141 s, 4.7% (budget 10%), at load 40 on 16 CPUs.
+    - Ran: `check:static`; the proof, starter (React and `/dom`), demo and reference conformance suites. On this loaded host the reference suite's longest test once passed its 120 s limit and passed on the next run.
 
 - [ ] Task 7: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:

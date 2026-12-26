@@ -7,8 +7,15 @@ import {
   domSlotPageOptions,
   forwarded,
 } from "./conformance-dom.ts";
-import { archiveAction, attachAction, conformanceCatalog, removeAction } from "./conformance-intents.ts";
+import {
+  archiveAction,
+  attachAction,
+  conformanceCatalog,
+  removeAction,
+  structuredCatalog,
+} from "./conformance-intents.ts";
 
+const contradiction = ".lf_button_default_root{min-height:1rem;display:block}";
 const compoundAction = "tasks.claim";
 const fromLocalAction = "tasks.escalate";
 const params = new URL(location.href).searchParams;
@@ -21,7 +28,9 @@ const page =
     ? domConformancePage({ ...domSlotPageOptions, implementations: domSlotImplementations(mode) })
     : domConformancePage({
         ...domPageOptions,
-        catalog: conformanceCatalog(mode !== "no-rate"),
+        // `parts…`: a catalog with a structure table, beside app CSS that contradicts it in `parts-css`.
+        catalog: mode.startsWith("parts") ? structuredCatalog : conformanceCatalog(mode !== "no-rate"),
+        ...(mode === "parts-css" ? { sheets: [contradiction] } : {}),
         implementations: domImplementations(mode),
         ...(element ? { element: true } : {}),
       });

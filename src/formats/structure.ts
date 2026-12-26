@@ -121,28 +121,51 @@ function partLayers(
   return layers;
 }
 
+/** What the keys of one kind's slot name, so that a visit asks only for entries that can exist. */
+type Named = { readonly segments: Set<string>; readonly states: Set<string>; edge: boolean };
+
+function namedSlots(table: Structure): ReadonlyMap<string, Named> {
+  const slots = new Map<string, Named>();
+  for (const [name, entry] of Object.entries(table)) {
+    const [kind, segment, slot, state] = name.split(".") as [string, string, string, string];
+    const named = slots.get(`${kind}.${slot}`) ?? { segments: new Set(), states: new Set(), edge: false };
+    named.segments.add(segment);
+    named.states.add(state);
+    named.edge ||= edges.some((word) => entry?.[word] !== undefined);
+    slots.set(`${kind}.${slot}`, named);
+  }
+  return slots;
+}
+
 type Visit = (kind: string, variant: string, slot: string, layers: ReadonlyMap<string, readonly Layer[]>) => void;
 
-/** Visits each part the table reaches, once per variant and combination of axis values. */
-function visitParts(catalog: Catalog, visit: Visit): void {
+/**
+ * Visits each part the table reaches, once per variant and combination of axis values. With `edgesOnly`, only slots
+ * with an edge, and one of the variants no key names, because they are all built alike: a check then costs what the
+ * table says and not what the catalog could draw.
+ */
+function visitParts(catalog: Catalog, visit: Visit, edgesOnly = false): void {
   const table = catalog.structure ?? {};
-  const named = new Set(
-    Object.keys(table).map((name) => {
-      const [kind, , slot] = name.split(".");
-      return `${kind}.${slot}`;
-    }),
-  );
-  const states = catalogStates(catalog.vocabulary);
+  const slots = namedSlots(table);
+  const order = catalogStates(catalog.vocabulary);
   for (const definition of catalog.definitions) {
     const { kind } = definition;
     const axes = axisNames(definition);
     const combinations = axisCombinations(definition);
-    for (const slot of definition.slots.filter((name) => named.has(`${kind}.${name}`)))
-      for (const variant of definition.variants)
+    for (const slot of definition.slots) {
+      const named = slots.get(`${kind}.${slot}`);
+      if (!named || (edgesOnly && !named.edge)) continue;
+      const states = order.filter((state) => named.states.has(state));
+      const alike = definition.variants.find((variant) => !named.segments.has(variant));
+      const variants = edgesOnly
+        ? definition.variants.filter((variant) => named.segments.has(variant) || variant === alike)
+        : definition.variants;
+      for (const variant of variants)
         for (const values of combinations) {
           const layers = partLayers(table, kind, ["*", variant, ...axisOverlays(axes, values)], slot, states);
           if (layers.size) visit(kind, joinVariant(variant, values), slot, layers);
         }
+    }
   }
 }
 
@@ -168,19 +191,23 @@ export function checkStructure(catalog: Catalog, c: ReturnType<typeof documentCh
   if (c.errors.length) return;
   // An edge moves a placed part, so every part an entry reaches must be placed at rest or in that state.
   const reported = new Set<string>();
-  visitParts(catalog, (_kind, _variant, _slot, layers) => {
-    const placed = merge(layers.get("rest")).place;
-    for (const [, found] of layers) {
-      if (placed ?? merge(found).place) continue;
-      for (const [name, entry] of found)
-        for (const word of edges) {
-          const pointer = at(at(base, name), word);
-          if (entry[word] === undefined || reported.has(pointer)) continue;
-          reported.add(pointer);
-          c.reject(pointer, `${word} needs place on every part it reaches`);
-        }
-    }
-  });
+  visitParts(
+    catalog,
+    (_kind, _variant, _slot, layers) => {
+      const placed = merge(layers.get("rest")).place;
+      for (const [, found] of layers) {
+        if (placed ?? merge(found).place) continue;
+        for (const [name, entry] of found)
+          for (const word of edges) {
+            const pointer = at(at(base, name), word);
+            if (entry[word] === undefined || reported.has(pointer)) continue;
+            reported.add(pointer);
+            c.reject(pointer, `${word} needs place on every part it reaches`);
+          }
+      }
+    },
+    true,
+  );
 }
 
 /** The table resolved to one record per part (spec §5). The catalog must be valid. */
@@ -192,4 +219,23 @@ export function resolveStructure(catalog: Catalog): readonly StructurePart[] {
     parts.push({ kind, variant, slot, rest: merge(layers.get("rest")), states });
   });
   return parts;
+}
+
+/** Words that say one thing together, so a state that names one of them states them all again. */
+const together = [
+  ["arrange", "hug"],
+  ["cover", "place", "holds"],
+  ["lines", "overflow"],
+] as const;
+
+/** The words of a part while `states` hold, in the order in which a later one wins (spec §6.4). */
+export function combineStates(rest: StructureEntry, states: readonly StructureEntry[]): StructureEntry {
+  let words: StructureEntry = rest;
+  for (const state of states) {
+    const restated = together.filter((group) => group.some((word) => state[word] !== undefined)).flat();
+    const kept = Object.entries(words).filter(([word]) => !(restated as string[]).includes(word));
+    const again = Object.entries(rest).filter(([word]) => (restated as string[]).includes(word));
+    words = { ...Object.fromEntries([...kept, ...again]), ...state };
+  }
+  return words;
 }

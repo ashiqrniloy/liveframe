@@ -14,6 +14,7 @@ import {
   pageOptions,
   textFixtures,
 } from "./fixtures/conformance-browser.tsx";
+import { structuredCatalog } from "./fixtures/conformance-intents.ts";
 import { browserHost } from "./fixtures/conformance-browser-host.ts";
 import { LOWER_TABLE } from "./fixtures/lower-table.ts";
 
@@ -88,6 +89,41 @@ test("react_suite_is_unchanged_by_the_shared_cases", () => {
     "text_input_counts_code_points",
   ]);
 });
+
+const partsRule = "parts_are_built_as_the_catalog_says";
+const structuredSuite = (mode: string) =>
+  rendererBrowserSuite({
+    ...pageOptions,
+    catalog: structuredCatalog,
+    examples,
+    fixtures: { ...fixtures, overlayKinds: ["dialog"], overlays: overlayFixtures },
+    page: () => browser.newPage(),
+    url: `${server.url.href}?mutant=${mode}`,
+  });
+test("conformance_without_structure_is_unchanged: react", () => {
+  const names = suite().map((c) => c.name);
+  expect(names).not.toContain(partsRule);
+  // A table adds one case, and changes no other.
+  expect(structuredSuite("parts").map((c) => c.name)).toEqual([...names, partsRule]);
+});
+test("conformance_catches_ignored_structure: react", async () => {
+  const run = (mode: string) =>
+    structuredSuite(mode)
+      .find((c) => c.name === partsRule)
+      ?.run();
+  await run("parts");
+  expect(await run("parts-no-class")?.catch((error) => error)).toMatchObject({
+    rule: partsRule,
+    details: ["button.root: no element carries its slot class in any example or fixture"],
+  });
+  expect(await run("parts-css")?.catch((error) => error)).toMatchObject({
+    rule: partsRule,
+    details: [
+      expect.stringMatching(/^button\.default\.root: "arrange" is row with hug in the catalog, display /),
+      'button.default.root: "minHeight" is 3rem in the catalog, 16px on the page',
+    ],
+  });
+}, 120000);
 
 const intentRules = [
   "confirm_required_action_without_confirm_raises_nothing",
