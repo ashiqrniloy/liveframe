@@ -9,7 +9,7 @@ const wasm = await WebAssembly.compile(
 );
 const kit = await Bun.file(fileURLToPath(import.meta.resolve("@arnilo/liveframe/runner-kit.bundle.js"))).text();
 
-const limits = { memoryBytes: 32 << 20, stackBytes: 256 << 10, timeoutMs: 5000 };
+const limits = { memoryBytes: 64 << 20, stackBytes: 256 << 10, timeoutMs: 5000 };
 
 const manifest = widget("e.base", 'export default () => show("ok");').manifest;
 const config = JSON.stringify({ catalog, capabilities });
@@ -96,6 +96,8 @@ test("quickjs_disposes_every_handle", async () => {
     "export default () => { for (;;) {} };",
     "const f = (n) => f(n + 1) + 1;\nexport default () => f(0);",
     "export default () => { const held = []; for (;;) held.push(new Array(1 << 20).fill(1)); };",
+    "export default () => { const held = []; for (;;) held.push(new Uint8Array(1 << 20)); };",
+    "const held = []; for (;;) held.push(new Uint8Array(1 << 20));\nexport default 42;",
     `import("node:fs");\nexport default () => ${SHOW};`,
     `import "liveframe:elsewhere";\nexport default () => ${SHOW};`,
   ];
@@ -108,6 +110,37 @@ test("quickjs_disposes_every_handle", async () => {
   expect(engine.tainted()).toBe(0);
   expect(engine.kept()).toBe(0);
 }, 20000);
+
+test("quickjs_inputs_larger_than_the_memory_are_limit_exceeded", async () => {
+  const engine = createEngine(wasm, kit);
+  const big = JSON.stringify({ inputs: { ...inputs, params: { text: "x".repeat(60 << 20) } }, options: {} });
+  const outcome = await engine.render(job('export default () => show("ran");', { request: big, key: "big" }));
+  expect("error" in outcome && outcome.error).toContain("out of memory");
+  // Writing the request failed over the engine's own data: that instance is never disposed or used again.
+  expect(engine.kept()).toBe(0);
+  expect(engine.tainted()).toBe(1);
+  expect(answer(await engine.render(job('export default () => show("next");')))).toBe("next");
+  engine.close();
+}, 60_000);
+
+test("quickjs_runtimes_do_not_share_memory", async () => {
+  const engine = createEngine(wasm, kit);
+  const grow = (name: string) =>
+    job(
+      `const held: unknown[] = []; let calls = 0;\nexport default () => { calls++; held.push(new Uint8Array(20 << 20).fill(calls)); (globalThis as any).seen = ((globalThis as any).seen ?? "") + "${name}"; return show((globalThis as any).seen + held.map((entry) => (entry as Uint8Array)[7]).join("")); };`,
+      { key: name },
+    );
+  // Each grows past the module's first 16 MiB, is kept, and sees only its own globals and buffers.
+  const a = grow("a");
+  const b = grow("b");
+  expect(answer(await engine.render(a))).toBe("a1");
+  expect(answer(await engine.render(b))).toBe("b1");
+  expect(answer(await engine.render(a))).toBe("aa12");
+  expect(answer(await engine.render(b))).toBe("bb12");
+  expect(engine.kept()).toBe(2);
+  engine.close();
+  expect(engine.tainted()).toBe(0);
+}, 60_000);
 
 test("kept_runtime_compiles_the_validator_once", async () => {
   const srcRoot = fileURLToPath(new URL("../../../../src", import.meta.url));

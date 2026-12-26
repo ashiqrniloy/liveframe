@@ -6,7 +6,7 @@ import {
   type QuickJSRuntime,
   shouldInterruptAfterDeadline,
 } from "quickjs-emscripten-core";
-import type { EngineFailure, Limits } from "./protocol.ts";
+import { type EngineFailure, type Limits, limitOf } from "./protocol.ts";
 
 /** The package types describe its CommonJS build; Bun loads the ESM build, whose default export is the variant. */
 const releaseSync = releaseSyncModule as unknown as Extract<
@@ -25,7 +25,8 @@ export type Job = {
   readonly key?: string;
 };
 
-export type Outcome = { readonly json: string } | EngineFailure;
+/** `exhausted`: the render answered, but its memory was full, so a failure it holds may be the memory limit's. */
+export type Outcome = { readonly json: string; readonly exhausted?: true } | EngineFailure;
 
 /**
  * The entry module: it holds the render function in the sandbox's own global. It is the only code that
@@ -46,10 +47,35 @@ globalThis.__render = (config, text) => {
   return JSON.stringify(renderModule(widget, request.inputs, { ...parsed, ...request.options, debug: true }));
 };`;
 
+const PAGE_BYTES = 65536;
+/** The least memory the wasm module starts with: 16 MiB. */
+const MIN_PAGES = 256;
+const OUT_OF_MEMORY: EngineFailure = { error: "out of memory" };
+
+/**
+ * One runtime's own memory, which cannot grow past `memoryBytes`. QuickJS's own limit does not count the size of
+ * an allocation, so this maximum is the real bound. Never share one between instances: they would overwrite each other.
+ */
+function cappedMemory(memoryBytes: number): { memory: WebAssembly.Memory; exhausted(): boolean } {
+  const maximum = Math.max(MIN_PAGES, Math.ceil(memoryBytes / PAGE_BYTES));
+  const memory = new WebAssembly.Memory({ initial: MIN_PAGES, maximum });
+  let refused = false;
+  // The engine grows its memory through this object. It asks again for less, so only the last answer counts.
+  memory.grow = (pages) => {
+    refused = true;
+    const before = WebAssembly.Memory.prototype.grow.call(memory, pages);
+    refused = false;
+    return before;
+  };
+  return { memory, exhausted: () => refused };
+}
+
 /** One QuickJS runtime in its own wasm instance, with the package loaded. */
 type Sandbox = {
   readonly runtime: QuickJSRuntime;
   readonly context: QuickJSContext;
+  /** The last growth of the memory was refused: there is no room left. */
+  readonly exhausted: () => boolean;
 };
 
 export type Engine = {
@@ -67,10 +93,10 @@ export type Engine = {
  *
  * Rules: `executePendingJobs()` is never called, so a hostile microtask
  * loop never runs and a package whose top-level `await` does not settle is a failed render; a
- * sandbox whose engine throws to the host, `dispose()` included, is dropped and never reused.
+ * sandbox whose engine throws to the host, `dispose()` included, is dropped and never reused; nor is one
+ * whose memory is full.
  */
 export function createEngine(wasm: WebAssembly.Module, kit: string, options: { maxRuntimes?: number } = {}): Engine {
-  const variant = newVariant(releaseSync, { wasmModule: wasm });
   const maxRuntimes = options.maxRuntimes ?? 16;
   /** Kept sandboxes, least recently used first. */
   const kept = new Map<string, Sandbox>();
@@ -86,23 +112,30 @@ export function createEngine(wasm: WebAssembly.Module, kit: string, options: { m
   }
 
   async function open(job: Job): Promise<Sandbox | EngineFailure> {
-    const quickjs = await newQuickJSWASMModuleFromVariant(variant);
+    const { memory, exhausted } = cappedMemory(job.limits.memoryBytes);
+    const quickjs = await newQuickJSWASMModuleFromVariant(
+      newVariant(releaseSync, { wasmModule: wasm, wasmMemory: memory }),
+    );
     const runtime = quickjs.newRuntime();
     runtime.setMemoryLimit(job.limits.memoryBytes);
     runtime.setMaxStackSize(job.limits.stackBytes);
     const sources: Record<string, string> = { ...job.libraries, "liveframe:kit": kit, "liveframe:pkg": job.code };
     runtime.setModuleLoader((name) => sources[name] ?? { error: new Error("module not found") });
     const context = runtime.newContext();
-    const sandbox = { runtime, context };
+    const sandbox = { runtime, context, exhausted };
     try {
       runtime.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + job.limits.timeoutMs));
       const loaded = context.evalCode(entry, "entry.js", { type: "module" });
       if (loaded.error) {
-        const failure = describe(context, loaded.error);
+        const failure = stopped(sandbox, describe(context, loaded.error));
         drop(sandbox);
         return failure;
       }
       loaded.value.dispose();
+      if (exhausted()) {
+        drop(sandbox);
+        return OUT_OF_MEMORY;
+      }
       const render = context.getProp(context.global, "__render");
       const ready = context.typeof(render) === "function";
       render.dispose();
@@ -113,7 +146,7 @@ export function createEngine(wasm: WebAssembly.Module, kit: string, options: { m
       return sandbox;
     } catch (error) {
       taintedCount++;
-      return { error: `QuickJS failed: ${describeHost(error)}` };
+      return stopped(sandbox, { error: `QuickJS failed: ${describeHost(error)}` });
     }
   }
 
@@ -123,15 +156,18 @@ export function createEngine(wasm: WebAssembly.Module, kit: string, options: { m
     const render = context.getProp(context.global, "__render");
     const config = context.newString(job.config);
     const text = context.newString(job.request);
+    // `newString` does not check its allocation and writes over the engine when it failed: never run this instance.
+    if (sandbox.exhausted()) throw new Error("out of memory");
     const result = context.callFunction(render, context.undefined, config, text);
     text.dispose();
     config.dispose();
     render.dispose();
-    if (result.error) return describe(context, result.error);
+    if (result.error) return stopped(sandbox, describe(context, result.error));
     const value = result.value;
     const json = context.typeof(value) === "string" ? context.getString(value) : undefined;
     value.dispose();
-    return json === undefined ? { error: "The render function did not return a string" } : { json };
+    if (json === undefined) return stopped(sandbox, { error: "The render function did not return a string" });
+    return sandbox.exhausted() ? { json, exhausted: true } : { json };
   }
 
   return {
@@ -159,13 +195,14 @@ export function createEngine(wasm: WebAssembly.Module, kit: string, options: { m
         outcome = call(sandbox, job);
       } catch (error) {
         taintedCount++;
-        outcome = { error: `QuickJS failed: ${describeHost(error)}` };
+        outcome = stopped(sandbox, { error: `QuickJS failed: ${describeHost(error)}` });
         if (job.key !== undefined) kept.delete(job.key);
         // The instance threw to the host: it is not disposed again and never reused.
         return outcome;
       }
-      // A kept runtime is only reused after a clean render: a stopped or failed one may hold half-built state.
-      if ("error" in outcome || job.key === undefined) {
+      // A kept runtime is only reused after a clean render: a stopped or failed one may hold half-built state, and
+      // one whose memory is full has no room for the next render.
+      if ("error" in outcome || outcome.exhausted || job.key === undefined) {
         if (job.key !== undefined) kept.delete(job.key);
         drop(sandbox);
       }
@@ -178,6 +215,11 @@ export function createEngine(wasm: WebAssembly.Module, kit: string, options: { m
       kept.clear();
     },
   };
+}
+
+/** A failure that names no limit, while the memory is full, is the memory limit's: a full engine throws `null` or traps. */
+function stopped(sandbox: Sandbox, failure: EngineFailure): EngineFailure {
+  return sandbox.exhausted() && limitOf(failure.error) === undefined ? OUT_OF_MEMORY : failure;
 }
 
 /** Classify sandbox text separately from host diagnostics and dispose the engine handle. */

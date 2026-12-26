@@ -8,7 +8,12 @@ import type { BatchRequest, ChildMessage, EngineFailure, Limits, RenderRequest }
 import { accept, engineFailure, failed } from "./result.ts";
 
 export type QuickJsRunnerOptions = {
-  /** QuickJS's heap limit per runtime (default 32 MiB). */
+  /**
+   * The most memory one runtime may use (default 64 MiB, at most 2 GiB): the engine, the Liveframe kit, the widget's
+   * inputs and what the widget holds. The engine and kit take about 8 MiB, and the inputs' JSON about three times
+   * its size. The engine cannot start with less than 16 MiB, so a smaller value caps its memory there and still
+   * limits what QuickJS counts.
+   */
   readonly memoryBytes?: number;
   /**
    * QuickJS's stack limit (default 256 KiB). QuickJS recurses on the host stack: at 1 MiB some call
@@ -38,6 +43,8 @@ export type QuickJsRunner = Required<Runner> & { close(): void };
 /** The hard kill comes this long after the soft deadline: QuickJS cannot interrupt one native call. */
 const KILL_GRACE_MS = 100;
 const MAX_CONCURRENCY = 32;
+/** The most a 32-bit wasm module can import, and the most QuickJS is built to address. */
+const MAX_MEMORY_BYTES = 2 ** 31;
 const childEntry = fileURLToPath(new URL(`./child${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url));
 
 /**
@@ -61,7 +68,7 @@ type Unit = {
 };
 /** `lost`: the child died or was killed while an earlier job ran, so this one is sent again. */
 type Answer =
-  | { readonly json: string }
+  | { readonly json: string; readonly exhausted?: true }
   | EngineFailure
   | { readonly killed: true }
   | { readonly configUnknown: true }
@@ -109,7 +116,7 @@ function positive(name: string, value: number): number {
 
 /**
  * An isolated runner: widget code runs in QuickJS (WebAssembly) inside a Bun child process this
- * runner owns. The realm holds no host API, has a heap and stack limit and a soft deadline; a render
+ * runner owns. The realm holds no host API, has a memory and stack limit and a soft deadline; a render
  * that outlives the soft deadline plus 100 ms (one native call QuickJS cannot interrupt) is ended by
  * killing the child, which the next render replaces. With `concurrency` above 1 the runner owns that many
  * children and sends each render to an idle one. The host verifies the package hash and the
@@ -120,7 +127,8 @@ function positive(name: string, value: number): number {
  * widget code and the file system and network. Wrap it in an OS sandbox for defence in depth.
  */
 export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise<QuickJsRunner> {
-  const memoryBytes = positive("memoryBytes", options.memoryBytes ?? 32 << 20);
+  const memoryBytes = positive("memoryBytes", options.memoryBytes ?? 64 << 20);
+  if (memoryBytes > MAX_MEMORY_BYTES) throw new RangeError(`memoryBytes must be at most ${MAX_MEMORY_BYTES}`);
   const stackBytes = positive("stackBytes", options.stackBytes ?? 256 << 10);
   const defaultTimeoutMs = positive("timeoutMs", options.timeoutMs ?? 250);
   const maxRuntimes = positive("maxRuntimes", options.maxRuntimes ?? 16);
@@ -373,13 +381,17 @@ export async function quickjsRunner(options: QuickJsRunnerOptions = {}): Promise
           return failed("limit-exceeded", `Render stopped: timeout (killed after ${timeoutMs + KILL_GRACE_MS} ms)`);
         if ("error" in answer) return engineFailure(answer, debug === true);
         if ("lost" in answer) return failed("render-failed", "The sandbox lost the render");
-        return accept(
+        const result = accept(
           answer.json,
           { catalog, capabilities, manifest: pkg.manifest, ...(urlHosts ? { urlHosts } : {}) },
           pkg.hash,
           limits ? { limits } : undefined,
           debug === true,
         );
+        // With its memory full the engine may be unable to name the error, so the kit reports a plain failure.
+        if (answer.exhausted && !result.ok && result.errors[0]?.kind === "render-failed")
+          return failed("limit-exceeded", "Render stopped: memory");
+        return result;
       },
     };
   }

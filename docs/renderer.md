@@ -1714,4 +1714,5 @@ Replace it only right after accepting a new revision, with no confirmation open,
 rated event waiting. The new core does not know the old one's pending work: a value set `until: "revision"` would stay for
 good, and a waiting intent would be dropped.
 
-The engine's memory limit is not a hard cap: it does not count large buffers.
+The engine's memory limit is not a hard cap: it counts allocations, not their size. Where the engine runs as WebAssembly, give
+its memory a `maximum`; elsewhere, limit the process.

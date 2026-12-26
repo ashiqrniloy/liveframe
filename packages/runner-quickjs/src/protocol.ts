@@ -42,7 +42,8 @@ export type EngineFailure = {
 
 export type ChildMessage =
   | { readonly type: "ready" }
-  | { readonly type: "result"; readonly id: number; readonly json: string }
+  /** `exhausted`: the runtime's memory was full when the render ended. */
+  | { readonly type: "result"; readonly id: number; readonly json: string; readonly exhausted?: true }
   | ({ readonly type: "result"; readonly id: number } & EngineFailure)
   /** The render named a `configKey` the child does not hold: the host sends the configuration and asks again. */
   | { readonly type: "config-unknown"; readonly id: number };

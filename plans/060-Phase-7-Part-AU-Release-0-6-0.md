@@ -73,7 +73,7 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - The key-order gap is in `plans/backlog.md` as P3.
     - Checks: documents only. `docs-links`, `docs-wording` and `acceptance-script` pass.
 
-- [ ] Task 2: Make the QuickJS runner's memory limit hold for every allocation
+- [x] Task 2: Make the QuickJS runner's memory limit hold for every allocation
   - Acceptance Criteria:
     - Functional:
       - The default is 64 MiB (was 32; Task 1's decision).
@@ -136,6 +136,14 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - `quickjs_reuse_package_drops_a_runtime_that_ran_out_of_memory`: the widget catches the error and keeps its buffers; a counter in its module must start again. Fails if only `{ error }` drops the runtime.
     - `quickjs_rejects_invalid_options`: gains `memoryBytes: 2 ** 31 + 1`. Fails if the value reaches the child, which would then hang.
     - `quickjs_disposes_every_handle` (`engine.test.ts:87`): gains a buffer bomb, a normal render that grows past 16 MiB and is still kept, and two open runtimes that cannot see each other's globals. The last fails if one memory is shared.
+  - Notes (executed 2026-12-27):
+    - **As planned, with a 64 MiB default.** `cappedMemory` in `runtime.ts` gives each runtime its own memory and records a refused growth. `stopped()` turns a failure that names no limit into "out of memory" while the memory is full; a message that names one (`interrupted`, a stack overflow) stays. `call` throws after a failed `newString`, so the existing path for an engine that threw taints and forgets the instance.
+    - The shared-memory check is a test of its own, `quickjs_runtimes_do_not_share_memory`, which also covers a kept runtime that grew past 16 MiB.
+    - **Seen failing first.** Against the source of `a11701e`, five tests fail: large allocations, small values, the kept runtime, the option's bound and the oversized input.
+    - **Measured** (Linux, load 25–37). `031-soak.ts`: 49–51 MiB at start, 72 steady, 90 with `reuse: "package"`. [`060-memory.ts`](evidence/060-memory.ts): peak 252 MiB over 40 bombs, 837 MiB with 17 kept packages of 40 MiB. A kept runtime capped at 16 MiB rendered 12,168 times with no failure and no restart, so it does not creep up to the cap.
+    - **Load-only.** `each_child_is_replaced_on_its_own` stopped its slow widget at 5 s. That widget takes about 12 s at load 35, on the old and the new source alike. The two tests that use it now give it 40 s; no assertion changed. `lower_folds_the_same_in_every_engine` failed once beside other suites ("Render exceeded 100 ms", an in-process runner) and passed twice alone.
+    - No API register entry: no declaration changed.
+    - **Checks.** `check:static` passes. The runner package's suites (82 tests in `runner`, `runner-suite` and `engine`), and 14 test files that use the runner or read the changed documents pass, apart from the load failure above.
 
 - [ ] Task 3: Write static style props so that no two set the same property
   - Acceptance Criteria:

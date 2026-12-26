@@ -97,6 +97,49 @@ test("quickjs_memory_bomb_limit_exceeded", async () => {
   expect(textOf(result)).toContain("memory");
 });
 
+const MEMORY = { kind: "limit-exceeded" as const, pointer: "", message: "Render stopped: memory" };
+
+test("quickjs_large_allocations_count_toward_the_memory_limit", async () => {
+  const runner = await open({ timeoutMs: 20_000 });
+  // 128 MiB each, under the 64 MiB default; no single allocation is near the limit.
+  for (const [name, source] of [
+    [
+      "buffers",
+      "export default () => { const held: unknown[] = []; for (let i = 0; i < 128; i++) held.push(new Uint8Array(1 << 20)); return show(held.length); };",
+    ],
+    [
+      "strings",
+      "export default () => { const held: string[] = []; for (let i = 0; i < 128; i++) held.push(String(i % 10).repeat(1 << 20)); return show(held.length); };",
+    ],
+    [
+      "arrays",
+      "export default () => { const held: unknown[] = []; for (let i = 0; i < 128; i++) held.push(new Array(1 << 16).fill(i)); return show(held.length); };",
+    ],
+  ] as const) {
+    const result = await runner.render(widget(`t.${name}`, source), inputs, renderOptions);
+    expect(!result.ok && result.errors, name).toEqual([MEMORY]);
+  }
+  expect(
+    textOf(await runner.render(widget("t.after", 'export default () => show("ok");'), inputs, renderOptions)),
+  ).toBe("ok");
+}, 90_000);
+
+test("quickjs_memory_exhausted_by_small_values_is_limit_exceeded", async () => {
+  const runner = await open({ timeoutMs: 20_000 });
+  // Nested arrays fill the memory so far that QuickJS cannot build its error and throws `null`.
+  const fill = "let head: unknown = null; for (;;) head = [head];";
+  for (const source of [`export default () => { ${fill} };`, `${fill}\nexport default () => show("unused");`]) {
+    const result = await runner.render(widget("t.small", source), inputs, renderOptions);
+    expect(!result.ok && result.errors).toEqual([MEMORY]);
+  }
+  // A refusal the widget caught does not turn a later time stop into a memory stop.
+  const loops = widget(
+    "t.caught-loop",
+    "export default () => { const held: unknown[] = []; try { for (;;) held.push(new Uint8Array(1 << 20)); } catch {} for (;;) {} };",
+  );
+  expect(textOf(await runner.render(loops, inputs, { ...renderOptions, timeoutMs: 1500 }))).toContain("timeout");
+}, 90_000);
+
 test("quickjs_stack_overflow_limit_exceeded", async () => {
   const runner = await open({ timeoutMs: 5000 });
   const result = await runner.render(
@@ -178,6 +221,17 @@ test("quickjs_reuse_package_drops_a_runtime_after_a_failure", async () => {
   expect(textOf(await kept.render(loop, inputs, long))).toBe("1");
 });
 
+test("quickjs_reuse_package_drops_a_runtime_that_ran_out_of_memory", async () => {
+  const kept = await open({ reuse: "package", timeoutMs: 20_000 });
+  const greedy = widget(
+    "t.greedy",
+    "let calls = 0; const held: unknown[] = [];\nexport default () => { calls++; if (calls === 2) { try { for (;;) held.push(new Uint8Array(1 << 20)); } catch {} } return show(calls); };",
+  );
+  const next = async () => textOf(await kept.render(greedy, inputs, renderOptions));
+  // The second render catches the refusal and still answers; its full runtime is not kept.
+  expect([await next(), await next(), await next()]).toEqual(["1", "2", "1"]);
+}, 90_000);
+
 test("quickjs_host_revalidates_a_forged_tree", async () => {
   const runner = await open({ timeoutMs: 5000 });
   const forging = widget(
@@ -241,6 +295,7 @@ test("quickjs_close_settles_and_refuses", async () => {
 test("quickjs_rejects_invalid_options", async () => {
   await expect(quickjsRunner({ timeoutMs: 0 })).rejects.toThrow(RangeError);
   await expect(quickjsRunner({ memoryBytes: 1.5 })).rejects.toThrow(RangeError);
+  await expect(quickjsRunner({ memoryBytes: 2 ** 31 + 1 })).rejects.toThrow(RangeError);
   await expect(quickjsRunner({ concurrency: 0 })).rejects.toThrow(RangeError);
   await expect(quickjsRunner({ concurrency: 33 })).rejects.toThrow(RangeError);
 });
@@ -589,6 +644,8 @@ test("a_batch_answers_templates_and_refusals_without_the_child", async () => {
 const holdCode = 'export default () => show("a".repeat(1e7).indexOf("a".repeat(5e6) + "b"));';
 const holdWidget = widget("t.pool-held", holdCode);
 /** About a second of work in the child: a render that is still running while another starts. */
+/** The slow render must outlive a kill, not be fast: on a loaded machine it takes over 10 s. */
+const slowest = { ...renderOptions, timeoutMs: 40_000 };
 const slowCode =
   "export default () => { let x = 0; for (let i = 0; i < 5e7; i++) x += i; return show(String(x > 0)); };";
 
@@ -635,7 +692,7 @@ test("each_child_is_replaced_on_its_own", async () => {
   await spawned(async (procs) => {
     const runner = await open({ concurrency: 2 });
     expect(procs).toHaveLength(2);
-    const slow = runner.render(widget("t.pool-slow", slowCode), inputs, long);
+    const slow = runner.render(widget("t.pool-slow", slowCode), inputs, slowest);
     const held = await runner.render(holdWidget, inputs, short);
     expect(!held.ok && held.errors[0]).toMatchObject({ kind: "limit-exceeded" });
     // The held child was killed; the slow render on the other child was not touched.
@@ -648,19 +705,19 @@ test("each_child_is_replaced_on_its_own", async () => {
     expect(procs).toHaveLength(3);
     expect(procs[2]?.killed).toBe(false);
   });
-}, 15000);
+}, 60_000);
 
 test("package_reuse_prefers_the_child_that_holds_the_runtime", async () => {
   const runner = await open({ concurrency: 2, reuse: "package" });
   const counter = widget("t.pool-counter", "let calls = 0; export default () => show(++calls);");
-  const slow = runner.render(widget("t.pool-slow", slowCode), inputs, long);
+  const slow = runner.render(widget("t.pool-slow", slowCode), inputs, slowest);
   // The first child is busy, so the counter starts on the second.
   expect(textOf(await runner.render(counter, inputs, long))).toBe("1");
   await slow;
   // Both are idle now: the counter goes back to the child that holds its runtime.
   expect(textOf(await runner.render(counter, inputs, long))).toBe("2");
   expect(textOf(await runner.render(counter, inputs, long))).toBe("3");
-}, 15000);
+}, 60_000);
 
 test("render_many_spreads_a_batch_across_children", async () => {
   await spying(async (sent) => {

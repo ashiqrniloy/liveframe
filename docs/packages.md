@@ -710,19 +710,21 @@ home.manifest.dependencies; // [{ id: "acme.rows", version: "1.0.0", hash: rows.
 | `templateRunner()` (`/preview`) | No | None needed: a template is data | `limits.steps`; a late return is `limit-exceeded` | 1.5 ms | Template widgets, including from authors you do not trust |
 | `inProcessRunner()` (`/preview`) | Yes, in your realm | None | A late return is `limit-exceeded`; cannot stop a loop | 1.7 ms | Tests and code you wrote |
 | `workerRunner()` (`/preview/worker`) | Yes, in a worker | None: the worker reaches what the process reaches | Terminates on timeout or crash | 6 ms | Trusted code that may misbehave |
-| `quickjsRunner()` (`@arnilo/liveframe-runner-quickjs`, Bun only) | Yes, in QuickJS | No host API in the realm; the host validates the tree | Heap, stack, soft deadline, then a hard kill of the child process | 80 ms (`reuse: "none"`); 47 ms (`reuse: "package"`); 1.3 ms for a one-node widget with `reuse: "package"` | TSX from authors or agents you do not trust |
+| `quickjsRunner()` (`@arnilo/liveframe-runner-quickjs`, Bun only) | Yes, in QuickJS | No host API in the realm; the host validates the tree | Memory, stack, soft deadline, then a hard kill of the child process | 80 ms (`reuse: "none"`); 47 ms (`reuse: "package"`); 1.3 ms for a one-node widget with `reuse: "package"` | TSX from authors or agents you do not trust |
 
 Route by package kind: templates to `templateRunner()`, hostile TSX to `quickjsRunner()`, code you trust to the worker or in-process runner. Figures are medians on one Linux machine under light load (`bench/runner.bench.ts`); a fresh `quickjsRunner()` also spends about 16 ms starting its child process, and the first render in a new child costs 100 ms or more more (engine warm-up). The default `timeoutMs` is 250 ms for that reason: a render that must succeed on a cold child should not be given less.
 
 ```ts
 import { quickjsRunner } from "@arnilo/liveframe-runner-quickjs";
 
-const runner = await quickjsRunner({ memoryBytes: 32 << 20, stackBytes: 256 << 10, timeoutMs: 250 });
+const runner = await quickjsRunner({ memoryBytes: 64 << 20, stackBytes: 256 << 10, timeoutMs: 250 });
 const result = await runner.render(pkg, inputs, { catalog, capabilities, surfaceId: "home", revision: 1 });
 runner.close(); // kills the child process
 ```
 
 `quickjsRunner()` verifies the hash and library pins on the host before anything reaches the child, validates every tree the child returns, and recovers after a kill: the next render starts a new child. Prove any runner you write with `runnerSuite()` ([conformance guide](conformance.md)); `quickjsRunner()` passes it with `isolation: true`. What it does and does not protect is in the [security model](security.md#what-the-quickjs-runner-isolates).
+
+`memoryBytes` (default 64 MiB, at most 2 GiB) is everything one runtime may use: the engine and the kit take about 8 MiB, and the rest is for the inputs and what the widget holds. The inputs' JSON takes about three times its size. A render that needs more is `limit-exceeded`, so raise the option for a trusted widget with large data. The memory never goes below 16 MiB, which the engine needs to start.
 
 Deeply freeze `catalog` and `capabilities`, as for the verified-package cache ([Loading and state resets](#loading-and-state-resets)). `quickjsRunner()` then serialises the pair once and sends it to its child once, under a key that later renders name; a replacement child gets it with its first render. On `agent-home` that removes 33 KB of the 104 KB each render sent. A pair that is not deeply frozen is serialised and sent with every render, as before. With `reuse: "none"` each new runtime still parses the configuration. The child keeps at most 32 configurations; a render whose key it evicted is sent again with the configuration, once. The host validates every tree with its own install, so a wrong configuration in the child can only produce a tree the host rejects.
 
