@@ -227,7 +227,7 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - `a_style_update_draws_what_a_fresh_mount_draws` itself, in both adapters.
     - `style_update_case_fails_a_renderer_that_writes_shorthands`: one per adapter, through the fixtures' `?mutant=shorthand`. In React the root gets `padding` and `paddingTop` in place of the four longhands. In `/dom` it writes the same two and, on an update, only those that changed: the old mapping alone does not fail there, because the fixture rewrites the whole style. Without these the case could pass by checking nothing.
 
-- [ ] Task 5: Move the release gates and tooling to 0.6.0
+- [x] Task 5: Move the release gates and tooling to 0.6.0
   - Acceptance Criteria:
     - Functional:
       - `register-0.5.1{,-starter,-runner-quickjs,-a2ui}.json` are renamed to `register-0.6.0*`. The checkout matches the `0.5.0*.json` baselines through them, and they hold only `added` and `widened` entries.
@@ -266,6 +266,11 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - `bench_and_publish_workflows_name_this_release_line` (`bench-harness.test.ts`): extends the existing assertion with the new base, `ab_args` and `shell: bash`; fails if one is lost.
     - `later_release_check_matches_only_releases_after_0_6_0` (`docs-wording.test.ts`): finds "in 0.7.0" and "from 0.8.0", not "in 0.6.0".
     - The tests that use `@modelcontextprotocol/client` run again after `cross-spawn` moves.
+  - Notes (executed 2026-12-27, before Tasks 3 and 4, whose files it does not touch):
+    - As planned. The registers are renamed and `schemas.test.ts` reads the 0.6.0 one. `cross-spawn` is 7.1.1 in `bun.lock`, one line; `bun audit` finds nothing in 97 packages.
+    - `the_recorded_run_is_dispatched_on_a_hosted_runner` keeps its name and asserts the new base. The new workflow test covers `ab_args`, `shell: bash` and the publish limit.
+    - All eight `browserSwitch` figures are printed (5.9–12.0 ms on this machine, limit 16.67).
+    - Checks: `check:static`; the suites `api-stability`, `schemas`, `docs-wording`, `docs-links`, `bench-harness`, `bench-json`, `migration-guide`, `acceptance-script`, `workspace` and every test that uses the MCP client pass. One authoring test hit the in-process runner's 100 ms limit beside other suites and passed alone.
 
 - [ ] Task 6: Prove that documents stored under 0.5.0 stay valid
   - Acceptance Criteria:

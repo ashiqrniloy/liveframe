@@ -16,6 +16,11 @@ import { budget, metric } from "./metrics.ts";
 const read = (name: string) =>
   Bun.file(new URL(`../src/__tests__/fixtures/proof/${name}.json`, import.meta.url)).json();
 const catalog: Catalog = await read("catalog");
+/** A switch figure, printed too, so a bench record holds it. */
+const switchFigure = (name: string, ms: number): void => {
+  metric(name, ms);
+  console.log(`${name}: ${ms.toFixed(2)} ms`);
+};
 const runsFlag = Bun.argv.indexOf("--runs");
 /** `--runs <n>` shortens a smoke run; the default is the measured figure. */
 const runs = runsFlag >= 0 ? Number(Bun.argv[runsFlag + 1]) : 1000;
@@ -133,7 +138,7 @@ if (runsFlag < 0) {
   assert.equal(proofMatches.length, 2, proofOut);
   for (const [, name, maxStr] of proofMatches) {
     const max = Number(maxStr);
-    metric(`browserSwitch.${name}.maxMs`, max);
+    switchFigure(`browserSwitch.${name}.maxMs`, max);
     budget(max <= 16.67, `${name} CSS switch max ${max.toFixed(2)} ms exceeds 16.67 ms`, "wall");
   }
 
@@ -153,7 +158,7 @@ if (runsFlag < 0) {
     const parsed = JSON.parse(match[1]) as { samples: { library: number }[] };
     const max = Math.max(...parsed.samples.map((s) => s.library));
     assert(Number.isFinite(max), scopeOut);
-    metric(`browserSwitch.${key}.maxMs`, max);
+    switchFigure(`browserSwitch.${key}.maxMs`, max);
     budget(max <= 16.67, `${label} max ${max.toFixed(2)} ms exceeds 16.67 ms`, "wall");
   }
 
@@ -168,7 +173,7 @@ if (runsFlag < 0) {
     ...(JSON.parse(reactMatch[1]) as { samples: { library: number }[] }).samples.map((s) => s.library),
   );
   assert(Number.isFinite(reactMax), reactOut);
-  metric("browserSwitch.surfaceBlur.maxMs", reactMax);
+  switchFigure("browserSwitch.surfaceBlur.maxMs", reactMax);
   budget(
     reactMax <= 16.67,
     `Surface two-surface switch with blur max ${reactMax.toFixed(2)} ms exceeds 16.67 ms`,
@@ -179,13 +184,13 @@ if (runsFlag < 0) {
   const starterMatch = starterOut.match(/Starter switch \(\d+ elements\): cold [\d.]+ ms, warm max ([\d.]+) ms/);
   assert(starterMatch?.[1], starterOut);
   const starterMax = Number(starterMatch[1]);
-  metric("browserSwitch.starter.maxMs", starterMax);
+  switchFigure("browserSwitch.starter.maxMs", starterMax);
   budget(starterMax <= 16.67, `Starter switch warm max ${starterMax.toFixed(2)} ms exceeds 16.67 ms`, "wall");
   const densityMatch = starterOut.match(
     /Starter density switch \(\d+ elements\): cold [\d.]+ ms, warm max ([\d.]+) ms/,
   );
   assert(densityMatch?.[1], starterOut);
   const densityMax = Number(densityMatch[1]);
-  metric("browserSwitch.starterDensity.maxMs", densityMax);
+  switchFigure("browserSwitch.starterDensity.maxMs", densityMax);
   budget(densityMax <= 16.67, `Starter density switch warm max ${densityMax.toFixed(2)} ms exceeds 16.67 ms`, "wall");
 }

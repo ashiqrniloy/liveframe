@@ -128,6 +128,14 @@ function shippedText(file: string, markdown: string): string {
   return markdown;
 }
 
+/** A shipped page names a release after 0.6.0 as if it were out. Move it with each release. */
+const laterRelease = /\b(?:from|in)\s+`?v?0\.(?:7|8)\.0\b/i;
+
+test("later_release_check_matches_only_releases_after_0_6_0", () => {
+  for (const text of ["Ships in 0.7.0.", "from `v0.8.0` on"]) expect(text).toMatch(laterRelease);
+  for (const text of ["Ships in 0.6.0.", "from 0.5.0"]) expect(text).not.toMatch(laterRelease);
+});
+
 test("no_doc_presents_a_later_release_item_as_shipped", async () => {
   const files = ["README.md", "SECURITY.md", "CHANGELOG.md"];
   for await (const file of new Bun.Glob("docs/**/*.md").scan(root.pathname)) files.push(file);
@@ -139,7 +147,7 @@ test("no_doc_presents_a_later_release_item_as_shipped", async () => {
   for (const file of files) {
     const markdown = shippedText(file, await Bun.file(new URL(file, root)).text());
     for (const paragraph of markdown.split(/\n\s*\n/)) {
-      if (/\b(?:from|in)\s+`?v?0\.(?:5|6)\.0\b/i.test(paragraph)) stale.push(`${file}: ${paragraph}`);
+      if (laterRelease.test(paragraph)) stale.push(`${file}: ${paragraph}`);
     }
   }
   expect(stale).toEqual([]);

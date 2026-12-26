@@ -23,7 +23,7 @@
  *     --interval 5        seconds between periodic samples (default 5)
  *     --wait 600          seconds to wait for the host to qualify before the first stage (default 600)
  *     --only a,b          run only these stages (names without `.bench.ts`), for a smoke test
- *     --base v0.4.1       the last release, checked out once into a worktree when a miss needs it (default: none)
+ *     --base v0.5.0       the last release, checked out once into a worktree when a miss needs it (default: none)
  *
  * Linux only: it reads `/proc`. Exit status: 0 when every stage passed on a qualifying run; 1 when a stage failed
  * (final); 2 when the host never qualified before the first stage; 3 when no stage failed but some stage never

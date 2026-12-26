@@ -151,8 +151,22 @@ test("the_recorded_run_is_dispatched_on_a_hosted_runner", () => {
   expect(bench).toMatch(/on:\n\s+workflow_dispatch:/);
   expect(bench).toMatch(/runs-on: ubuntu-latest/);
   expect(bench).toMatch(/run: bun scripts\/bench-quiet\.ts --base "\$BASE" --out /);
-  expect(bench).toMatch(/default: "v0\.4\.1"/);
+  expect(bench).toMatch(/default: "v0\.5\.0"/);
   expect(bench).not.toContain("continue-on-error");
+});
+
+// Plan 060 Task 5: the A/B can gate named rows and prints the verdict's own exit code; publishing has time for the suite.
+test("bench_and_publish_workflows_name_this_release_line", () => {
+  const bench = readFileSync(join(root, ".github/workflows/bench.yml"), "utf8");
+  const ab = bench.slice(bench.indexOf("\n  ab:"));
+  expect(bench).toMatch(/\n {6}ab_args:\n/);
+  expect(ab).toMatch(/ARGS: \$\{\{ inputs\.ab_args \}\}\n/);
+  expect(ab).toMatch(/\n\s+shell: bash\n\s+run: \|\n/);
+  expect(ab).toMatch(/bun bench\/ab\.ts "\$BASE" "\$file" --runs 5 \$ARGS 2>&1 \| tee/);
+  // An input is only ever read from the environment, never pasted into a script.
+  expect(ab.slice(ab.indexOf("run: |"), ab.indexOf("name: bench-ab"))).not.toMatch(/\$\{\{/);
+  const publish = readFileSync(join(root, ".github/workflows/publish.yml"), "utf8");
+  expect(publish).toMatch(/\n {4}timeout-minutes: 120\n/);
 });
 
 // Plan 049 Task 14b: the A/B job can run browser stages and QuickJS rows, so both sides need browsers and a build.

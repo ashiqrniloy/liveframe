@@ -9,12 +9,15 @@ on:
     inputs:
       base:
         description: "The last release: a missed wall or ratio budget fails only if the head misses it more often"
-        default: "v0.4.1"
+        default: "v0.5.0"
       ab_base:
         description: "Instead of the record: a git ref to A/B against with bench/ab.ts (same runner, both sides)"
         default: ""
       ab_files:
         description: "Bench files for the A/B, space-separated"
+        default: ""
+      ab_args:
+        description: "Further bench/ab.ts options for each file, such as --gate <metric> --max-runs 20"
         default: ""
 
 permissions:
@@ -67,10 +70,13 @@ jobs:
         env:
           BASE: ${{ inputs.ab_base }}
           FILES: ${{ inputs.ab_files }}
+          ARGS: ${{ inputs.ab_args }}
+        # `shell: bash` turns on pipefail: without it the printed code is `tee`'s, 0 even for a failed verdict.
+        shell: bash
         run: |
           for file in $FILES; do
             code=0
-            timeout 3000 bun bench/ab.ts "$BASE" "$file" --runs 5 2>&1 | tee -a "$RUNNER_TEMP/ab.txt" || code=$?
+            timeout 3000 bun bench/ab.ts "$BASE" "$file" --runs 5 $ARGS 2>&1 | tee -a "$RUNNER_TEMP/ab.txt" || code=$?
             echo "ab $file: exit $code" | tee -a "$RUNNER_TEMP/ab.txt"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

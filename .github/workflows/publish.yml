@@ -17,7 +17,8 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # `bun run check` and the peer floors run here in one job (decision 2026-12-27).
+    timeout-minutes: 120
     # Protected environment: required reviewers and a `v*` tag rule are set in the repository settings.
     environment: release
     steps:

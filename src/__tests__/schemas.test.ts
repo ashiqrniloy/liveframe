@@ -230,7 +230,7 @@ test("published_schemas_byte_identical_to_0_2_3_unless_registered", async () => 
   // Any core register after 0.2.3 may record a schema change (placement.json gained `widget.hash` in 0.5.0).
   const register = (
     await Promise.all(
-      ["0.3.0", "0.3.1", "0.4.0", "0.4.1", "0.5.0"].map((version) =>
+      ["0.3.0", "0.3.1", "0.4.0", "0.4.1", "0.5.0", "0.6.0"].map((version) =>
         Bun.file(new URL(`../../scripts/release/api/register-${version}.json`, import.meta.url)).json(),
       ),
     )

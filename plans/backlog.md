@@ -1504,6 +1504,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Release automation (spec §13)
 - Priority: P3
+- Status: closed 2026-12-27 by [plan 060](060-Phase-7-Part-AU-Release-0-6-0.md) Task 5: `laterRelease` in `docs-wording.test.ts` looks for 0.7.0 and 0.8.0, with a fixture.
 - Source: plan 056 Task 11, [impact analysis](evidence/056-impact-analysis.md) F1; plan 056 Task 1 handoff
 - What: `no_doc_presents_a_later_release_item_as_shipped` in `src/__tests__/docs-wording.test.ts:131-145` still matches `0.(5|6).0` as a later release although 0.5.0 is shipped. Move the pattern to releases after 0.5.0 (for example `0.(6|7).0`) and add a regression fixture.
 - Why: the check is meant to keep future-release claims out of current docs; it passes only because no current shipped-doc paragraph uses the matching phrasing, not because it enforces the rule plan 049 Task 13 asked for.
@@ -1512,6 +1513,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Dependencies (repository-only)
 - Priority: P3
+- Status: closed 2026-12-27 by [plan 060](060-Phase-7-Part-AU-Release-0-6-0.md) Task 5: the lock holds a fixed version and `bun audit` is clean.
 - Source: plan 056 Task 11, [impact analysis](evidence/056-impact-analysis.md) F2; plan 056 Task 1 handoff; plan 049 Task 13 acceptance
 - What: `bun audit` reports GHSA-ghv9-86vm-4v8m (critical) and two high advisories for `cross-spawn@7.0.6`, pulled through dev dependency `@modelcontextprotocol/client@2.4.0` (`package.json:203-206`, `bun.lock:134,208`). Update the lock to `cross-spawn@7.1.2` within the client's `^7.0.5` range (or bump the client), run `bun audit` to confirm clean, and rerun the MCP client tests. It is Windows batch-file code in the repository-only MCP client, not shipped in any package or SBOM; `bun audit --prod` and `audit-bundled.ts` pass.
 - Why: the advisory is a known dev-tool risk and plan 056 Task 1 handed it to the release commit to be fixed or deferred; it should not linger on Windows developers' machines.
@@ -1520,6 +1522,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Benchmarks (spec §13)
 - Priority: P3
+- Status: closed 2026-12-27 by [plan 060](060-Phase-7-Part-AU-Release-0-6-0.md) Task 5: the stage prints each figure, and plan 053's row says it is gated.
 - Source: plan 056 Task 11, [impact analysis](evidence/056-impact-analysis.md) F3; plan 056 Task 6 record
 - What: `bench/css.bench.ts:141-154` gates `browserSwitch.threeNested.maxMs` at 16.67 ms and calls `metric()`, but prints no figure, so `056-bench.md:126-145` reports the CSS stage passing without its value; plan 053's impact analysis still says the row is "not gated". Print the three `browserSwitch.*.maxMs` values in the stage output, correct the plan 053 statement, and include the figures in the next bench record.
 - Why: every added budget should carry its figure in the record so a failure can be attributed without rerunning; no threshold changes here.
