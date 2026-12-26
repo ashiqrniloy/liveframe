@@ -14,7 +14,8 @@ let tasks: EvalTask[];
 const task = (id: string) => tasks.find((each) => each.id === id)!;
 
 beforeAll(async () => {
-  runner = await isolatedRunner();
+  // A busy machine can take longer than the 250 ms a render gets by default.
+  runner = await isolatedRunner({ timeoutMs: 5000 });
   tasks = await loadTasks();
 });
 afterAll(() => runner.close());
@@ -58,7 +59,7 @@ test("scripted_adapter_run_reports_first_pass_validity_and_repair_turns", async 
   });
   expect(report.rows.filter((row) => row.model === "reference")).toHaveLength(9);
   expect(reportMarkdown(report)).toContain("| scripted | `repairing` | ordinary | template | medium | 0/1 | 1/1 | 1 |");
-});
+}, 30000);
 
 test("malformed_strict_template_is_a_rejected_turn_not_a_crash", async () => {
   // Found by the first recorded run: a strict answer with no root node threw out of the loop and lost every result.
@@ -100,7 +101,7 @@ test("feedback_carries_expected_and_debug_but_the_report_does_not", async () => 
   );
   expect(tsx.feedback).toContain('"debug":"sentinel-7f3"');
   expect(tsx.result).not.toContain("sentinel-7f3");
-});
+}, 30000);
 
 test("valid_but_empty_answer_fails_its_structural_assertions", async () => {
   const empty = {
@@ -115,7 +116,7 @@ test("valid_but_empty_answer_fails_its_structural_assertions", async () => {
     // The library accepted the answer; only the task's structural assertions rejected it.
     expect(Object.keys(result.errorsByKind)).toEqual(["assertion"]);
   }
-});
+}, 30000);
 
 test("report_never_contains_an_environment_key", async () => {
   const saved = { a: process.env.ANTHROPIC_API_KEY, o: process.env.OPENAI_API_KEY };
@@ -138,7 +139,7 @@ test("report_never_contains_an_environment_key", async () => {
     if (saved.o === undefined) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = saved.o;
   }
-});
+}, 30000);
 
 test("tsx_task_refuses_a_runner_that_is_not_isolated", async () => {
   let asked = 0;

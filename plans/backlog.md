@@ -1539,3 +1539,27 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plan 058 Task 7, [impact analysis](evidence/058-impact-analysis.md) F8
 - What: a test that writes a config or module to the temp folder and imports `@arnilo/liveframe` by name gets the last published version from Bun's cache. Four `mcp-capture` tests did, until plan 058 Task 4. Add a check that fails when a file a test writes outside the checkout names the package.
 - Why: such a test passes or fails for the last release, not for the change under test.
+
+## Make the QuickJS runner's memory limit hold for large buffers
+
+- Section: Runners (spec §7.5)
+- Priority: P1, before 0.6.0
+- Source: plan 059 Task 6, [impact analysis](evidence/059-impact-analysis.md) F1
+- What: a widget render under the default 32 MiB `memoryBytes` held 2,000 buffers of 256 KiB, and the child process reached 1.6 GB. The engine tests each allocation against the limit and does not add large ones to its total. Give each engine instance a `WebAssembly.Memory` with a hard maximum, drop the sandbox after an out-of-memory error, and add a buffer case beside `memoryBomb` in `src/conformance/runner-fixtures.ts`.
+- Why: the runner is the one recommended for widgets nobody trusts, and the spec promises a heap limit.
+
+## Keep `paddingTop` when an update in React changes `padding`
+
+- Section: Styling (spec §6.4)
+- Priority: P1, before 0.6.0
+- Source: plan 059 Task 6, [impact analysis](evidence/059-impact-analysis.md) F2
+- What: a node with `padding` and `paddingTop` is drawn right at first; when a later tree changes `padding`, React writes only that property, and it overrides the top. Shown through `createRenderer` in Chromium. Let the projection write sides, never a shorthand beside a side, and check every shorthand it writes and `/dom` too.
+- Why: the same tree looks different after an update than after a fresh render.
+
+## Correct the design-system sheet for unusual densities and closed containers
+
+- Section: Styling (spec §6.4)
+- Priority: P2
+- Source: plan 059 Task 6, [impact analysis](evidence/059-impact-analysis.md) F3 and F4
+- What: a density that overrides a breakpoint moves overlay content and not the surface; a density recipe with `motion: "none"` does not switch the default's motion off; under reduced transparency a density's colour gives way to the default's; and inside an overlay, what is below a node with `container: "none"` does not see the surface's width.
+- Why: `resolveDesign` and the sheets then disagree. Fixing it changes sheet bytes for such systems; none in this repository is one.

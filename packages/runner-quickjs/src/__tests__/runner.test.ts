@@ -421,7 +421,7 @@ test("configuration_is_sent_once_per_child", async () => {
     expect(carrying(sent)).toBe(1);
     expect(new Set(sent.map((message) => message.configKey)).size).toBe(1);
   });
-});
+}, 30000);
 
 test("an_unfrozen_configuration_is_sent_with_every_render", async () => {
   await spying(async (sent) => {

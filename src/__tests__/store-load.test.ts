@@ -462,7 +462,7 @@ test("runner_does_not_rehash_a_cached_package", async () => {
   } finally {
     hashed.mockRestore();
   }
-});
+}, 30000);
 
 // LF-19: a placement may pin the package content it was approved with.
 const swapped = value(

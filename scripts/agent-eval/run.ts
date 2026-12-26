@@ -111,8 +111,8 @@ const capabilities: Capabilities = valid(validateCapabilities(capabilitiesJson))
 
 const isolatedRunners = new WeakSet<Runner>();
 /** The only runner a TSX task accepts: its author is a model. */
-export async function isolatedRunner(): Promise<QuickJsRunner> {
-  const runner = await quickjsRunner();
+export async function isolatedRunner(options?: Parameters<typeof quickjsRunner>[0]): Promise<QuickJsRunner> {
+  const runner = await quickjsRunner(options);
   isolatedRunners.add(runner);
   return runner;
 }

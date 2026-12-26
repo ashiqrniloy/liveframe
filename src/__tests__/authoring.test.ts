@@ -834,7 +834,7 @@ test("authoring_results_match_mcp_json", async () => {
     await client.close();
     await a.close();
   }
-});
+}, 30000);
 
 test("capture_bound_defaults_to_twelve_and_raised_by_config", async () => {
   for (const maxCaptureCells of [undefined, 1, 16, 48]) {

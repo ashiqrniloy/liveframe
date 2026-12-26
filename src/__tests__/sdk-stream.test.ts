@@ -991,7 +991,7 @@ test("stream_patch_matches_diff_trees_in_effect", () => {
       expect(applyPatch(before, patch), name).toEqual(applyPatch(before, diffed.value));
     }
   }
-});
+}, 30000);
 
 test("stream_patch_falls_back_for_a_late_member_only", () => {
   const referenced = {

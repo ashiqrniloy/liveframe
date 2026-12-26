@@ -168,7 +168,7 @@ test("record_round_trips_through_json_and_revives_to_an_equal_served", async () 
   // As `served`, it accepts the same intents.
   expect((await claim(f, f.first)).ok).toBe(true);
   expect((await claim(f, revived)).ok).toBe(true);
-});
+}, 30000);
 
 test("revive_rejects_each_untrusted_record", async () => {
   const f = await fixture();

@@ -47,7 +47,7 @@ test("mcp_config_limits_invalid_document", () => {
     expect(run.stdout.toString()).toBe("");
     expect(JSON.parse(run.stderr.toString())).toMatchObject([{ kind: "invalid-document", pointer: "/limits" }]);
   }
-});
+}, 30000);
 
 function cli(args: string[], preload?: string, env: Record<string, string> = {}) {
   return Bun.spawnSync(
@@ -1548,7 +1548,7 @@ test("mcp_capture_bound_defaults_and_configured_description", async () => {
       },
     );
   }
-});
+}, 30000);
 
 test("mcp_capture_layout_in_text_and_structured_content", async () => {
   await withClient(

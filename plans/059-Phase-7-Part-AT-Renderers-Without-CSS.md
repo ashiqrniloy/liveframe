@@ -253,7 +253,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - `docs/renderer.md`, "Draw without a browser". The style-prop rules in it are run by `responsive_values_match_the_browser` (367 comparisons in each of three browsers).
     - Two reviews found 15 errors or omissions, all corrected. The important ones: reduced transparency keeps the theme colour's own alpha; reduced motion shows the recipe and not the last keyframe; a `1fr` structure track does not shrink below its content; and `initialLocal` must be cleared after a core is replaced, or a draft leaks into the next surface. A core may be replaced only while nothing is pending.
 
-- [ ] Task 6: Analyze architectural impact and dispose of every finding
+- [x] Task 6: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:
     - Functional: `plans/evidence/059-impact-analysis.md` records all twelve impact areas. It answers by name: can an app now draw a surface without reading CSS; what would a native client still copy by hand; did anything become slower or larger for web hosts; and what must Clay do on its own side. Every finding is put to the owner with a recommended disposition, and the answer is recorded.
     - Performance: every budget of Tasks 2 to 4 is listed with its result and the machine's load.
@@ -278,6 +278,11 @@ This plan implements a gap reported by the evaluation of a native renderer for C
       - `plans/evidence/059-impact-analysis.md`; `plans/backlog.md`; `roadmap.md` §3; this plan.
   - Test Cases to Write:
     - none new.
+  - Notes (executed 2026-12-26):
+    - [`evidence/059-impact-analysis.md`](evidence/059-impact-analysis.md) holds the twelve areas, the four answers, the laws, the budgets with their load, the verification and eight findings. The owner chose **0.6.0** ([decision](../decision-logs/2026-12-26-2314-release-renderers-without-css-in-0-6-0.md)).
+    - The full `bun run check` had one failure in 3,525 tests, `stream_patch_matches_diff_trees_in_effect`, which missed bun's 5 s limit. The owner asked to fix such limits now: twelve tests have 30 s, and that file and the seven others changed pass.
+    - The standard comparison failed the 2% limit on context build at 4,994 nodes (1.079). A paired one, both versions in one process, gives 0.997 [0.984, 1.012] over 102 runs.
+    - The benches and `release:gate` pass.
 
 ## Verification (whole plan)
 
@@ -287,8 +292,15 @@ This plan implements a gap reported by the evaluation of a native renderer for C
 
 ## Compromises Made
 
-- To be filled after tasks are completed and tests pass.
+- Every figure comes from a busy machine. The 2% limit on context build rests on a paired measurement, and the release plan confirms it on a quiet host.
+- The suite trusts what a client reports, and does not judge text, colours, type or sibling order. No real native client has used it; the proof is a renderer written for the tests.
+- The style-prop rules are documented and tested, not exported: a native client copies about 30 lines.
+- Memory in Bellard's QuickJS grows with each patch. The guide says how to live with it; the core did not change.
+- The fixtures' `unreachable` field was added after the owner approved the surface, and accepted later.
 
 ## Further Actions
 
-- To be filled after task completion with improvements, rationale, and priority.
+- **P1, before 0.6.0, backlog:** make the QuickJS runner's memory limit hold for large buffers; keep `paddingTop` when an update in React changes `padding`.
+- **0.6.0 release plan:** name the new subpath in `docs/compatibility.md`, and confirm the context-build limit on a quiet host.
+- **P2, backlog:** the sheet's defects with unusual densities, and with `container: "none"` inside an overlay.
+- **Clay's own work:** use the bundle, `recipe` and `resolveDesign` in place of its own copies, and run the suite. Its first use may widen the driver.

@@ -63,7 +63,7 @@ test("minor_catalog_change_keeps_packages_ok", async () => {
   expect(report[1]?.ok).toBe(false);
   const rendered = await checkPackages([templatePackage], { catalog: next, capabilities });
   expect(rendered[0]?.ok).toBe(true);
-});
+}, 30000);
 
 test("scenario_render_failure_reported", async () => {
   const failing: Runner = {
