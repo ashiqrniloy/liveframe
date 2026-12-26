@@ -296,7 +296,8 @@ test("catalog_validation_is_linear", () => {
         return Reflect.get(target, prop, receiver);
       },
     });
-    const doc = { ...proofCatalog, definitions: proxied };
+    const { structure: _, ...rest } = proofCatalog;
+    const doc = { ...rest, definitions: proxied };
     expect(validateCatalog(doc).ok).toBe(true);
     return reads;
   };

@@ -3,9 +3,8 @@ import type { UiNode, UiTree } from "@arnilo/liveframe";
 import { type Browser, chromium, type Page } from "playwright";
 import { renderToString } from "react-dom/server";
 import { startRenderTrace, stopRenderTrace, TRACE_MARKS } from "../../bench/trace.ts";
-import { base, proofSheets, systemSheets, themeSheets } from "../css/sheets.ts";
+import { base, primitives, proofSheets, systemSheets, themeSheets } from "../css/sheets.ts";
 import { openPage } from "../host/pages.ts";
-import { primitiveCss } from "../renderer/primitives/base.ts";
 import { certifiedTheme } from "../styles/certified/theme.ts";
 import { rackTheme } from "../styles/rack/theme.ts";
 import { Surface, scope, systems, themes } from "./fixtures/renderer.ts";
@@ -142,8 +141,8 @@ function widget(revision = 1): UiTree {
   };
 }
 const initial = widget();
-const certified = [base, primitiveCss, themeSheets.certified, systemSheets.certified].join("\n");
-const rack = [base, primitiveCss, themeSheets.rack, systemSheets.rack].join("\n");
+const certified = [base, primitives, themeSheets.certified, systemSheets.certified].join("\n");
+const rack = [base, primitives, themeSheets.rack, systemSheets.rack].join("\n");
 let server: ReturnType<typeof Bun.serve>;
 let browser: Browser;
 async function buildBundle(production: boolean): Promise<string> {

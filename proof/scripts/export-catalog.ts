@@ -1,6 +1,7 @@
 // Regenerates the install-validator fixture; the full format exporter will reuse this conversion.
 import { type Catalog, type LanguageSchema, validateCatalog } from "../../src/index.ts";
 import { definitions } from "../catalog/definitions.ts";
+import { structure } from "../catalog/structure.ts";
 import type { PropSchema } from "../catalog/define.ts";
 import vocabulary from "../../src/__tests__/fixtures/vocabulary.json" with { type: "json" };
 
@@ -39,6 +40,7 @@ export const catalog = {
       ]),
     ),
   })),
+  structure,
 };
 if (import.meta.main) {
   const result = validateCatalog(catalog);

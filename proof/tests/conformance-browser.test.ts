@@ -2,13 +2,13 @@ import { afterAll, beforeAll, test } from "bun:test";
 import { rendererBrowserSuite } from "@arnilo/liveframe/conformance/react";
 import { type Browser, chromium } from "playwright";
 import { browserHost } from "../../src/__tests__/fixtures/conformance-browser-host.ts";
-import { primitiveCss } from "../renderer/primitives/base.ts";
+import { primitives } from "../css/sheets.ts";
 import { browserExamples, fixtures, lifecycleRules, pageOptions } from "./fixtures/conformance.ts";
 
 let server: Awaited<ReturnType<typeof browserHost>>;
 let browser: Browser;
 beforeAll(async () => {
-  server = await browserHost(new URL("../host/conformance-client.tsx", import.meta.url).pathname, primitiveCss);
+  server = await browserHost(new URL("../host/conformance-client.tsx", import.meta.url).pathname, primitives);
   browser = await chromium.launch();
 }, 30000);
 afterAll(async () => {

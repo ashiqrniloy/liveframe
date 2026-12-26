@@ -418,7 +418,8 @@ test("catalog_and_capability_patterns_still_install", () => {
       properties: { ...first.props.properties, label: str({ maxLength: 80, pattern: "^[a-z]+$" }) },
     },
   };
-  expect(validateCatalog({ ...catalog, definitions: [labelled] }).ok).toBe(true);
+  const { structure: _, ...document } = catalog;
+  expect(validateCatalog({ ...document, definitions: [labelled] }).ok).toBe(true);
   const patterned = {
     ...capabilities,
     actions: {

@@ -3,7 +3,7 @@
 // CSS out of the surface and the surface's sheets out of the document.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Browser, Page } from "playwright";
-import { primitiveCss } from "../../proof/renderer/primitives/base.ts";
+import { primitives } from "../../proof/css/sheets.ts";
 import { colourVar, valueVar } from "../css/index.ts";
 import { typographyVar } from "../css/names.ts";
 import type { Catalog } from "../index.ts";
@@ -12,7 +12,7 @@ import { sheets as proofSheets } from "./fixtures/motion-browser.ts";
 
 const catalog: Catalog = await Bun.file(new URL("./fixtures/proof/catalog.json", import.meta.url)).json();
 /** Primitives first, then base, the systems and the themes, as the motion page orders them. */
-const sheets = [primitiveCss, ...proofSheets];
+const sheets = [primitives, ...proofSheets];
 
 /** One property of each `--lf-` family, set on the page's root (design I.5). */
 const families = [

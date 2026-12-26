@@ -63,7 +63,8 @@ test("gen_imports_only_the_intent_types_it_uses", () => {
 test("gen_accepts_minimums_without_changing_value_types", () => {
   const definition = catalog.value.definitions[0];
   if (!definition) throw new Error("Missing definition");
-  const withProps = (props: typeof definition.props) => ({ ...catalog.value, definitions: [{ ...definition, props }] });
+  const { structure: _, ...document } = catalog.value;
+  const withProps = (props: typeof definition.props) => ({ ...document, definitions: [{ ...definition, props }] });
   const bounded = withProps(
     obj({ label: str({ minLength: 1, maxLength: 80 }), flags: arr(bool(), { minItems: 1, maxItems: 4 }) }),
   );

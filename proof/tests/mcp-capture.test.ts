@@ -10,6 +10,8 @@ import { drafts, packageOptions, value } from "../../src/__tests__/fixtures/widg
 import config from "../host/mcp.config.ts";
 
 const proofConfig = "proof/host/mcp.config.ts";
+/** By path: from the temp folder, the package name resolves to the published release in Bun's cache. */
+const workerPath = join(process.cwd(), "src/preview/worker/index.ts");
 const plainConfig = "src/__tests__/fixtures/mcp.config.ts";
 const agentHome = drafts[0] as (typeof drafts)[0] & { files: Record<string, string> };
 if (!agentHome) throw new Error("Missing agent-home draft");
@@ -100,7 +102,7 @@ async function withProofRunner<T>(fn: (client: Client) => Promise<T>): Promise<T
   const cfgPath = join(dir, "mcp.config.ts");
   await Bun.write(
     cfgPath,
-    `import { workerRunner } from "@arnilo/liveframe/preview/worker";
+    `import { workerRunner } from ${JSON.stringify(workerPath)};
 import proofConfig from ${JSON.stringify(join(process.cwd(), proofConfig))};
 export default { ...proofConfig, runner: workerRunner({ timeoutMs: 2000 }) };
 `,
@@ -253,7 +255,7 @@ test("diff_packages_captures_both_sides_with_a_and_b_labels", async () => {
   await Bun.write(pkgPath, JSON.stringify(installedPkg));
   await Bun.write(
     cfgPath,
-    `import { workerRunner } from "@arnilo/liveframe/preview/worker";
+    `import { workerRunner } from ${JSON.stringify(workerPath)};
 import proofConfig from ${JSON.stringify(join(process.cwd(), proofConfig))};
 const installed = await Bun.file(${JSON.stringify(pkgPath)}).json();
 export default {

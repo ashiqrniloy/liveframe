@@ -2,8 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { base, systemSheets, themeSheets } from "../css/sheets.ts";
-import { primitiveCss } from "../renderer/primitives/base.ts";
+import { base, primitives, systemSheets, themeSheets } from "../css/sheets.ts";
 import { isRecord } from "../runtime/data.ts";
 import { type HostedSurface, InvalidIntent, openPage, packages, pages, StaleRevision } from "./pages.ts";
 import { previewRoutes } from "./preview.ts";
@@ -22,7 +21,7 @@ export async function startHost(port = 3000) {
   if (!bundle || !previewBundle) throw new Error("Missing proof client bundle");
   const sheets = new Map([
     ["/styles/base.css", base],
-    ["/styles/primitives.css", primitiveCss],
+    ["/styles/primitives.css", primitives],
     ...Object.entries(themeSheets).map(([name, css]) => [`/styles/${name}.theme.css`, css] as const),
     ...Object.entries(systemSheets).map(([name, css]) => [`/styles/${name}.css`, css] as const),
   ]);

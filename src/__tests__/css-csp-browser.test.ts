@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import type { Browser } from "playwright";
-import { primitiveCss } from "../../proof/renderer/primitives/base.ts";
+import { primitives } from "../../proof/css/sheets.ts";
 import { baseCss, designSystemCss, themeCss } from "../css/index.ts";
 import type { DesignSystem, Result, Theme, UiTree } from "../index.ts";
 import { launchBrowser } from "./fixtures/browser.ts";
@@ -53,7 +53,7 @@ beforeAll(async () => {
       if (pathname === "/listen.js") return script(listen);
       return new Response(
         `<!doctype html><html lang="en"><head><title>CSP</title><script src="/listen.js"></script>
-        <style nonce="${NONCE}">${primitiveCss}${sheets}
+        <style nonce="${NONCE}">${primitives}${sheets}
           #ssr,#react,#dom{width:760px}.probe-nonced{display:inline}</style>
         <style>.probe-unnonced{display:inline}</style></head><body>
         <script type="application/json" id="tree">${JSON.stringify(tree)}</script>

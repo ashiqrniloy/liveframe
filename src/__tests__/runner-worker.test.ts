@@ -158,7 +158,8 @@ test("worker_preserves_validation_and_recovers_from_clone_failure", async () => 
       errors: [{ kind: "invalid-prop" }],
     });
     expect(await runner.render(pkg, { ...inputs, state: {} }, options)).toMatchObject({ ok: false });
-    const denied = { ...catalog, definitions: [] };
+    const { structure: _, ...document } = catalog;
+    const denied = { ...document, definitions: [] };
     const validator = compileValidator({ ...options, catalog: denied, manifest: pkg.manifest });
     const expected = render(() => jsx(primitive("text"), { text: "ok" }), inputs, { ...options, validator });
     expect(expected.ok).toBe(false);

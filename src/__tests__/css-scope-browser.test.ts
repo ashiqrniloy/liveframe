@@ -1,6 +1,6 @@
 // Regenerate the static server-rendered fixture: timeout 30s bun proof/scripts/capture-css-scope.ts
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { baseCss, designSystemCss, styleDeclarations, themeCss } from "@arnilo/liveframe/css";
+import { baseCss, designSystemCss, structureCss, styleDeclarations, themeCss } from "@arnilo/liveframe/css";
 import type { Browser, Page } from "playwright";
 import { primitiveCss } from "../../proof/renderer/primitives/base.ts";
 import type { Catalog, DesignSystem, Result, Theme } from "../index.ts";
@@ -18,6 +18,7 @@ function css(result: Result<string>) {
 // Hosts ship trusted primitive CSS before the projected sheets; without it the page is not one a host renders.
 const sheetsFor = (installed: Catalog, designSystems: DesignSystem[], nested = false) =>
   [
+    css(structureCss(installed, { nested })),
     primitiveCss,
     css(baseCss(installed, { nested })),
     ...themes.map((theme) => css(themeCss(theme, installed))),

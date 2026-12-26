@@ -717,8 +717,8 @@ trusted host code; it must never interpolate widget strings as CSS. Installed
 themes, recipes and style props pass validation and escaping through the
 projection, so no installed data is accepted as raw CSS text.
 
-The proof host demonstrates this split: `proof/renderer/primitives/base.ts` supplies
-trusted app structure, while `proof/css/project.ts` adapts the public helpers and
-`proof/css/sheets.ts` builds the independent sheets from the installed fixtures.
+The proof host demonstrates this split: `proof/catalog/structure.ts` holds the table,
+`proof/renderer/primitives/base.ts` the four rules it has no word for, and
+`proof/css/sheets.ts` builds the sheets from the installed fixtures.
 Colour-authority tests scan widget and design-system inputs; trusted app primitive
 CSS is outside that boundary and uses `colourVar` for any theme colour reference.

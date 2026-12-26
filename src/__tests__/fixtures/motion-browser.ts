@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Browser, Page } from "playwright";
-import { primitiveCss } from "../../../proof/renderer/primitives/base.ts";
+import { primitives } from "../../../proof/css/sheets.ts";
 import { baseCss, designSystemCss, themeCss } from "../../css/index.ts";
 import type { Catalog, DesignSystem, Result, Theme } from "../../index.ts";
 import { launchBrowser } from "./browser.ts";
@@ -83,7 +83,7 @@ export function motionBrowserTests(client: string, prefix = ""): void {
         new URL(request.url).pathname === "/client.js"
           ? new Response(bundle, { headers: { "Content-Type": "text/javascript" } })
           : new Response(
-              `<!doctype html><html lang="en"><head><title>Motion tests</title><style>${primitiveCss}${sheets.join("\n")}</style></head><body><div id="app"></div><script type="module" src="/client.js"></script></body></html>`,
+              `<!doctype html><html lang="en"><head><title>Motion tests</title><style>${primitives}${sheets.join("\n")}</style></head><body><div id="app"></div><script type="module" src="/client.js"></script></body></html>`,
               { headers: { "Content-Type": "text/html" } },
             ),
     });

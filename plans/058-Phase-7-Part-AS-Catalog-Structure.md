@@ -185,7 +185,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - The trial's proof table projects to 4,000 bytes (808 gzip) in 1.80 ms CPU, 1.87 ms nested; budgets 16 KB and 3 ms. The bench rows measure the real sheet from Task 4, when the proof catalog has a table.
     - Ran: `check:static`; the structure, CSS, nested, CSP, scope, export, portability, API, bench and docs suites; `css-structure-browser` in Chromium, Firefox and WebKit.
 
-- [ ] Task 4: Move the proof's structure into its catalog
+- [x] Task 4: Move the proof's structure into its catalog
   - Acceptance Criteria:
     - Functional:
       - The proof catalog carries the table. `primitiveCss` keeps only what Task 1's map marked as app CSS.
@@ -221,6 +221,16 @@ This plan implements a gap reported by the evaluation of a native renderer for C
   - Test Cases to Write:
     - `proof_structure_draws_the_same_boxes`: fails if any table entry is dropped or altered. Prove it with at least five planted mistakes, one of which changes no box.
     - The existing proof, parity and switch suites, unchanged.
+  - Notes (executed 2026-12-26):
+    - `proof/catalog/structure.ts` is the one source; the two exporters write it into the fixtures. `primitiveCss` keeps four rules: the callout's columns, the switch thumb's transform, the summary's pointer, and the margin on an open disclosure's own summary.
+    - No box moved in about 50,000 comparisons. One computed style changed (`text-align: left` is `start` on ghost buttons). Results and planted mistakes: `plans/evidence/058-structure-comparison.md`.
+    - Differences from the trial's table: `switch.*.track.selected` is out (it moved the thumb 2 px); `grid` and `box.callout` state `rows: ["fit"]`, so a grid taller than its content still stretches; the callout's columns stay in app CSS, because the table's `1fr` keeps the longest word.
+    - Parity equals the counts in `proof/PARITY.md` to the pixel (0.78 / 0.84 / 1.007%, accepted 2026-10-31). The figures in this plan are older.
+    - **Found:** four `mcp-capture` tests wrote their config to the temp folder and imported `@arnilo/liveframe/preview/worker` by name. Bun resolved that to the published 0.5.0 in its cache, so they tested the last release. They now import this checkout by path.
+    - **Found:** a document that replaces a catalog's `definitions` must drop or replace `structure` too, or it is refused. Four tests did this; an app that derives a smaller catalog will meet it. Put to Task 7.
+    - `agent-home.manifest.json` was not regenerated: the committed file has a `locale` the exporter does not write, from before this plan. Put to Task 7.
+    - The proof's sheet is 3,382 bytes (695 gzip); `structureCss` takes 2.2 ms CPU at the median, plain or nested (budget 3 ms), beside 1.3 ms for `validateCatalog` alone, at load 31 on 16 CPUs.
+    - Two tests failed on this host in the same way on the untouched base: `stream_patch_matches_diff_trees_in_effect` (5 s limit) and, at times, `capture_returns_png_snapshot_and_errors_per_cell` (100 ms render limit).
 
 - [ ] Task 5: Move the starter's and the demo host's structure into their catalogs
   - Acceptance Criteria:

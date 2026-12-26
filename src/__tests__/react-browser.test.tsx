@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Browser, Page } from "playwright";
 import { renderToReadableStream, renderToString } from "react-dom/server";
-import { primitiveCss } from "../../proof/renderer/primitives/base.ts";
+import { primitives } from "../../proof/css/sheets.ts";
 import { baseCss, designSystemCss, themeCss } from "../css/index.ts";
 import type { Catalog, DesignSystem, Result, Theme, TreePatch, UiNode } from "../index.ts";
 import { browserName, launchBrowser, measureSwitching } from "./fixtures/browser.ts";
@@ -180,7 +180,7 @@ beforeAll(async () => {
       return new URL(request.url).pathname === "/client.js"
         ? new Response(bundle, { headers: { "Content-Type": "text/javascript" } })
         : new Response(
-            `<!doctype html><html lang="en"><head><title>Surface tests</title><style>${primitiveCss}${sheets.join("\n")}</style><style>
+            `<!doctype html><html lang="en"><head><title>Surface tests</title><style>${primitives}${sheets.join("\n")}</style><style>
               #app:has(section){display:flex;gap:16px}section{position:relative;width:760px;flex-shrink:0}
               [role=dialog]{position:absolute;top:40px;left:40px;z-index:2}
               .lf_dialog_default_backdrop{position:absolute;inset:0;z-index:1}

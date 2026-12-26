@@ -4,8 +4,7 @@ import { rendererSuite } from "@arnilo/liveframe/conformance/react";
 import { implementations } from "../renderer/primitives/index.tsx";
 import { serverExamples } from "./fixtures/conformance-server.ts";
 import { catalog, capabilities, manifest, examples } from "../../src/__tests__/fixtures/conformance/index.ts";
-import { themes, systems } from "../css/sheets.ts";
-import { primitiveCss } from "../renderer/primitives/base.ts";
+import { primitives, themes, systems } from "../css/sheets.ts";
 
 for (const c of [
   ...catalogSuite({ catalog, capabilities, manifest, examples }),
@@ -13,7 +12,7 @@ for (const c of [
     catalog,
     themes: Object.values(themes),
     designSystems: Object.values(systems),
-    sheets: [primitiveCss],
+    sheets: [primitives],
   }),
 ])
   test(c.name, c.run, c.timeout);
