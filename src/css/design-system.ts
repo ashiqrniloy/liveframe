@@ -1,3 +1,4 @@
+import { recipeCancelling } from "../design.ts";
 import type { Result } from "../errors.ts";
 import { variantKeys } from "../formats/axes.ts";
 import type { Definition } from "../formats/catalog.ts";
@@ -19,7 +20,7 @@ import type {
   ShadowLayer,
 } from "../formats/dtcg.ts";
 import { colourProperties } from "../formats/fixed.ts";
-import { catalogStates } from "../formats/vocabulary.ts";
+import { cascadeStates, catalogStates } from "../formats/vocabulary.ts";
 import { sha256, utf8 } from "../pack/hash.ts";
 import { cascadeRecipes } from "../resolve.ts";
 import {
@@ -61,17 +62,15 @@ export const stateSelectors = {
 } as const;
 
 /**
- * The selectors for one catalog, in source order: the library table with the app's states
- * between `invalid` and `disabled`, in declared order (spec §6.4). An app state selects on its
- * data attribute alone. A catalog without app states gets the library table itself.
+ * The selectors for one catalog, in the order a later state wins (`cascadeStates`, spec §6.4). An app state selects
+ * on its data attribute alone.
  */
 export function stateSelectorsFor(
   vocabulary: DesignSystemContext["catalog"]["vocabulary"],
 ): Readonly<Record<string, string>> {
-  if (!vocabulary.states) return stateSelectors;
-  const { disabled, ...before } = stateSelectors;
-  const app = Object.entries(vocabulary.states).map(([name, state]) => [name, `[${state.attribute}]`]);
-  return { ...before, ...Object.fromEntries(app), disabled };
+  const app = Object.entries(vocabulary.states ?? {}).map(([name, state]) => [name, `[${state.attribute}]`]);
+  const selectors: Readonly<Record<string, string>> = { ...stateSelectors, ...Object.fromEntries(app) };
+  return Object.fromEntries(cascadeStates(vocabulary).map((state) => [state, selectors[state] as string]));
 }
 
 /** The projection and conformance compare emitted declarations, including resolved defaults. */
@@ -82,15 +81,6 @@ export function stateDeclarations(
 ) {
   const body = recipeDeclarations(recipe, animations);
   return body === rest ? undefined : body;
-}
-
-/**
- * The states that cancel hover and press: a disabled control does nothing, and neither does a
- * pending one. `pending` joins the list only when the design system styles it, so a system without
- * the new states projects exactly the CSS it did in 0.2.1.
- */
-function suppressed(styled: ReadonlySet<string>): readonly string[] {
-  return styled.has("pending") ? [stateSelectors.disabled, stateSelectors.pending] : [stateSelectors.disabled];
 }
 
 /** The selector of one slot in one state, from the slot itself or its root; the structure sheet shares it. */
@@ -655,13 +645,8 @@ export function designSystemCss(
   const rules = [...(motion.used ? propertyRules : []), `${scope}{${variables.join(";")}}`, ...densityVars];
   const forced: string[] = [];
   const reduced: string[] = [];
-  const declared = new Set([
-    ...Object.keys(prepared.value.recipes).map((key) => key.slice(key.lastIndexOf(".") + 1)),
-    ...coveredDensities.flatMap((name) =>
-      Object.keys(prepared.value.densities[name]?.recipes ?? {}).map((key) => key.slice(key.lastIndexOf(".") + 1)),
-    ),
-  ]);
-  stateRules(scope, context, resolved, rules, forced, reduced, suppressed(declared), densities, keyframed.animations);
+  const guard = recipeCancelling(prepared.value).map((state) => stateSelectors[state]);
+  stateRules(scope, context, resolved, rules, forced, reduced, guard, densities, keyframed.animations);
   // After every state rule, so a kept exiting element ends at `opacity: 0` whatever state it was in.
   if (motion.enter.length) rules.push(`@starting-style{${motion.enter.join(",")}{opacity:0}}`);
   if (motion.exit.length) rules.push(`${motion.exit.join(",")}{opacity:0}`);

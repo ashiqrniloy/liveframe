@@ -106,6 +106,46 @@ export function catalogStates(vocabulary: Pick<Vocabulary, "states">): readonly 
   return vocabulary.states ? [...states, ...Object.keys(vocabulary.states)] : states;
 }
 
+/** The library states in the order a later one wins (spec §6.4). */
+const cascade: readonly (typeof states)[number][] = [
+  "rest",
+  "alternate",
+  "hover",
+  "focus",
+  "active",
+  "open",
+  "selected",
+  "current",
+  "mixed",
+  "pending",
+  "readonly",
+  "invalid",
+  "disabled",
+];
+
+/** Every state in the order a later one wins: the app's own sit between `invalid` and `disabled`, as declared. */
+export function cascadeStates(vocabulary: Pick<Vocabulary, "states">): readonly string[] {
+  return vocabulary.states ? [...cascade.slice(0, -1), ...Object.keys(vocabulary.states), "disabled"] : cascade;
+}
+
+/** A part in one of these states answers neither hover nor press. */
+export const cancelling: readonly ("disabled" | "pending")[] = ["disabled", "pending"];
+
+/** Why a surface cannot take `density`; undefined for a declared one. */
+export function densityError(
+  vocabulary: Pick<Vocabulary, "densities"> | undefined,
+  density: string,
+): LiveframeError | undefined {
+  const declared = vocabulary?.densities;
+  if (declared?.includes(density)) return undefined;
+  return {
+    kind: "unknown-name",
+    pointer: "/density",
+    message: `Undeclared density: ${density}`,
+    expected: declared ? `one of: ${declared.join(", ")}` : "no declared densities",
+  };
+}
+
 /** Embedded in the catalog schema; cross-references are checked on install. */
 export const vocabularySchema = {
   type: "object",

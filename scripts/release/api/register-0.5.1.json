@@ -38,5 +38,37 @@
     "reason": "Projects a catalog's `structure` table as one sheet under the slot classes; empty without a table.",
     "hostAction": "None; a host that adopts the table loads the sheet between the base sheet and its own primitive CSS.",
     "task": "058 T3"
+  },
+  {
+    "subpath": ".",
+    "name": "resolveDesign",
+    "change": "added",
+    "reason": "Resolves a design system and the catalog's structure to values, at one density, for a renderer without CSS.",
+    "hostAction": "None.",
+    "task": "059 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "ResolvedDesign",
+    "change": "added",
+    "reason": "The result of `resolveDesign`: named values, motions and `part()`.",
+    "hostAction": "None.",
+    "task": "059 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "ResolvedPart",
+    "change": "added",
+    "reason": "The recipe and structure of one part while states hold.",
+    "hostAction": "None.",
+    "task": "059 T2"
+  },
+  {
+    "subpath": "./surface",
+    "name": "NodeContext",
+    "change": "widened",
+    "reason": "Adds `recipe`, the name of the node's entry in the recipe and structure tables.",
+    "hostAction": "None; a host that builds a `NodeContext` by hand, as a test double may, adds the field.",
+    "task": "059 T2"
   }
 ]

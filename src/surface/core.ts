@@ -99,6 +99,11 @@ export type NodeContext = {
   readonly drag: Drag | undefined;
   /** The node's drop target (spec §11); undefined when it declares none. */
   readonly drop: DropTarget | undefined;
+  /**
+   * The node's entry in the recipe and structure tables, `<kind>.<variant>` with its axis values
+   * (`button.primary__critical`), defaults filled in: what `resolveDesign(…).part` takes.
+   */
+  readonly recipe: string;
   /** The one recipe class string for a declared slot; the root slot adds style-prop classes. */
   slot(name: string): string;
   /** The root's inline style-prop declarations. */
@@ -444,8 +449,8 @@ type KindSpec = {
   readonly view: SchemaCheck | undefined;
   /** The `resource` every node of a kind with no handle prop shares: it refuses every prop, as a node's own did. */
   readonly noResource: NodeContext["resource"];
-  /** Recipe classes by variant key, then by declared slot, filled as `slot()` asks for them. */
-  readonly slotClasses: Map<string, Map<string, string>>;
+  /** By variant key: the entry's name, and its classes by declared slot, filled as `slot()` asks for them. */
+  readonly recipes: Map<string, { readonly recipe: string; readonly classes: Map<string, string> }>;
 };
 
 const kindSpecs = new WeakMap<Catalog, ReadonlyMap<string, KindSpec>>();
@@ -476,7 +481,7 @@ function specsFor(catalog: Catalog): ReadonlyMap<string, KindSpec> {
             ),
           ),
           view: definition.viewState ? compileSchema(definition.viewState) : undefined,
-          slotClasses: new Map(),
+          recipes: new Map(),
         },
       ]),
     );
@@ -1285,19 +1290,19 @@ function context(
 ): NodeContext {
   const { prefix } = core;
   const { catalog } = core.options;
-  const { definition, eventChecks, rates, handles, view: viewCheck, slotClasses, noResource } = spec(core, node.kind);
+  const { definition, eventChecks, rates, handles, view: viewCheck, recipes, noResource } = spec(core, node.kind);
   // Law 3's check runs for every node that carries style; a node without style has nothing to project.
   const projected = node.style ? styleDeclarations(node.style, catalog) : undefined;
   const styled = projected?.classes.length ? projected.classes.join(" ") : undefined;
   // Validated props are enum members, so the axis values are catalog names, never free strings.
   const variant = node.variant ?? definition.defaultVariant;
   const key = definition.axes ? joinVariant(variant, nodeAxisValues(definition, props)) : variant;
-  let recipes = slotClasses.get(key);
-  if (!recipes) {
-    recipes = new Map();
-    slotClasses.set(key, recipes);
+  let entry = recipes.get(key);
+  if (!entry) {
+    entry = { recipe: `${node.kind}.${key}`, classes: new Map() };
+    recipes.set(key, entry);
   }
-  const classes = recipes;
+  const { recipe: recipeName, classes } = entry;
   let root: string | undefined;
   let events = NO_EVENTS;
   if (node.events) {
@@ -1321,6 +1326,7 @@ function context(
     keys: nodeShortcuts(node),
     drag: node.drag,
     drop: node.drop && dropTarget(core, node.drop),
+    recipe: recipeName,
     slot(name) {
       if (name === "root" && root !== undefined) return root;
       let recipe = classes.get(name);

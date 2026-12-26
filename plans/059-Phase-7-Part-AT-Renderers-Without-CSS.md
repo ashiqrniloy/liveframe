@@ -86,7 +86,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - Baseline: the validator bench stage fails before any change (`applyPatch`, 3.13 ms CPU against 2).
     - Five defects in what ships today (D1 to D5 in the note) go to Task 6.
 
-- [ ] Task 2: Expose structure, keys and states as values
+- [x] Task 2: Expose structure, keys and states as values
   - Acceptance Criteria:
     - Functional:
       - `resolveDesign` and its types are exported from the root, as the design note states them. A catalog without a table gives an empty structure; an invalid catalog, system, density, part or state is refused.
@@ -128,6 +128,13 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - `names_resolve_as_the_sheet_writes_them`; `responsive_values_match_the_browser` (Task 5's documented rules).
     - `an_undeclared_state_is_refused`, `an_invalid_catalog_is_refused`, `an_undeclared_density_is_refused`.
     - `portability.test.ts`, `exports.test.ts`: cover the new exports.
+  - Notes (executed 2026-12-26):
+    - `resolveDesign`, `ResolvedDesign`, `ResolvedPart` and `NodeContext.recipe`. The state order, the states that cancel hover and press, and the group list now have one definition, in the formats layer.
+    - Structure states that name different words of one group now combine by the wider list the owner approved. The sheets of 106 catalogs and 49 design systems kept their bytes, the proof's, the starter's and the demo host's among them.
+    - `responsive_values_match_the_browser` is written in Task 5, with the rules it checks. The browser cases pass in Chromium, Firefox and WebKit.
+    - **Budgets.** `resolveDesign` costs 1.21 times `resolveRecipes` (limit 1.5); `part()` 7.0 µs with two states (limit 10). Context build against the parent commit, 20 interleaved rounds at load 10 to 25: 0.946 [0.858, 1.015] on the proof's tree, which passes; 1.032 [0.956, 1.068] on 5,000 nodes, which is inconclusive at 2% and inside the noise (identical code: 0.997 [0.957, 1.073]). Heap a node is unchanged.
+    - 13 planted errors in the code: the new tests catch 11, the existing byte tests the other two.
+    - `winningStates`, which Task 4's suite shares, is in `src/design.ts` from this task's commit on.
 
 - [ ] Task 3: Ship the surface core as one file
   - Acceptance Criteria:

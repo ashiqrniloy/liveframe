@@ -1529,7 +1529,8 @@ draw();
 Rules for the adapter:
 
 - Draw `NodeContext`s, never the raw tree. A context holds the effective `props` (with `bind` applied and
-  re-validated), the recipe classes from `slot(name)`, the root's `style`, `events`, `emit(event, value?)`,
+  re-validated), the recipe classes from `slot(name)`, the `recipe` name that `resolveDesign(…).part` takes, the
+  root's `style`, `events`, `emit(event, value?)`,
   `announce(message, options?)` and the `items` that render (a node whose `when` is false is not among them).
 - Reuse an element while its context is the same object. The core keeps a context's identity until the node or a
   local value it reads changes, so identity is the cheapest "has this changed" test.

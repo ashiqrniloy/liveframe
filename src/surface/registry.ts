@@ -3,6 +3,7 @@
 import { type LiveframeError, LiveframeFailure } from "../errors.ts";
 import type { Catalog, Definition } from "../formats/catalog.ts";
 import { sameJson } from "../formats/json.ts";
+import { densityError } from "../formats/vocabulary.ts";
 import { type CompiledValidator, validateCatalog } from "../index.ts";
 import { isThenable } from "../internal.ts";
 import { factsOf, UNKNOWN_VALIDATOR } from "../validate/compile.ts";
@@ -21,17 +22,9 @@ export class RendererError extends LiveframeFailure {
 /** Checks a surface's `density` against the catalog; returns the attribute value (undefined for the default). */
 export function resolveDensity(catalog: Catalog | undefined, density: string | undefined): string | undefined {
   if (density === undefined) return undefined;
-  const declared = catalog?.vocabulary.densities;
-  if (!declared?.includes(density))
-    throw new RendererError([
-      {
-        kind: "unknown-name",
-        pointer: "/density",
-        message: `Undeclared density: ${density}`,
-        expected: declared ? `one of: ${declared.join(", ")}` : "no declared densities",
-      },
-    ]);
-  return density === declared[0] ? undefined : density;
+  const undeclared = densityError(catalog?.vocabulary, density);
+  if (undeclared) throw new RendererError([undeclared]);
+  return density === catalog?.vocabulary.densities?.[0] ? undefined : density;
 }
 
 export type CatalogBinding<I> = { readonly catalog: unknown; readonly implementations: readonly I[] };

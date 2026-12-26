@@ -1382,6 +1382,23 @@ overlay in at least one slot for each variant. A wildcard focus satisfies all
 variants. Validation reports missing entries as `incomplete-design-system` and
 cycles as `cyclic-extends`.
 
+`resolveDesign` answers the question a renderer without CSS has: what does this part look
+like, and how is it built, while these states hold? It takes the same context, plus an
+optional `density`:
+
+```ts
+import { resolveDesign } from "@arnilo/liveframe";
+
+const design = resolveDesign(system, { catalog, registry });
+const { recipe, structure } = design.part("button.primary", "label", ["hover"], ["selected"]);
+design.values["space.2"]; // { value: 8, unit: "px" }
+design.motions["pulse"]; // keyframes, duration, easing and iterations as literals
+```
+
+The third argument lists the states that hold on the part itself, the fourth those of its
+root. The answer follows the rules of the sheets, so the two draw alike. Unlike
+`resolveRecipes`, it validates the catalog too. Its results share objects: do not change them.
+
 `resolveRecipes` returns the flat table for every catalog variant, slot and state.
 For a kind with axes it holds one entry per variant and axis-value combination,
 keyed `kind.variant__value….slot.state` with the values in declared axis order

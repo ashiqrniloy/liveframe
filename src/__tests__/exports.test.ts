@@ -363,6 +363,7 @@ test("root_export_surface", () => {
       "obj",
       "sourceOutcome",
       "recipeProperties",
+      "resolveDesign",
       "resolveRecipes",
       "selectionSchema",
       "slotNames",

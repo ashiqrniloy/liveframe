@@ -1,6 +1,7 @@
 /** The wire format id stamped on every UI tree (spec §9). */
 export const LIVEFRAME_FORMAT = "liveframe/1" as const;
 
+export { type ResolvedDesign, type ResolvedPart, resolveDesign } from "./design.ts";
 export { type LiveframeError, LiveframeFailure, type Result } from "./errors.ts";
 export { auditContrast, type ContrastFinding } from "./formats/audit.ts";
 export {
@@ -30,12 +31,6 @@ export {
 export { type SelectionItems, selectionSchema } from "./formats/events.ts";
 export { ariaRoles, recipeProperties, semantics, states, styleProps } from "./formats/fixed.ts";
 export { bindSources, type Manifest, validateManifest } from "./formats/manifest.ts";
-export {
-  decodeUrlState,
-  encodeUrlState,
-  type UrlStateOptions,
-  type UrlStatePair,
-} from "./formats/url-state.ts";
 export type { Structure, StructureEntry } from "./formats/structure.ts";
 export { type Theme, validateTheme } from "./formats/theme.ts";
 export type {
@@ -51,6 +46,12 @@ export type {
   UiTree,
 } from "./formats/tree.ts";
 export { type PatchOp, type TreePatch, validateTreePatch } from "./formats/tree-patch.ts";
+export {
+  decodeUrlState,
+  encodeUrlState,
+  type UrlStateOptions,
+  type UrlStatePair,
+} from "./formats/url-state.ts";
 export { type Vocabulary, validateVocabulary } from "./formats/vocabulary.ts";
 export { type ResolvedRecipes, resolveRecipes } from "./resolve.ts";
 export {

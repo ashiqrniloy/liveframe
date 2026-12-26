@@ -678,7 +678,9 @@ none of the same properties. A node's style prop is inline and wins over all of 
 The sheet is empty for a catalog without the table.
 
 - **States** use the recipe selectors. A state writes only the words it names, so two
-  states that hold at once combine, and the later one in the state order wins.
+  states that hold at once combine, and the later one in the state order wins. Words that
+  say one thing together, such as `place` and `top`, are stated again together. State
+  `arrange` at `rest` on a part whose states change `hug` or `rows`.
 - **Hidden parts** stay hidden: the sheet ends with a rule for `[hidden]` that beats any
   `arrange`. `hidden="until-found"` still lets find-in-page reveal the part.
 - **`value`** is the share an element holds. Its implementation sets `--lf-value` on the

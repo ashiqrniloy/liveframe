@@ -95,7 +95,7 @@ export type StructurePart = {
   readonly variant: string;
   readonly slot: string;
   readonly rest: StructureEntry;
-  /** Only the states that say something, each with the words its own layers name, in `catalogStates` order. */
+  /** Only the states that say something, each with the words its own layers name. */
   readonly states: Readonly<Record<string, StructureEntry>>;
 };
 type Layer = readonly [key: string, entry: StructureEntry];
@@ -221,18 +221,20 @@ export function resolveStructure(catalog: Catalog): readonly StructurePart[] {
   return parts;
 }
 
-/** Words that say one thing together, so a state that names one of them states them all again. */
-const together = [
-  ["arrange", "hug"],
-  ["cover", "place", "holds"],
-  ["lines", "overflow"],
-] as const;
+/** Words that say one thing together, so a state that names one of them states them all again (spec §6.4). */
+export const together: Readonly<Record<"arrangement" | "placement" | "clipping", readonly (keyof StructureEntry)[]>> = {
+  arrangement: ["arrange", "hug", "rows"],
+  placement: ["cover", "place", "holds", ...edges],
+  clipping: ["lines", "overflow"],
+};
 
 /** The words of a part while `states` hold, in the order in which a later one wins (spec §6.4). */
 export function combineStates(rest: StructureEntry, states: readonly StructureEntry[]): StructureEntry {
   let words: StructureEntry = rest;
   for (const state of states) {
-    const restated = together.filter((group) => group.some((word) => state[word] !== undefined)).flat();
+    const restated = Object.values(together)
+      .filter((group) => group.some((word) => state[word] !== undefined))
+      .flat();
     const kept = Object.entries(words).filter(([word]) => !(restated as string[]).includes(word));
     const again = Object.entries(rest).filter(([word]) => (restated as string[]).includes(word));
     words = { ...Object.fromEntries([...kept, ...again]), ...state };

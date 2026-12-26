@@ -5457,7 +5457,7 @@
         "undeclared_slot_throws"
       ],
       "docs": [
-        "src/surface/core.ts :: readonly slotClasses: Map<string, Map<string, string>>;"
+        "src/surface/core.ts :: readonly recipes: Map<string, { readonly recipe: string; readonly classes: Map<string, string> }>;"
       ]
     },
     "057.T3.F5": {

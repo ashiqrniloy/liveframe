@@ -1,6 +1,7 @@
 import type { Result } from "../errors.ts";
 import { type Catalog, validateCatalog } from "../formats/catalog.ts";
-import { resolveStructure, type StructureEntry, type StructurePart } from "../formats/structure.ts";
+import { resolveStructure, type StructureEntry, type StructurePart, together } from "../formats/structure.ts";
+import { cancelling } from "../formats/vocabulary.ts";
 import { selector, stateSelectors, stateSelectorsFor } from "./design-system.ts";
 import { slotClass, valueVar } from "./names.ts";
 import { nestedRules } from "./scope.ts";
@@ -10,7 +11,7 @@ const scope = ":where([data-lf-ds])";
 /** The share an element holds, as a percentage its implementation sets; unset, the element holds nothing. */
 const shareVar = "--lf-value";
 /** A disabled or pending control answers neither hover nor press. */
-const guard = [stateSelectors.disabled, stateSelectors.pending];
+const guard = cancelling.map((state) => stateSelectors[state]);
 
 type Declarations = Readonly<Record<string, string>>;
 type Word = keyof StructureEntry;
@@ -54,26 +55,27 @@ const single = {
 const edges = { top: "top", right: "inset-inline-end", bottom: "bottom", left: "inset-inline-start" } as const;
 const insets = Object.values(edges);
 
-const arrangement = ["display", "flex-direction", "align-content"];
-const placement = ["position", ...insets];
-const clipping = ["white-space", "overflow", "text-overflow"];
-/** The properties a word decides together with others, so a state that names it states them all again. */
-const shared: Partial<Record<Word, readonly string[]>> = {
-  arrange: arrangement,
-  hug: arrangement,
-  rows: ["grid-template-rows", "align-content"],
-  place: placement,
-  holds: placement,
-  cover: placement,
-  top: [edges.top],
-  right: [edges.right],
-  bottom: [edges.bottom],
-  left: [edges.left],
-  lines: clipping,
-  overflow: clipping,
+/** The properties the words of one group decide together. */
+const decided: Readonly<Record<keyof typeof together, readonly string[]>> = {
+  arrangement: ["display", "flex-direction", "align-content", "grid-template-rows"],
+  placement: ["position", ...insets],
+  clipping: ["white-space", "overflow", "text-overflow"],
 };
+/** The properties a word decides together with others, so a state that names it states them all again. */
+const shared: Partial<Record<Word, readonly string[]>> = Object.fromEntries(
+  Object.entries(together).flatMap(([group, words]) =>
+    words.map((word) => [word, decided[group as keyof typeof together]]),
+  ),
+);
 /** What a shared property goes back to when a state no longer needs it. */
-const resets: Declarations = { "align-content": "normal", overflow: "visible", "text-overflow": "clip" };
+const resets: Declarations = {
+  "align-content": "normal",
+  "grid-template-rows": "none",
+  ...Object.fromEntries(insets.map((inset) => [inset, "auto"])),
+  "white-space": "inherit",
+  overflow: "visible",
+  "text-overflow": "clip",
+};
 
 const displays = {
   row: ["flex", "inline-flex"],
@@ -115,7 +117,8 @@ function clip({ lines, overflow }: StructureEntry): Record<string, string> {
   };
 }
 
-function declarations(entry: StructureEntry): Declarations {
+/** The declarations of one entry; a test projects combined words through it. */
+export function declarations(entry: StructureEntry): Declarations {
   const result: Record<string, string> = { ...arrange(entry), ...place(entry), ...clip(entry) };
   for (const [word, [property, value]] of Object.entries(single)) {
     const stated = entry[word as keyof typeof single];
