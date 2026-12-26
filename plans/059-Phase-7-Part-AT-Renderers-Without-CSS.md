@@ -220,7 +220,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - The suite trusts the reports. It cannot tell whether a box was measured, and `docs/conformance.md` says so.
     - The browser suites share five helpers with it (`src/conformance/shared.ts`). Their case list is unchanged.
 
-- [ ] Task 5: Say how to write a renderer without CSS
+- [x] Task 5: Say how to write a renderer without CSS
   - Acceptance Criteria:
     - Functional:
       - `docs/renderer.md` gains a section that takes a reader from the bundle to a drawn, operable part: load the engine, pass JSON text, walk contexts by identity, look up both tables by `recipe`, apply active states, resolve names, emit, supply timers and intent ids, and run the suite.
@@ -248,6 +248,9 @@ This plan implements a gap reported by the evaluation of a native renderer for C
       - `docs/renderer.md`; `README.md` (one line, tentative).
   - Test Cases to Write:
     - none new; the docs tests and Task 4's renderer cover it.
+  - Notes (executed 2026-12-26):
+    - `docs/renderer.md`, "Draw without a browser". The style-prop rules in it are run by `responsive_values_match_the_browser` (367 comparisons in each of three browsers).
+    - A review found eight errors or omissions, all corrected. The important ones: reduced transparency keeps the theme colour's own alpha; reduced motion shows the recipe and not the last keyframe; a `1fr` structure track does not shrink below its content; and `initialLocal` must be cleared after a core is replaced, or a draft leaks into the next surface.
 
 - [ ] Task 6: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:

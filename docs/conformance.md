@@ -509,7 +509,8 @@ for (const c of hostSuite({
 
 ## Prove a renderer without a browser
 
-`nativeRendererSuite` judges a client that draws with its own toolkit. It talks to the client through a driver
+`nativeRendererSuite` judges a client that draws with its own toolkit
+([how to write one](renderer.md#draw-without-a-browser)). It talks to the client through a driver
 of five calls. Every argument and answer is JSON, so the client may be another
 process in any language.
 

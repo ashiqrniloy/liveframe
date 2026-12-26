@@ -1550,3 +1550,156 @@ Rules for the adapter:
 `/dom` is written on this API alone. A browser test draws every proof scenario with it and with `/react`
 (`src/__tests__/surface-dom-parity.test.ts`) and compares the `data-lf-node` structure, slot classes and bound
 props.
+
+### Draw without a browser
+
+A client can draw a surface with its own toolkit, in any language, if it embeds a JavaScript engine for the
+validator and the surface core. The library ships the parts that must be the same everywhere: the
+[bundle](packages.md#draw-without-a-browser), the design as values, and a
+[suite](conformance.md#prove-a-renderer-without-a-browser) that judges the result. It ships no native renderer. `/preview` shows
+the web drawing, so what an author sees there can differ from your window.
+
+The client does these itself: text shaping and measuring, layout, focus order, overlays,
+scrolling, motion, accessibility objects, images and files.
+
+The snippets below come from the test renderer
+([`plain-renderer.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/fixtures/plain-renderer.ts)),
+which draws plain records and passes the suite inside QuickJS.
+
+#### Run the core in an engine
+
+Load `surface.bundle.js` once as an ES module, with your own small module beside it that
+takes and answers JSON. An engine resolves no package names, so its module loader maps them: give the bundle's text
+for `@arnilo/liveframe`, and `export * from "@arnilo/liveframe";` for `@arnilo/liveframe/surface`. Two copies of the
+bundle do not know each other's validators.
+
+```ts
+import { compileValidator, resolveDesign } from "@arnilo/liveframe";
+import { createSurfaceCore } from "@arnilo/liveframe/surface";
+
+const validator = compileValidator({ catalog, capabilities, manifest });
+const design = resolveDesign(system, { catalog, registry: {} });
+const core = createSurfaceCore({
+  catalog,
+  validator,
+  onIntent(intent, origin) { queue.push({ intent, origin }); }, // the host drains the queue
+  confirm: async (intent) => ask(intent),
+  timers, // { setTimeout, clearTimeout } from the host
+  intentId, // from the host's random source
+});
+core.attach();
+```
+
+- **Validate in the client.** Pass each arrival to the engine as text, cap its length first, and parse it there. An
+  object made in another context is refused. Text nested too deeply throws inside the engine, which then goes on
+  working; give the engine a small stack (the tests use 128 KiB), because a large one can overflow the host's own. Without
+  this validation a faulty host decides what your client draws and which actions it offers (law 2).
+- **Run pending jobs** after every call into the engine and every timer. A confirmed intent, and one held behind an
+  unanswered `onIntent` promise, are sent only then. An `onIntent` that returns nothing holds nothing back.
+- **Pass `timers`.** Without them a rated event is sent at once, every time, and announcements are spoken without the pause
+  that lets a reader hear a repeat.
+- **Pass `intentId`.** It returns 16 to 64 characters of `A–Z a–z 0–9 _ -`, new each time, and must not throw. The
+  default is built on `Math.random`, so its ids can be guessed.
+- **Call `attach()`** when the window shows. A confirmation answered on a detached surface sends nothing.
+- **Redraw after `accept`** and in `subscribe`, and look at `snapshot().valid` first: when it is false, draw the fallback and
+  no node. Apply a patch with `validatePatched(tree, patch, validator)`, then `accept` its value.
+- Never keep a context after the next snapshot, and copy only the fields you draw to the host. A context holds
+  functions and its whole subtree.
+
+#### Look up what a part looks like
+
+`context.recipe` names the node's entry in both tables, so no class name has to be read. Pass
+the states of the part and those of its root:
+
+```ts
+const { recipe, structure } = design.part(context.recipe, "label", ["hover"], ["selected"]);
+```
+
+- `states` hold on the part itself. `rootStates` hold on the node's root, and on any root around it with the same
+  `recipe`. The function knows the order, and what `disabled` and `pending` cancel.
+- A part has the state `focus` while it or something inside it has the keyboard focus. `alternate` is a root at an even
+  place among its siblings.
+- Each part has one slot. Draw one `root` for a node.
+- The [structure table](formats.md#the-structure-table) says what each word of `structure` means. `left` and `right`
+  mean the start and the end of a line everywhere, so they change sides in right-to-left text.
+- Colours are theme roles. The drawn alpha is the theme colour's alpha times the one stated with the role, and for
+  `backgroundColor` alone also times `backgroundOpacity`. When the user asks for reduced transparency, keep only the theme
+  colour's alpha and draw no backdrop blur.
+- `animation` names an entry of `design.motions`. Under reduced motion draw no animation, no transition and no
+  `translateY`: the part looks as its recipe says, not as the last keyframe.
+- What a typography role leaves out is: letter spacing 0, no text transform, font stretch 100, no size adjustment.
+  Border style is `solid` unless stated, and `radius: "full"` is 9999 px. A structure track of `1fr` does not
+  shrink below its content's longest word.
+- Text colour and type are inherited from the part around, unless a recipe or a style prop states them.
+
+#### Apply style props
+
+`context.node.style` is the validated value, with names and breakpoints in it; `context.style` is CSS text and of no
+use here. A value is a name, a literal, or a record of those by breakpoint. These functions pick the value and
+its order, and a test compares them with the sheets in three browsers:
+
+```ts
+import { type Catalog, type ResolvedDesign, styleProps } from "@arnilo/liveframe";
+
+const isResponsive = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The breakpoints a container reaches, narrowest first. `width` is its content width and `rem` the root font size. */
+export function reached(catalog: Catalog, { values }: ResolvedDesign, width: number, rem: number): string[] {
+  const pixels = (name: string, root: number) => {
+    const { value, unit } = values[name] as ResolvedDesign["values"][string];
+    return unit === "rem" ? value * root : value;
+  };
+  // The order counts 1rem as 16px whatever the root size; the comparison does not.
+  const order = [...catalog.vocabulary.breakpoints].sort(
+    (a, b) => pixels(a, 16) - pixels(b, 16) || a.localeCompare(b),
+  );
+  const last = order.filter((name) => width >= pixels(name, rem)).at(-1);
+  return last === undefined ? [] : order.slice(0, order.indexOf(last) + 1);
+}
+
+/** The props in the order they apply, so a later one wins where two set the same side. */
+export function styleAt(style: Readonly<Record<string, unknown>>, breakpoints: readonly string[]): [string, unknown][] {
+  const names = ["base", ...breakpoints];
+  const responsive = styleProps.filter((prop) => isResponsive(style[prop]));
+  const plain = Object.keys(style).filter((prop) => !isResponsive(style[prop]));
+  return [
+    ...responsive.map((prop): [string, unknown] => {
+      const stated = style[prop] as Readonly<Record<string, unknown>>;
+      return [prop, stated[names.filter((name) => Object.hasOwn(stated, name)).at(-1) as string]];
+    }),
+    ...plain.map((prop): [string, unknown] => [prop, style[prop]]),
+  ];
+}
+```
+
+- Names of space, radius and size are in `design.values`. `surface` and `fill` are colour roles of the theme, `tone` maps
+  to one through `catalog.vocabulary.tones`, `textStyle` is a typography role of the theme, and `layer` is a place in
+  `catalog.vocabulary.layers`, higher over lower.
+- A `1fr` track in the style props `columns` and `rows` may shrink below its content, as `minmax(0, 1fr)` does.
+- The container is the nearest ancestor whose own `container` is `inline` at its width, else the surface. A node's own
+  `container` does not affect the node.
+- Overlay content starts again from the surface, wherever its node is in the tree.
+- A style prop is drawn on the root and wins over the recipe and the structure in every state.
+- Keep the key order of the JSON: it decides between `padding` and `paddingTop`.
+
+#### What it costs
+
+Measured in the repository's QuickJS (Bellard's, as WebAssembly) on a 16-CPU Linux machine at load 30, with the
+proof's 679-node surface. A native engine build will differ.
+
+| Step | Time | Engine memory after it |
+| --- | --- | --- |
+| Load the bundle | 229 ms | 1.2 MiB |
+| Compile the validator | 88 ms | 2.0 MiB |
+| Accept the tree and draw it once | 137 ms (accept only) | 2.6 MiB |
+| Apply a one-node patch | 2 ms | |
+
+If starting a window must take less, start the engine before it, or keep one engine for several surfaces. A host that
+validates elsewhere saves this time only where the client and that validator are one trusted program.
+
+**Long sessions.** That engine does not free what `WeakMap` entries hold while the map lives. The same surface
+grows by about 12 KiB a patch: 48 MiB after 4,000. QuickJS-NG stays flat, so prefer it for a surface that stays open. Otherwise
+replace the core now and then: read `snapshot().local`, call the `detach` that `attach()` returned, create a core with the same
+validator, your `viewState` and that record as `initialLocal`, `accept` the current tree, then `attach`, `subscribe` and `speak`
+again. Set `initialLocal` back to `undefined` in the options right after that `accept`. The core reads it for each new
+`surfaceId`, so a draft from this surface would otherwise appear in the next one. The engine's memory limit is not a hard cap: it does not count large buffers.
