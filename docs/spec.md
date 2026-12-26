@@ -492,7 +492,7 @@ Style props are layout-only and token-constrained:
 | `grow`, `shrink` | Bounded numbers (0–100) |
 | `basis` | A bounded number (0–100, projected as `px`), or `space.*`, `size.*`, `fill`, or bounded `ch` / `%` (0–100); `fit` and `fr` are rejected as `invalid-prop` |
 | `columns`, `rows`, `area` (grid) | Bounded track lists, or area names; each track a fraction, `space.*` or `size.*` |
-| `placeArea`, `columnSpan`, `rowSpan` (grid child) | One area name (`^[a-zA-Z][a-zA-Z0-9_-]*$`, at most 64 characters, excluding `auto`, `span` and CSS-wide keywords, emitted as an identifier), or an integer from 1 to 12 (`grid-column` / `grid-row: span N`) |
+| `placeArea`, `columnSpan`, `rowSpan` (grid child) | One area name (`^[a-zA-Z][a-zA-Z0-9_-]*$`, at most 64 characters, excluding `auto`, `span` and CSS-wide keywords, emitted as an identifier), or an integer from 1 to 12 (`span N`). They set the grid lines: `placeArea` all four, to the name; a span its axis's start line, with the end `auto` |
 | `position` | `static`, `relative` or `sticky` |
 | `insetTop`, `insetBottom`, `insetLeft`, `insetRight` | `space.*`; `insetLeft`/`insetRight` are logical inline start and end |
 | `layer` | A declared layer name (§6.5); it projects `z-index` as the name's 1-based place in the ladder and stacks within the surface |
@@ -518,7 +518,9 @@ Style props are layout-only and token-constrained:
 
 It is what keeps a long surface's switch inside the budget (§6.4, `decision-logs/2026-10-31-1438-webkit-switching-cost-remedies.md`).
 
-`paddingLeft`/`paddingRight`, `marginLeft`/`marginRight` and `insetLeft`/`insetRight` mean inline start/end in left-to-right text and project to logical properties, mirroring under `dir="rtl"`. Top and bottom remain physical. Field names stay unchanged.
+`paddingLeft`/`paddingRight`, `marginLeft`/`marginRight` and `insetLeft`/`insetRight` mean inline start/end in left-to-right text and project to logical properties, mirroring under `dir="rtl"`. In horizontal text, top and bottom are the physical sides. In vertical text a plain `paddingTop`, `paddingBottom`, `marginTop` or `marginBottom` sets the block start or end, and a responsive one the physical side; `insetTop` and `insetBottom` are always physical. Field names stay unchanged.
+
+**Inline declarations are longhands.** A plain `padding`, `margin` or grid-child value projects to one declaration per logical side or grid line (`padding-block-start`, `grid-column-end`), never to a shorthand, and no two style props write different properties for one side in horizontal text. A renderer may therefore write only the declarations that changed and draw what a fresh render draws. Where two plain props set the same side, the later key in `style` wins; a revision that only reorders keys changes nothing (§11). Responsive values are rules in the design-system sheet, applied in a fixed order (§6.4), and any plain value wins over them.
 
 The validator enforces them again on the output tree.
 

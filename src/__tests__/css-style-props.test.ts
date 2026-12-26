@@ -66,16 +66,81 @@ const cases = {
   tone: ["muted", "color", `var(--lf-c-${catalog.vocabulary.tones.muted!.replaceAll(".", "_")})`],
 } satisfies Record<(typeof styleProps)[number], readonly [unknown, string, string]>;
 
+/** What a plain value is written as where that differs from the sheet's property: longhands, each with its value. */
+const [blockStart, blockEnd, inlineStart, inlineEnd] = ["BlockStart", "BlockEnd", "InlineStart", "InlineEnd"];
+const sidesOf = { "": [blockStart, blockEnd, inlineStart, inlineEnd], X: [inlineStart, inlineEnd] } as const;
+const inline: Partial<Record<(typeof styleProps)[number], Record<string, string>>> = {
+  ...Object.fromEntries(
+    ["padding", "margin"].flatMap((name) =>
+      Object.entries({ ...sidesOf, Y: [blockStart, blockEnd], Top: [blockStart], Bottom: [blockEnd] }).map(
+        ([suffix, sides]) => [
+          name + suffix,
+          Object.fromEntries(sides.map((side) => [name + side, "var(--lf-v-space_0)"])),
+        ],
+      ),
+    ),
+  ),
+  placeArea: { gridRowStart: "main", gridColumnStart: "main", gridRowEnd: "main", gridColumnEnd: "main" },
+  columnSpan: { gridColumnStart: "span 2", gridColumnEnd: "auto" },
+  rowSpan: { gridRowStart: "span 3", gridRowEnd: "auto" },
+};
+
 test("every_style_prop_maps", () => {
   for (const prop of styleProps) {
     const [value, property, expected] = cases[prop];
     const result = styleDeclarations({ [prop]: value }, catalog);
-    expect(result.style[property]).toBe(expected);
+    if (inline[prop]) expect(result.style).toEqual(inline[prop]);
+    else expect(result.style[property]).toBe(expected);
     const responsive = styleDeclarations({ [prop]: { base: value } }, catalog);
     expect(responsive.style[`--lf-r-${prop}__base__${property}`]).toBe(expected);
     expect(responsive.classes).toContain(`lf_r_${prop}`);
   }
   expect(styleDeclarations({ fill: cases.fill[0] }, catalog).classes).toEqual(["lf_fill"]);
+});
+
+/** The longhands a style key sets in horizontal left-to-right text; a key that is no known shorthand is one. */
+function longhands(key: string): string[] {
+  const four = /^(padding|margin)$/.exec(key);
+  if (four) return ["Top", "Right", "Bottom", "Left"].map((side) => key + side);
+  const logical = /^(padding|margin|inset)(Inline|Block)(Start|End)?$/.exec(key);
+  if (logical) {
+    const [, name, axis, end] = logical;
+    const [start, last] = axis === "Inline" ? ["Left", "Right"] : ["Top", "Bottom"];
+    return [...(end === "End" ? [] : [start]), ...(end === "Start" ? [] : [last])].map((side) => name + side);
+  }
+  if (/^(top|right|bottom|left)$/.test(key)) return [`inset${key[0]?.toUpperCase()}${key.slice(1)}`];
+  if (key === "gridArea") return ["gridRow", "gridColumn"].flatMap(longhands);
+  if (key === "gridRow" || key === "gridColumn") return [`${key}Start`, `${key}End`];
+  return [key];
+}
+
+test("no_two_inline_style_props_overlap", () => {
+  const writers = new Map<string, Set<string>>();
+  for (const prop of styleProps)
+    for (const key of Object.keys(styleDeclarations({ [prop]: cases[prop][0] }, catalog).style))
+      for (const longhand of longhands(key)) writers.set(longhand, (writers.get(longhand) ?? new Set()).add(key));
+  expect([...writers].filter(([, keys]) => keys.size > 1).map(([side, keys]) => [side, ...keys])).toEqual([]);
+  // The reading above sees a shorthand beside its longhand, and a physical side beside a logical one.
+  expect(longhands("padding")).toContain(longhands("paddingBlockStart")[0] as string);
+  expect(longhands("paddingBlockStart")).toEqual(["paddingTop"]);
+  expect(longhands("insetInlineStart")).toEqual(longhands("left"));
+});
+
+test("the_later_of_two_plain_style_props_wins", () => {
+  const [a, b] = ["var(--lf-v-space_1)", "var(--lf-v-space_2)"];
+  expect(styleDeclarations({ padding: "space.1", paddingTop: "space.2" }, catalog).style).toEqual({
+    paddingBlockStart: b,
+    paddingBlockEnd: a,
+    paddingInlineStart: a,
+    paddingInlineEnd: a,
+  });
+  expect(styleDeclarations({ paddingTop: "space.2", padding: "space.1" }, catalog).style.paddingBlockStart).toBe(a);
+  expect(styleDeclarations({ placeArea: "main", columnSpan: 2 }, catalog).style).toEqual({
+    gridRowStart: "main",
+    gridColumnStart: "span 2",
+    gridRowEnd: "main",
+    gridColumnEnd: "auto",
+  });
 });
 
 test("defer_offscreen_projects_content_visibility", () => {
@@ -238,9 +303,13 @@ test("isolation_applies_only_when_layers_are_declared", () => {
 });
 
 test("place_area_rejects_a_name_outside_the_pattern", () => {
-  expect(styleDeclarations({ placeArea: "main" }, catalog).style).toEqual({ gridArea: "main" });
-  expect(styleDeclarations({ placeArea: "side_1-a" }, catalog).style).toEqual({ gridArea: "side_1-a" });
-  expect(styleDeclarations({ placeArea: "a".repeat(64) }, catalog).style).toEqual({ gridArea: "a".repeat(64) });
+  for (const name of ["main", "side_1-a", "a".repeat(64)])
+    expect(styleDeclarations({ placeArea: name }, catalog).style).toEqual({
+      gridRowStart: name,
+      gridColumnStart: name,
+      gridRowEnd: name,
+      gridColumnEnd: name,
+    });
   expect(styleDeclarations({ placeArea: { base: "main", "bp.md": "side" } }, catalog).style).toMatchObject({
     "--lf-r-placeArea__base__gridArea": "main",
     "--lf-r-placeArea__bp_md__gridArea": "side",
@@ -275,8 +344,10 @@ test("place_area_rejects_a_name_outside_the_pattern", () => {
 
 test("column_span_rejects_zero_fractions_and_thirteen", () => {
   expect(styleDeclarations({ columnSpan: 1, rowSpan: 12 }, catalog).style).toEqual({
-    gridColumn: "span 1",
-    gridRow: "span 12",
+    gridColumnStart: "span 1",
+    gridColumnEnd: "auto",
+    gridRowStart: "span 12",
+    gridRowEnd: "auto",
   });
   expect(styleDeclarations({ columnSpan: { base: 1, "bp.md": 2 } }, catalog).style).toMatchObject({
     "--lf-r-columnSpan__base__gridColumn": "span 1",

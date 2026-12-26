@@ -37,6 +37,8 @@ type Mapping = {
   readonly properties: readonly string[];
   readonly value: (value: unknown, catalog: Catalog, property: string) => string;
   readonly className?: string;
+  /** The longhands an inline style is written as: no two props set one side, so an update may write one alone. */
+  readonly inline?: readonly string[];
 };
 const single = (property: string, value: Mapping["value"] = identity, className?: string): Mapping => ({
   properties: [property],
@@ -44,20 +46,29 @@ const single = (property: string, value: Mapping["value"] = identity, className?
   ...(className ? { className } : {}),
 });
 
+/** Padding or margin on `property`, written inline as the logical sides it sets. */
+const sides = (property: string, ...inline: readonly string[]): Mapping => ({ ...single(property, token), inline });
+/** A grid child's `span N`, written inline as its two grid lines. */
+const span = (property: string): Mapping => ({
+  properties: [property],
+  value: (value, _catalog, key) => (key.endsWith("End") ? "auto" : `span ${value}`),
+  inline: [`${property}Start`, `${property}End`],
+});
+
 const mappings = {
-  padding: single("padding", token),
-  paddingX: single("paddingInline", token),
-  paddingY: single("paddingBlock", token),
-  paddingTop: single("paddingTop", token),
+  padding: sides("padding", "paddingBlockStart", "paddingBlockEnd", "paddingInlineStart", "paddingInlineEnd"),
+  paddingX: sides("paddingInline", "paddingInlineStart", "paddingInlineEnd"),
+  paddingY: sides("paddingBlock", "paddingBlockStart", "paddingBlockEnd"),
+  paddingTop: sides("paddingTop", "paddingBlockStart"),
   paddingRight: single("paddingInlineEnd", token),
-  paddingBottom: single("paddingBottom", token),
+  paddingBottom: sides("paddingBottom", "paddingBlockEnd"),
   paddingLeft: single("paddingInlineStart", token),
-  margin: single("margin", token),
-  marginX: single("marginInline", token),
-  marginY: single("marginBlock", token),
-  marginTop: single("marginTop", token),
+  margin: sides("margin", "marginBlockStart", "marginBlockEnd", "marginInlineStart", "marginInlineEnd"),
+  marginX: sides("marginInline", "marginInlineStart", "marginInlineEnd"),
+  marginY: sides("marginBlock", "marginBlockStart", "marginBlockEnd"),
+  marginTop: sides("marginTop", "marginBlockStart"),
   marginRight: single("marginInlineEnd", token),
-  marginBottom: single("marginBottom", token),
+  marginBottom: sides("marginBottom", "marginBlockEnd"),
   marginLeft: single("marginInlineStart", token),
   gap: single("gap", token),
   direction: single("flexDirection", (value) => (value === "horizontal" ? "row" : "column")),
@@ -81,9 +92,9 @@ const mappings = {
   columns: single("gridTemplateColumns", tracks),
   rows: single("gridTemplateRows", tracks),
   area: single("gridTemplateAreas", (value) => (value as string[]).map(cssString).join(" ")),
-  placeArea: single("gridArea"),
-  columnSpan: single("gridColumn", (value) => `span ${value}`),
-  rowSpan: single("gridRow", (value) => `span ${value}`),
+  placeArea: { ...single("gridArea"), inline: ["gridRowStart", "gridColumnStart", "gridRowEnd", "gridColumnEnd"] },
+  columnSpan: span("gridColumn"),
+  rowSpan: span("gridRow"),
   surface: single("backgroundColor", colour),
   fill: single("backgroundColor", colour, "lf_fill"),
   radius: single("borderRadius", (value) => (value === "full" ? "9999px" : token(value))),
@@ -164,7 +175,8 @@ export function styleDeclarations(
           style[responsiveVar(prop, breakpoint, property)] = mapping.value(value[breakpoint], catalog, property);
       }
     } else {
-      for (const property of mapping.properties) style[property] = mapping.value(value, catalog, property);
+      for (const property of mapping.inline ?? mapping.properties)
+        style[property] = mapping.value(value, catalog, property);
     }
   }
   return { style, classes };

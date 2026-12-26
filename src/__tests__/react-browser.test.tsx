@@ -6,6 +6,7 @@ import { baseCss, designSystemCss, themeCss } from "../css/index.ts";
 import type { Catalog, DesignSystem, Result, Theme, TreePatch, UiNode } from "../index.ts";
 import { browserName, launchBrowser, measureSwitching } from "./fixtures/browser.ts";
 import { lateText, StreamDocument } from "./fixtures/react-streaming.tsx";
+import type { Computed, Style } from "./fixtures/react-style-client.tsx";
 import { hydrationTree, renderer, surfaceProps, tree as surfaceTree } from "./fixtures/react-surface.tsx";
 
 const read = (name: string) => Bun.file(new URL(`./fixtures/proof/${name}.json`, import.meta.url)).json();
@@ -131,7 +132,7 @@ let browser: Browser;
 let releaseLate = () => {};
 beforeAll(async () => {
   const bundles = await Promise.all(
-    ["react-client.tsx", "react-streaming-client.tsx"].map(async (name) => {
+    ["react-client.tsx", "react-streaming-client.tsx", "react-style-client.tsx"].map(async (name) => {
       const build = await Bun.build({
         entrypoints: [new URL(`./fixtures/${name}`, import.meta.url).pathname],
         target: "browser",
@@ -144,8 +145,9 @@ beforeAll(async () => {
       return output.text();
     }),
   );
-  const [bundle, streamBundle] = bundles;
-  if (bundle === undefined || streamBundle === undefined) throw new Error("Missing bundle");
+  const [bundle, streamBundle, styleBundle] = bundles;
+  if (bundle === undefined || streamBundle === undefined || styleBundle === undefined)
+    throw new Error("Missing bundle");
   server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -153,6 +155,13 @@ beforeAll(async () => {
       const { pathname } = new URL(request.url);
       if (pathname === "/stream-client.js")
         return new Response(streamBundle, { headers: { "Content-Type": "text/javascript" } });
+      if (pathname === "/style-client.js")
+        return new Response(styleBundle, { headers: { "Content-Type": "text/javascript" } });
+      if (pathname === "/styles")
+        return new Response(
+          `<!doctype html><style>${sheets.join("\n")}</style><body><script type="module" src="/style-client.js"></script></body>`,
+          { headers: { "Content-Type": "text/html" } },
+        );
       // A progressive response: the shell and the surface's boundary now, the sibling boundary on `releaseLate()`.
       // The client is inlined, which runs as soon as it arrives; `?bootstrap=module` loads it as React's async
       // module script instead, which WebKit runs only once the response ends.
@@ -2321,3 +2330,102 @@ test("density_overlay_swaps_tokens_without_a_widget_render", async () => {
     await page.close();
   }
 });
+
+/** Runs `use` with a function that draws styles through `createRenderer`; see `react-style-client.tsx`. */
+async function withStyles(use: (draw: (steps: Style[][], css?: string) => Promise<Computed[]>) => Promise<void>) {
+  const page = await browser.newPage();
+  try {
+    await page.goto(new URL("/styles", server.url).href);
+    await page.waitForFunction(() => !!window.drawStyles);
+    await use((steps, css) =>
+      page.evaluate(({ steps, css }) => window.drawStyles(steps as Style[][], css), { steps, css } as never),
+    );
+  } finally {
+    await page.close();
+  }
+}
+const sideProps = (name: string) =>
+  [
+    ["", "X"],
+    ["", "Y"],
+    ["", "Top"],
+    ["", "Right"],
+    ["", "Bottom"],
+    ["", "Left"],
+    ["X", "Left"],
+    ["X", "Right"],
+    ["Y", "Top"],
+    ["Y", "Bottom"],
+  ].map((pair) => pair.map((side) => name + side) as [string, string]);
+const overlapping: [string, string][] = [
+  ...sideProps("padding"),
+  ...sideProps("margin"),
+  ["placeArea", "columnSpan"],
+  ["placeArea", "rowSpan"],
+];
+/** Two values for a style prop; the two props of a pair never share one. */
+const valuesOf = (prop: string): [unknown, unknown] => {
+  if (prop === "placeArea") return ["main", "side"];
+  if (prop.endsWith("Span")) return [2, 3];
+  if (prop === "padding" || prop === "margin") return ["space.1", "space.2"];
+  return prop.endsWith("X") || prop.endsWith("Y") ? ["space.3", "space.5"] : ["space.4", "space.6"];
+};
+
+test("an_update_draws_what_a_fresh_render_draws_for_style_props_that_overlap", async () => {
+  const cases: { name: string; before: Style; after: Style }[] = [];
+  for (const pair of overlapping)
+    for (const [first, second] of [pair, [pair[1], pair[0]] as const]) {
+      const [a, changedA] = valuesOf(first);
+      const [b, changedB] = valuesOf(second);
+      const both = { [first]: a, [second]: b };
+      const responsive = (value: unknown) => ({ base: value, "bp.sm": value });
+      const others: Record<string, Style> = {
+        "the first changed": { [first]: changedA, [second]: b },
+        "the second changed": { [first]: a, [second]: changedB },
+        "the first alone": { [first]: a },
+        "the second alone": { [second]: b },
+        "the first responsive": { [first]: responsive(a), [second]: b },
+        "the second responsive": { [first]: a, [second]: responsive(b) },
+      };
+      for (const [name, other] of Object.entries(others)) {
+        cases.push({ name: `${first} + ${second}, to ${name}`, before: both, after: other });
+        cases.push({ name: `${first} + ${second}, from ${name}`, before: other, after: both });
+      }
+    }
+  await withStyles(async (draw) => {
+    const after = cases.map((each) => each.after);
+    const updated = await draw([cases.map((each) => each.before), after]);
+    const fresh = await draw([after]);
+    expect(fresh).toHaveLength(cases.length);
+    expect(cases.filter((_, i) => !Bun.deepEquals(updated[i], fresh[i])).map(({ name }) => name)).toEqual([]);
+  });
+}, 60000);
+
+test("a_plain_side_or_grid_line_draws_what_its_responsive_form_draws_in_horizontal_text", async () => {
+  // The sheet's rules still set the properties a plain value was written as before it became longhands.
+  const props = [...new Set(overlapping.flat())];
+  const plain = props.map((prop) => ({ [prop]: valuesOf(prop)[0] }));
+  const responsive = props.map((prop) => ({ [prop]: { base: valuesOf(prop)[0] } }));
+  await withStyles(async (draw) => {
+    const [unstyled] = await draw([[{}]]);
+    for (const css of ["direction: ltr", "direction: rtl"]) {
+      const drawn = await draw([plain], css);
+      expect(drawn).toEqual(await draw([responsive], css));
+      for (const each of drawn) expect(each).not.toEqual(unstyled as Computed);
+    }
+  });
+}, 60000);
+
+test("static_padding_keeps_four_sides_in_vertical_writing", async () => {
+  await withStyles(async (draw) => {
+    const [padding, margin] = await draw(
+      [[{ padding: "space.4" }, { margin: "space.4" }]],
+      "writing-mode: vertical-rl",
+    );
+    for (const [name, drawn] of Object.entries({ padding, margin })) {
+      const found = ["top", "right", "bottom", "left"].map((side) => drawn?.[`${name}-${side}`]);
+      expect(found[0]).not.toBe("0px");
+      expect(found).toEqual(Array(4).fill(found[0]));
+    }
+  });
+}, 60000);

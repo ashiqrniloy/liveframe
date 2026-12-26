@@ -205,8 +205,13 @@ responsive tree root cannot use itself as its query container.
 Apply each node's `layout.classes` alongside its root slot class and set every
 entry of `layout.style` through the renderer's style object. Ordinary property
 names use camel case, such as `paddingInlineStart`; responsive custom properties
-keep their `--lf-r-*` names. A DOM host assigns ordinary properties on
-`element.style` and uses `element.style.setProperty(name, value)` for custom
+keep their `--lf-r-*` names. Padding, margin and grid placement are always
+longhands: `padding` arrives as `paddingBlockStart`, `paddingBlockEnd`,
+`paddingInlineStart` and `paddingInlineEnd`, `paddingTop` as
+`paddingBlockStart`, and `placeArea` as the four grid lines. No two of them set
+the same side, so a renderer may write only the ones that changed. To override a
+side in your implementation, write its longhand, not `padding`. A DOM host
+assigns ordinary properties on `element.style` and uses `element.style.setProperty(name, value)` for custom
 properties. React accepts this shape as its `style` prop.
 `styleDeclarations` expects a validated node's style and an installed catalog;
 it throws for unknown props or invalid values. It does not replace tree
@@ -219,7 +224,10 @@ breakpoints the wrapper reaches in the portal's `data-lf-bp`, and the sheet
 repeats the responsive values keyed by it.
 A value holds at wider breakpoints until another value replaces it. Left/right
 padding, margin and border widths project to logical inline start/end and mirror
-under `dir="rtl"`; top and bottom remain physical.
+under `dir="rtl"`. Top and bottom are the physical sides in horizontal text. In
+vertical text (`writing-mode`) a plain `paddingTop` or `marginTop` sets the block
+start, while a responsive one still sets the physical top; the bottom props
+follow the same rule.
 `minHeight` and `maxHeight` take the same values as `minWidth` and `maxWidth` and
 project to `min-height` and `max-height`, as `height` projects to `height`. A
 percentage height resolves only against a parent with a definite height; with an
@@ -252,10 +260,10 @@ inside the surface and never over the host's own chrome; portal content is
 outside it. `overflow` takes `visible` or `clip` only. `clip` clips without
 creating a scroll container, so sticky descendants still stick to the nearest
 real scroller; scrolling belongs to the `scroll` kind. `placeArea` places a
-grid child in a named area (`grid-area: <name>`) matching the area-name
+grid child in a named area (all four grid lines take the name) matching the area-name
 pattern (at most 64 characters, rejecting `auto`, `span` and CSS-wide keywords
 case-insensitively). `columnSpan` and `rowSpan` take an integer from 1 to 12
-and project to `grid-column: span N` and `grid-row: span N`. `basis` accepts a
+and set the start line of their axis to `span N` and its end line to `auto`. `basis` accepts a
 finite number from 0 to 100 (unchanged `px`), or `space.*`, `size.*`, `fill`,
 or bounded `ch` / `%` (0–100); `fit` and `fr` are rejected. `container` takes
 `none` or `inline` (with class `lf_query`) and projects `container-type`

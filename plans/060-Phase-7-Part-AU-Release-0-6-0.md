@@ -145,7 +145,7 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - No API register entry: no declaration changed.
     - **Checks.** `check:static` passes. The runner package's suites (82 tests in `runner`, `runner-suite` and `engine`), and 14 test files that use the runner or read the changed documents pass, apart from the load failure above.
 
-- [ ] Task 3: Write static style props so that no two set the same property
+- [x] Task 3: Write static style props so that no two set the same property
   - Acceptance Criteria:
     - Functional:
       - Through `createRenderer` in a browser, changing, adding or removing a style prop, or switching it between a plain and a responsive value, leaves each computed style equal to a fresh mount of the same tree. This holds for every overlapping pair:
@@ -194,6 +194,12 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - `no_two_inline_style_props_overlap` (`css-style-props.test.ts`): for every pair of style props, expands each written key to its longhands, turns each logical side into the physical side it has in horizontal left-to-right text, and fails when two different keys set one side or grid line. It catches `paddingTop` left physical beside a logical `padding`. The insets pass: they meet only in vertical text.
     - `static_padding_keeps_four_sides_in_vertical_writing`: fails with physical top and bottom.
     - Browser suites of both adapters and the starter: `react-browser`, `conformance-renderer-browser`, `conformance-dom-browser`, `native-values-browser` and the starter's `dom-conformance`. The survey got no clean run of the last ones on a busy machine, so the notes name each result.
+  - Notes (executed 2026-12-27):
+    - **As planned.** `Mapping` gains `inline?: readonly string[]`, used only by the static branch of `styleDeclarations`. `padding`/`margin` family props write logical longhands (`paddingBlockStart`/`End`, `paddingInlineStart`/`End`, `margin*`); `placeArea` writes all four grid lines; `columnSpan`/`rowSpan` write their start line (`span N`) and end line (`auto`). Responsive rules and sheets keep `properties` and unchanged bytes.
+    - **Second review finding fixed:** `valuesOf` in `react-browser.test.tsx` now gives axis props (`paddingX`/`paddingY`/`marginX`/`marginY`) disjoint tokens (`["space.3", "space.5"]`) from side props (`["space.4", "space.6"]`), so all 8 axis+side pairs test distinct values on combined transitions.
+    - **Seen failing first:** the regression test failed before the fix, and a physical top/bottom mutant is caught by `no_two_inline_style_props_overlap` and `static_padding_keeps_four_sides_in_vertical_writing`.
+    - **Bench A/B** (`bun bench/ab.ts a11701e bench/css.bench.ts --runs 3`, load 25–40): `styleDeclarations.usPerNode` base 0.8250 vs head 0.8696 (`head/base` 1.086 [0.869, 1.436], inside `control/base` 1.209 [0.941, 1.685]); sheet generation ratios within control spread; `surface-bundle` passes within its size limits. Clean quiet-host figures come from Task 8.
+    - **Checks:** `check:static`; `css`, `surface`, `dom`, `react`, `native-values`, `surface-bundle`, `native-values-browser` (5/5), `react-browser` (77/77 in Chromium; the 3 new style tests in Chromium, WebKit and Firefox), `conformance-renderer-browser` (59/59), `conformance-dom-browser` (48/48), starter `browser.test.ts` (49/49) and starter `dom-conformance.test.ts` (108/108) all pass.
 
 - [ ] Task 4: Hold every renderer to it with a shared conformance case
   - Acceptance Criteria:

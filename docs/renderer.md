@@ -1379,11 +1379,16 @@ const Button = implement(buttonDefinition, (node, element) => {
 ```
 
 `node` carries what `/react`'s props carry: `props` (validated, with `bind` applied), `domId`, `slot(name)`,
-`style` (keyed by CSS property name, ready for `style.setProperty`), `events`, `emit`, `announce`, the drawn `children`, the
+`style` (keyed by CSS property name, ready for `style.setProperty`; see below), `events`, `emit`, `announce`, the drawn `children`, the
 child `items` (each with `render()`) for a collection that wraps each child itself, and `portal`, the surface's
 scoped overlay container. `emit` is stable for the node id, so a listener added when the element is created stays
 right. `hooks.dispose(element)` runs once when the node leaves the tree or its element is replaced: remove what
 the implementation added outside its element there, such as an overlay in `portal`.
+
+`style` holds longhands for padding, margin and grid placement (`padding-block-start`, not `padding`), and no two of
+them set the same side. An implementation that overrides a side writes the longhand, not `padding`: a shorthand beside
+its longhands can draw differently after an update than on a fresh page. This holds for `/react`'s `style` prop too. An
+implementation that writes only what changed must also remove the names that are gone.
 
 `place(parent, nodes)` makes `parent`'s children exactly `nodes`. It keeps the longest run already in order and
 moves only the rest, using `moveBefore` where the engine has it (focus and other state survive the move) and
