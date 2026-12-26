@@ -3,8 +3,10 @@
  * Writes the documents a published release stores, so a later release can prove it still reads them (LF-63, plan 056
  * Task 3). In a fresh directory it installs the release's packages from the registry, writes the getting-started
  * guide's files as that release's tag has them, and runs a writer against the installed packages: it packs the
- * guide's widget and stores it in a `fileStore` with a placement, two states and two style records. The output
- * directory receives the store, the guide's widget documents and the catalog and capabilities to check them with.
+ * guide's widget and stores it in a `fileStore` with a placement, two states and two style records. For a release
+ * that has them (0.5.0 on), it adds a revision history, a scoped override, a placement with a hash pin, an order and
+ * a binding, and a served record. The output directory receives the store, the guide's widget documents and the
+ * catalog and capabilities to check them with.
  * Nothing from this checkout runs in the writer: every stored document is the release's own.
  *
  *   timeout 600s bun scripts/release/fixtures/stored-documents.ts [--version 0.4.1] [--out <dir>]
@@ -21,6 +23,8 @@ import { pack, verifyPackage } from "@arnilo/liveframe/pack";
 import { validatePlacement, validateState, validateStyleRecord } from "@arnilo/liveframe/store";
 import { fileStore } from "@arnilo/liveframe/store/fs";
 import { designSystem, themes } from "@arnilo/liveframe-starter";
+import * as host from "@arnilo/liveframe/host";
+import { templateRunner } from "@arnilo/liveframe/preview";
 import { capabilities, catalog } from "./app.ts";
 import { readWidget } from "./widget.ts";
 
@@ -31,7 +35,8 @@ function valid(result) {
 const out = process.argv[2];
 const store = fileStore(out);
 const install = { catalog, capabilities };
-const pkg = valid(verifyPackage(valid(pack(await readWidget("widget"), install)), install));
+const draft = await readWidget("widget");
+const pkg = valid(verifyPackage(valid(pack(draft, install)), install));
 await store.putPackage(pkg);
 await store.putPlacement(
   valid(validatePlacement({ id: "hello", slot: "home.main", widget: { id: "hello", version: "1.0.0" }, params: { name: "Ada" } })),
@@ -41,8 +46,50 @@ await store.putState("hello", "grace", valid(validateState({ count: 3 })));
 const [theme] = themes;
 await store.putStyle(valid(validateStyleRecord({ kind: "theme", id: theme.id, version: "1.0.0", body: theme })));
 await store.putStyle(valid(validateStyleRecord({ kind: "designSystem", id: "starter", version: "1.0.0", body: designSystem })));
+if (host.toServedRecord) await storeWhat050Added();
 await Bun.write(\`\${out}/catalog.json\`, JSON.stringify(catalog, null, 2));
 await Bun.write(\`\${out}/capabilities.json\`, JSON.stringify(capabilities, null, 2));
+
+async function storeWhat050Added() {
+  const put = async (next, expected) => {
+    if (!(await store.putPlacementIf(next, expected))) throw new Error("Lost a write of " + next.id);
+  };
+  // Two revisions over the placement stored above, so the history holds revisions 0 and 1.
+  const widget = { id: "hello", version: "1.0.0", hash: pkg.hash };
+  const hello = { id: "hello", slot: "home.main", widget, order: 1 };
+  await put({ ...hello, params: { name: "Ada" }, revision: 1 }, 0);
+  await put({ ...hello, params: { name: "Grace" }, revision: 2 }, 1);
+  const override = { placementId: "hello", scope: "team", revision: 1, set: { params: { name: "Team" }, order: 3 } };
+  if (!(await store.putOverrideIf(override, undefined))) throw new Error("Lost the override write");
+
+  // A second widget whose only param is bound to the first one's state.
+  const count = { type: "integer", minimum: 0, maximum: 1000000 };
+  const object = (properties) => ({
+    type: "object", properties, required: Object.keys(properties), additionalProperties: false,
+  });
+  const summary = valid(verifyPackage(valid(pack({
+    manifest: {
+      ...draft.manifest, id: "summary", params: object({ count }), state: object({}), initialState: {}, actions: [],
+    },
+    template: {
+      format: "liveframe-template/1",
+      root: { kind: "text", props: { text: { $concat: ["Pressed ", { $text: { $path: "params.count" } }] } } },
+    },
+    scenarios: [{ name: "none", params: { count: 0 }, context: {}, data: {} }],
+  }, install)), install));
+  await store.putPackage(summary);
+  await put({
+    id: "summary", slot: "home.main", widget: { id: "summary", version: "1.0.0", hash: summary.hash }, params: {},
+    order: 2, bind: { count: { placement: "hello", state: "count", default: 0 } }, revision: 1,
+  }, undefined);
+
+  // A template widget holds no author code, so the release's own runner may draw it here.
+  const { served } = valid(await host.renderPlacement({
+    store, runner: templateRunner(), installs: { [catalog.catalogId]: install }, resolve: async () => ({}),
+    placementId: "hello", catalogId: catalog.catalogId, scope: "grace", viewer: "grace", context: {}, revision: 1,
+  }));
+  await Bun.write(\`\${out}/served/hello.json\`, JSON.stringify(host.toServedRecord(served)));
+}
 `;
 
 const flag = (name: string) => {
@@ -72,8 +119,10 @@ try {
     work,
   );
 
+  // `capabilities.json` is a block of its own since the 0.5.0 guide, which `app.ts` imports.
   const files = guide.filter(
-    (block) => ["app.ts", "widget.ts"].includes(block.file ?? "") || block.file?.startsWith("widget/"),
+    (block) =>
+      ["app.ts", "capabilities.json", "widget.ts"].includes(block.file ?? "") || block.file?.startsWith("widget/"),
   );
   for (const block of files) await Bun.write(join(work, block.file ?? ""), block.body);
   await Bun.write(join(work, "write.ts"), writer);

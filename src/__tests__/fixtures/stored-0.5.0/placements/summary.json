@@ -1,0 +1,1 @@
+{"id":"summary","slot":"home.main","widget":{"id":"summary","version":"1.0.0","hash":"sha256-d6293647768ebdef4f4ea11eb9a5a37f7104ac2eb3183ac96f8ed2aaa7552770"},"params":{},"order":2,"bind":{"count":{"placement":"hello","state":"count","default":0}},"revision":1}

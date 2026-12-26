@@ -272,7 +272,7 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - All eight `browserSwitch` figures are printed (5.9–12.0 ms on this machine, limit 16.67).
     - Checks: `check:static`; the suites `api-stability`, `schemas`, `docs-wording`, `docs-links`, `bench-harness`, `bench-json`, `migration-guide`, `acceptance-script`, `workspace` and every test that uses the MCP client pass. One authoring test hit the in-process runner's 100 ms limit beside other suites and passed alone.
 
-- [ ] Task 6: Prove that documents stored under 0.5.0 stay valid
+- [x] Task 6: Prove that documents stored under 0.5.0 stay valid
   - Acceptance Criteria:
     - Functional:
       - The corpus replay from `v0.2.3` passes with `v0.5.0` included and an empty exception list. The survey saw five tags and 120 cases for `v0.5.0`.
@@ -306,6 +306,14 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - `checkout_file_store_reads_a_0_5_0_directory_unchanged`: fails when a record comes back different.
     - `migrate_finds_nothing_to_do_on_a_0_5_0_store`.
     - `replay_exceptions_name_no_0_5_tag`.
+  - Notes (executed 2026-12-27, in a worktree; reviewed by a second reader, no finding):
+    - One generator serves both versions. It now writes the guide's `capabilities.json`, without which 0.5.0's `app.ts` did not load. The fixture has 17 documents, 156 KB, written by the published 0.5.0 packages; each fixture regenerates byte for byte.
+    - Beside what the 0.4.1 fixture holds, it has a placement history, a hash pin, an order, an override, a second widget whose placement binds to the first's state, and a served record drawn by 0.5.0 itself.
+    - **Added:** the read test also loads the placements and revives the served record, which shows the same meaning and not only the same bytes.
+    - **Deviation:** each test has a literal title instead of a loop over versions, because `acceptance.ts` finds a cited test by its title in the source.
+    - `liveframe check`: 17 files, 0 failed, 1 skipped (`scenarios.json`, as for 0.4.1). `liveframe migrate --to 0.6.0` prints "nothing to migrate". The replay covers five tags with no exception, in 1.5 s at load 44.
+    - The first three new tests failed before the fixture existed. `replay_exceptions_name_no_0_5_tag` passed from the start, since the list is empty.
+    - `every_streamed_tree_validates_with_references_and_fragments` (`sdk-stream`) took 5.1 s against bun's 5 s limit at load 44, and passes with a longer limit. It uses nothing from this task.
 
 - [ ] Task 7: Write the 0.6.0 documents
   - Acceptance Criteria:
