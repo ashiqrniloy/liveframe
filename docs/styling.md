@@ -15,6 +15,9 @@ CSS, then prove styled-state reachability with your primitive implementations.
 
 ## Generate three independent sheets
 
+A catalog with a [`structure` table](formats.md#the-structure-table) has a fourth, from
+`structureCss(catalog)`; see [App primitive CSS](#app-primitive-css).
+
 Use the same installed catalog for every theme and design system on a page.
 The host supplies `catalog`, `theme` and `designSystem`; `registry` is a plain record of
 installed design systems keyed by `id@version`, used to resolve inheritance.
@@ -134,6 +137,7 @@ system leaves unset leaks in. A host that nests surfaces projects the nested she
 
 ```ts
 const base = value(baseCss(catalog, { nested: true }));
+const structure = value(structureCss(catalog, { nested: true })); // for a catalog with a `structure` table
 const system = value(designSystemCss(rack, { catalog, registry, nested: true }));
 const theme = value(themeCss(rackTheme, catalog)); // no option: its rules match only the root
 ```
@@ -151,7 +155,8 @@ Two things to know before turning it on:
 - **One cascade change.** Scope proximity ranks before order of appearance, so a scoped surface rule now wins
   over an unscoped host rule of equal specificity, even one that comes later. A host rule that must win over
   a surface needs higher specificity, or the host imports the surface sheets into a cascade layer below its
-  own rules (layers rank before specificity and proximity).
+  own rules (layers rank before specificity and proximity). In the structure sheet only state rules are
+  scoped, so one class of app CSS still wins over a part's `rest` structure, but not over its states.
 
 Sibling surfaces draw the same with or without `nested`. The sheets grow by about 3% for the proof systems.
 
@@ -169,6 +174,11 @@ Each sheet is scoped under `:where([data-lf-ds="<id>@<version>"])`, so the two n
 meet on a page. Draw both with one renderer from `createRenderer({ catalogs })`
 ([renderer](renderer.md#draw-two-catalog-majors-on-one-page)). The base and theme
 sheets may come from either catalog when both majors share the vocabulary.
+
+App primitive CSS and the structure sheet name slot classes only, so they cannot tell
+one major's `button` from the other's. Load one structure sheet when both majors have the
+same table. When the tables differ, draw one major in a shadow root
+(`isolation: "shadow"`) with its own sheets.
 
 ## Scope a surface and project a node
 
@@ -651,15 +661,50 @@ const primitiveCss = `
 ## App primitive CSS
 
 The library knows no app kinds and supplies no visual components or design
-system. Trusted app primitives supply structural defaults such as headings'
-wrapping, control minimum heights, icon dimensions and overlay positioning.
-They can refer to installed roles and values with the exported name helpers:
+system. How a part is built (a heading's wrapping, a control's minimum height, an
+icon's box, a backdrop's placement) belongs to the catalog's optional
+[`structure` table](formats.md#the-structure-table). `structureCss` writes its CSS under
+the slot classes your implementations already draw:
+
+```ts
+import { baseCss, structureCss } from "@arnilo/liveframe/css";
+
+const sheets = [value(baseCss(catalog)), value(structureCss(catalog)), primitiveCss, theme, designSystem];
+```
+
+The order matters. Structure comes after the base sheet and before app primitive CSS,
+so app CSS of one class can add to an entry or override it. Recipes keep the look and set
+none of the same properties. A node's style prop is inline and wins over all of them.
+The sheet is empty for a catalog without the table.
+
+- **States** use the recipe selectors. A state writes only the words it names, so two
+  states that hold at once combine, and the later one in the state order wins.
+- **Hidden parts** stay hidden: the sheet ends with a rule for `[hidden]` that beats any
+  `arrange`. `hidden="until-found"` still lets find-in-page reveal the part.
+- **`value`** is the share an element holds. Its implementation sets `--lf-value` on the
+  element's root, or on the part, as a percentage with its unit, such as
+  `style={{ "--lf-value": "40%" }}`. Unset it is `0%`. A number without a unit is invalid
+  CSS, and the browser then ignores the size.
+- **`overflow: "clip"`** is CSS `overflow: hidden`, which also stops a `pinned` part inside
+  it from following an outer scroller.
+- **An element with two slot classes** should be described under one of them; words from two
+  slots do not combine.
+- **Nested elements of one kind:** a state on an outer element's root reaches the same parts
+  of an element inside it, as recipe states do.
+
+Two renderer rules are your implementation's work, not the sheet's. Something that opens
+over the page is drawn after the page, which the portal does. A field's single line of
+text sits in the middle of its height, which a native `<input>` does.
+
+App primitive CSS adds what the table has no word for: a pointer's shape, a transform, a
+layer, an overlay's distance from its trigger, table layout, container queries.
+It can refer to installed roles and values with the exported name helpers:
 
 ```ts
 import { colourVar, valueVar } from "@arnilo/liveframe/css";
 
 const primitiveCss = `
-  .app-icon { width: var(${valueVar("size.glyph")}); color: var(${colourVar("text.primary")}); }
+  .app-swatch { padding: var(${valueVar("space.1")}); color: var(${colourVar("text.primary")}); }
 `;
 ```
 

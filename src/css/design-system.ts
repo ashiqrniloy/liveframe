@@ -93,7 +93,8 @@ function suppressed(styled: ReadonlySet<string>): readonly string[] {
   return styled.has("pending") ? [stateSelectors.disabled, stateSelectors.pending] : [stateSelectors.disabled];
 }
 
-function selector(
+/** The selector of one slot in one state, from the slot itself or its root; the structure sheet shares it. */
+export function selector(
   scope: string,
   cls: string,
   root: string,

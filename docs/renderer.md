@@ -279,8 +279,8 @@ const Region = implement(definitions.region, ({ fill, props, slot, style }) => (
   slot node elsewhere remounts the surfaces under it: widget state, which your host
   stores, survives; renderer-local state (local state, focus, scroll) does not.
 - Project the nested sheets on a page that nests surfaces:
-  `baseCss(catalog, { nested: true })` and
-  `designSystemCss(system, { catalog, registry, nested: true })`
+  `baseCss(catalog, { nested: true })`, `structureCss(catalog, { nested: true })`
+  when the catalog has a `structure` table, and `designSystemCss(system, { catalog, registry, nested: true })`
   ([styling](styling.md#nest-a-surface-in-a-slot)).
 
 With `/dom`, pass `fill: ({ name }) => Node | null` to `mount`. Keep one holder

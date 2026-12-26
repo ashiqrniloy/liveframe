@@ -7,6 +7,7 @@ All notable changes to `@arnilo/liveframe` are recorded here. The project follow
 Added:
 
 - **A catalog can say how each part of a primitive is built (`Catalog`, `Structure`, `StructureEntry`):** an optional, closed `structure` table, keyed as recipes are, holds arrangement, size, alignment, placement, overflow and line handling. `validateCatalog` refuses CSS text, unknown names and any other word at its pointer, and `classifyCatalogChange` calls a difference minor. A catalog without the table is unchanged; a 0.5.0 validator refuses one that has it ([formats](docs/formats.md#the-structure-table)).
+- **`/css` writes the structure CSS from that table (`structureCss`):** `structureCss(catalog, { nested? })` returns one deterministic sheet under the slot classes implementations already draw, and an empty one for a catalog without the table. Load it after the base sheet and before app primitive CSS. Every other sheet keeps its bytes ([styling](docs/styling.md#app-primitive-css)).
 
 ## 0.5.0 — 2026-12-22
 

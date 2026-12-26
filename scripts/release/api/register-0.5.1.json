@@ -30,5 +30,13 @@
     "reason": "Adds the optional `structure` property, a closed object keyed by recipe keys.",
     "hostAction": "None; existing catalogs stay valid.",
     "task": "058 T2"
+  },
+  {
+    "subpath": "./css",
+    "name": "structureCss",
+    "change": "added",
+    "reason": "Projects a catalog's `structure` table as one sheet under the slot classes; empty without a table.",
+    "hostAction": "None; a host that adopts the table loads the sheet between the base sheet and its own primitive CSS.",
+    "task": "058 T3"
   }
 ]

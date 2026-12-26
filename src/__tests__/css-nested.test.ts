@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { designSystemSuite } from "@arnilo/liveframe/conformance";
-import { baseCss, designSystemCss, themeCss } from "@arnilo/liveframe/css";
+import { baseCss, designSystemCss, structureCss, themeCss } from "@arnilo/liveframe/css";
 import { nestedRules } from "../css/scope.ts";
 import type { Catalog, DesignSystem, Result, Theme } from "../index.ts";
+import { structureCatalog } from "./fixtures/structure.ts";
 
 const read = (name: string) => Bun.file(new URL(`./fixtures/proof/${name}.json`, import.meta.url)).json();
 const catalog: Catalog = await read("catalog");
@@ -47,6 +48,23 @@ test("nested_projection_scopes_every_descendant_rule_and_only_those", () => {
   expect(nested).toContain("@scope ([data-lf-ds]) to ([data-lf-ds]){*{box-sizing:border-box;margin:0;border:0 solid}}");
   expect(nested).toContain('@scope ([data-lf-ds="rack@1.0.0"]) to ([data-lf-ds]){.lf_dialog_default_backdrop{');
   expect(nested).not.toMatch(/(?:^|[},])\s*:where\(\[data-lf-[^)]*\]\) /m);
+});
+
+test("nested_structure_scopes_state_rules_and_leaves_rest_rules", () => {
+  const catalog = structureCatalog({
+    "box.*.root.rest": { arrange: "row" },
+    "box.*.a.open": { width: "1px" },
+    "box.*.a.hover": { width: "2px" },
+  });
+  const plain = css(structureCss(catalog)).split("\n");
+  const nested = css(structureCss(catalog, { nested: true })).split("\n");
+  expect(nested).toHaveLength(plain.length);
+  for (const [i, rule] of nested.entries()) {
+    const state = /\{width:[12]px\}/.test(rule);
+    // A scoped rest rule would win over app CSS by proximity; only a state rule can cross a nested root.
+    expect(rule.includes("@scope ([data-lf-ds]) to ([data-lf-ds])")).toBe(state);
+    if (!state) expect(rule).toBe(plain[i] as string);
+  }
 });
 
 test("scope_builder_splits_root_and_descendant_items_and_leaves_keyframes", () => {

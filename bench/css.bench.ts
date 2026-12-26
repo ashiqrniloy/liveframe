@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { baseCss, designSystemCss, styleDeclarations, themeCss } from "../src/css/index.ts";
+import { baseCss, designSystemCss, structureCss, styleDeclarations, themeCss } from "../src/css/index.ts";
 import {
   type Catalog,
   type DesignSystem,
@@ -57,6 +57,10 @@ function measure(name: string, project: () => Result<string>): void {
 measure("base", () => baseCss(catalog));
 // Plan 053 T3: the nested projection (spec §6.4); its byte count beside the default row is the sheet growth.
 measure("base nested", () => baseCss(catalog, { nested: true }));
+measure("structure", () => structureCss(catalog));
+measure("structure nested", () => structureCss(catalog, { nested: true }));
+const structureSheet = structureCss(catalog);
+if (structureSheet.ok) console.log(`structure sheet, gzip: ${Bun.gzipSync(structureSheet.value).length} bytes`);
 for (const name of ["certified", "rack"]) {
   const theme: Theme = await read(`${name}.theme`);
   measure(`${name} theme`, () => themeCss(theme, catalog));

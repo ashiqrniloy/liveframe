@@ -81,6 +81,7 @@ test("css_exports_are_pinned", () => {
     "extensionVar",
     "registeredProperties",
     "slotClass",
+    "structureCss",
     "styleDeclarations",
     "surfaceAttributes",
     "themeCss",

@@ -134,7 +134,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - Performance, CPU time, 160 alternating batches of the 232aef3 code and this one in one process: 1.00 times without the field (a control of identical code measured 0.95). With the trial's table 0.84 ms, budget 1.5 ms.
     - Ran: `check:static`, and the structure, catalog, design-system, schema, corpus, export, portability, API, bundle, MCP and docs suites. Three `cli-mcp` tests missed fixed time limits (100 ms a render, 5 s a capture) at a load of 30 on 16 CPUs; two of them also miss on the untouched commit. They run again in the full check at the plan's end.
 
-- [ ] Task 3: Project the table with `structureCss`
+- [x] Task 3: Project the table with `structureCss`
   - Acceptance Criteria:
     - Functional:
       - `structureCss(catalog, { nested? })` returns `Result<string>`: rules under `:where([data-lf-ds])` and the slot classes, in state order. It is empty when the catalog has no table.
@@ -178,6 +178,12 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - `nested_structure_stops_at_the_inner_surface` (`css-nested.test.ts`): fails if a state rule crosses.
     - `right_to_left_mirrors_edges`: fails if edges are physical.
     - `exports.test.ts`, `portability.test.ts`: cover the new file and export.
+  - Notes (executed 2026-12-26):
+    - `structureCss` is in `src/css/structure.ts`. It shares `selector`, `stateSelectorsFor` and the state constants with the design-system projection. The base sheet did not change: the structure sheet unsets `--lf-value` itself.
+    - In the nested form only state rules are scoped (Task 1's finding), so app CSS that overrides a structure state on such a page needs more than one class. `docs/styling.md` and spec §6.4 say so.
+    - Recipes and the table share no CSS property, so a recipe never has to beat one; `structure_and_recipes_share_no_property` holds that. App CSS and style props are tested in the browser.
+    - The trial's proof table projects to 4,000 bytes (808 gzip) in 1.80 ms CPU, 1.87 ms nested; budgets 16 KB and 3 ms. The bench rows measure the real sheet from Task 4, when the proof catalog has a table.
+    - Ran: `check:static`; the structure, CSS, nested, CSP, scope, export, portability, API, bench and docs suites; `css-structure-browser` in Chromium, Firefox and WebKit.
 
 - [ ] Task 4: Move the proof's structure into its catalog
   - Acceptance Criteria:

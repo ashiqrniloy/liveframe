@@ -11,6 +11,8 @@ const printed: Record<string, RegExp> = {
   "styleDeclarations.msPerTree": /^style_declarations_per_node: [\d.]+ µs\/node; ([\d.]+) ms\/tree/m,
   "base.msPerSheet": /^base: ([\d.]+) ms\/sheet/m,
   "base-nested.msPerSheet": /^base nested: ([\d.]+) ms\/sheet/m,
+  "structure.msPerSheet": /^structure: ([\d.]+) ms\/sheet/m,
+  "structure-nested.msPerSheet": /^structure nested: ([\d.]+) ms\/sheet/m,
   "certified-design-system-nested.msPerSheet": /^certified design system nested: ([\d.]+) ms\/sheet/m,
   "rack-design-system-nested.msPerSheet": /^rack design system nested: ([\d.]+) ms\/sheet/m,
   "certified-theme.msPerSheet": /^certified theme: ([\d.]+) ms\/sheet/m,
