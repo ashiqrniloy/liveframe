@@ -22,6 +22,7 @@ import { semantics, styleProps } from "./fixed.ts";
 import { sameJson, validateJson } from "./json.ts";
 import { languageForms, objectSchema } from "./language.ts";
 import { checkScalarForm } from "./local.ts";
+import { checkStructure, type Structure, structureSchema } from "./structure.ts";
 import { type Vocabulary, validateVocabulary, vocabularySchema } from "./vocabulary.ts";
 
 const token = str({ maxLength: 64, pattern: "^[a-z][A-Za-z0-9-]*$" });
@@ -71,13 +72,16 @@ const definitionFields = obj(
   },
 );
 const axis = obj({ default: str({ maxLength: 64 }) });
-const catalogFields = obj({
-  format: str({ maxLength: 20, enum: ["liveframe-catalog/1"] }),
-  catalogId: str({ maxLength: 128, pattern: "^[a-z][a-z0-9.-]*@[1-9][0-9]*$" }),
-  description,
-  vocabulary: bool(),
-  definitions: arr(bool(), { maxItems: 256 }),
-});
+const catalogFields = obj(
+  {
+    format: str({ maxLength: 20, enum: ["liveframe-catalog/1"] }),
+    catalogId: str({ maxLength: 128, pattern: "^[a-z][a-z0-9.-]*@[1-9][0-9]*$" }),
+    description,
+    vocabulary: bool(),
+    definitions: arr(bool(), { maxItems: 256 }),
+  },
+  { structure: bool() },
+);
 
 export type Definition = Omit<
   Infer<typeof definitionFields>,
@@ -122,9 +126,11 @@ export type Definition = Omit<
     >
   >;
 };
-export type Catalog = Omit<Infer<typeof catalogFields>, "vocabulary" | "definitions"> & {
+export type Catalog = Omit<Infer<typeof catalogFields>, "vocabulary" | "definitions" | "structure"> & {
   readonly vocabulary: Vocabulary;
   readonly definitions: readonly Definition[];
+  /** How each part of a primitive is built (spec §5), as `structureCss` projects it; recipes keep the look. */
+  readonly structure?: Structure;
 };
 
 /** Keeps the literal contract for SDK generation; validateCatalog checks installed data. */
@@ -270,6 +276,7 @@ export const catalogSchema = {
     ...catalogFields.properties,
     vocabulary: { $ref: "#/$defs/vocabulary" },
     definitions: { type: "array", items: definitionSchema, maxItems: 256 },
+    structure: structureSchema,
   },
   $defs: { vocabulary: vocabularySchema, ...languageForms(true, true, true), objectSchema },
 } as const;
@@ -531,6 +538,7 @@ export function validateCatalog(doc: unknown): Result<Catalog> {
   checkDefinitionReferences(value, c);
   checkSlotKinds(value, c);
   if (!c.errors.length) checkAxisBudget(value, c);
+  if (!c.errors.length) checkStructure(value, c);
   return c.errors.length ? { ok: false, errors: c.errors } : { ok: true, value };
 }
 
@@ -824,6 +832,14 @@ function compareVocabulary(before: Vocabulary, after: Vocabulary, change: Change
     change(true, "vocabulary contrast contract changed");
 }
 
+/** No tree or package depends on the table, so any difference is minor (spec §5). */
+function compareStructure(before: Structure, after: Structure, change: Change): void {
+  compareNames(Object.keys(before), Object.keys(after), "structure", (_major, reason) => change(false, reason));
+  for (const [key, entry] of Object.entries(before))
+    if (Object.hasOwn(after, key) && !sameJson(entry, after[key as keyof Structure]))
+      change(false, `structure ${key} changed`);
+}
+
 /** Inputs must be validated catalogs. A major result requires a new catalogId major. */
 export function classifyCatalogChange(
   prev: Catalog,
@@ -848,5 +864,6 @@ export function classifyCatalogChange(
     if (after) compareDefinition(before, after, change);
   }
   compareVocabulary(prev.vocabulary, next.vocabulary, change);
+  compareStructure(prev.structure ?? {}, next.structure ?? {}, change);
   return { level, reasons };
 }

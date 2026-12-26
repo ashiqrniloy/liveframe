@@ -36,6 +36,7 @@ export {
   type UrlStateOptions,
   type UrlStatePair,
 } from "./formats/url-state.ts";
+export type { Structure, StructureEntry } from "./formats/structure.ts";
 export { type Theme, validateTheme } from "./formats/theme.ts";
 export type {
   Intent,

@@ -1,4 +1,5 @@
-import type { Definition } from "./catalog.ts";
+import type { Catalog, Definition } from "./catalog.ts";
+import { isCatalogState } from "./vocabulary.ts";
 
 /** Axes per kind, values per axis and combinations per kind (spec §5). */
 export const maxAxes = 3;
@@ -50,6 +51,17 @@ export function checkAxisOverlay(definition: Pick<Definition, "axes" | "props">,
     previous = index;
   }
   return { ok: true, parts };
+}
+
+/** Checks that a `<kind>.<variant | * | axis overlay>.<slot>.<state>` key names what the catalog declares. */
+export function checkRecipeKey(catalog: Catalog, key: string): AxisOverlayCheck {
+  const [kind, variant = "", slot = "", state = ""] = key.split(".");
+  const definition = catalog.definitions.find((d) => d.kind === kind);
+  if (definition?.slots.includes(slot) && isCatalogState(catalog.vocabulary, state)) {
+    if (variant.includes(":")) return checkAxisOverlay(definition, variant);
+    if (variant === "*" || definition.variants.includes(variant)) return { ok: true, parts: [] };
+  }
+  return { ok: false, kind: "unknown-name", message: "Unknown recipe kind, variant, slot or state" };
 }
 
 /**

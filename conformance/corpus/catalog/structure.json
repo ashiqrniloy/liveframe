@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "doc": "docs/structure.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": true
+  }
+}

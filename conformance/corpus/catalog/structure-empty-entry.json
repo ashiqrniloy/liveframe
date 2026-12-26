@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/structure-empty-entry.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/structure/button.*.root.rest"
+      }
+    ]
+  }
+}

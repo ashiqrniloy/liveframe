@@ -3,6 +3,236 @@
   "$id": "urn:liveframe:catalog:1",
   "type": "object",
   "properties": {
+    "structure": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z][A-Za-z0-9-]*\\.(?:[a-z][A-Za-z0-9-]*(?::[a-z][A-Za-z0-9-]*(?:\\+[a-z][A-Za-z0-9-]*:[a-z][A-Za-z0-9-]*){0,2})?|\\*)\\.[a-z][A-Za-z0-9-]*\\.[a-z][A-Za-z0-9-]*$": {
+          "type": "object",
+          "properties": {
+            "arrange": {
+              "maxLength": 6,
+              "enum": [
+                "row",
+                "column",
+                "grid",
+                "flow",
+                "text"
+              ],
+              "type": "string"
+            },
+            "hug": {
+              "const": true
+            },
+            "align": {
+              "maxLength": 8,
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "stretch",
+                "baseline"
+              ],
+              "type": "string"
+            },
+            "justify": {
+              "maxLength": 7,
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "between",
+                "around",
+                "evenly"
+              ],
+              "type": "string"
+            },
+            "wrap": {
+              "maxLength": 6,
+              "enum": [
+                "wrap",
+                "nowrap"
+              ],
+              "type": "string"
+            },
+            "textAlign": {
+              "maxLength": 6,
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ],
+              "type": "string"
+            },
+            "width": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|fit|fill|value)$",
+              "type": "string"
+            },
+            "height": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|fit|fill|value)$",
+              "type": "string"
+            },
+            "minWidth": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|fit|fill)$",
+              "type": "string"
+            },
+            "maxWidth": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|fit|fill)$",
+              "type": "string"
+            },
+            "minHeight": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|fit|fill)$",
+              "type": "string"
+            },
+            "maxHeight": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|fit|fill)$",
+              "type": "string"
+            },
+            "columns": {
+              "minItems": 1,
+              "maxItems": 12,
+              "type": "array",
+              "items": {
+                "maxLength": 16,
+                "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em)|(?:0|[1-9][0-9]{0,1})(?:\\.[0-9]{1,4})?fr|fit)$",
+                "type": "string"
+              }
+            },
+            "rows": {
+              "minItems": 1,
+              "maxItems": 12,
+              "type": "array",
+              "items": {
+                "maxLength": 16,
+                "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em)|(?:0|[1-9][0-9]{0,1})(?:\\.[0-9]{1,4})?fr|fit)$",
+                "type": "string"
+              }
+            },
+            "spanColumns": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "maximum": 12,
+                  "type": "integer"
+                },
+                {
+                  "const": "all"
+                }
+              ]
+            },
+            "spanRows": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "maximum": 12,
+                  "type": "integer"
+                },
+                {
+                  "const": "all"
+                }
+              ]
+            },
+            "grow": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "shrink": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "basis": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px)$",
+              "type": "string"
+            },
+            "place": {
+              "maxLength": 6,
+              "enum": [
+                "over",
+                "pinned"
+              ],
+              "type": "string"
+            },
+            "top": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|value)$",
+              "type": "string"
+            },
+            "right": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|value)$",
+              "type": "string"
+            },
+            "bottom": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|value)$",
+              "type": "string"
+            },
+            "left": {
+              "maxLength": 16,
+              "pattern": "^(?:(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,4})?px|(?:0|[1-9][0-9]{0,2})(?:\\.[0-9]{1,4})?(?:rem|em|%|vw|vh)|value)$",
+              "type": "string"
+            },
+            "holds": {
+              "const": true
+            },
+            "lines": {
+              "maxLength": 3,
+              "enum": [
+                "one",
+                "cut"
+              ],
+              "type": "string"
+            },
+            "overflow": {
+              "maxLength": 7,
+              "enum": [
+                "visible",
+                "clip",
+                "scroll",
+                "scrollX"
+              ],
+              "type": "string"
+            },
+            "bar": {
+              "const": false
+            },
+            "cover": {
+              "const": true
+            },
+            "balance": {
+              "const": true
+            },
+            "marginTop": {
+              "maxLength": 64,
+              "pattern": "^space\\.[a-z0-9-]+(\\.[a-z0-9-]+)*$",
+              "type": "string"
+            },
+            "marginBottom": {
+              "maxLength": 64,
+              "pattern": "^space\\.[a-z0-9-]+(\\.[a-z0-9-]+)*$",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1
+        }
+      },
+      "maxProperties": 4096,
+      "additionalProperties": false,
+      "propertyNames": {
+        "maxLength": 584,
+        "pattern": "^[a-z][A-Za-z0-9-]*\\.(?:[a-z][A-Za-z0-9-]*(?::[a-z][A-Za-z0-9-]*(?:\\+[a-z][A-Za-z0-9-]*:[a-z][A-Za-z0-9-]*){0,2})?|\\*)\\.[a-z][A-Za-z0-9-]*\\.[a-z][A-Za-z0-9-]*$",
+        "type": "string"
+      }
+    },
     "format": {
       "maxLength": 20,
       "enum": [

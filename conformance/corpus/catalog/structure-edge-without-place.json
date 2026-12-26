@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/structure-edge-without-place.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/structure/button.*.root.rest/left"
+      }
+    ]
+  }
+}

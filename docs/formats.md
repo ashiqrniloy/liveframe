@@ -428,6 +428,34 @@ Malformed structure returns `invalid-document`; unresolved references return
 `unknown-name`. Errors are bounded to 20 and point into the catalog, including
 its vocabulary. Success preserves the input object.
 
+### The structure table
+
+A catalog may say how each part of a primitive is built, in an optional
+`structure` table keyed as recipes are. Recipes keep the look: colour, padding,
+gap and borders have no word here.
+
+```json
+{
+  "structure": {
+    "tab.*.root.rest": { "arrange": "row", "hug": true, "align": "center", "minHeight": "2.25rem" },
+    "progress.*.fill.rest": { "place": "over", "top": "0px", "bottom": "0px", "left": "0px", "width": "value" },
+    "progress.*.fill.mixed": { "right": "0px" }
+  }
+}
+```
+
+The words and their values are closed ([spec §5](spec.md#5-component-definitions)
+lists them). Keys follow the recipe cascade: `*`, the variant, axis overlays,
+then the state, and a later entry wins word by word. A word cannot be unset, so
+put in `*` only what every variant shares. `validateCatalog` refuses CSS text,
+`calc()`, URLs, unknown names and any other word, each at its pointer under
+`/structure`. An edge such as `top` needs `place` on every part its entry
+reaches, at `rest` or in the same state. A word that needs another one, such as
+`justify` in a `flow`, says nothing and is not refused.
+
+[`structureCss`](styling.md#app-primitive-css) writes the CSS. A catalog without
+the table behaves as it did.
+
 `classifyCatalogChange(prev, next)` accepts two validated catalogs and returns
 `{ level: "major" | "minor" | "none", reasons: string[] }`. A `major` result
 requires a new major in `catalogId`, even if the inputs currently share an id.
@@ -440,6 +468,7 @@ The classifier reports contract changes; it does not edit ids or enforce a bump.
 | Change an event's carried value | major |
 | Add a kind, optional prop, variant, slot, event or vocabulary name | minor |
 | Widen a schema or make a required prop optional | minor |
+| Add, change or remove a `structure` entry | minor |
 | Change descriptions or deprecation annotations; reorder lists | none |
 
 Nested object and array schemas use the same rules. Removing style props,

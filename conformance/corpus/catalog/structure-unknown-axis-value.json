@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/structure-unknown-axis-value.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "unknown-name",
+        "pointer": "/structure/button.tone:loud.root.rest"
+      }
+    ]
+  }
+}

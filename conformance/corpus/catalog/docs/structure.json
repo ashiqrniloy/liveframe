@@ -1,0 +1,113 @@
+{
+  "format": "liveframe-catalog/1",
+  "catalogId": "corpus.ui@1",
+  "description": "Corpus primitives with a structure table.",
+  "vocabulary": {
+    "colourRoles": [
+      "ink",
+      "focus",
+      "accent.fill",
+      "accent.text",
+      "status.neutral.fill",
+      "status.neutral.text",
+      "status.critical.fill",
+      "status.critical.text"
+    ],
+    "typographyRoles": [
+      "body"
+    ],
+    "surfaceTypography": "body",
+    "surfaceRoles": [],
+    "fillableRoles": [],
+    "tones": {},
+    "space": [
+      "space.1"
+    ],
+    "radius": [],
+    "size": [],
+    "breakpoints": []
+  },
+  "definitions": [
+    {
+      "kind": "button",
+      "description": "Runs an intent.",
+      "variants": [
+        "primary",
+        "ghost"
+      ],
+      "defaultVariant": "primary",
+      "slots": [
+        "root",
+        "label"
+      ],
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "tone": {
+            "type": "string",
+            "maxLength": 12,
+            "enum": [
+              "neutral",
+              "critical"
+            ]
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "children": "none",
+      "events": {
+        "onPress": {
+          "carries": "none",
+          "description": "Pressed."
+        }
+      },
+      "styleProps": [],
+      "a11y": {
+        "role": "button",
+        "name": "label"
+      },
+      "axes": {
+        "tone": {
+          "default": "neutral"
+        }
+      }
+    }
+  ],
+  "structure": {
+    "button.*.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "justify": "center",
+      "minHeight": "2.25rem"
+    },
+    "button.ghost.root.rest": {
+      "arrange": "flow",
+      "textAlign": "start"
+    },
+    "button.tone:critical.root.rest": {
+      "minHeight": "2.5rem"
+    },
+    "button.*.root.selected": {
+      "marginBottom": "space.1"
+    },
+    "button.*.label.rest": {
+      "place": "over",
+      "top": "50%",
+      "left": "value",
+      "lines": "cut",
+      "grow": 1,
+      "spanColumns": "all"
+    },
+    "button.*.label.open": {
+      "right": "0px"
+    }
+  }
+}

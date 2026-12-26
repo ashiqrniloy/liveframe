@@ -230,6 +230,11 @@ Phase 0 is done and Phase 1 may freeze the §5–§8 formats.
 
 ## Growth
 
+- **A catalog may carry an optional `structure` table.** It is a new optional field under `liveframe-catalog/1`,
+  and the format is closed, so a 0.5.0 validator refuses a catalog that has it. A catalog without it validates,
+  generates and projects as before. Update every validator that installs the catalog, including ports and runner
+  processes, before adding the table ([formats](formats.md#the-structure-table)).
+
 - `stale-patch` is an additive error kind for an optional tree patch whose surface or base revision differs from the supplied tree. Whole-tree transport remains valid.
 
 - `insufficient-contrast` is an additive error kind for a theme that violates a

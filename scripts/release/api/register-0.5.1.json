@@ -1,1 +1,34 @@
-[]
+[
+  {
+    "subpath": ".",
+    "name": "Catalog",
+    "change": "widened",
+    "reason": "Adds the optional `structure` table, which says how each part of a primitive is built.",
+    "hostAction": "None; a catalog without the table is unchanged. A 0.5.0 validator refuses a catalog that has it, so update every validator first.",
+    "task": "058 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "Structure",
+    "change": "added",
+    "reason": "The type of a catalog's `structure` table, keyed by `RecipeKey`.",
+    "hostAction": "None.",
+    "task": "058 T2"
+  },
+  {
+    "subpath": ".",
+    "name": "StructureEntry",
+    "change": "added",
+    "reason": "The words one part may state in one state.",
+    "hostAction": "None.",
+    "task": "058 T2"
+  },
+  {
+    "subpath": "./schemas/*",
+    "name": "catalog.json",
+    "change": "widened",
+    "reason": "Adds the optional `structure` property, a closed object keyed by recipe keys.",
+    "hostAction": "None; existing catalogs stay valid.",
+    "task": "058 T2"
+  }
+]

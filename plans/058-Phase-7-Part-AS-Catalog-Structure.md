@@ -80,7 +80,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - The machine was loaded (39–47 on 16 CPUs), so Task 2's 2% rule is judged with interleaved runs.
     - Checked: documents only, no source change.
 
-- [ ] Task 2: Add `structure` to the catalog format
+- [x] Task 2: Add `structure` to the catalog format
   - Acceptance Criteria:
     - Functional:
       - `Catalog.structure` is optional. Its keys follow the recipe-key grammar and its values are the decision's words, closed.
@@ -127,6 +127,12 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - `structure_change_is_minor` (`catalog.test.ts`): fails if classed major or unnoticed, or if key order matters.
     - `generated_output_ignores_structure`: fails if a digest, type or agent schema changes.
     - The existing schema-drift, Ajv and corpus suites, extended with the new cases.
+  - Notes (executed 2026-12-26):
+    - `src/formats/structure.ts` holds the words, their schema, the checks and `resolveStructure`. `checkRecipeKey` in `src/formats/axes.ts` is the key check recipes and the table share; recipe messages are unchanged.
+    - The root also exports the types `Structure` and `StructureEntry`. The schema is inline in `catalog.json`, not in `$defs`, because the MCP output schemas copy `$defs`.
+    - Eleven corpus cases and one valid one cover each kind of refusal; none of the existing cases changed.
+    - Performance, CPU time, 160 alternating batches of the 232aef3 code and this one in one process: 1.00 times without the field (a control of identical code measured 0.95). With the trial's table 0.84 ms, budget 1.5 ms.
+    - Ran: `check:static`, and the structure, catalog, design-system, schema, corpus, export, portability, API, bundle, MCP and docs suites. Three `cli-mcp` tests missed fixed time limits (100 ms a render, 5 s a capture) at a load of 30 on 16 CPUs; two of them also miss on the untouched commit. They run again in the full check at the plan's end.
 
 - [ ] Task 3: Project the table with `structureCss`
   - Acceptance Criteria:

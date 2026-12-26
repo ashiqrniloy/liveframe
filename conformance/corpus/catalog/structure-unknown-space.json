@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/structure-unknown-space.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "unknown-name",
+        "pointer": "/structure/button.*.root.rest/marginTop"
+      }
+    ]
+  }
+}

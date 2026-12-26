@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "doc": "docs/structure-calc.json"
+  },
+  "options": {},
+  "expect": {
+    "ok": false,
+    "errors": [
+      {
+        "kind": "invalid-document",
+        "pointer": "/structure/button.*.root.rest/width"
+      }
+    ]
+  }
+}

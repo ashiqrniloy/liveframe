@@ -1,8 +1,8 @@
 import type { Result } from "../errors.ts";
 import { cascadeRecipes } from "../resolve.ts";
 import { bool, type Infer, num, obj, record, str } from "../schema.ts";
+import { checkRecipeKey, recipeKeyMaxLength, recipeKeyPattern } from "./axes.ts";
 import { at, documentChecks, isRecord } from "./capabilities.ts";
-import { checkAxisOverlay, recipeKeyMaxLength, recipeKeyPattern } from "./axes.ts";
 import type { Catalog } from "./catalog.ts";
 import { checkFormat } from "./check.ts";
 import {
@@ -24,7 +24,7 @@ import {
 } from "./dtcg.ts";
 import { type extensionKinds, noPaint, scrollbarProperties } from "./fixed.ts";
 import { validateJson } from "./json.ts";
-import { extensionName, isCatalogState, isVocabularyName } from "./vocabulary.ts";
+import { extensionName, isVocabularyName } from "./vocabulary.ts";
 
 const literalSchemas = {
   radius: designDimension,
@@ -350,17 +350,10 @@ function checkRecipe(
   colours: ReadonlySet<string>,
   families: ReadonlySet<string>,
 ): void {
-  const [kind, variant, slot, state] = name.split(".");
-  const definition = context.catalog.definitions.find((d) => d.kind === kind);
+  const [, variant, slot, state] = name.split(".");
   const overlay = variant?.includes(":") ?? false;
-  if (!definition?.slots.includes(slot ?? "") || !isCatalogState(context.catalog.vocabulary, state ?? "")) {
-    c.reject(path, "Unknown recipe kind, variant, slot or state", "unknown-name");
-  } else if (overlay) {
-    const checked = checkAxisOverlay(definition, variant ?? "");
-    if (!checked.ok) c.reject(path, checked.message, checked.kind);
-  } else if (variant !== "*" && !definition.variants.includes(variant ?? "")) {
-    c.reject(path, "Unknown recipe kind, variant, slot or state", "unknown-name");
-  }
+  const checked = checkRecipeKey(context.catalog, name);
+  if (!checked.ok) c.reject(path, checked.message, checked.kind);
   for (const [property, value] of Object.entries(entry)) {
     if (property === "extensions" || property === "roles") continue;
     const misplaced = placement(property, slot, state);
