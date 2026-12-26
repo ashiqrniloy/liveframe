@@ -1544,14 +1544,16 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 
 - Section: Runners (spec §7.5)
 - Priority: P1, before 0.6.0
+- Status: scheduled in [plan 060](060-Phase-7-Part-AU-Release-0-6-0.md) Task 2.
 - Source: plan 059 Task 6, [impact analysis](evidence/059-impact-analysis.md) F1
-- What: a widget render under the default 32 MiB `memoryBytes` held 2,000 buffers of 256 KiB, and the child process reached 1.6 GB. The engine tests each allocation against the limit and does not add large ones to its total. Give each engine instance a `WebAssembly.Memory` with a hard maximum, drop the sandbox after an out-of-memory error, and add a buffer case beside `memoryBomb` in `src/conformance/runner-fixtures.ts`.
+- What: a widget render under the default 32 MiB `memoryBytes` held 2,000 buffers of 256 KiB, and the child process reached 1.6 GB. The engine tests each allocation against the limit and does not add large ones to its total. Give each engine instance a `WebAssembly.Memory` with a hard maximum, drop the sandbox after an out-of-memory error, and add a buffer case beside `memoryBomb` in `src/conformance/runner-fixtures.ts`. The case lives in the runner package's tests instead ([decision](../decision-logs/2026-12-27-0106-release-0-6-0-gates.md)).
 - Why: the runner is the one recommended for widgets nobody trusts, and the spec promises a heap limit.
 
 ## Keep `paddingTop` when an update in React changes `padding`
 
 - Section: Styling (spec §6.4)
 - Priority: P1, before 0.6.0
+- Status: scheduled in [plan 060](060-Phase-7-Part-AU-Release-0-6-0.md) Task 3.
 - Source: plan 059 Task 6, [impact analysis](evidence/059-impact-analysis.md) F2
 - What: a node with `padding` and `paddingTop` is drawn right at first; when a later tree changes `padding`, React writes only that property, and it overrides the top. Shown through `createRenderer` in Chromium. Let the projection write sides, never a shorthand beside a side, and check every shorthand it writes and `/dom` too.
 - Why: the same tree looks different after an update than after a fresh render.
@@ -1563,3 +1565,11 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Source: plan 059 Task 6, [impact analysis](evidence/059-impact-analysis.md) F3 and F4
 - What: a density that overrides a breakpoint moves overlay content and not the surface; a density recipe with `motion: "none"` does not switch the default's motion off; under reduced transparency a density's colour gives way to the default's; and inside an overlay, what is below a node with `container: "none"` does not see the surface's width.
 - Why: `resolveDesign` and the sheets then disagree. Fixing it changes sheet bytes for such systems; none in this repository is one.
+
+## Redraw when an update only reorders overlapping style props
+
+- Section: Styling (spec §6.3), UI tree (node reuse)
+- Priority: P3
+- Source: plan 060 Task 1, [decision](../decision-logs/2026-12-27-0106-release-0-6-0-gates.md) point 4
+- What: between two plain style props that set the same side, the later key wins. Node reuse ignores key order, so an update from `{padding, paddingTop}` to `{paddingTop, padding}` keeps the old drawing, while a fresh mount draws the other. Applying plain props in the fixed `styleProps` order, as responsive props already are, would remove the difference.
+- Why: the same tree can look different after an update than after a fresh render. It needs a sender that reorders keys and changes nothing else, and the change would alter the first draw of trees that write the shorthand last.
