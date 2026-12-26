@@ -215,9 +215,10 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - `each_case_catches_its_planted_mistake`: one broken subject per case; fails if any case cannot fail.
   - Notes (executed 2026-12-26):
     - `nativeRendererSuite` has nine cases and a driver of five calls. The test renderer passes in Bun and inside QuickJS. A run takes about 0.3 s, against a limit of 5 s.
-    - 38 planted mistakes are each caught by the case that should catch them. Among them are a renderer that draws a rejected tree and one that sends an intent the core refused.
+    - 39 planted mistakes are each caught by the case that should catch them. Among them are a renderer that draws a rejected tree and one that sends an intent the core refused.
     - **A review found eight gaps, all fixed**: overlapping children passed when reported as `over`; an always hidden part counted as drawn; a key for a variant no example draws was skipped; roles behind a true `when`, and visible content of a closed node, went unchecked; an intent without an id passed; and a style prop that beats the table failed an honest client in two ways.
-    - The suite trusts the reports. It cannot tell whether a box was measured, and `docs/conformance.md` says so.
+    - **A second review, after this task's commit, found 13 more, fixed in a follow-up commit.** Dishonest reports that passed: one intent id used for everything, the fallback over a drawn tree, an exposed node inside a closed one, a fixed part drawn too large, and a child piled on others under `position: relative`. Honest clients that failed: a part the table lifts out of the line in one state, a style `position` over `cover` or `over`, and a state no step can reach. For the last, the fixtures gained an optional `unreachable` list, which the approved surface did not name.
+    - The suite trusts the reports, and `docs/conformance.md` lists what it does not judge.
     - The browser suites share five helpers with it (`src/conformance/shared.ts`). Their case list is unchanged.
 
 - [x] Task 5: Say how to write a renderer without CSS
@@ -250,7 +251,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - none new; the docs tests and Task 4's renderer cover it.
   - Notes (executed 2026-12-26):
     - `docs/renderer.md`, "Draw without a browser". The style-prop rules in it are run by `responsive_values_match_the_browser` (367 comparisons in each of three browsers).
-    - A review found eight errors or omissions, all corrected. The important ones: reduced transparency keeps the theme colour's own alpha; reduced motion shows the recipe and not the last keyframe; a `1fr` structure track does not shrink below its content; and `initialLocal` must be cleared after a core is replaced, or a draft leaks into the next surface.
+    - Two reviews found 15 errors or omissions, all corrected. The important ones: reduced transparency keeps the theme colour's own alpha; reduced motion shows the recipe and not the last keyframe; a `1fr` structure track does not shrink below its content; and `initialLocal` must be cleared after a core is replaced, or a draft leaks into the next surface. A core may be replaced only while nothing is pending.
 
 - [ ] Task 6: Analyze architectural impact and dispose of every finding
   - Acceptance Criteria:

@@ -21,6 +21,7 @@ export const faults = {
   "double-emit": "interactions_raise_one_complete_intent",
   "raw-intent": "interactions_raise_one_complete_intent",
   "no-intent-id": "interactions_raise_one_complete_intent",
+  "one-intent-id": "interactions_raise_one_complete_intent",
   "malformed-intents": "interactions_raise_one_complete_intent",
   "draws-gated": "when_false_node_is_not_drawn",
   "post-local": "set_local_redraws_and_never_reaches_the_host",
@@ -106,7 +107,7 @@ let failed = false;
 let first: unknown;
 let ids = 0;
 
-const intentId = () => `plain-${String(++ids).padStart(16, "0")}`;
+const intentId = () => `plain-${String(planted.has("one-intent-id") ? 0 : ++ids).padStart(16, "0")}`;
 function start(): void {
   core = createSurfaceCore({
     catalog: setup.catalog as Catalog,

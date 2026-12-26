@@ -98,33 +98,113 @@ test("nothing_is_skipped_silently", async () => {
   expect(nativeRendererSuite({ ...options, catalog: bare }).map(({ name }) => name)).toEqual(names.slice(0, -1));
 });
 
-test("a_style_prop_wins_over_the_table", async () => {
+type Report = Awaited<ReturnType<NativeRendererDriver["report"]>>;
+type Part = Report["nodes"][number]["parts"][number];
+/** The plain renderer with its reports changed, on the first example with its nodes changed. */
+function altered(change: {
+  report?: (seen: Report) => Report;
+  part?: (id: string, part: Part) => Partial<Part>;
+  node?: (node: UiNode) => UiNode;
+  structure?: object;
+  unreachable?: string[];
+}): NativeRendererSuiteOptions {
   const options = suite(plain());
-  const [example, ...others] = options.fixtures.examples as [{ tree: UiTree }, ...{ tree: UiTree }[]];
-  const styled = (node: UiNode): UiNode => {
-    if (node.kind === "icon") return { ...node, style: { shrink: 1 } };
-    return node.id === "root/title" ? { ...node, style: { minWidth: "60%" } } : node;
-  };
-  const root = { ...example.tree.root, children: example.tree.root.children?.map(styled) };
-  const examples = [{ ...example, tree: { ...example.tree, root } as UiTree }, ...others];
-  // The heading is 60% of the window, wider than its entry's maximum, and the icons are squeezed.
   const { report, ...calls } = options.driver;
-  const squeezed = async () => {
+  const [example, ...others] = options.fixtures.examples as [{ tree: UiTree }, ...{ tree: UiTree }[]];
+  const root = {
+    ...example.tree.root,
+    children: (example.tree.root.children ?? []).map((node) => change.node?.(node) ?? node),
+  };
+  const examples = [{ ...example, tree: { ...example.tree, root } }, ...others];
+  const changed = async () => {
     const seen = await report();
-    const width = { "root/title": 480, "root/star": 10, "root/bare": 10 } as Readonly<Record<string, number>>;
     const nodes = seen.nodes.map((node) => ({
       ...node,
-      parts: node.parts.map((part) => ({
-        ...part,
-        box: part.box && { ...part.box, width: width[node.id] ?? part.box.width },
-      })),
+      parts: node.parts.map((part) => ({ ...part, ...change.part?.(node.id, part) })),
     }));
-    return { ...seen, nodes };
+    return change.report?.(seen) ?? { ...seen, nodes };
   };
-  const structure = { ...catalog.structure, "heading.*.root.rest": { maxWidth: "20rem" } };
-  const all = { ...options, catalog: { ...catalog, structure }, driver: { ...calls, report: squeezed } };
-  expect(await failures({ ...all, fixtures: { ...options.fixtures, examples } })).toEqual({});
-  expect((await failures(all)).parts_are_built_as_the_catalog_says).toContain('"maxWidth" is 20rem in the catalog');
+  return {
+    ...options,
+    catalog: { ...catalog, structure: { ...catalog.structure, ...change.structure } },
+    fixtures: { ...options.fixtures, examples, ...(change.unreachable && { unreachable: change.unreachable }) },
+    driver: { ...calls, report: changed },
+  };
+}
+const sized = (sizes: Readonly<Record<string, Partial<NonNullable<Part["box"]>>>>) => (id: string, part: Part) => ({
+  box: part.box && part.slot === "root" ? { ...part.box, ...sizes[id] } : part.box,
+});
+const styled = (id: string, style: object) => (node: UiNode) =>
+  node.id === id ? ({ ...node, style } as UiNode) : node;
+
+test("a_style_prop_wins_over_the_table", async () => {
+  const structure = { "heading.*.root.rest": { maxWidth: "20rem" } };
+  const wide = sized({ "root/title": { width: 480 } });
+  expect(await failures(altered({ structure, part: wide, node: styled("root/title", { minWidth: "60%" }) }))).toEqual(
+    {},
+  );
+  expect((await failures(altered({ structure, part: wide }))).parts_are_built_as_the_catalog_says).toContain(
+    '"maxWidth" is 20rem in the catalog',
+  );
+  const squeezed = sized({ "root/star": { width: 10 } });
+  expect(await failures(altered({ part: squeezed, node: styled("root/star", { shrink: 1 }) }))).toEqual({});
+  const over = { "icon.*.root.rest": { place: "over", width: "1rem", height: "1rem" } };
+  const placed = (id: string, part: Part) => ({
+    ...squeezed(id, part),
+    ...(id === "root/bare" && { place: "over" as const }),
+  });
+  const inLine = altered({ structure: over, part: placed, node: styled("root/star", { position: "static" }) });
+  expect(await failures(inLine)).toEqual({});
+  const cover = altered({
+    structure: { "heading.*.root.rest": { cover: true } },
+    node: styled("root/title", { position: "relative" }),
+    part: (id) => (id === "root/title" ? { place: "flow", box: { x: 4, y: 4, width: 200, height: 0 } } : {}),
+  });
+  expect(await failures(cover)).toEqual({});
+});
+
+test("states_and_gestures_the_table_names_do_not_fail_an_honest_client", async () => {
+  // Open, the disclosure leaves the line, so what follows may lie under it.
+  const lifted = { "disclosure.*.root.open": { place: "over" } };
+  const part = (id: string, each: Part) =>
+    each.slot !== "root" || id !== "root/more"
+      ? {}
+      : { place: "over" as const, box: each.box && { ...each.box, y: 0 } };
+  expect(await failures(altered({ structure: lifted, part }))).toEqual({});
+  const dragged = { "stack.*.root.dragOver": { minHeight: "9rem" } };
+  const dragOver = { attribute: "data-drag-over", description: "Something is dragged over it" };
+  const vocabulary = { ...catalog.vocabulary, states: { ...catalog.vocabulary.states, dragOver } };
+  const drag = (unreachable?: string[]) => {
+    const options = altered({ structure: dragged, ...(unreachable && { unreachable }) });
+    return { ...options, catalog: { ...(options.catalog as typeof catalog), vocabulary } };
+  };
+  expect(await failures(drag(["dragOver"]))).toEqual({});
+  expect((await failures(drag())).parts_are_built_as_the_catalog_says).toBe(
+    "stack.*.root.dragOver: no example shows a part it describes",
+  );
+});
+
+test("a_report_that_contradicts_the_tree_or_the_table_is_refused", async () => {
+  const both = await failures(altered({ report: (seen) => ({ ...seen, fallback: true }) }));
+  expect(both.when_false_node_is_not_drawn).toBe("The fallback and nodes of a tree are both shown");
+  const exposed = (seen: Report): Report => ({
+    ...seen,
+    nodes: seen.nodes.map((node) =>
+      node.id === "root/less/in" ? { ...node, accessible: [{ role: "button", name: "x" }] } : node,
+    ),
+  });
+  expect((await failures(altered({ report: exposed }))).every_node_has_its_declared_role_and_name).toContain(
+    "closed, and root/less/in is on the screen",
+  );
+  const large = altered({
+    part: (_, part) => (part.slot === "indicator" ? { box: part.box && { ...part.box, width: 300 } } : {}),
+  });
+  expect((await failures(large)).parts_are_built_as_the_catalog_says).toContain('"width" is 1em in the catalog, 300');
+  const piled = altered({
+    part: sized({ "root/star": { x: 0, y: 0, height: 400 } }),
+    node: styled("root/star", { position: "relative" }),
+  });
+  expect((await failures(piled)).parts_are_built_as_the_catalog_says).toContain("overlap along it");
 });
 
 test("answers_from_an_earlier_run_do_not_pass", async () => {

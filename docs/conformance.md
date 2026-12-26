@@ -547,7 +547,10 @@ The fixtures are trees with the steps to take in them:
 
 - `examples` together draw every kind of the catalog, and a part for every key of its
   `structure` table, in the variant and state the key names, apart from `hover`, `active` and
-  `alternate`. `closed` names nodes whose content is off the screen after the steps. Draw two states at once
+  `alternate`. `unreachable` names other states that no step can bring about, such as one that holds during a
+  drag; their entries are not judged. `closed` names nodes with no child on the screen after the steps. The client still
+  reports such a node, with a hidden root when nothing of it shows. A node whose children stay visible while it is
+  closed, such as a tooltip around its trigger, must be open: give each its own example. Draw two states at once
   where the table gives both an entry: only then does the case see which one wins.
 - `interactions`, `local`, `survival` and `focus` drive the other cases, and `confirmation` is
   needed when an action has `confirm: true`. `semantics` gives the role of each library
@@ -556,7 +559,9 @@ The fixtures are trees with the steps to take in them:
 A catalog without a `structure` table gets no parts case, and one without a
 confirm-required action no confirmation case. Anything else that is missing fails: a field left
 out of a report fails at its pointer. The suite trusts the reports. It cannot tell whether a box was
-measured, or whether a `floor` is real, so take both from your layout and never from the table.
+measured, or whether a `floor` is real, so take both from your layout and never from the table. It judges a part's `place`
+only where the table states one. It does not judge
+the role of a node whose definition says `generic`, text, colours or type.
 
 ## Prove a runner
 

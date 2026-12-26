@@ -110,7 +110,10 @@ type NativeInteraction = { readonly tree: UiTree; readonly steps: Steps; readonl
 type NativeExample = {
   readonly tree: UiTree;
   readonly steps?: Steps;
-  /** Nodes whose content is not on the screen after `steps`: a closed menu, a tab that is not selected. */
+  /**
+   * Nodes with no child on the screen after `steps`: a closed menu, a tab that is not selected. The client still
+   * reports each one, with a hidden root when nothing of it shows.
+   */
   readonly closed?: readonly string[];
 };
 export type NativeRendererSuiteOptions = CompileValidatorOptions & {
@@ -118,6 +121,8 @@ export type NativeRendererSuiteOptions = CompileValidatorOptions & {
   readonly fixtures: {
     /** Together they draw every kind of the catalog, every part it describes, and each state it describes one in. */
     readonly examples: readonly NativeExample[];
+    /** States that no step can bring about, such as one that holds during a drag. Their entries are not judged. */
+    readonly unreachable?: readonly string[];
     readonly interactions: readonly NativeInteraction[];
     /** `gated` has a `when` that is false at first; `show` and `hide` raise the `setLocal` events that turn it. */
     readonly local: { readonly tree: UiTree; readonly show: Steps; readonly hide: Steps; readonly gated: string };
@@ -160,6 +165,8 @@ export function nativeRendererSuite(options: NativeRendererSuiteOptions): Confor
   // Surface ids no client has seen, so an answer kept from another run is refused.
   const run = Math.random().toString(36).slice(2, 10);
   let opened = 0;
+  /** Where each intent id was first seen. */
+  const claimed = new Map<unknown, string>();
   function catalogOf(rule: string): Catalog {
     check(installed.ok, rule, "§5", installed.ok ? [] : installed.errors);
     return installed.value;
@@ -182,6 +189,7 @@ export function nativeRendererSuite(options: NativeRendererSuiteOptions): Confor
         checked.ok ? [] : checked.errors.map((error) => `report${error.pointer}: ${error.message}`),
       );
       const seen = checked.value;
+      check(!seen.fallback || !seen.nodes.length, rule, "§11", ["The fallback and nodes of a tree are both shown"]);
       const order = current ? inTreeOrder(current.root) : [];
       let last = -1;
       for (const { id, parts } of seen.nodes) {
@@ -227,9 +235,14 @@ export function nativeRendererSuite(options: NativeRendererSuiteOptions): Confor
       /** What reached the host, each checked as a host checks it. */
       async sent() {
         const sent = await received(rule);
-        for (const { intent, origin } of sent) {
+        for (const [i, { intent, origin }] of sent.entries()) {
           // A host that claims intents once refuses one without an id (spec §7.7).
           check(origin.intentId !== undefined, rule, "§11", [`${text(origin)} carries no intentId`]);
+          const at = `${surfaceId} ${i}`;
+          check((claimed.get(origin.intentId) ?? at) === at, rule, "§11", [
+            `${text(origin)}: another intent had this intentId, so a host drops this one`,
+          ]);
+          claimed.set(origin.intentId, at);
           const offered = checkOffered(current as UiTree, origin, intent, validator);
           check(offered.ok, rule, "§8", [
             `${text(origin)} sent ${text(intent)}`,
@@ -260,8 +273,6 @@ export function nativeRendererSuite(options: NativeRendererSuiteOptions): Confor
     check(sameJson(actual, intents), rule, "§8", [
       `${steps.map(where).join(", ")}: expected ${text(intents)}; received ${text(actual)}`,
     ]);
-    const ids = new Set(sent.map(({ origin }) => origin.intentId));
-    check(ids.size === sent.length, rule, "§8", ["Two intents shared an id"]);
     return sent;
   }
   function gate(rule: string, tree: UiTree, id: string) {
@@ -408,12 +419,14 @@ export function nativeRendererSuite(options: NativeRendererSuiteOptions): Confor
       const kinds = await eachExample(rule, (surface, { closed = [] }, nodes) => {
         const seen = new Map(surface.nodes.map((node) => [node.id, node]));
         const visible = (id: string) => rootOf(seen.get(id))?.hidden === false;
+        const shows = (id: string) =>
+          seen.get(id)?.accessible.length || seen.get(id)?.parts.some((part) => !part.hidden);
         const say = ({ id, kind }: UiNode, problem: string | undefined) =>
           problem && wrong.add(`${id} (${kind}): ${problem}`);
         for (const node of nodes) {
           const found = seen.get(node.id);
           if (closed.includes(node.id)) {
-            const inside = inTreeOrder(node).slice(1).filter(visible);
+            const inside = inTreeOrder(node).slice(1).filter(shows);
             say(node, found ? inside.map((id) => `closed, and ${id} is on the screen`).join("; ") : "not drawn");
           } else if (!found || !visible(node.id)) say(node, "not drawn");
           else say(node, accessibleDifference(catalog, node, found, fixtures.semantics));
@@ -431,9 +444,10 @@ export function nativeRendererSuite(options: NativeRendererSuiteOptions): Confor
         for (const problem of structureDifferences(catalog, tree, surface, met)) wrong.add(problem);
       });
       // Where the pointer rests and which place a node has are not the fixture's to say.
-      const live = /\.(?:hover|active|alternate)$/;
+      const live = ["hover", "active", "alternate", ...(fixtures.unreachable ?? [])];
       for (const key of Object.keys(catalog.structure ?? {}))
-        if (!met.has(key) && !live.test(key)) wrong.add(`${key}: no example shows a part it describes`);
+        if (!met.has(key) && !live.includes(key.split(".").at(-1) as string))
+          wrong.add(`${key}: no example shows a part it describes`);
       check(!wrong.size, rule, "§5", [...wrong]);
     },
   };
@@ -538,25 +552,32 @@ function structureDifferences(catalog: Catalog, tree: UiTree, surface: DrawnSurf
   const order = cascadeStates(catalog.vocabulary);
   const drawnNodes = new Map(surface.nodes.map((node) => [node.id, node]));
   const placed = placedNodes(catalog, tree, drawnNodes);
-  const recipeOf = new Map(placed.map(({ node, recipe }) => [node.id, recipe]));
+  const placedAt = new Map(placed.map((each) => [each.node.id, each]));
 
-  function judge({ node, definition, recipe, segments, rootStates }: Placed, part: DrawnPart): string[] {
+  /** What the table says of a part in the states it reports; undefined when it is silent. */
+  function entryNow({ recipe, rootStates }: Placed, part: DrawnPart) {
+    const entry = table.get(`${recipe}.${part.slot}`);
+    if (!entry) return undefined;
+    const states = winningStates(order, cancelling, part.slot, part.states, rootStates).filter((s) => entry.states[s]);
+    const words = combineStates(
+      entry.rest,
+      states.map((state) => entry.states[state] as StructureEntry),
+    );
+    return { states, words };
+  }
+  function judge(each: Placed, part: DrawnPart): string[] {
+    const { node, definition, segments } = each;
     const wrong = [
       ...(definition.slots.includes(part.slot) ? [] : ["undeclared slot"]),
       ...part.states.filter((state) => state === "rest" || !order.includes(state)).map((s) => `undeclared state ${s}`),
       ...(part.hidden && part.box ? ["a hidden part is laid out"] : []),
       ...(part.hidden || part.box ? [] : ["it is not hidden, and has no box"]),
     ];
-    const entry = table.get(`${recipe}.${part.slot}`);
-    if (!entry) return wrong;
-    if (part.hidden || !part.box) return wrong;
-    const states = winningStates(order, cancelling, part.slot, part.states, rootStates).filter((s) => entry.states[s]);
+    const entry = entryNow(each, part);
+    if (!entry || part.hidden || !part.box) return wrong;
+    const { states, words } = entry;
     for (const state of ["rest", ...states])
       for (const segment of segments) met.add(`${node.kind}.${segment}.${part.slot}.${state}`);
-    const words = combineStates(
-      entry.rest,
-      states.map((state) => entry.states[state] as StructureEntry),
-    );
     // A style prop wins over the table by design.
     const style = part.slot === "root" ? (node.style as Readonly<Record<string, unknown>> | undefined) : undefined;
     const own = (word: string) => style?.[word] !== undefined;
@@ -571,10 +592,14 @@ function structureDifferences(catalog: Catalog, tree: UiTree, surface: DrawnSurf
   const childBoxes = (node: UiNode): Box[] =>
     (node.children ?? []).flatMap((child) => {
       const root = rootOf(drawnNodes.get(child.id));
-      const words = table.get(`${recipeOf.get(child.id)}.root`)?.rest;
-      // Only the table, a style prop or, for a kind the table is silent on, the client takes a child out of the line.
-      const away = words ? (words.place ?? words.cover ?? child.style?.position) !== undefined : root?.place !== "flow";
-      return root?.box && !away ? [root.box] : [];
+      if (!root?.box) return [];
+      // Only a style prop, the table or, for a kind the table is silent on, the client takes a child out of the line.
+      const words = entryNow(placedAt.get(child.id) as Placed, root)?.words;
+      const position = child.style?.position;
+      const moved = Object.keys(child.style ?? {}).some((prop) => prop.startsWith("inset"));
+      const styled = position !== "static" && (position !== "relative" || moved);
+      const placed = words ? (words.place ?? words.cover) !== undefined : root.place !== "flow";
+      return (position === undefined ? placed : styled) ? [] : [root.box];
     });
 
   return placed.flatMap((each) =>
@@ -592,9 +617,11 @@ const differs = (word: keyof StructureEntry, words: StructureEntry, found: unkno
 function sizeDifferences(words: StructureEntry, part: DrawnPart, box: Box, { rem }: DrawnSurface, own: Own): string[] {
   const px = (word: keyof StructureEntry) => (own(word) ? undefined : pixels(words[word], rem, part.em));
   const fixed = rigid(words, own);
+  // A part that may only shrink can be smaller than the table says, and never larger.
+  const capped = fixed || rigid({ ...words, shrink: 0 }, (word) => word !== "shrink" && own(word));
   return (["width", "height"] as const).flatMap((axis) => {
     const [low, high] = axis === "width" ? (["minWidth", "maxWidth"] as const) : (["minHeight", "maxHeight"] as const);
-    const [least, most, exact] = [px(low), px(high), fixed ? px(axis) : undefined];
+    const [least, most, exact] = [px(low), px(high), capped ? px(axis) : undefined];
     const [actual, floor] = [box[axis], part.floor?.[axis] ?? 0];
     // A minimum that depends on the space around may be larger than the maximum, and wins.
     const open = own(low) || (words[low] !== undefined && least === undefined);
@@ -603,7 +630,8 @@ function sizeDifferences(words: StructureEntry, part: DrawnPart, box: Box, { rem
       ...(most !== undefined && !open && actual > Math.max(most, least ?? 0, floor) + TOLERANCE
         ? [differs(high, words, `${axis} ${actual}`)]
         : []),
-      ...(exact !== undefined && Math.abs(actual - Math.max(exact, floor)) > TOLERANCE
+      ...(exact !== undefined &&
+      (actual > Math.max(exact, floor) + TOLERANCE || (fixed && actual < Math.max(exact, floor) - TOLERANCE))
         ? [differs(axis, words, actual)]
         : []),
     ];
@@ -612,16 +640,18 @@ function sizeDifferences(words: StructureEntry, part: DrawnPart, box: Box, { rem
 
 /** The entry's `cover` and `place` against where the part is. */
 function placeDifferences(words: StructureEntry, part: DrawnPart, box: Box, surface: DrawnSurface, own: Own): string[] {
+  if (own("position")) return [];
   const word = words.cover ? "cover" : "place";
   const wanted = words.cover ? "cover" : words.place;
   const { width, height } = surface.window;
   const covers =
-    box.x <= TOLERANCE &&
-    box.y <= TOLERANCE &&
-    box.x + box.width >= width - TOLERANCE &&
-    box.y + box.height >= height - TOLERANCE;
+    ["width", "height", "maxWidth", "maxHeight"].some(own) ||
+    (box.x <= TOLERANCE &&
+      box.y <= TOLERANCE &&
+      box.x + box.width >= width - TOLERANCE &&
+      box.y + box.height >= height - TOLERANCE);
   return [
-    ...(wanted && !own("position") && part.place !== wanted ? [differs(word, words, part.place)] : []),
+    ...(wanted && part.place !== wanted ? [differs(word, words, part.place)] : []),
     ...(words.cover && !covers ? [differs("cover", words, `${text(box)} in ${text(surface.window)}`)] : []),
   ];
 }

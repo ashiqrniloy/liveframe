@@ -21,11 +21,11 @@ export function unknownKind(definitions: readonly { readonly kind: string }[]): 
 }
 
 /** Whether nothing can stretch or squeeze a part, so its width and height are the table's; `own` words are not. */
-export function rigid(words: StructureEntry, own: (word: keyof StructureEntry) => boolean): boolean {
+export function rigid(words: StructureEntry, own: (word: keyof StructureEntry | "position") => boolean): boolean {
   const flexible = ["minWidth", "maxWidth", "minHeight", "maxHeight", "grow", "basis"] as const;
   return (
     flexible.every((word) => !words[word] && !own(word)) &&
-    ((words.shrink === 0 && !own("shrink")) || words.place === "over")
+    ((words.shrink === 0 && !own("shrink")) || (words.place === "over" && !own("position")))
   );
 }
 

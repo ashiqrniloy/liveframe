@@ -1562,9 +1562,10 @@ the web drawing, so what an author sees there can differ from your window.
 The client does these itself: text shaping and measuring, layout, focus order, overlays,
 scrolling, motion, accessibility objects, images and files.
 
-The snippets below come from the test renderer
-([`plain-renderer.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/fixtures/plain-renderer.ts)),
-which draws plain records and passes the suite inside QuickJS.
+The repository has a small complete example, its test renderer
+([`plain-renderer.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/fixtures/plain-renderer.ts)):
+it draws plain records and passes the suite inside QuickJS. It applies no style props; the functions for those are in
+[`plain-style.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/fixtures/plain-style.ts).
 
 #### Run the core in an engine
 
@@ -1603,6 +1604,8 @@ core.attach();
 - **Call `attach()`** when the window shows. A confirmation answered on a detached surface sends nothing.
 - **Redraw after `accept`** and in `subscribe`, and look at `snapshot().valid` first: when it is false, draw the fallback and
   no node. Apply a patch with `validatePatched(tree, patch, validator)`, then `accept` its value.
+- **Follow the focus mark.** After each `accept`, compare `snapshot().focus` with the last one you saw. When it is set and
+  has changed, move the focus to that node, once.
 - Never keep a context after the next snapshot, and copy only the fields you draw to the host. A context holds
   functions and its whole subtree.
 
@@ -1617,20 +1620,22 @@ const { recipe, structure } = design.part(context.recipe, "label", ["hover"], ["
 
 - `states` hold on the part itself. `rootStates` hold on the node's root, and on any root around it with the same
   `recipe`. The function knows the order, and what `disabled` and `pending` cancel.
-- A part has the state `focus` while it or something inside it has the keyboard focus. `alternate` is a root at an even
+- A part has the state `focus` while it, or something inside it, has the focus and the focus should show: the user
+  reached it by keyboard, or it takes text. A button that was just clicked does not have it. `alternate` is a root at an even
   place among its siblings.
 - Each part has one slot. Draw one `root` for a node.
 - The [structure table](formats.md#the-structure-table) says what each word of `structure` means. `left` and `right`
   mean the start and the end of a line everywhere, so they change sides in right-to-left text.
 - Colours are theme roles. The drawn alpha is the theme colour's alpha times the one stated with the role, and for
   `backgroundColor` alone also times `backgroundOpacity`. When the user asks for reduced transparency, keep only the theme
-  colour's alpha and draw no backdrop blur.
+  colour's alpha and draw no backdrop blur or saturation.
 - `animation` names an entry of `design.motions`. Under reduced motion draw no animation, no transition and no
   `translateY`: the part looks as its recipe says, not as the last keyframe.
 - What a typography role leaves out is: letter spacing 0, no text transform, font stretch 100, no size adjustment.
   Border style is `solid` unless stated, and `radius: "full"` is 9999 px. A structure track of `1fr` does not
   shrink below its content's longest word.
-- Text colour and type are inherited from the part around, unless a recipe or a style prop states them.
+- Text colour, type, text alignment and the single line of `lines` are inherited from the part around, unless a recipe,
+  the table or a style prop states them.
 
 #### Apply style props
 
@@ -1678,7 +1683,8 @@ export function styleAt(style: Readonly<Record<string, unknown>>, breakpoints: r
 - A `1fr` track in the style props `columns` and `rows` may shrink below its content, as `minmax(0, 1fr)` does.
 - The container is the nearest ancestor whose own `container` is `inline` at its width, else the surface. A node's own
   `container` does not affect the node.
-- Overlay content starts again from the surface, wherever its node is in the tree.
+- Overlay content starts again from the surface, wherever its node is in the tree. One exception is in today's sheets: inside
+  an overlay, what is below a node that states any `container`, even `none`, does not see the surface's width.
 - A style prop is drawn on the root and wins over the recipe and the structure in every state.
 - Keep the key order of the JSON: it decides between `padding` and `paddingTop`.
 
@@ -1702,4 +1708,10 @@ grows by about 12 KiB a patch: 48 MiB after 4,000. QuickJS-NG stays flat, so pre
 replace the core now and then: read `snapshot().local`, call the `detach` that `attach()` returned, create a core with the same
 validator, your `viewState` and that record as `initialLocal`, `accept` the current tree, then `attach`, `subscribe` and `speak`
 again. Set `initialLocal` back to `undefined` in the options right after that `accept`. The core reads it for each new
-`surfaceId`, so a draft from this surface would otherwise appear in the next one. The engine's memory limit is not a hard cap: it does not count large buffers.
+`surfaceId`, so a draft from this surface would otherwise appear in the next one.
+
+Replace it only right after accepting a new revision, with no confirmation open, no `onIntent` promise unanswered and no
+rated event waiting. The new core does not know the old one's pending work: a value set `until: "revision"` would stay for
+good, and a waiting intent would be dropped.
+
+The engine's memory limit is not a hard cap: it does not count large buffers.
