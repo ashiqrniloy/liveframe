@@ -239,6 +239,8 @@ The client starts the server itself. The [MCP guide](docs/mcp.md) covers the fif
 - [What 0.3.0 gives adopters](docs/adopters-0.3.md) — each adopter request, its shipped API and its limit
 - [Migrating to 0.5.0](docs/migration-0.5.md) — each break with before, after and a checklist, and how to check stored documents
 - [What 0.5.0 gives adopters](docs/adopters-0.5.md) — each adopter request, its API and its limit
+- [Migrating to 0.6.0](docs/migration-0.6.md) — who must act, and what is new
+- [What 0.6.0 gives adopters](docs/adopters-0.6.md) — each addition and repair, its API and its limit
 
 ## Status
 

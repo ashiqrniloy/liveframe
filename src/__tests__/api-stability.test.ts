@@ -359,6 +359,10 @@ test("register_host_actions_appear_in_adopter_notes", async () => {
   for (const entry of registers050) {
     if (entry.hostAction !== "None.") expect(adopters05).toContain(entry.hostAction);
   }
+  const adopters06 = await Bun.file(resolve(root, "docs/adopters-0.6.md")).text();
+  for (const entry of [...register060, ...starterRegister060, ...runnerRegister060, ...a2uiRegister060]) {
+    if (entry.hostAction !== "None.") expect(adopters06).toContain(entry.hostAction);
+  }
 });
 
 const breaking: RegisterEntry = {

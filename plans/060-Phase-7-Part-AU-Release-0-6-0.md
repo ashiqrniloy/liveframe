@@ -327,7 +327,7 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - The first three new tests failed before the fixture existed. `replay_exceptions_name_no_0_5_tag` passed from the start, since the list is empty.
     - `every_streamed_tree_validates_with_references_and_fragments` (`sdk-stream`) took 5.1 s against bun's 5 s limit at load 44, and passes with a longer limit. It uses nothing from this task.
 
-- [ ] Task 7: Write the 0.6.0 documents
+- [x] Task 7: Write the 0.6.0 documents
   - Acceptance Criteria:
     - Functional:
       - `CHANGELOG.md` has `## 0.6.0 — unreleased` with Added, Changed (action needed) and Fixed. Each register entry is named; `NodeContext` and `catalog.json` are missing today.
@@ -366,6 +366,10 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - `changelog_0_6_0_has_a_line_for_every_register_entry`: fails today, for the two names above.
     - `every_0_6_migration_sample_compiles`.
     - `register_host_actions_appear_in_adopter_notes`: gains the 0.6.0 registers.
+  - Notes (executed 2026-12-27):
+    - **As planned.** `CHANGELOG.md` has `## 0.6.0 — unreleased` with Added, Changed (action needed) and Fixed, naming every entry in `register-0.6.0*.json` (`NodeContext` and `catalog.json` included) and both repairs. `docs/migration-0.6.md`, `docs/adopters-0.6.md`, `docs/compatibility.md` (`## The 0.6.0 gate`, `## 0.6.0`, updated checklist), `docs/security.md` (`## 0.6.0 audit`) and `README.md` are in place and agree with the merged code of Tasks 2–6.
+    - **Tests added:** `changelog_0_6_0_has_a_line_for_every_register_entry`, `every_0_6_migration_sample_compiles` (3 samples), and `register_host_actions_appear_in_adopter_notes` extended with the four 0.6.0 registers.
+    - **Checks:** `check:static`, `api-stability` (26/26), `docs-wording` (11/11), `docs-links` (2/2), `migration-guide` (8/8) and existing acceptance maps (`026`–`056`) pass.
 
 - [ ] Task 8: Prove the commit in CI and on a quiet host
   - Acceptance Criteria:

@@ -76,18 +76,28 @@ test("security_policy_and_release_checklist_name_every_package", async () => {
   }
 });
 
-test("changelog_0_4_1_has_a_line_for_every_register_entry", async () => {
+/** The register entries of a release that its changelog section names nowhere. */
+async function absentFromChangelog(version: string, registers: readonly string[]): Promise<string[]> {
   const changelog = await Bun.file(new URL("CHANGELOG.md", root)).text();
-  const section = changelog.split("\n## 0.4.1 ")[1]?.split("\n## ")[0] ?? "";
+  const section = changelog.split(`\n## ${version} `)[1]?.split("\n## ")[0] ?? "";
   expect(section).not.toBe("");
   const missing: string[] = [];
-  for (const file of ["register-0.4.1.json", "register-0.4.1-starter.json"]) {
+  for (const file of registers) {
     const entries: { name: string }[] = await Bun.file(new URL(`scripts/release/api/${file}`, root)).json();
     // A member reference such as `HostWiring.runOptions` names its declaration too.
     for (const { name } of entries)
       if (![`\`${name}\``, `\`${name}.`].some((form) => section.includes(form))) missing.push(`${file}: ${name}`);
   }
-  expect(missing).toEqual([]);
+  return missing;
+}
+
+test("changelog_0_4_1_has_a_line_for_every_register_entry", async () => {
+  expect(await absentFromChangelog("0.4.1", ["register-0.4.1.json", "register-0.4.1-starter.json"])).toEqual([]);
+});
+
+test("changelog_0_6_0_has_a_line_for_every_register_entry", async () => {
+  const registers = ["", "-starter", "-runner-quickjs", "-a2ui"].map((name) => `register-0.6.0${name}.json`);
+  expect(await absentFromChangelog("0.6.0", registers)).toEqual([]);
 });
 
 test("adopter_notes_0_5_name_every_request_item_of_plans_043_to_048", async () => {

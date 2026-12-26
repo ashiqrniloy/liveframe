@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import type { CaptureBackend } from "@arnilo/liveframe/preview/capture";
 import { memoryStore, type Placement } from "@arnilo/liveframe/store";
-import { readApiSurface } from "../../scripts/release/api-surface.ts";
 import register from "../../scripts/release/api/register-0.3.0.json" with { type: "json" };
 import register050 from "../../scripts/release/api/register-0.5.0.json" with { type: "json" };
 import a2uiRegister050 from "../../scripts/release/api/register-0.5.0-a2ui.json" with { type: "json" };
 import runnerRegister050 from "../../scripts/release/api/register-0.5.0-runner-quickjs.json" with { type: "json" };
 import starterRegister050 from "../../scripts/release/api/register-0.5.0-starter.json" with { type: "json" };
+import { readApiSurface } from "../../scripts/release/api-surface.ts";
 import { captureOnce, scopedState } from "./fixtures/migration-0.2.ts";
 
 const guide = new URL("../../docs/migration-0.2.md", import.meta.url);
@@ -15,6 +15,7 @@ const fixture = new URL("./fixtures/migration-0.2.ts", import.meta.url);
 const guide03 = new URL("../../docs/migration-0.3.md", import.meta.url);
 const guide04 = new URL("../../docs/migration-0.4.md", import.meta.url);
 const guide05 = new URL("../../docs/migration-0.5.md", import.meta.url);
+const guide06 = new URL("../../docs/migration-0.6.md", import.meta.url);
 const root = new URL("../../", import.meta.url).pathname;
 
 type Entry = { change: string; migration?: string };
@@ -107,6 +108,7 @@ const registers050 = [register050, starterRegister050, runnerRegister050, a2uiRe
 
 test("migration_0_5_guide_is_structured", () => checkBreaks(guide05, registers050));
 test("every_0_5_migration_sample_compiles", () => checkSamples(guide05, 15), 30000);
+test("every_0_6_migration_sample_compiles", () => checkSamples(guide06, 3), 30000);
 
 /** GitHub's anchor for a heading: lower case, punctuation dropped, spaces as hyphens. */
 const anchor = (heading: string): string =>

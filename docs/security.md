@@ -234,6 +234,16 @@ Each 0.5.0 addition was reviewed against the four laws ([spec §2](spec.md#2-the
 
 The remaining exposures of the earlier audits stand. A `confirmed` flag, a `ServedRecord` and a URL are all inputs anyone can forge, so each reaches your `authorize` or a validator before it counts.
 
+## 0.6.0 audit
+
+Each 0.6.0 addition was reviewed against the four laws ([spec §2](spec.md#2-the-model)). One boundary moves, inward: the QuickJS runner's memory limit now holds for every allocation. None moves outward:
+
+- **The structure table — law 3.** A catalog states structure in closed words. CSS text, `calc()`, a URL, an unknown name or any other word is refused at its pointer when the catalog is installed ([`structure.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/structure.test.ts), `structure_refuses_each_malformed_entry_at_its_pointer`), and the table has a size bound (`structure_bounds`). A widget cannot write one: the table belongs to the catalog.
+- **`resolveDesign` — laws 2 and 3.** It validates the catalog, the design system and the density before it returns a value, and refuses a density, part or state that is not declared ([`native-values.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/native-values.test.ts), `an_invalid_catalog_is_refused`, `an_undeclared_density_is_refused`, `an_undeclared_state_is_refused`).
+- **`surface.bundle.js` — laws 1 and 2.** The file imports nothing and exports only the root and `/surface`, so it carries no runner and cannot run widget code ([`surface-bundle.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/surface-bundle.test.ts), `surface_bundle_is_self_contained`). In QuickJS it accepts and refuses the same trees and patches as the source ([`surface-bundle.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/packages/runner-quickjs/src/__tests__/surface-bundle.test.ts), `surface_bundle_agrees_with_the_corpus`).
+- **`nativeRendererSuite` — laws 2 and 4.** A client that draws a rejected tree, sends an intent the core refused, or skips a confirmation fails the suite ([`conformance-native.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/src/__tests__/conformance-native.test.ts), `each_case_catches_its_planted_mistake`). The suite trusts the client's own report, so passing it is evidence about an honest client, not a sandbox.
+- **The runner's memory maximum — law 1's sandbox.** A widget that holds large buffers, or many small values, stops at `memoryBytes` with `limit-exceeded` ([`runner.test.ts`](https://github.com/ashiqrniloy/liveframe/blob/main/packages/runner-quickjs/src/__tests__/runner.test.ts), `quickjs_large_allocations_count_toward_the_memory_limit`, `quickjs_memory_exhausted_by_small_values_is_limit_exceeded`), and a runtime that ran out is not used again (`quickjs_reuse_package_drops_a_runtime_that_ran_out_of_memory`). Under 0.5.0 such a widget could take over a gigabyte in the child process; the time limit and the kill still held. Update if you run code from authors you do not trust.
+
 ## Reporting a vulnerability
 
 See [`SECURITY.md`](../SECURITY.md) for the private reporting route.
