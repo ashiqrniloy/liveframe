@@ -2,7 +2,8 @@ import { domConformancePage } from "@arnilo/liveframe/conformance/dom";
 import { domImplementations, primitiveCss } from "../dom/index.ts";
 import { pageOptions } from "./host.ts";
 
-const element = new URLSearchParams(location.search).has("element");
+const query = new URLSearchParams(location.search);
+const element = query.has("element");
 
 domConformancePage({
   catalog: pageOptions.catalog,
@@ -11,7 +12,8 @@ domConformancePage({
   themes: pageOptions.themes,
   designSystems: pageOptions.designSystems,
   implementations: domImplementations,
-  sheets: [primitiveCss],
+  // The structure comparison supplies its own.
+  sheets: query.has("bare") ? [] : [primitiveCss],
   element,
   fallback() {
     const p = document.createElement("p");

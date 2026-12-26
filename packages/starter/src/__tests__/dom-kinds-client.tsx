@@ -44,7 +44,8 @@ const task8Kinds = new Set([
   "upload",
 ]);
 
-function filterCatalog(source: Catalog): Catalog {
+function filterCatalog({ structure: _wholeCatalogs, ...source }: Catalog): Catalog {
+  // The table names every kind, so it goes when kinds go; the page's `styles()` keep the structure.
   const checked = validateCatalog({
     ...source,
     definitions: source.definitions.filter((def) => task8Kinds.has(def.kind)),

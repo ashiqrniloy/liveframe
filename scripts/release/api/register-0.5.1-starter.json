@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "subpath": ".",
+    "name": "primitiveCss",
+    "change": "widened",
+    "reason": "The structure CSS is now generated from the catalog's `structure` table and the rest is added to it, so the declared type is `string` instead of the sheet's own text. The value still holds everything a page needs, and every box is where 0.5.0 drew it.",
+    "hostAction": "None for the value. A host that filters the starter's `definitions` into a smaller catalog drops or trims `structure` as well.",
+    "task": "058 T5"
+  },
+  {
+    "subpath": "./dom",
+    "name": "primitiveCss",
+    "change": "widened",
+    "reason": "The structure CSS is now generated from the catalog's `structure` table and the rest is added to it, so the declared type is `string` instead of the sheet's own text. The value still holds everything a page needs, and every box is where 0.5.0 drew it.",
+    "hostAction": "None for the value. A host that filters the starter's `definitions` into a smaller catalog drops or trims `structure` as well.",
+    "task": "058 T5"
+  }
+]

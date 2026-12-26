@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, test } from "bun:test";
 import { rendererBrowserSuite } from "@arnilo/liveframe/conformance/react";
 import { type Browser, chromium } from "playwright";
-import { primitiveCss } from "../primitives/css.ts";
 import { fixtures, hydrationExamples, pageOptions } from "./conformance-fixtures.ts";
+import { after as structureAndPrimitives } from "./structure-subject.ts";
 
 let server: Bun.Server<undefined>;
 let browser: Browser;
@@ -22,7 +22,7 @@ beforeAll(async () => {
       new URL(request.url).pathname === "/client.js"
         ? new Response(bundle, { headers: { "Content-Type": "text/javascript" } })
         : new Response(
-            `<!doctype html><html lang="en"><head><title>Conformance</title><style>${primitiveCss}</style></head><body><script type="module" src="/client.js"></script></body></html>`,
+            `<!doctype html><html lang="en"><head><title>Conformance</title><style>${structureAndPrimitives}</style></head><body><script type="module" src="/client.js"></script></body></html>`,
             { headers: { "Content-Type": "text/html" } },
           ),
   });

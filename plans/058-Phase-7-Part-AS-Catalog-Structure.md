@@ -232,7 +232,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - The proof's sheet is 3,382 bytes (695 gzip); `structureCss` takes 2.2 ms CPU at the median, plain or nested (budget 3 ms), beside 1.3 ms for `validateCatalog` alone, at load 31 on 16 CPUs.
     - Two tests failed on this host in the same way on the untouched base: `stream_patch_matches_diff_trees_in_effect` (5 s limit) and, at times, `capture_returns_png_snapshot_and_errors_per_cell` (100 ms render limit).
 
-- [ ] Task 5: Move the starter's and the demo host's structure into their catalogs
+- [x] Task 5: Move the starter's and the demo host's structure into their catalogs
   - Acceptance Criteria:
     - Functional:
       - `starter.ui@1`, `starter.ui@2` and the demo catalog carry tables. Task 4's comparison finds no box difference for any starter kind in React and `/dom`, in every fixture state, nor for the demo pages, including the layout page that nests surfaces.
@@ -267,6 +267,13 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - `starter_majors_share_one_structure`: fails if the two tables differ, which one sheet could not serve.
     - `starter_primitive_css_is_complete`: a page with only `primitiveCss` and the library sheets matches 0.5.0; fails if a rule is lost.
     - `demo_nested_surfaces_keep_their_structure`: fails if an outer surface restyles an inner one.
+  - Notes (executed 2026-12-26):
+    - `starter.ui@1` and `@2` carry the same table. `primitiveCss` is generated from it plus the rules it has no word for, so a host that loads it needs nothing new. Where a host adds a variant or tone the table does not name, `styles.ts` keeps a fallback rule, as 0.5.0's prefix selectors did.
+    - No box moved in the starter (React and `/dom`) or the demo host; the three computed values that changed are in `plans/evidence/058-structure-comparison.md`. The comparison library is `proof/scripts/compare-sheets.ts`; `compare-structure.ts` is its command line.
+    - The starter's structure sheet grows 18% gzipped (1,818 to 2,153 bytes), above the plan's 10% line. **For the owner.**
+    - **For the owner:** a host that filters the starter's `definitions` but keeps the rest of the catalog now gets `unknown-name`, because the table names kinds that are gone. Two of the starter's own tests did this. Documented in `docs/formats.md`, the starter README, the changelog and the register.
+    - The declared type of `primitiveCss` widened from its literal text to `string` (register entries for `.` and `./dom`).
+    - React Aria Components 1.22.1: its overlays are placed inline and its disclosure panels use `hidden="until-found"`; the table sets neither.
 
 - [ ] Task 6: Check the table in the conformance suites
   - Acceptance Criteria:

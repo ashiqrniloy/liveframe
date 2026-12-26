@@ -5,7 +5,7 @@ import { type Browser, chromium } from "playwright";
 import { structure } from "../catalog/structure.ts";
 import { catalog } from "../css/fixtures.ts";
 import { primitiveCss } from "../renderer/primitives/base.ts";
-import { compareSheets, type Found } from "../scripts/compare-structure.ts";
+import { compareSheets, type Found } from "../scripts/compare-sheets.ts";
 import { proofSubject } from "./fixtures/structure-subject.ts";
 
 let browser: Browser;

@@ -8,7 +8,7 @@ import type { Store } from "@arnilo/liveframe/store";
 import { fileStore } from "@arnilo/liveframe/store/fs";
 import { capabilities, catalog, designSystems, themes } from "../app.ts";
 import { examples, manifest, pageOptions } from "../conformance-host.ts";
-import { primitiveCss } from "../primitives/css.ts";
+import { sheets } from "../styles.ts";
 
 // Each create() opens a fresh directory; reopen() opens the same one through a new store.
 const scopes = new Map<Store, string>();
@@ -39,5 +39,13 @@ register(
   }),
 );
 register("catalog", catalogSuite({ catalog, capabilities, manifest, examples, published: catalog }));
-register("design system", designSystemSuite({ catalog, themes, designSystems, sheets: [primitiveCss] }));
+register(
+  "design system",
+  designSystemSuite({
+    catalog,
+    themes,
+    designSystems,
+    sheets: [sheets["/styles/structure.css"] ?? "", sheets["/styles/primitives.css"] ?? ""],
+  }),
+);
 register("renderer", rendererSuite({ ...pageOptions, examples }));

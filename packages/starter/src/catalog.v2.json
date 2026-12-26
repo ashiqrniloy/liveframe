@@ -3196,5 +3196,331 @@
       "description": "One tab and its panel; a child of `tabs`.",
       "defaultVariant": "default"
     }
-  ]
+  ],
+  "structure": {
+    "stack.*.root.rest": {
+      "arrange": "column"
+    },
+    "inline.*.root.rest": {
+      "arrange": "row",
+      "align": "center"
+    },
+    "grid.*.root.rest": {
+      "arrange": "grid",
+      "rows": [
+        "fit"
+      ]
+    },
+    "box.plate.root.rest": {
+      "arrange": "grid",
+      "minWidth": "0px"
+    },
+    "box.callout.root.rest": {
+      "arrange": "grid",
+      "rows": [
+        "fit"
+      ]
+    },
+    "box.callout.rail.rest": {
+      "arrange": "flow",
+      "width": "3px"
+    },
+    "scroll.*.viewport.rest": {
+      "overflow": "scroll",
+      "maxHeight": "100%"
+    },
+    "text.*.root.rest": {
+      "arrange": "text"
+    },
+    "heading.*.root.rest": {
+      "balance": true
+    },
+    "icon.*.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "justify": "center",
+      "shrink": 0,
+      "width": "1rem",
+      "height": "1rem"
+    },
+    "image.*.root.rest": {
+      "maxWidth": "100%"
+    },
+    "button.*.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "minHeight": "2.25rem",
+      "justify": "center"
+    },
+    "textField.*.root.rest": {
+      "arrange": "column"
+    },
+    "select.*.root.rest": {
+      "arrange": "column"
+    },
+    "select.*.trigger.rest": {
+      "arrange": "row",
+      "justify": "between",
+      "align": "center",
+      "minHeight": "2.25rem",
+      "textAlign": "start"
+    },
+    "select.*.option.rest": {
+      "arrange": "row",
+      "align": "center"
+    },
+    "checkbox.*.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "holds": true
+    },
+    "checkbox.*.indicator.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "justify": "center",
+      "width": "1.1em",
+      "height": "1.1em"
+    },
+    "switch.*.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "holds": true
+    },
+    "switch.*.track.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "width": "2.2em",
+      "height": "1.2em"
+    },
+    "radioGroup.*.root.rest": {
+      "arrange": "column"
+    },
+    "radio.*.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "holds": true,
+      "minHeight": "2rem"
+    },
+    "radio.*.indicator.rest": {
+      "arrange": "flow",
+      "hug": true,
+      "shrink": 0,
+      "width": "1.1em",
+      "height": "1.1em"
+    },
+    "slider.*.root.rest": {
+      "arrange": "grid",
+      "columns": [
+        "1fr",
+        "fit"
+      ],
+      "rows": [
+        "fit"
+      ]
+    },
+    "slider.*.track.rest": {
+      "spanColumns": "all",
+      "holds": true,
+      "height": "0.375rem"
+    },
+    "slider.*.fill.rest": {
+      "place": "over",
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px"
+    },
+    "slider.*.thumb.rest": {
+      "place": "over",
+      "top": "50%",
+      "width": "1.1rem",
+      "height": "1.1rem"
+    },
+    "progress.*.root.rest": {
+      "arrange": "column",
+      "holds": true
+    },
+    "progress.*.track.rest": {
+      "arrange": "flow",
+      "holds": true,
+      "height": "0.375rem",
+      "overflow": "clip"
+    },
+    "progress.*.fill.rest": {
+      "place": "over",
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px"
+    },
+    "progress.*.fill.mixed": {
+      "right": "0px"
+    },
+    "dateField.*.root.rest": {
+      "arrange": "column"
+    },
+    "dateField.*.input.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "minHeight": "2.25rem",
+      "width": "fit"
+    },
+    "richText.*.root.rest": {
+      "arrange": "column"
+    },
+    "richText.*.heading.rest": {
+      "balance": true
+    },
+    "chart.*.root.rest": {
+      "arrange": "column",
+      "height": "16rem"
+    },
+    "chart.*.plot.rest": {
+      "width": "100%",
+      "height": "100%",
+      "overflow": "visible"
+    },
+    "chart.*.legend.rest": {
+      "arrange": "row",
+      "wrap": "wrap"
+    },
+    "table.*.root.rest": {
+      "width": "100%"
+    },
+    "table.*.caption.rest": {
+      "textAlign": "start"
+    },
+    "tableCell.*.root.rest": {
+      "textAlign": "start"
+    },
+    "dataTable.*.root.rest": {
+      "arrange": "column",
+      "maxHeight": "24rem",
+      "minHeight": "0px"
+    },
+    "dataTable.*.viewport.rest": {
+      "grow": 1,
+      "minHeight": "0px",
+      "overflow": "scroll"
+    },
+    "dataTable.*.column.rest": {
+      "place": "pinned",
+      "top": "0px",
+      "textAlign": "start",
+      "lines": "one"
+    },
+    "dataTable.*.resizer.rest": {
+      "shrink": 0,
+      "width": "2px"
+    },
+    "dataTable.*.cell.rest": {
+      "lines": "cut"
+    },
+    "dataTable.*.check.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "justify": "center",
+      "width": "1.1em",
+      "height": "1.1em"
+    },
+    "meter.*.root.rest": {
+      "arrange": "grid",
+      "columns": [
+        "1fr",
+        "fit"
+      ],
+      "rows": [
+        "fit"
+      ],
+      "holds": true
+    },
+    "meter.*.track.rest": {
+      "spanColumns": "all",
+      "arrange": "flow",
+      "holds": true,
+      "height": "0.375rem",
+      "overflow": "clip"
+    },
+    "meter.*.fill.rest": {
+      "place": "over",
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px"
+    },
+    "upload.*.root.rest": {
+      "arrange": "column",
+      "align": "start",
+      "holds": true,
+      "minWidth": "0px"
+    },
+    "upload.*.trigger.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "minHeight": "2.25rem",
+      "justify": "center"
+    },
+    "menu.*.trigger.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "minHeight": "2.25rem"
+    },
+    "menuItem.*.root.rest": {
+      "arrange": "row",
+      "align": "center"
+    },
+    "popover.*.trigger.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "minHeight": "2.25rem"
+    },
+    "dialog.*.backdrop.rest": {
+      "cover": true,
+      "arrange": "row",
+      "align": "center",
+      "justify": "center"
+    },
+    "dialog.*.content.rest": {
+      "maxWidth": "90vw",
+      "maxHeight": "90vh",
+      "overflow": "scroll"
+    },
+    "dialog.*.title.rest": {
+      "balance": true
+    },
+    "dialog.*.close.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "minHeight": "2.25rem"
+    },
+    "tooltip.*.trigger.rest": {
+      "arrange": "row",
+      "hug": true
+    },
+    "tabs.*.list.rest": {
+      "arrange": "row",
+      "wrap": "wrap",
+      "align": "center"
+    },
+    "tab.*.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "minHeight": "2.25rem"
+    },
+    "disclosure.*.summary.rest": {
+      "width": "fit",
+      "minHeight": "2rem"
+    }
+  }
 }

@@ -34,7 +34,7 @@ const { mount } = createDomRenderer({ catalog, implementations: domImplementatio
 | `themes` | `starter-light`, `starter-dark`, `starter-high-contrast`. Colours live only here (law 3) |
 | `designSystem` | `starter@1.0.0`: values and recipes for every kind. A `tone` axis on `button` (`neutral`, `critical`) is two role aliases, not product variants; the `sheen` extension property shows how an app adds a look the library does not name |
 | `styles()` | `{ base, primitives, themes, designSystem }`: the four sheets to serve, in that order. Each theme and design system scopes itself to the surface that names it, so all three themes load at once and a switch is an attribute change |
-| `primitiveCss` | The trusted structural CSS (display, flex, minimum heights) the recipes deliberately leave out |
+| `primitiveCss` | The trusted structural CSS (display, flex, minimum heights) the recipes deliberately leave out. Most of it is generated from the `structure` table in the catalog, which is the same in both majors; the rest is what the table has no word for. It is complete: do not load `structureCss(catalog)` beside it |
 | `@arnilo/liveframe-starter/ui` | The generated widget components (`liveframe gen`): `import { Stack, Button } from "…/ui"` in widget TSX |
 | `@arnilo/liveframe-starter/definitions` | The generated literal definitions `implement()` infers props from |
 | `@arnilo/liveframe-starter/catalog.digest.md` | The catalog's agent digest (`liveframe gen --digest`): the facts an agent needs to write element JSON for it, as Markdown. Regenerate it with your capabilities and `local` schema to describe those too |
@@ -89,6 +89,7 @@ It uses the 0.3.0 features worth copying: node references (`textField.describedB
 ## Extending it
 
 - **A new kind:** add it to `catalog.json`, run `liveframe gen` (twice: components and `--implementations`), add recipes for it and an `implement(…)` binding. The suites tell you what is missing.
+- **Another structure:** the `structure` table in `catalog.json` says how each part is built (arrangement, sizes, places). In a copy of the catalog, change the table and load `structureCss(yourCatalog)` after `primitiveCss`, so your entries win. A new kind gets its entries there too, and a kind you take out must take its entries along: the catalog is refused if the table names a kind it does not have ([formats](https://github.com/ashiqrniloy/liveframe/blob/main/docs/formats.md#the-structure-table)).
 - **Your own look:** keep the catalog and replace `themes` and `designSystem`; the recipes name roles, so a theme swaps colours without touching them. Since 0.4.0 your design system must also declare `size.row` and give `scroll` a focus overlay; one written for 0.3.x fails without them ([migration](https://github.com/ashiqrniloy/liveframe/blob/v0.4.0/docs/migration-0.4.md#action-needed-your-own-design-system-for-starterui1)).
 - **Your own icons:** `implementations` draws a small generic glyph set. Replace the `icon` binding with your registry. Under `starter.ui@2`, also build your own catalog from `catalog.v2.json` that lists your names in `vocabulary.icons`, and regenerate `ui.gen.ts` ([migration](https://github.com/ashiqrniloy/liveframe/blob/main/docs/migration-0.5.md#other-changes-to-check)).
 

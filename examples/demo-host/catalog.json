@@ -880,5 +880,81 @@
       "description": "A place in a layout widget that the host fills with other placements' surfaces.",
       "defaultVariant": "default"
     }
-  ]
+  ],
+  "structure": {
+    "stack.*.root.rest": {
+      "arrange": "column"
+    },
+    "inline.*.root.rest": {
+      "arrange": "row",
+      "align": "center"
+    },
+    "box.plate.root.rest": {
+      "arrange": "grid",
+      "minWidth": "0px"
+    },
+    "box.callout.root.rest": {
+      "arrange": "grid",
+      "rows": [
+        "fit"
+      ]
+    },
+    "box.*.rail.rest": {
+      "arrange": "flow",
+      "width": "1px"
+    },
+    "text.*.root.rest": {
+      "arrange": "text"
+    },
+    "heading.*.root.rest": {
+      "balance": true
+    },
+    "button.default.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "justify": "center",
+      "minHeight": "2rem"
+    },
+    "button.primary.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "justify": "center",
+      "minHeight": "2rem"
+    },
+    "button.danger.root.rest": {
+      "arrange": "row",
+      "hug": true,
+      "align": "center",
+      "justify": "center",
+      "minHeight": "2rem"
+    },
+    "button.ghost.root.rest": {
+      "arrange": "flow",
+      "hug": true,
+      "textAlign": "start"
+    },
+    "textField.*.root.rest": {
+      "arrange": "column"
+    },
+    "dialog.*.backdrop.rest": {
+      "cover": true,
+      "arrange": "row",
+      "align": "center",
+      "justify": "center"
+    },
+    "dialog.*.content.rest": {
+      "maxWidth": "90vw",
+      "maxHeight": "90vh",
+      "overflow": "scroll"
+    },
+    "dialog.*.title.rest": {
+      "balance": true
+    },
+    "dialog.*.close.rest": {
+      "arrange": "flow",
+      "hug": true
+    }
+  }
 }

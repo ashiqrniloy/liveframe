@@ -50,7 +50,7 @@ test("embed_page_renders_surface_through_lf_surface_in_shadow_mode", async () =>
     // Only the page's own `<style>` is in the document; the surface's sheets stay in the shadow root.
     expect(info.documentSheets).toBe(1);
     expect(info.adoptedSheets).toBe(0);
-    expect(info.shadowSheets).toBe(5);
+    expect(info.shadowSheets).toBe(6);
 
     // Switching the `theme` attribute updates the surface inside the shadow root without reloading.
     const nextTheme = await page.evaluate(() => {

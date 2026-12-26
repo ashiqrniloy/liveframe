@@ -1,7 +1,7 @@
 import type { UiNode, UiTree } from "@arnilo/liveframe";
 import { examples } from "../../../src/__tests__/fixtures/conformance/index.ts";
 import { primitives, systems, themes } from "../../css/sheets.ts";
-import type { Drawing, Subject } from "../../scripts/compare-structure.ts";
+import type { Drawing, Subject } from "../../scripts/compare-sheets.ts";
 import { browserExamples, fixtures } from "./conformance.ts";
 
 const text = (id: string, value: string): UiNode => ({ id, kind: "text", props: { text: value } });

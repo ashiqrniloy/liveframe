@@ -172,7 +172,10 @@ Chromium.
 
 - `catalog.json`, `capabilities.json`, `theme.json`, `design-system.json`: the app's documents,
   adapted from the proof (eight primitives). `app.ts` validates them once.
-- `primitives/`: React implementations and their structural CSS. The dialog waits for the scoped
+- `catalog.json` also says how each part is built, in its `structure` table. `styles.ts` turns the table into a sheet
+  with `structureCss` and loads it between the base sheet and `primitives/css.ts`, which keeps two rules the table has
+  no word for.
+- `primitives/`: React implementations and those two rules. The dialog waits for the scoped
   portal before it mounts, so a dialog that arrives already open is modal and dismissable.
 - `widgets/cards/`, `widgets/welcome/`, `widgets/summary/`: a library and two widgets that import it (see above).
 - `widgets/hello/`: a widget with a composed `ui.gen.ts` (made by `liveframe gen`), a manifest and two
