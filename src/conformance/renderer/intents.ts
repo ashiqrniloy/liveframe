@@ -8,12 +8,12 @@ import {
   type Intent,
   type IntentOrigin,
   type TreeIntent,
-  type UiNode,
   type UiTree,
   validateCatalog,
 } from "../../index.ts";
 import { actionFacts } from "../../validate/compile.ts";
 import { check } from "../case.ts";
+import { nodesOf } from "../shared.ts";
 import type { PageSettings, Styles, SuiteOptions } from "./page.ts";
 
 /** `act` raises host intents on the mounted `tree`; `intents` is what reaches `onIntent`, in order. */
@@ -51,11 +51,6 @@ export type IntentHarness = {
 
 const intentId = /^[A-Za-z0-9_-]{16,64}$/;
 
-function nodesOf(tree: UiTree): UiNode[] {
-  const nodes: UiNode[] = [tree.root];
-  for (const node of nodes) nodes.push(...(node.children ?? []));
-  return nodes;
-}
 const emissions = (page: Page): Promise<{ intent: Intent; origin: IntentOrigin }[]> =>
   page.evaluate(() => window.liveframeConformance.emissions());
 

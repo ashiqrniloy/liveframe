@@ -196,7 +196,7 @@ if (patch.ok) {
 | `@arnilo/liveframe/dom/element` | The `<lf-surface>` custom element over `/dom`: `defineSurfaceElement()` (registers only when called; shadow mode by default) |
 | `@arnilo/liveframe/preview/worker` | `workerRunner()`, which needs the `Worker` global |
 | `@arnilo/liveframe/preview/react` | `<Preview>` |
-| `@arnilo/liveframe/conformance` | Host-API-free catalog, design-system, store, served-store, runner and intent-endpoint suites |
+| `@arnilo/liveframe/conformance` | Host-API-free catalog, design-system, store, served-store, runner, intent-endpoint and native-renderer suites |
 | `@arnilo/liveframe/conformance/react` | The renderer suites and `conformancePage()` |
 | `@arnilo/liveframe/conformance/dom` | The same renderer cases against `/dom` implementations, and `domConformancePage()` |
 | `@arnilo/liveframe/schemas/<format>.json` | The JSON Schema for every format |

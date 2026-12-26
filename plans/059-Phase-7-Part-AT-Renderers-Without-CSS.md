@@ -179,7 +179,7 @@ This plan implements a gap reported by the evaluation of a native renderer for C
     - **Cost in that engine**, at load 30, with the proof's 679 nodes: load 229 ms, compile 88 ms, accept 137 ms, a one-node patch 2.0 ms; 2.6 MiB. Memory grows with each patch, as Task 1 found (1.9 to 4.8 MB over 1,000 patches of a small surface), and a new core gives it back.
     - `docs/compatibility.md` is unchanged: its sections are notes of past releases, and the release plan writes the next one. There is no register entry, because the bundle has no declarations; `package.json` and `exports.test.ts` hold the subpath.
 
-- [ ] Task 4: Conformance cases that need no browser
+- [x] Task 4: Conformance cases that need no browser
   - Acceptance Criteria:
     - Functional:
       - `/conformance` exports a suite for renderers without a browser. The app passes a driver whose async calls are only what Task 1 settled: open a surface, show a tree, report what is drawn, operate a part, and return the intents raised. A driver can sit in front of a separate process.
@@ -213,6 +213,12 @@ This plan implements a gap reported by the evaluation of a native renderer for C
   - Test Cases to Write (`src/__tests__/conformance-native.test.ts`):
     - `the_plain_renderer_passes`.
     - `each_case_catches_its_planted_mistake`: one broken subject per case; fails if any case cannot fail.
+  - Notes (executed 2026-12-26):
+    - `nativeRendererSuite` has nine cases and a driver of five calls. The test renderer passes in Bun and inside QuickJS. A run takes about 0.3 s, against a limit of 5 s.
+    - 38 planted mistakes are each caught by the case that should catch them. Among them are a renderer that draws a rejected tree and one that sends an intent the core refused.
+    - **A review found eight gaps, all fixed**: overlapping children passed when reported as `over`; an always hidden part counted as drawn; a key for a variant no example draws was skipped; roles behind a true `when`, and visible content of a closed node, went unchecked; an intent without an id passed; and a style prop that beats the table failed an honest client in two ways.
+    - The suite trusts the reports. It cannot tell whether a box was measured, and `docs/conformance.md` says so.
+    - The browser suites share five helpers with it (`src/conformance/shared.ts`). Their case list is unchanged.
 
 - [ ] Task 5: Say how to write a renderer without CSS
   - Acceptance Criteria:

@@ -4,6 +4,7 @@ import { slotClass } from "../../css/names.ts";
 import { combineStates, resolveStructure, type StructureEntry } from "../../formats/structure.ts";
 import { type UiTree, validateCatalog } from "../../index.ts";
 import { check } from "../case.ts";
+import { pixels, rigid } from "../shared.ts";
 import type { LifecycleFixtures } from "./overlays.ts";
 import type { Styles, SuiteOptions } from "./page.ts";
 import type { StateFixtures } from "./states.ts";
@@ -135,21 +136,16 @@ const BOUNDS = ["min-width", "max-width", "min-height", "max-height"] as const;
  * stretch or squeeze.
  */
 function sizeDifferences(words: StructureEntry, { own, style }: Drawn, rem: number): string[] {
-  const flexible = [...BOUNDS, "flex-grow", "flex-basis"] as const;
-  const free = flexible.every(
-    (property) => !words[PROPERTIES[property] as keyof StructureEntry] && !own.includes(property),
-  );
-  const rigid = free && (words.shrink === 0 || words.place === "over");
-  const checked: readonly Property[] = rigid ? [...BOUNDS, "width", "height"] : BOUNDS;
+  const set = new Set(own.map((property) => PROPERTIES[property as Property]));
+  const checked: readonly Property[] = rigid(words, (word) => set.has(word)) ? [...BOUNDS, "width", "height"] : BOUNDS;
   return checked.flatMap((property) => {
     const word = PROPERTIES[property] as keyof StructureEntry;
-    const [, amount, unit] = /^([\d.]+)(px|rem|em)$/.exec(String(words[word])) ?? [];
+    const size = pixels(words[word], rem, Number.parseFloat(style["font-size"] ?? ""));
     const found = style[property] ?? "";
-    if (!amount || own.includes(property) || found === "auto") return [];
-    const scale = unit === "px" ? 1 : unit === "rem" ? rem : Number.parseFloat(style["font-size"] ?? "");
+    if (size === undefined || own.includes(property) || found === "auto") return [];
     const sides = property === "width" || property === "height" ? FLOORS[property] : [];
     const floor = sides.reduce((sum, side) => sum + (Number.parseFloat(style[side] ?? "") || 0), 0);
-    if (Math.abs(Number.parseFloat(found) - Math.max(Number(amount) * scale, floor)) <= 0.1) return [];
+    if (Math.abs(Number.parseFloat(found) - Math.max(size, floor)) <= 0.1) return [];
     return [`"${word}" is ${words[word]} in the catalog, ${found} on the page`];
   });
 }

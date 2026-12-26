@@ -6,6 +6,7 @@ import type { Intent, IntentOrigin, Json, TreeIntent, UiNode, UiTree } from "../
 import { isHandleValue } from "../schema.ts";
 import { complete } from "../validate/complete.ts";
 import { type ConformanceCase, ConformanceFailure, check } from "./case.ts";
+import { nodesOf } from "./shared.ts";
 
 export type HostCaseName =
   | "host_runs_an_offered_action"
@@ -46,11 +47,6 @@ const GRACE_MS = 200;
 
 type Offer = { node: UiNode; event: string; intent: Intent };
 
-function nodesOf(tree: UiTree): UiNode[] {
-  const nodes: UiNode[] = [tree.root];
-  for (const node of nodes) nodes.push(...(node.children ?? []));
-  return nodes;
-}
 /** The actions the tree offers that need no value from the input, completed as a surface sends them. */
 function offers(tree: UiTree): Offer[] {
   return nodesOf(tree).flatMap((node) =>

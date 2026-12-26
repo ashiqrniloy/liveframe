@@ -14,6 +14,7 @@ The package is pre-1.0; install it and use the subpaths it exports.
 | `rendererSuite` | Complete implementation registry, successful server rendering for each example × theme × design system, root slot/style output, fallback-only invalid arrivals with no implementation calls, every `refProps` value naming an element (`domId` rendered as an `id`), a binding that fails when evaluated drawing the node fallback in its place with a `binding-failed` event, and each example streamed with `renderToReadableStream` inside a `<Suspense>` boundary giving `renderToString`'s markup for that boundary with each node drawn once (an invalid variant streams only the fallback); for a catalog with a slot kind, `slot_nodes_draw_what_fill_returns`: each slot node draws what the filler returns for its name once (`data-lf-fill`), and at least one example holds a slot node | Content deferred until client mount, a progressive response whose boundaries resolve late, browser interactions and the renderer's internal caching/error-boundary machinery |
 | `rendererBrowserSuite` | Hydration; streamed markup hydrating inside a `<Suspense>` boundary with no recoverable error, each node the server drew drawn once (only an implementation declared with `{ portal: true }` again, once the portal mounts) and an intent raised after hydration carrying the accepted revision (each example and the first `interactions` fixture); arrival rejection/recovery (fallback by default; `invalid="keep-last"` keeps the last tree's nodes, marked stale, with no implementation call), expected complete intents, focus/scroll/draft survival, switching without renders, styled-state reachability, declared overlay lifecycle and text bounds, `when`-false nodes never drawn, `setLocal` redrawing without reaching the host, compound `local` writes, `fromLocal` intents arriving complete, a live filter written with `$lower` matching in another case with no intent, a changed focus mark moving focus once, a confirm-required action sending nothing without `confirm` and carrying `confirmed` and an `intentId` once approved, a second emit held until the first is answered and then sent at the newer revision, and a debounced event sending once | Undeclared overlay/input roles, unprovided interaction scenarios, timing budgets, production authorization and unsupported nested surfaces |
 | `hostSuite` | Your intent endpoint, through your own transport and sessions: an offered action runs once; a stale revision, an intent the tree did not offer, changed arguments, an unconfirmed confirm-required action, a repeated intent id (in sequence and at once), a second run while the first is pending, and a post from another session are each refused with no operation started | Authorization policy, approval flows, what an operation does with its idempotency key, and transport security |
+| `nativeRendererSuite` | A renderer without a browser, through a driver you write: an invalid arrival shows only the fallback and the next valid one recovers, an interaction raises exactly its complete intents, a `when`-false node is absent, `setLocal` redraws without reaching the host, a confirm-required action sends nothing without a yes, focus and local state survive a revision, a changed focus mark moves focus once, every node has its declared role and name, and every part the catalog describes has the sizes and placement of its entry | Text, colours, type, the order of siblings on the screen, drag, shortcuts, overlays' own behaviour, and whether your reports are true |
 | `runnerSuite` | A runner's contract: every scenario of the packages you supply renders the tree the reference renderer produces, a hash mismatch is refused before loading, a thrown widget, a non-function default and an invalid tree are never `ok`, a widget that outlives `timeoutMs` is `limit-exceeded` and the next render succeeds, pinned libraries load, and the other package kind is refused with `invalid-document`; with `isolation: true`, no host global is reachable, no state survives a render, and infinite loops, memory bombs, deep recursion, one uninterruptible native call and forged results are contained; with `renderMany: true`, a batch answers in job order what each job answers alone | Your sandbox's configuration, the host operating system, side channels and anything the fixtures do not try |
 
 ## Language-neutral corpus
@@ -505,6 +506,56 @@ for (const c of hostSuite({
   needs `hold`, the duplicate case needs a store with `claimIntent` (or your own
   claim), and the session case needs two sessions. Name it in `skip` to opt out. A
   minor release may add a case.
+
+## Prove a renderer without a browser
+
+`nativeRendererSuite` judges a client that draws with its own toolkit. It talks to the client through a driver
+of five calls. Every argument and answer is JSON, so the client may be another
+process in any language.
+
+```ts
+import { test } from "bun:test";
+import { nativeRendererSuite } from "@arnilo/liveframe/conformance";
+import { catalog, capabilities, manifest } from "./host.ts";
+import { driver, fixtures } from "./native-client.ts";
+
+for (const c of nativeRendererSuite({ catalog, capabilities, manifest, driver, fixtures }))
+  test(c.name, c.run, c.timeout);
+```
+
+| Call | What the client does |
+| --- | --- |
+| `open({ catalog, capabilities, manifest, confirm })` | Starts a new surface that shows nothing and has sent nothing. `confirm` is the user's answer to every confirmation. |
+| `show(tree)` | Takes an arrival, as from its host. It may be invalid. |
+| `report()` | Says what is on the screen now. |
+| `operate({ node, slot?, index?, do })` | Does what a user does to a part: `press`, `focus`, or `type` with a `text` that replaces what the part holds. It goes through the client's own input path and never raises an event itself. |
+| `intents()` | Lists everything handed to the host since `open`, as `{ intent, origin }`. |
+
+A call settles once what it did is on the screen. `report()` answers:
+
+- `fallback`: whether the whole-surface fallback shows; `focus`: the node that has the
+  keyboard focus, or null; `window`, and `rem`: what `1rem` is in the unit of every box.
+- `nodes`: every drawn node in tree order, with `accessible`, the roles and names the
+  platform's accessibility tree holds for the node itself, and `parts`, exactly one of them its `root`.
+- Each part has its `slot`, the `states` it is in itself, `place` (`flow`, `over`, `pinned` or
+  `cover`), `em` (its font size), `hidden` (it, or something that holds it, is hidden) and `box`,
+  its measured border box in the window, or null when hidden. Add `floor` when padding
+  and borders are wider than the size the table gives.
+
+The fixtures are trees with the steps to take in them:
+
+- `examples` together draw every kind of the catalog, and a part for every key of its
+  `structure` table, in the variant and state the key names, apart from `hover`, `active` and
+  `alternate`. `closed` names nodes whose content is off the screen after the steps. Draw two states at once
+  where the table gives both an entry: only then does the case see which one wins.
+- `interactions`, `local`, `survival` and `focus` drive the other cases, and `confirmation` is
+  needed when an action has `confirm: true`. `semantics` gives the role of each library
+  `semantics` value your examples use, since the catalog does not state it.
+
+A catalog without a `structure` table gets no parts case, and one without a
+confirm-required action no confirmation case. Anything else that is missing fails: a field left
+out of a report fails at its pointer. The suite trusts the reports. It cannot tell whether a box was
+measured, or whether a `floor` is real, so take both from your layout and never from the table.
 
 ## Prove a runner
 

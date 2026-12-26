@@ -15,6 +15,7 @@ import { selectionItems } from "../../formats/events.ts";
 import { isHandleValue } from "../../schema.ts";
 import type { SurfaceEvent } from "../../surface/index.ts";
 import { check } from "../case.ts";
+import { nodesOf } from "../shared.ts";
 import type { IntentHarness, Interaction } from "./intents.ts";
 import { FETCHER_SECRET, type PageSettings, type Styles, type SuiteOptions } from "./page.ts";
 import { conformanceHtml } from "./shadow.ts";
@@ -55,13 +56,6 @@ const events = (page: Page): Promise<SurfaceEvent[]> => page.evaluate(() => wind
 const resourceEvents = (all: readonly SurfaceEvent[]) =>
   all.filter((event) => event.type === "resource-rejected" || event.type === "resource-failed");
 const wrapperHtml = conformanceHtml;
-
-/** Every node of `tree`, root first. */
-function nodesOf(tree: UiTree): UiNode[] {
-  const nodes: UiNode[] = [tree.root];
-  for (const node of nodes) nodes.push(...(node.children ?? []));
-  return nodes;
-}
 
 export function resourceCases(
   options: SuiteOptions & { fixtures: ResourceFixtures & { selection?: Interaction } },

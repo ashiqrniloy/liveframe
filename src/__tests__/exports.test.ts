@@ -434,6 +434,7 @@ test("subpath_export_surfaces", () => {
     "catalogSuite",
     "designSystemSuite",
     "hostSuite",
+    "nativeRendererSuite",
     "runnerSuite",
     "servedSuite",
     "storeSuite",

@@ -8,6 +8,7 @@ import type { ResourceFetcher, SurfaceEvent } from "../../surface/index.ts";
 import { type ConformanceCase, check } from "../case.ts";
 import { type DrawCall, FILL_ATTRIBUTE } from "../renderer/page.ts";
 import { type StructureRenderer, structureCases, structureSuiteCases } from "../renderer/structure.ts";
+import { unknownKind } from "../shared.ts";
 
 type Identity = { readonly id: string; readonly version: string };
 
@@ -172,14 +173,12 @@ async function streamsLikeAString(options: Parameters<typeof rendererSuite>[0]):
   // Its own recorder: the stream is awaited, and other cases may draw meanwhile.
   const streaming = recording(implementations);
   const { Surface } = createRenderer({ catalog, implementations: streaming.implementations });
-  let unknownKind = "conformanceUnknownKind";
-  while (installed.value.definitions.some((d) => d.kind === unknownKind)) unknownKind += "X";
   for (const example of options.examples) {
     const checked = validator.validateTree(example);
     check(checked.ok, streamRule, "§11", checked.ok ? [] : checked.errors);
     const tree = checked.value;
     // Law 2 on the server: an invalid tree streamed inside a boundary draws the fallback and no node.
-    const invalid = { ...tree, root: { ...tree.root, kind: unknownKind } };
+    const invalid = { ...tree, root: { ...tree.root, kind: unknownKind(installed.value.definitions) } };
     for (const theme of options.themes)
       for (const designSystem of options.designSystems)
         for (const input of [tree, invalid])

@@ -70,5 +70,29 @@
     "reason": "Adds `recipe`, the name of the node's entry in the recipe and structure tables.",
     "hostAction": "None; a host that builds a `NodeContext` by hand, as a test double may, adds the field.",
     "task": "059 T2"
+  },
+  {
+    "subpath": "./conformance",
+    "name": "nativeRendererSuite",
+    "change": "added",
+    "reason": "Conformance cases for a renderer without a browser.",
+    "hostAction": "None.",
+    "task": "059 T4"
+  },
+  {
+    "subpath": "./conformance",
+    "name": "NativeRendererDriver",
+    "change": "added",
+    "reason": "The five calls through which the suite reaches the client.",
+    "hostAction": "None.",
+    "task": "059 T4"
+  },
+  {
+    "subpath": "./conformance",
+    "name": "NativeRendererSuiteOptions",
+    "change": "added",
+    "reason": "The suite's catalog, driver and fixtures.",
+    "hostAction": "None.",
+    "task": "059 T4"
   }
 ]

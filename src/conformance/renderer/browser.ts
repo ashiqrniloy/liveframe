@@ -2,15 +2,9 @@
 // through `window.liveframeConformance` and never launch a browser or a server; an adapter supplies only what
 // differs in how it mounts.
 import type { Locator, Page } from "playwright";
-import {
-  checkOffered,
-  compileValidator,
-  type TreeIntent,
-  type UiNode,
-  type UiTree,
-  validateCatalog,
-} from "../../index.ts";
+import { checkOffered, compileValidator, type UiTree, validateCatalog } from "../../index.ts";
 import { type ConformanceCase, ConformanceFailure, check } from "../case.ts";
+import { intentsOf, nodesOf, unknownKind } from "../shared.ts";
 import { type DragFixtures, dragCases } from "./drag.ts";
 import { type IntentFixtures, type Interaction, intentCases } from "./intents.ts";
 import { type LifecycleFixtures, lifecycleCases } from "./overlays.ts";
@@ -49,32 +43,9 @@ export type BrowserFixtures = LifecycleFixtures &
     focus?: { tree: UiTree; next: UiTree; target: Target };
   };
 
-/** Every intent of every node in a tree. */
-function intentsOf(tree: UiTree): TreeIntent[] {
-  const found: TreeIntent[] = [];
-  const pending: UiNode[] = [tree.root];
-  for (const node of pending) {
-    found.push(...Object.values(node.events ?? {}));
-    pending.push(...(node.children ?? []));
-  }
-  return found;
-}
-function hasGate(tree: UiTree): boolean {
-  const pending: UiNode[] = [tree.root];
-  for (const node of pending) {
-    if (node.when !== undefined) return true;
-    pending.push(...(node.children ?? []));
-  }
-  return false;
-}
-function readsLower(tree: UiTree): boolean {
-  const pending: UiNode[] = [tree.root];
-  for (const node of pending) {
-    if (JSON.stringify(node.when ?? null).includes('"$lower"')) return true;
-    pending.push(...(node.children ?? []));
-  }
-  return false;
-}
+const hasGate = (tree: UiTree): boolean => nodesOf(tree).some((node) => node.when !== undefined);
+const readsLower = (tree: UiTree): boolean =>
+  nodesOf(tree).some((node) => JSON.stringify(node.when ?? null).includes('"$lower"'));
 function need<T>(fixture: T | undefined, rule: string, field: string): T {
   check(fixture, rule, "§13", [`Missing ${field} fixture`]);
   return fixture as T;
@@ -148,8 +119,7 @@ export function browserCases(options: BrowserSuiteOptions, adapter: BrowserAdapt
       const before = await page.evaluate(() => window.liveframeConformance.renders());
       const catalog = validateCatalog(options.catalog);
       check(catalog.ok, rule, "§11", catalog.ok ? [] : catalog.errors);
-      let kind = "conformanceUnknownKind";
-      while (catalog.value.definitions.some((definition) => definition.kind === kind)) kind += "X";
+      const kind = unknownKind(catalog.value.definitions);
       await mount(page, { ...tree, root: { ...tree.root, kind } }, styles);
       const fallback = await page.evaluate(() => {
         const host = document.querySelector("[data-lf-conformance]");

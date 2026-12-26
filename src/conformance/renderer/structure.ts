@@ -13,6 +13,7 @@ import {
 } from "../../index.ts";
 import { slotKindOf, slotNames } from "../../validate/slots.ts";
 import { ConformanceFailure, check } from "../case.ts";
+import { unknownKind } from "../shared.ts";
 import { FILL_ATTRIBUTE, type Structure } from "./page.ts";
 
 /** The root slot class of a node: its variant (or the default) and, for a kind with axes, its axis values. */
@@ -165,13 +166,11 @@ export function structureCases(
       await each(async (tree, renderer, theme, designSystem, rule, installed) => {
         const expected = await renderer.fallbackSurface(tree, theme, designSystem);
         const target = tree.root.children?.[0] ?? tree.root;
-        let unknownKind = "conformanceUnknownKind";
-        while (installed.definitions.some((d) => d.kind === unknownKind)) unknownKind += "X";
         let unknownEvent = "conformanceUndeclaredEvent";
         const definition = installed.definitions.find((d) => d.kind === target.kind);
         while (Object.hasOwn(definition?.events ?? {}, unknownEvent)) unknownEvent += "X";
         for (const invalid of [
-          { ...target, kind: unknownKind },
+          { ...target, kind: unknownKind(installed.definitions) },
           {
             ...target,
             events: { ...target.events, [unknownEvent]: { type: "setState", key: "undeclared", value: null } },
