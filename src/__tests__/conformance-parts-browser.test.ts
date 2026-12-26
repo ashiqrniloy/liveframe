@@ -145,6 +145,30 @@ test(
 );
 
 test(
+  "a_part_placed_or_turned_differently_fails",
+  async () => {
+    const part = `<div class="${root}"></div>`;
+    const words: [StructureEntry, string][] = [
+      [{ cover: true }, '"cover" is true'],
+      [{ place: "over" }, '"place" is over'],
+      [{ place: "pinned" }, '"place" is pinned'],
+      [{ holds: true }, '"holds" is true'],
+    ];
+    for (const [entry, word] of words) {
+      const table: Structure = { "box.*.root.rest": entry };
+      expect(await differences(table, part)).toEqual([]);
+      expect(await differences(table, part, { app: `.${root}{position:static}` })).toEqual([
+        `box.default.root: ${word} in the catalog, position static on the page`,
+      ]);
+    }
+    expect(
+      await differences({ "box.*.root.rest": { arrange: "row" } }, part, { app: `.${root}{flex-direction:column}` }),
+    ).toEqual([`box.default.root: "arrange" is row in the catalog, flex-direction column on the page`]);
+  },
+  WAIT,
+);
+
+test(
   "browser_forms_of_a_kept_word_pass",
   async () => {
     // An open modal dialog that holds computes to `absolute`; `until-found` needs a box to be found in.
