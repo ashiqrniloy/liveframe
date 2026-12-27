@@ -415,7 +415,7 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - **Quiet-host benchmark record (`52082128442`, `base=v0.5.0`, [`060-bench.md`](evidence/060-bench.md)):** **clean pass**, every one of 30 stages passed on Run 1 (`Other cores` 0.02–0.72). `bench/runner.bench.ts` passed all unchanged budgets (`quickjs none smallest` 40.2 ms, `package smallest` 0.50 ms, `none agent-home` 82.2 ms, `package agent-home` 36.7 ms, child cold start 18.5 ms vs 60, hold/kill/recover 272.6 ms vs 300, concurrency 2 89.2 ms vs <250). `docs/model.md` cost table did not regress (heap +4–5 B, absolute mount/update faster) and was left untouched.
     - **A/B vs `c7c8371` ([`060-bench-ab.md`](evidence/060-bench-ab.md)):** `surface-core` (`52082132820` 10 rounds; `52082366390` 20 rounds) ended `inconclusive` (realistic `1.008 [0.957, 1.030]` vs control `0.997`, cap `1.035 [0.961, 1.180]` vs control `1.010`, all heap ratios `1.000`); F7 is not reported as confirmed and goes to Task 11. `surface-cost` (`52082158636`, 10 rounds) had realistic update ratios `1.000`, cap DOM `1.084` (`inconclusive`), and `cap.surface.updateMs` `1.087 [1.042, 1.250]` (`fail`, while unchanged `cap.hand.updateMs` shifted `1.183`, leaving `cap.surface.updateRatio` at `0.986` and `cap.dom.updateRatio` at `0.979`); carried to Task 11.
 
-- [ ] Task 9: Record the acceptance log and the agent evaluation
+- [x] Task 9: Record the acceptance log and the agent evaluation
   - Acceptance Criteria:
     - Functional:
       - `plans/evidence/060-acceptance.md` has one row for each of the 94 acceptance bullets of plans 058 and 059, joined through `060-acceptance-map.json`. Each row is `pass`, `n/a`, or `declined` with its decision. Tasks 2–8 of this plan are proved in their notes, as plan 056 did.
@@ -448,6 +448,11 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
       - `plans/evidence/060-acceptance-map.json`, `060-acceptance.md`, `060-agent-eval.json`, `060-agent-evaluation.md`; `src/__tests__/acceptance-script.test.ts`.
   - Test Cases to Write:
     - `acceptance_map_covers_every_bullet_of_plans_058_and_059`: fails on an unmapped bullet or a stale key.
+  - Notes (executed 2026-12-27):
+    - **Acceptance log ([`060-acceptance-map.json`](evidence/060-acceptance-map.json), [`060-acceptance.md`](evidence/060-acceptance.md)):** covers all 94 acceptance bullets of plans 058 and 059: `{"pass":94,"fail":0,"pending":0,"declined":0,"n/a":0,"unmapped":0}`. Updated `059.T3.F2` to match `stackBytes = 64 << 10` and `059.T2.P1` with Task 8's `060-bench.md` and `060-bench-ab.md` figures. Zero `.claude/` paths.
+    - **Agent evaluation ([`060-agent-eval.json`](evidence/060-agent-eval.json), [`060-agent-evaluation.md`](evidence/060-agent-evaluation.md)):** ran on `7204c69` (same shipped source as `f7f14ed`) using `claude-haiku-5-5` (Claude Code 2.1.358) and `gpt-6-luna` (codex-cli 0.180.0) through CLI logins with `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` unset (no API spend); both model ids confirmed Active on 2026-12-27 via `ctx7`. Totals beside 0.5.0: `claude-haiku-5-5` ordinary 4/9 first, 8/9 final (was 5/9, 8/9), strict 1/6 first, 5/6 final (was 3/6, 6/6); `gpt-6-luna` ordinary 3/9 first, 8/9 final (was 3/9, 8/9), strict 3/6 first, 5/6 final (was 3/6, 5/6). `compare.ts` listed 5 first-pass falls (3 Anthropic, 2 OpenAI), all carried to Task 11. Generated `060-agent-eval.md` removed, not committed; raw transcripts stay local in git-ignored `evidence/agent-eval/`.
+    - **Evidence scan:** confirmed no keys, tokens, prompts, answers or email addresses in any committed evidence file.
+    - **Checks:** `check:static`, `acceptance-script.test.ts` (12/12, covering `026`–`059`), `docs-links` and `docs-wording` pass.
 
 - [ ] Task 10: Publish `0.6.0-rc.1` under `next` and verify it from the registry
   - Acceptance Criteria:

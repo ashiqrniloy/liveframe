@@ -1,0 +1,1033 @@
+{
+  "commands": {
+    "058.T5.demo": "timeout 900 bun run demo:test",
+    "058.EO.4": "timeout 60 bun -e 'import { mkdtempSync, rmSync } from \"node:fs\"; const run = (...c) => { const r = Bun.spawnSync(c); if (r.exitCode) throw new Error(c.join(\" \")); return r.stdout; }; const d = mkdtempSync((process.env.TMPDIR ?? \"/tmp\") + \"/lf-050-\"); try { await Bun.write(d + \"/src.tar\", run(\"git\", \"archive\", \"v0.5.0\", \"src\")); run(\"tar\", \"-xf\", d + \"/src.tar\", \"-C\", d); const load = async (r) => ({ ...(await import(r + \"/src/index.ts\")), ...(await import(r + \"/src/css/index.ts\")), ...(await import(r + \"/src/sdk/gen.ts\")) }); const old = await load(d), now = await load(process.cwd()); const doc = (f) => JSON.parse(run(\"git\", \"show\", \"v0.5.0:src/__tests__/fixtures/\" + f)); const catalog = doc(\"catalog.json\"); const same = (f) => { const a = JSON.stringify(f(old)); if (!a || a.startsWith(\"{\\\"ok\\\":false\") || a !== JSON.stringify(f(now))) throw new Error(\"differs: \" + f); }; same((m) => m.validateCatalog(catalog)); for (const g of [\"generate\", \"generateDigest\", \"generateElementsSchema\", \"generateTemplateSchema\"]) same((m) => m[g](catalog)); for (const s of [\"certified\", \"rack\"]) { same((m) => m.themeCss(doc(\"proof/\" + s + \".theme.json\"), catalog)); for (const nested of [false, true]) { same((m) => m.baseCss(catalog, { nested })); same((m) => m.designSystemCss(doc(\"proof/\" + s + \".design-system.json\"), { catalog, registry: {}, nested })); } } } finally { rmSync(d, { recursive: true, force: true }); }'",
+    "058.T1.Q1": "timeout 30 sh -c 'git show --name-only --format= 330a6a8 | grep -q 058-structure-design.md && ! git show --name-only --format= 330a6a8 | grep -qvE \"^(plans/|decision-logs/|roadmap.md)\"'",
+    "058.T2.P1": "timeout 30 git diff --quiet 232aef3 cf5d9f9 -- src/validate",
+    "058.T3.F3": "timeout 900 sh -c 'for b in firefox webkit; do LIVEFRAME_BROWSER=$b bun test --conditions liveframe:source src/__tests__/css-structure-browser.test.ts || exit 1; done'",
+    "058.T3.F6": "timeout 30 git diff --quiet 232aef3 cf5d9f9 -- src/css/base.ts src/css/theme.ts",
+    "058.T4.F1": "timeout 30 bun --conditions liveframe:source -e 'const { primitiveCss } = await import(process.cwd() + \"/proof/renderer/primitives/base.ts\"); const left = primitiveCss.match(/[^{}]+\\{/g).map((s) => s.trim()).sort().join(\" \"); process.exit(left === \".lf_box_callout_root{ .lf_disclosure_default_summary{ [data-selected] .lf_switch_default_thumb{ [open] > .lf_disclosure_default_summary{\" ? 0 : 1);'",
+    "058.T4.P1": "timeout 30 git diff --quiet 232aef3 cf5d9f9 -- proof/tests/switch.test.ts packages/starter/src/__tests__/switch.test.tsx",
+    "058.T4.Q1": "timeout 30 sh -c '! grep -rnE \"from \\\"[^\\\"]*proof/\" src --include=*.ts --include=*.tsx --exclude-dir=__tests__'",
+    "058.T5.F3": "timeout 10 sh -c 'grep -o \"/styles/[a-z-]*.css\" examples/demo-host/page.html | tr \"\\n\" \" \" | grep -q \"^/styles/base.css /styles/structure.css /styles/primitives.css \"'",
+    "058.T5.F4": "timeout 60 bun -e 'for (const f of [\"packages/starter/src/catalog.json\", \"packages/starter/src/catalog.v2.json\", \"examples/demo-host/catalog.json\"]) { const [a, b] = [\"232aef3\", \"cf5d9f9\"].map((c) => { const { structure, ...rest } = JSON.parse(Bun.spawnSync([\"git\", \"show\", `${c}:${f}`]).stdout.toString()); return JSON.stringify(rest); }); if (a !== b) process.exit(1); }'",
+    "058.T5.Q1": "timeout 30 bun --conditions liveframe:source -e 'const { sheets } = await import(process.cwd() + \"/examples/demo-host/styles.ts\"); const rules = (css) => [...css.replace(/@scope[^{]*\\{/g, \"\").replaceAll(\":where([data-lf-ds]) \", \"\").matchAll(/([^{}]+)\\{([^{}]*)\\}/g)].flatMap(([, s, b]) => s.split(/,(?![^(]*\\))/).flatMap((q) => b.split(\";\").map((d) => q.trim() + \"{\" + d + \"}\"))); const table = new Set(rules(sheets[\"/styles/structure.css\"])); const app = rules(sheets[\"/styles/primitives.css\"]); process.exit(table.size > 40 && app.length > 0 && !app.some((r) => table.has(r)) ? 0 : 1);'",
+    "058.T7.F1": "timeout 10 sh -c 'for a in \"1. Spec\" \"2. Public API and formats\" \"3. The four laws\" \"4. Validation\" \"5. Styling\" \"6. Interaction tiers\" \"7. Performance\" \"8. Portability\" \"9. Agent authoring\" \"10. Docs and examples\" \"11. Conformance\" \"12. Reference hosts\"; do grep -qF \"| $a |\" plans/evidence/058-impact-analysis.md || exit 1; done'",
+    "059.T2.sheets": "timeout 120 bun --conditions liveframe:source -e 'const { mkdtempSync, mkdirSync, symlinkSync, rmSync } = await import(\"node:fs\"); const root = mkdtempSync(`${process.env.TMPDIR ?? \"/tmp\"}/sheets-`); process.on(\"exit\", () => rmSync(root, { recursive: true, force: true })); const drawn = async (commit) => { const dir = `${root}/${commit}`; mkdirSync(`${dir}/node_modules/@arnilo`, { recursive: true }); const { exitCode } = Bun.spawnSync([\"sh\", \"-c\", `git archive ${commit} package.json src schemas conformance packages/starter proof examples/demo-host | tar -x -C ${dir}`]); if (exitCode) throw new Error(commit); symlinkSync(\"../..\", `${dir}/node_modules/@arnilo/liveframe`); const load = (path) => import(`${dir}/${path}`); const json = async (name) => (await load(`src/__tests__/fixtures/proof/${name}.json`)).default; const out = []; for (const path of [\"proof/css/sheets.ts\", \"packages/starter/src/styles.ts\", \"examples/demo-host/styles.ts\"]) out.push(JSON.stringify(await load(path))); const { compileValidator } = await load(\"src/index.ts\"); const { createSurfaceCore } = await load(\"src/surface/index.ts\"); const catalog = await json(\"catalog\"); const validator = compileValidator({ catalog, capabilities: await json(\"capabilities\"), manifest: await json(\"agent-home.manifest\") }); const core = createSurfaceCore({ catalog, validator, onIntent() {} }); if (!core.accept(await json(\"agent-home.tree\")).ok) throw new Error(\"refused\"); const slots = new Map(catalog.definitions.map((each) => [each.kind, each.slots])); const walk = ({ recipe, items, ...rest }) => { out.push(JSON.stringify([rest, Object.keys(rest).sort(), slots.get(rest.kind).map((slot) => rest.slot(slot))])); items.forEach(walk); }; walk(core.snapshot().root); return out; }; const before = await drawn(\"c7c8371\"); const after = await drawn(\"e337622\"); console.log(before.length, before.slice(0, 3).map((each) => each.length)); process.exit(before.length > 600 && before.join() === after.join() ? 0 : 1);'",
+    "059.EO.adapters": "timeout 30 git diff --quiet c7c8371 e337622 -- src/react src/dom",
+    "059.T1.approvedfirst": "timeout 30 sh -c 'git show c7c8371:decision-logs/2026-12-26-1819-public-surface-for-renderers-without-css.md | grep -q \"Approved by user: Yes\" && ! git cat-file -e c7c8371:src/design.ts 2>/dev/null && git merge-base --is-ancestor c7c8371 275ac84'",
+    "059.T1.nosource": "timeout 30 sh -c 'test -n \"$(git show --format= --name-only c7c8371)\" && ! git show --format= --name-only c7c8371 | grep -vE \"^(plans/|decision-logs/|roadmap\\.md$)\"'",
+    "059.T2.rootimports": "timeout 60 bun -e 'const b = await Bun.build({ entrypoints: [\"src/index.ts\"], target: \"browser\", metafile: true }); process.exit(b.success && !Object.keys(b.metafile.inputs).some((path) => /src\\/(css|surface)\\//.test(path)) ? 0 : 1)'",
+    "059.T4.nobrowser": "timeout 60 bun -e 'const b = await Bun.build({ entrypoints: [\"src/conformance/index.ts\"], target: \"browser\", metafile: true }); const read = b.success ? Object.keys(b.metafile.inputs) : []; process.exit(read.includes(\"src/conformance/native.ts\") && !read.some((path) => /node_modules\\/(playwright|react|puppeteer|jsdom|happy-dom)|src\\/(react|dom|conformance\\/(react|dom|renderer))\\//.test(path)) ? 0 : 1)'",
+    "059.T5.sample": "timeout 30 bun -e 'const read = async (path) => (await Bun.file(path).text()).replace(/\\s+/g, \"\").replace(/,\\)/g, \")\"); const source = await read(\"src/__tests__/fixtures/plain-style.ts\"); const code = source.slice(source.indexOf(\"constisResponsive\")); process.exit(code.length > 500 && (await read(\"docs/renderer.md\")).includes(code) ? 0 : 1)'",
+    "059.T6.areas": "timeout 30 sh -c 'test \"$(sed -n \"/^## Twelve impact areas/,/^## The laws/p\" plans/evidence/059-impact-analysis.md | grep -cE \"^\\| [0-9]+\\. \")\" = 12'"
+  },
+  "rows": {
+    "058.EO.1": {
+      "tests": [
+        "structure_accepts_every_word_of_the_decision",
+        "structure_refuses_each_malformed_entry_at_its_pointer",
+        "an_edge_needs_place_on_every_part_it_reaches",
+        "corpus_cases_match_validators"
+      ]
+    },
+    "058.EO.2": {
+      "tests": [
+        "structure_sheet_is_deterministic_and_empty_without_a_table"
+      ]
+    },
+    "058.EO.3": {
+      "tests": [
+        "proof_structure_draws_the_same_boxes",
+        "starter_structure_draws_the_same_boxes"
+      ],
+      "cmds": [
+        "058.T5.demo"
+      ],
+      "docs": [
+        "plans/evidence/058-structure-comparison.md :: | Boxes that moved | **0** |",
+        "plans/evidence/058-structure-design.md :: ## Where every declaration goes",
+        "plans/evidence/058-structure-comparison.md :: No box moved. One computed style changed, `text-align` on ghost buttons, as in the proof.",
+        "plans/058-Phase-7-Part-AS-Catalog-Structure.md :: Where a host adds a variant or tone the table does not name, `styles.ts` keeps a fallback rule"
+      ],
+      "note": "No box moved. A few computed values changed with no visible effect; 058-structure-comparison.md lists them. 058-structure-design.md lists what stays in app CSS. The starter also keeps three fallback rules for a variant or tone a host adds (`button`, `chart` and `legend` in packages/starter/src/styles.ts), which the table could say only for names it knows and that file does not list."
+    },
+    "058.EO.4": {
+      "tests": [
+        "structure_sheet_is_deterministic_and_empty_without_a_table",
+        "generated_output_ignores_structure",
+        "documents_stored_by_0_5_0_pass_check_under_the_checkout"
+      ],
+      "cmds": [
+        "058.EO.4"
+      ],
+      "note": "The command runs the source of v0.5.0 and this checkout on the 0.5.0 proof catalog, which has no table, and compares the validated catalog, the four generated outputs, and the base, theme and design-system sheets, plain and nested, byte for byte."
+    },
+    "058.T1.F1": {
+      "tests": [
+        "structure_cascade_follows_the_recipe_order",
+        "structure_refuses_each_malformed_entry_at_its_pointer",
+        "right_to_left_mirrors_edges",
+        "starter_majors_share_one_structure",
+        "value_is_the_elements_own_share",
+        "hidden_parts_stay_hidden",
+        "states_combine_by_order",
+        "words_that_need_another_word_are_ignored",
+        "a_grid_packs_rows_it_does_not_state",
+        "structure_bounds"
+      ],
+      "docs": [
+        "plans/evidence/058-structure-design.md :: | 1 | Axis and compound overlays | Accepted, with the recipe grammar and order",
+        "plans/evidence/058-structure-design.md :: | 2 | Edges in right-to-left text | `left` and `right` are inline start and end",
+        "plans/evidence/058-structure-design.md :: | 3 | Two catalog majors on one page | A documented limit.",
+        "plans/evidence/058-structure-design.md :: | 4 | `value` | The implementation sets `--lf-value` on the element or on its root, as a percentage from `0%` to `100%`.",
+        "plans/evidence/058-structure-design.md :: | 5 | Hidden parts | Last in the sheet:",
+        "plans/evidence/058-structure-design.md :: | 6 | States | The selectors and order are the recipes'",
+        "plans/evidence/058-structure-design.md :: | 7 | Meaningless combinations | **Ignored**, except the edge without `place`",
+        "plans/evidence/058-structure-design.md :: | 8 | `grid` without `rows` | `align-content:start`.",
+        "plans/evidence/058-structure-design.md :: | 9 | Bounds | 4,096 entries."
+      ],
+      "note": "Two proposals changed: a state writes the words it names, not only what differs from `rest`, and the nested form scopes state rules only. The tests are the ones the answers name."
+    },
+    "058.T1.F2": {
+      "docs": [
+        "plans/evidence/058-structure-design.md :: 81 declarations: 73 to the table, 8 stay in app CSS.",
+        "plans/evidence/058-structure-design.md :: 289 declarations: 171 to the table, 114 stay in app CSS, 4 have no effect today and go.",
+        "plans/evidence/058-structure-design.md :: 46 declarations: 43 to the table, 3 stay in app CSS.",
+        "plans/evidence/058-structure-design.md :: This replaces the decision's approximate count"
+      ]
+    },
+    "058.T1.F3": {
+      "docs": [
+        "plans/evidence/058-structure-design.md :: **No answer changes a word or a value of the decision**",
+        "decision-logs/2026-12-26-1739-release-the-structure-table-as-0-6-0.md :: 4. The callout's tracks and the switch's thumb stay in app CSS, and the word `value` stays in the format."
+      ],
+      "note": "The condition did not arise, so no approval was due before Task 2. The owner later settled the points the note listed for them."
+    },
+    "058.T1.P1": {
+      "docs": [
+        "plans/evidence/058-structure-design.md :: `bun run bench --only css,format-install,validator` at commit 232aef3",
+        "plans/evidence/058-structure-design.md :: load average 39 to 47 on 16 CPUs",
+        "plans/evidence/058-structure-design.md :: - Task 2: the proof catalog **without** the field, at most 1.02 times the CPU time of 232aef3, interleaved.",
+        "plans/evidence/058-structure-design.md :: - Task 3: `structureCss` for the proof catalog at most 3 ms CPU a sheet",
+        "plans/evidence/058-structure-design.md :: | `validateCatalog`, proof catalog (median, wall) | 0.496 ms |",
+        "plans/evidence/058-structure-design.md :: | validator CPU: first compile, catalog, vocabulary, manifest | 3.915, 0.769, 0.044, 0.035 ms |",
+        "plans/evidence/058-structure-design.md :: | base sheet, plain and nested | 0.463 and 0.534 ms; 1,467 and 1,634 bytes |",
+        "plans/evidence/058-structure-design.md :: **With** it, `validateCatalog` at most 1.5 ms CPU."
+      ]
+    },
+    "058.T1.Q1": {
+      "cmds": [
+        "058.T1.Q1"
+      ],
+      "docs": [
+        "plans/058-Phase-7-Part-AS-Catalog-Structure.md :: Checked: documents only, no source change."
+      ],
+      "note": "The task's commit also carries the decision, this plan, the trial's starting table and a separate proposal; it changes no source."
+    },
+    "058.T1.S1": {
+      "docs": [
+        "plans/evidence/058-structure-design.md :: | 1. Widget code never runs in the browser | Unchanged: the table is data and the projection is pure. `portability.test.ts` |",
+        "plans/evidence/058-structure-design.md :: | 2. The UI tree is validated data | Unchanged: tree validation never reads the table. `generated_output_ignores_structure` |",
+        "plans/evidence/058-structure-design.md :: | 3. Widget code never sets colours or raw CSS | A widget cannot write the catalog.",
+        "plans/evidence/058-structure-design.md :: `structure_refuses_each_malformed_entry_at_its_pointer`, with injection attempts; `css-csp-browser.test.ts` |",
+        "plans/evidence/058-structure-design.md :: | 4. A widget never holds authority | Unchanged; nothing here names an action or a capability |"
+      ],
+      "note": "For law 4 the design names no check: nothing in the table names an action or a capability."
+    },
+    "058.T2.F1": {
+      "tests": [
+        "structure_accepts_every_word_of_the_decision",
+        "structure_refuses_each_malformed_entry_at_its_pointer",
+        "corpus_cases_match_validators"
+      ],
+      "docs": [
+        "docs/spec.md :: A catalog may carry an optional `structure` table beside its definitions."
+      ]
+    },
+    "058.T2.F2": {
+      "tests": [
+        "structure_refuses_each_malformed_entry_at_its_pointer",
+        "an_edge_needs_place_on_every_part_it_reaches",
+        "corpus_cases_match_validators"
+      ]
+    },
+    "058.T2.F3": {
+      "tests": [
+        "structure_change_is_minor"
+      ]
+    },
+    "058.T2.F4": {
+      "tests": [
+        "structure_cascade_follows_the_recipe_order"
+      ],
+      "docs": [
+        "src/formats/structure.ts :: /** The entries of one part by state, in cascade order: `*`, the variant, then axis overlays (spec §6.2). */"
+      ]
+    },
+    "058.T2.F5": {
+      "tests": [
+        "published_schemas_match_sources",
+        "schema_publisher_check_passes",
+        "format_schema_differential",
+        "structure_accepts_every_word_of_the_decision"
+      ],
+      "docs": [
+        "src/__tests__/schemas.test.ts :: \"src/formats/structure.ts\","
+      ],
+      "note": "The type is inferred from the same source as the schema. The Ajv comparison runs over the corpus, which has twelve structure cases."
+    },
+    "058.T2.F6": {
+      "tests": [
+        "generated_output_ignores_structure"
+      ],
+      "docs": [
+        "src/cli/mcp.ts :: async (input) => mapped(await authoring.listPrimitives(input)),",
+        "src/cli/mcp.ts :: async () => mapped(await authoring.listVocabulary()),"
+      ],
+      "note": "The test compares the authoring calls; the two MCP tools return those results as they are."
+    },
+    "058.T2.P1": {
+      "tests": [
+        "a_check_costs_what_the_table_says"
+      ],
+      "cmds": [
+        "058.T2.P1"
+      ],
+      "docs": [
+        "plans/evidence/058-impact-analysis.md :: | Install without the table, against 232aef3 | 1.02× | 1.00× (identical code: 0.95×) | about 30 |",
+        "plans/evidence/058-impact-analysis.md :: | `validateCatalog`, proof catalog with the table | 1.5 ms CPU | 0.84 ms | about 30 |",
+        "plans/evidence/058-impact-analysis.md :: Tree validation never reads the table."
+      ],
+      "note": "Measured once, in interleaved CPU time on a loaded machine. Identical code differed by 5%, so the measurement cannot show the 2% limit, and no gate repeats it. The test bounds a hostile table only."
+    },
+    "058.T2.Q1": {
+      "tests": [
+        "src_is_host_api_free",
+        "structure_cascade_follows_the_recipe_order"
+      ],
+      "docs": [
+        "src/formats/axes.ts :: export function checkRecipeKey(",
+        "src/formats/design-system.ts :: const checked = checkRecipeKey(context.catalog, name);",
+        "src/formats/structure.ts :: const checked = checkRecipeKey(catalog, name);",
+        "src/formats/structure.ts :: from \"../schema.ts\";"
+      ]
+    },
+    "058.T2.S1": {
+      "tests": [
+        "structure_refuses_each_malformed_entry_at_its_pointer",
+        "structure_accepts_every_word_of_the_decision"
+      ],
+      "docs": [
+        "src/__tests__/structure.test.ts :: \"1px;background:url(x)\","
+      ]
+    },
+    "058.T3.F1": {
+      "tests": [
+        "structure_sheet_is_deterministic_and_empty_without_a_table",
+        "each_word_projects_its_declarations",
+        "states_use_the_recipe_selectors_and_order"
+      ]
+    },
+    "058.T3.F2": {
+      "tests": [
+        "recipe_app_css_and_style_prop_win_in_order",
+        "structure_and_recipes_share_no_property"
+      ],
+      "docs": [
+        "docs/styling.md :: The order matters. Structure comes after the base sheet and before app primitive CSS,"
+      ],
+      "note": "Recipes and the table share no CSS property, so a recipe never has to beat the table; the browser test covers app CSS and style props."
+    },
+    "058.T3.F3": {
+      "tests": [
+        "renderer_rules_hold",
+        "hidden_parts_stay_hidden",
+        "each_word_projects_its_declarations"
+      ],
+      "cmds": [
+        "058.T3.F3"
+      ],
+      "docs": [
+        "docs/styling.md :: Two renderer rules are your implementation's work, not the sheet's.",
+        "plans/evidence/058-impact-analysis.md :: The sheet and the conformance case pass in Chromium, Firefox and WebKit."
+      ],
+      "note": "Rule 5 is held by `hidden_parts_stay_hidden`. The named tests run in Chromium and the command repeats the file in Firefox and WebKit. For rule 1 the test draws a column, a grid and a flow. A row's gap is not drawn; `each_word_projects_its_declarations` holds only that a row is a flex box."
+    },
+    "058.T3.F4": {
+      "tests": [
+        "hidden_parts_stay_hidden"
+      ],
+      "note": "The test checks that `until-found` keeps its box with `content-visibility:hidden`; it does not drive the browser's find-in-page."
+    },
+    "058.T3.F5": {
+      "tests": [
+        "nested_structure_stops_at_the_inner_surface",
+        "nested_structure_scopes_state_rules_and_leaves_rest_rules"
+      ],
+      "note": "Only state rules are scoped. A `rest` rule names its own class, which means the same in every surface (058-structure-design.md, \"The nested form\")."
+    },
+    "058.T3.F6": {
+      "tests": [
+        "structure_sheet_is_deterministic_and_empty_without_a_table"
+      ],
+      "cmds": [
+        "058.T3.F6"
+      ],
+      "docs": [
+        "plans/058-Phase-7-Part-AS-Catalog-Structure.md :: The base sheet did not change: the structure sheet unsets `--lf-value` itself."
+      ],
+      "note": "Task 1 added nothing to the base sheet, so there was no such change to register."
+    },
+    "058.T3.P1": {
+      "docs": [
+        "plans/evidence/058-impact-analysis.md :: | `structureCss`, proof, plain and nested | 3 ms CPU | 2.2 ms | 31 |",
+        "plans/evidence/058-impact-analysis.md :: | Proof structure sheet | 16 KB | 3,382 B, 695 B gzip | – |",
+        "bench/css.bench.ts :: console.log(`structure sheet, gzip:"
+      ],
+      "bench": [
+        "| `bench/css.bench.ts` | pass |"
+      ],
+      "note": "Under plan 058's load the starter's density switch missed the budget (24.7 ms against 16.67), so the quiet-host record settles it. The bench fails when a switch is over 16.67 ms. It prints the time and bytes of the structure sheet and does not gate them."
+    },
+    "058.T3.Q1": {
+      "tests": [
+        "states_use_the_recipe_selectors_and_order"
+      ],
+      "docs": [
+        "src/css/structure.ts :: import { selector, stateSelectors, stateSelectorsFor } from \"./design-system.ts\";",
+        "src/css/structure.ts :: import { slotClass, valueVar } from \"./names.ts\";",
+        "src/css/structure.ts :: import { nestedRules } from \"./scope.ts\";"
+      ]
+    },
+    "058.T3.S1": {
+      "tests": [
+        "structure_sheet_is_deterministic_and_empty_without_a_table",
+        "structure_refuses_each_malformed_entry_at_its_pointer",
+        "strict_style_csp_blocks_exactly_the_recorded_writes"
+      ],
+      "docs": [
+        "src/css/structure.ts :: if (!checked.ok) return checked;",
+        "proof/css/sheets.ts :: export const primitives = `${checked(structureCss(catalog))}\\n${primitiveCss}`;"
+      ],
+      "note": "The policy page loads the proof's structure sheet in a nonced `<style>`; the policy has no `unsafe-inline`."
+    },
+    "058.T4.F1": {
+      "tests": [
+        "the_table_has_one_source"
+      ],
+      "cmds": [
+        "058.T4.F1"
+      ],
+      "docs": [
+        "plans/058-Phase-7-Part-AS-Catalog-Structure.md :: `primitiveCss` keeps four rules: the callout's columns, the switch thumb's transform, the summary's pointer, and the margin on an open disclosure's own summary.",
+        "plans/evidence/058-structure-design.md :: | `[open] > .lf_disclosure_default_summary` | `margin-bottom:var(--lf-v-space_1)` | app CSS: `[open] >` reaches one level only |"
+      ],
+      "note": "Fewer than Task 1's map marked: the container rule, which repeated the base sheet, and the two zero margins are gone too."
+    },
+    "058.T4.F2": {
+      "tests": [
+        "proof_structure_draws_the_same_boxes",
+        "the_comparison_finds_every_planted_mistake"
+      ],
+      "docs": [
+        "plans/evidence/058-structure-comparison.md :: | Boxes that moved | **0** |",
+        "plans/evidence/058-structure-comparison.md :: | Computed styles that changed | 1: a ghost button's `text-align` is `start`, was `left` |",
+        "proof/scripts/compare-sheets.ts :: export const WIDTHS = [1000, 600, 360] as const;"
+      ]
+    },
+    "058.T4.F3": {
+      "docs": [
+        "plans/evidence/058-structure-comparison.md :: These are exactly the counts `proof/PARITY.md` has recorded since plan 021 Task 13.4.",
+        "plans/evidence/058-impact-analysis.md :: 10,545 / 7,921 / 5,802 px, equal to `proof/PARITY.md`",
+        "proof/PARITY.md :: 5802 / 576380, **1.007%**"
+      ],
+      "note": "Met against the current record, not the bullet's figures: parity is 0.78 / 0.84 / 1.007%, the counts recorded and accepted since 2026-10-31. The bullet quotes the older 0.72 / 0.75 / 0.97%. Plan 058 moved no pixel. The images are local only; `proof/scripts/parity.ts` regenerates them."
+    },
+    "058.T4.P1": {
+      "tests": [
+        "switch_changes_computed_styles_not_dom_structure",
+        "starter_switch_within_budget",
+        "starter_density_switch_within_budget"
+      ],
+      "cmds": [
+        "058.T4.P1"
+      ],
+      "note": "These tests print the switch times and assert no limit; bench/css.bench.ts gates 16.67 ms (row 058.T3.P1). Their two files did not change. The switch tests in css-scope-browser.test.ts and react-browser.test.tsx changed only to load the structure sheet as well."
+    },
+    "058.T4.Q1": {
+      "tests": [
+        "the_table_has_one_source"
+      ],
+      "cmds": [
+        "058.T4.Q1"
+      ],
+      "docs": [
+        "proof/scripts/export-catalog.ts :: import { structure } from \"../catalog/structure.ts\";",
+        "packages/starter/src/__tests__/structure-browser.test.ts :: from \"../../../../proof/scripts/compare-sheets.ts\";",
+        "examples/demo-host/tests/structure.test.ts :: from \"../../../proof/scripts/compare-sheets.ts\";"
+      ],
+      "note": "The comparison is a library, `compare-sheets.ts`, with `compare-structure.ts` as its command line. Tests under `src/` import from `proof/`, as before; shipped source does not."
+    },
+    "058.T4.S1": {
+      "tests": [
+        "proof_structure_draws_the_same_boxes",
+        "the_table_has_one_source"
+      ],
+      "docs": [
+        "src/css/structure.ts :: const checked = validateCatalog(catalog);"
+      ],
+      "note": "No criterion to meet. The proof's sheet is written by `structureCss`, which validates the catalog first and fails on a bad table."
+    },
+    "058.T5.F1": {
+      "tests": [
+        "starter_structure_draws_the_same_boxes",
+        "starter_majors_share_one_structure"
+      ],
+      "cmds": [
+        "058.T5.demo"
+      ],
+      "docs": [
+        "plans/evidence/058-structure-comparison.md :: | Boxes that moved | **0** | **0** |",
+        "plans/evidence/058-structure-comparison.md :: every kind and styled state, and the two layout pages with three surfaces nested in slots."
+      ],
+      "note": "The demo's part is `demo_structure_draws_the_same_boxes` and `demo_nested_surfaces_keep_their_structure`, run by the command."
+    },
+    "058.T5.F2": {
+      "tests": [
+        "baseline_0_5_0_matches_the_checkout_through_the_0_6_0_register_starter",
+        "register_0_6_0_holds_only_additive_entries",
+        "starter_primitive_css_is_complete",
+        "starter_structure_draws_the_same_boxes"
+      ],
+      "note": "The declared type of `primitiveCss` widened to `string` (registered). A host that takes a kind, variant or slot out of the starter's catalog does have something to change: the entries that name it (impact analysis F2)."
+    },
+    "058.T5.F3": {
+      "cmds": [
+        "058.T5.demo",
+        "058.T5.F3"
+      ],
+      "docs": [
+        "examples/demo-host/styles.ts :: \"/styles/structure.css\": valid(structureCss(catalog, { nested: true })),",
+        "examples/demo-host/page.html :: <link rel=\"stylesheet\" href=\"/styles/structure.css\" />",
+        "examples/demo-host/README.md :: with `structureCss` and loads it between the base sheet and `primitives/css.ts`"
+      ]
+    },
+    "058.T5.F4": {
+      "cmds": [
+        "058.T5.F4"
+      ],
+      "docs": [
+        "plans/evidence/058-structure-design.md :: app CSS: no slot of its own: ticks and labels both carry the `axis` slot class",
+        "packages/starter/src/styles.ts :: .starter-chart-labels{grid-column:2;display:flex}"
+      ],
+      "note": "The command compares the three catalogs without their tables before and after the plan: nothing else in them changed."
+    },
+    "058.T5.P1": {
+      "docs": [
+        "plans/evidence/058-structure-comparison.md :: | `primitiveCss`, raw | 7,072 B | 11,349 B | 60% |",
+        "plans/evidence/058-structure-comparison.md :: | `primitiveCss`, gzip | 1,818 B | 2,153 B | **18%** |",
+        "decision-logs/2026-12-26-1739-release-the-structure-table-as-0-6-0.md :: 2. The starter's larger `primitiveCss` is accepted"
+      ],
+      "note": "Growth is 18% gzip, over the 10% line, so it went to the owner, who accepted it."
+    },
+    "058.T5.Q1": {
+      "tests": [
+        "starter_primitive_css_is_complete"
+      ],
+      "cmds": [
+        "058.T5.Q1"
+      ],
+      "docs": [
+        "packages/starter/src/styles.ts :: export const primitiveCss = `${structure}\\n${rest}`;",
+        "examples/demo-host/styles.ts :: \"/styles/primitives.css\": primitiveCss,",
+        "packages/starter/src/styles.ts :: const structure = valid(\"structure sheet\", structureCss(catalogV2));",
+        "packages/starter/src/styles.ts :: const rest = `"
+      ],
+      "note": "The test covers the starter and the command the demo's two sheets. The starter's `rest` repeats three bodies as fallbacks, under selectors that exclude every part the table names, for variants a host adds."
+    },
+    "058.T5.S1": {
+      "tests": [
+        "starter_passes_every_suite_with_the_new_kinds",
+        "starter_structure_draws_the_same_boxes"
+      ],
+      "cmds": [
+        "058.T5.demo"
+      ],
+      "docs": [
+        "src/css/structure.ts :: const checked = validateCatalog(catalog);"
+      ],
+      "note": "No criterion to meet. Both hosts write their sheet with `structureCss`, which validates the catalog first."
+    },
+    "058.T6.F1": {
+      "tests": [
+        "conformance_catches_ignored_structure"
+      ],
+      "docs": [
+        "src/conformance/react/page.tsx :: prependStructure(value(structureCss(catalog)));",
+        "src/conformance/dom/page.ts :: prependStructure(structure);",
+        "docs/conformance.md :: `structureCss(catalog)` itself, before your CSS."
+      ],
+      "note": "Placed differently than written: the sheet goes in its own `<style>` before everything in the head, base sheet included, so app CSS still wins. Inside `<lf-surface>` it follows the base sheet. The base sheet's rules have no specificity, so the order between the two decides nothing. No option was added."
+    },
+    "058.T6.F2": {
+      "tests": [
+        "conformance_catches_ignored_structure",
+        "conformance_without_structure_is_unchanged",
+        "a_size_is_compared_only_where_the_table_alone_decides_it",
+        "browser_forms_of_a_kept_word_pass",
+        "states_that_hold_at_once_agree_with_the_sheet",
+        "a_part_is_judged_in_the_states_its_sheet_sees",
+        "a_part_placed_or_turned_differently_fails"
+      ],
+      "docs": [
+        "src/conformance/renderer/parts.ts :: return `\"${word}\" is ${value} in the catalog, position ${style.position} on the page`;"
+      ],
+      "note": "A fixed width or height is compared only where nothing can stretch or squeeze the part, and a part under the pointer is not judged. The tests plant a wrong display form, width, minimum height and a hidden part that is shown. Plan 060 added the planted wrong placement and direction."
+    },
+    "058.T6.F3": {
+      "tests": [
+        "conformance_catches_ignored_structure"
+      ],
+      "note": "Two planted mistakes: an implementation without its slot class, and app CSS that contradicts the table. App CSS that contradicts a word the case does not compare (alignment, overflow, content-dependent sizes) passes; the plan's Compromises Made says so."
+    },
+    "058.T6.P1": {
+      "docs": [
+        "plans/evidence/058-impact-analysis.md :: | New conformance case, proof | 10% of the suite | 4.7% (6.6 of 141 s) | 40 |",
+        "src/conformance/renderer/parts.ts :: if (!missing().some((part) => inside.has(part.kind))) continue;"
+      ],
+      "note": "Partly as written: each example and fixture is read once, and a driven state or overlay fixture is mounted and read again only while a described part of its kinds has not been seen. The time was measured once, under load."
+    },
+    "058.T6.Q1": {
+      "tests": [
+        "conformance_catches_ignored_structure",
+        "conformance_without_structure_is_unchanged"
+      ],
+      "docs": [
+        "src/conformance/renderer/browser.ts :: import { partCases } from \"./parts.ts\";"
+      ],
+      "note": "Each test exists once per adapter (`: react`, `: dom`), with the same case name and messages."
+    },
+    "058.T6.S1": {
+      "tests": [
+        "conformance_without_structure_is_unchanged"
+      ],
+      "docs": [
+        "docs/conformance.md :: The app-owned page entry is:",
+        "src/conformance/renderer/parts.ts :: /** Runs in the page: reads every drawn part, and judges nothing. */"
+      ],
+      "note": "No criterion to meet."
+    },
+    "058.T7.F1": {
+      "cmds": [
+        "058.T7.F1"
+      ],
+      "docs": [
+        "plans/evidence/058-impact-analysis.md :: **1. Does spec §6.2 still draw one clear line between look and structure?** Yes",
+        "plans/evidence/058-impact-analysis.md :: - Name four parts its catalog leaves out: the tab strip's band, an option's label, a meter's track and a meter's reading.",
+        "plans/evidence/058-impact-analysis.md :: - Move the look that only its component CSS holds (colour, padding, gap, borders) into recipes.",
+        "plans/evidence/058-impact-analysis.md :: - The resolved table: `resolveStructure` and `combineStates` are internal, so it would repeat the cascade.",
+        "plans/evidence/058-impact-analysis.md :: | # | Finding | Recommendation |",
+        "plans/evidence/058-impact-analysis.md :: The owner accepted every recommendation on 2026-12-26",
+        "decision-logs/2026-12-26-1739-release-the-structure-table-as-0-6-0.md :: Approved by user: Yes"
+      ]
+    },
+    "058.T7.P1": {
+      "docs": [
+        "plans/evidence/058-impact-analysis.md :: | Budget | Limit | Result | Load (16 CPUs) |",
+        "plans/evidence/058-impact-analysis.md :: | Install without the table, against 232aef3 | 1.02× | 1.00× (identical code: 0.95×) | about 30 |",
+        "plans/evidence/058-impact-analysis.md :: | `validateCatalog`, proof catalog with the table | 1.5 ms CPU | 0.84 ms | about 30 |",
+        "plans/evidence/058-impact-analysis.md :: | `structureCss`, proof, plain and nested | 3 ms CPU | 2.2 ms | 31 |",
+        "plans/evidence/058-impact-analysis.md :: | Proof structure sheet | 16 KB | 3,382 B, 695 B gzip | – |",
+        "plans/evidence/058-impact-analysis.md :: | Certified parity | as recorded | 10,545 / 7,921 / 5,802 px, equal to `proof/PARITY.md` | – |",
+        "plans/evidence/058-impact-analysis.md :: | Starter `primitiveCss`, gzip | +10% | **+18.4%** (1,818 to 2,153 B): F1 | – |",
+        "plans/evidence/058-impact-analysis.md :: | New conformance case, proof | 10% of the suite | 4.7% (6.6 of 141 s) | 40 |",
+        "plans/evidence/058-impact-analysis.md :: Seven wall-clock rows missed their limit under this load (six validator rows and the starter's density switch, 24.7 ms against 16.67)"
+      ],
+      "note": "Sizes and pixel counts carry no load. Not fully met: the warm-switch budget of Tasks 3 and 4 is not a row of the table, and no figures are given for the switches that passed. The text under the table gives only the one that missed under load."
+    },
+    "058.T7.Q1": {
+      "docs": [
+        "roadmap.md :: | [058](plans/058-Phase-7-Part-AS-Catalog-Structure.md) | 7 | complete (2026-12-26; Tasks 1–7;",
+        "plans/README.md :: | [058](058-Phase-7-Part-AS-Catalog-Structure.md) | 7 | Complete",
+        "plans/backlog.md :: ## Make the proof exporter reproduce the committed manifest",
+        "plans/backlog.md :: ## Keep tests off the published package",
+        "plans/058-Phase-7-Part-AS-Catalog-Structure.md :: - The starter's `primitiveCss` is 18% larger gzipped, over this plan's 10% line. The owner accepted it.",
+        "plans/058-Phase-7-Part-AS-Catalog-Structure.md :: - **P3, backlog:** the exporter that drops `locale`; a check that keeps tests off the published package."
+      ]
+    },
+    "058.T7.S1": {
+      "tests": [
+        "src_is_host_api_free",
+        "generated_output_ignores_structure",
+        "structure_refuses_each_malformed_entry_at_its_pointer",
+        "strict_style_csp_blocks_exactly_the_recorded_writes"
+      ],
+      "docs": [
+        "plans/evidence/058-impact-analysis.md :: | 1. Widget code never runs in the browser | The table is data and the projection is pure | `portability.test.ts` |",
+        "plans/evidence/058-impact-analysis.md :: | 2. The tree is validated data | A tree is judged by the table, or skips a check | `generated_output_ignores_structure`; no file of `src/validate/` changed |",
+        "plans/evidence/058-impact-analysis.md :: | 3. No colours or raw CSS from a widget | A value carries CSS text into a sheet | `structure_refuses_each_malformed_entry_at_its_pointer`",
+        "plans/evidence/058-impact-analysis.md :: | 4. A widget holds no authority | Nothing here names an action or capability | unchanged |",
+        "plans/evidence/058-impact-analysis.md :: No existing check was weakened."
+      ],
+      "note": "Law 4 has no test of its own in the sweep: nothing in the plan names an action or capability. That no check was weakened is the sweep's own statement, with the list of existing tests that changed."
+    },
+    "059.EO.1": {
+      "tests": [
+        "part_values_match_the_browser",
+        "resolved_structure_matches_the_sheet",
+        "context_recipe_finds_its_entries",
+        "the_plain_renderer_passes"
+      ],
+      "note": "`resolveDesign(…).part(context.recipe, slot, states, rootStates)` is the public function. One documented recipe form, borders whose sides differ in style, has no value."
+    },
+    "059.EO.2": {
+      "tests": [
+        "surface_bundle_runs_a_surface_in_a_bare_engine"
+      ]
+    },
+    "059.EO.3": {
+      "tests": [
+        "the_plain_renderer_passes",
+        "the_plain_renderer_passes_in_quickjs",
+        "each_case_catches_its_planted_mistake",
+        "subpath_export_surfaces"
+      ],
+      "docs": [
+        "docs/conformance.md :: Every argument and answer is JSON, so the client may be another"
+      ],
+      "note": "Proved on a JavaScript renderer written for the tests, whose calls cross as JSON, in Bun and in QuickJS. No published test puts the driver in front of another process or a client in another language."
+    },
+    "059.EO.4": {
+      "docs": [
+        "docs/renderer.md :: ### Draw without a browser",
+        "docs/renderer.md :: The client does these itself: text shaping and measuring"
+      ]
+    },
+    "059.EO.5": {
+      "tests": [
+        "dom_draws_the_same_structure_as_react",
+        "both_adapters_pass_the_intent_cases"
+      ],
+      "cmds": [
+        "059.T2.sheets",
+        "059.EO.adapters"
+      ],
+      "docs": [
+        "plans/evidence/059-impact-analysis.md :: `/react` grows by 112 bytes gzipped (57,911 to 58,023), `/dom` by 127",
+        "plans/evidence/059-impact-analysis.md :: **0.997 [0.984, 1.012]**",
+        "plans/evidence/059-impact-analysis.md :: Every sheet keeps its bytes."
+      ],
+      "note": "Partly met as written. No file of /react or /dom changed and the sheets are byte-identical, but the adapters grew gzipped by 112 and 127 bytes through the shared core. The cost rests on a paired measurement on a busy machine (059.T2.P1)."
+    },
+    "059.T1.F1": {
+      "docs": [
+        "plans/evidence/059-native-renderer-design.md :: | 1 | Structure as values |",
+        "plans/evidence/059-native-renderer-design.md :: | 2 | The key |",
+        "plans/evidence/059-native-renderer-design.md :: | 3 | States together |",
+        "plans/evidence/059-native-renderer-design.md :: | 4 | Names to values |",
+        "plans/evidence/059-native-renderer-design.md :: | 5 | Responsive style props |",
+        "plans/evidence/059-native-renderer-design.md :: | 6 | A bare engine |",
+        "plans/evidence/059-native-renderer-design.md :: | 7 | The bundle's exports |",
+        "plans/evidence/059-native-renderer-design.md :: | 8 | The driver |",
+        "plans/evidence/059-native-renderer-design.md :: | # | Question | Answer | Why | Held by |",
+        "plans/evidence/059-native-renderer-design.md :: **Which browser cases stay.**",
+        "plans/evidence/059-native-renderer-design.md :: - **Whole bodies.** A recipe state writes its whole resolved body over earlier ones",
+        "plans/evidence/059-native-renderer-design.md :: | Recipes and structure, proof catalog, both design systems | 30,214 | 0 |",
+        "plans/evidence/059-native-renderer-design.md :: | Structure, random hostile tables, whole groups, `arrange` in `rest` | 67,693 | 0 |",
+        "plans/evidence/059-native-renderer-design.md :: Theme colours, typography roles, tones and layers are plain public data already."
+      ],
+      "note": "Answers 1 and 3 differ from the plan's proposal: one `resolveDesign` replaces `resolveStructure` and `activeStates`."
+    },
+    "059.T1.F2": {
+      "cmds": [
+        "059.T1.approvedfirst",
+        "059.T1.nosource"
+      ],
+      "docs": [
+        "decision-logs/2026-12-26-1819-public-surface-for-renderers-without-css.md :: - Approved by user: Yes",
+        "plans/059-Phase-7-Part-AT-Renderers-Without-CSS.md :: asked the owner to approve this plan's public surface before any code**"
+      ]
+    },
+    "059.T1.F3": {
+      "docs": [
+        "plans/evidence/059-native-renderer-design.md :: ## \"Known at planning time\", checked against 058's final code",
+        "plans/evidence/059-native-renderer-design.md :: True, except that `resolveRecipes` answers only for the default density",
+        "plans/evidence/059-native-renderer-design.md :: | 058 left one rule for combining structure states | It differs from its own sheet when two states contest a group (above) |"
+      ]
+    },
+    "059.T1.P1": {
+      "docs": [
+        "plans/evidence/059-native-renderer-design.md :: `bun run bench --only surface-core,surface-cost,css,validator`, 17:42–17:50, load 35 to 41 on 16 CPUs",
+        "plans/evidence/059-native-renderer-design.md :: | `validator.bundle.js` | 209,059 B, 67,919 B gzip (level 9) |",
+        "plans/evidence/059-native-renderer-design.md :: | Task 2: context build and update rows | 1.02× the parent commit, interleaved, or within its noise |",
+        "plans/evidence/059-native-renderer-design.md :: | Task 3: the bundle (prototype 245,866 and 82,132) | 262,144 B, and 90,112 B gzip at zlib's default level |"
+      ],
+      "note": "The validator stage failed before any change (`applyPatch`, 3.13 ms CPU against 2). The note gives figures for the core and css rows it budgets; for the other stages it says only that they passed."
+    },
+    "059.T1.Q1": {
+      "cmds": [
+        "059.T1.nosource"
+      ],
+      "docs": [
+        "plans/evidence/059-native-renderer-design.md :: No source changed.",
+        "decision-logs/2026-12-26-1819-public-surface-for-renderers-without-css.md :: status: approved"
+      ],
+      "note": "The commit also adds the plan and its rows in `roadmap.md` and `plans/README.md`."
+    },
+    "059.T1.S1": {
+      "docs": [
+        "plans/evidence/059-native-renderer-design.md :: | 1. Widget code never runs in the browser | The bundle holds the validator and the core, no runner: `surface_bundle_is_self_contained` |",
+        "plans/evidence/059-native-renderer-design.md :: | 2. The tree is validated data | The core validates each arrival",
+        "plans/evidence/059-native-renderer-design.md :: | 3. No colours or raw CSS from a widget | `resolveDesign` validates first",
+        "plans/evidence/059-native-renderer-design.md :: | 4. A widget holds no authority | `emit` and confirmation stay in the core"
+      ]
+    },
+    "059.T2.F1": {
+      "tests": [
+        "root_export_surface",
+        "resolved_structure_matches_the_sheet",
+        "an_invalid_catalog_is_refused",
+        "an_undeclared_density_is_refused",
+        "an_undeclared_state_is_refused"
+      ],
+      "docs": [
+        "src/index.ts :: export { type ResolvedDesign, type ResolvedPart, resolveDesign } from \"./design.ts\";"
+      ]
+    },
+    "059.T2.F2": {
+      "tests": [
+        "context_recipe_finds_its_entries",
+        "resolved_structure_matches_the_sheet",
+        "part_values_match_the_browser_for_hostile_systems",
+        "the_plain_renderer_passes"
+      ],
+      "note": "The first test shows that a drawn button's `recipe` equals its slot class for every variant and axis combination, and is one of the catalog's variant keys; it looks up the recipe table only for the proof catalog, which has no axes. The second and third resolve every variant key, axis keys included, in both tables. For kinds other than the button, a drawn context's `recipe` is used only by the plain renderer."
+    },
+    "059.T2.F3": {
+      "tests": [
+        "part_values_match_the_browser",
+        "part_values_match_the_browser_for_hostile_systems",
+        "part_values_match_the_browser_where_random_cases_rarely_look",
+        "sides_that_differ_in_border_style_have_no_value",
+        "same_look_equals_same_text",
+        "structure_states_share_the_words_of_a_group"
+      ],
+      "note": "One documented exception: borders whose sides differ in style have no value, and a test pins it."
+    },
+    "059.T2.F4": {
+      "tests": [
+        "names_resolve_as_the_sheet_writes_them"
+      ],
+      "docs": [
+        "src/design.ts :: breakpoints are the default density's"
+      ],
+      "note": "One deliberate exception: a density's own breakpoint is not in `values`, because in today's sheet it moves only overlay content (F3 in the impact analysis, backlog P2)."
+    },
+    "059.T2.F5": {
+      "tests": [
+        "structure_states_share_the_words_of_a_group",
+        "resolved_structure_matches_the_sheet"
+      ],
+      "docs": [
+        "src/css/structure.ts :: import { resolveStructure, type StructureEntry, type StructurePart, together } from \"../formats/structure.ts\";",
+        "src/formats/structure.ts :: const restated = Object.values(together)",
+        "src/css/structure.ts :: Object.entries(together).flatMap(([group, words]) =>"
+      ]
+    },
+    "059.T2.F6": {
+      "cmds": [
+        "059.T2.sheets"
+      ],
+      "docs": [
+        "plans/059-Phase-7-Part-AT-Renderers-Without-CSS.md :: The sheets of 106 catalogs and 49 design systems kept their bytes, the proof's, the starter's and the demo host's among them."
+      ],
+      "note": "The command builds every exported sheet of the three apps, and every node context of the proof's agent-home tree apart from `recipe`, from the commits before and after the work, and compares the text. Of the context's functions it compares only what `slot()` returns."
+    },
+    "059.T2.P1": {
+      "docs": [
+        "plans/evidence/059-impact-analysis.md :: | Context build, 675 nodes, against c7c8371 | 1.02× | 0.943 to 1.027 in three runs; one passed, none failed | 10 to 34 |",
+        "plans/evidence/059-impact-analysis.md :: **0.997 [0.984, 1.012]**",
+        "plans/evidence/059-impact-analysis.md :: | `resolveDesign`, rack | 1.5× `resolveRecipes` | 1.21× | about 30 |",
+        "plans/evidence/059-impact-analysis.md :: | `part()`, two states | 10 µs CPU | 7.0 µs | about 30 |",
+        "plans/evidence/060-bench-ab.md :: `surfaceCore.realistic.buildUsPerNode` was `1.008 [0.957, 1.030]`",
+        "plans/evidence/060-bench-ab.md :: `surfaceCost.cap.surface.updateMs`: `1.200 -> 1.350 ms`, `1.087 [1.042, 1.250]`",
+        "decision-logs/2026-12-26-2314-release-renderers-without-css-in-0-6-0.md :: the release plan confirms the 2% limit on context build on a quiet host (F7)"
+      ],
+      "bench": [
+        "| `bench/surface-core.bench.ts` | pass |",
+        "| `bench/surface-cost.bench.ts` | pass |"
+      ],
+      "note": "Partly met as written. In Task 8's quiet-host record (`060-bench.md`), `surface-core` and `surface-cost` both passed on Run 1. In Task 8's interleaved A/B against `c7c8371` (`060-bench-ab.md`), `surface-core` ended `inconclusive` in both 10 rounds (`52082132820`) and 20 rounds (`52082366390`: realistic `1.008 [0.957, 1.030]` vs control `0.997`, cap `1.035 [0.961, 1.180]` vs control `1.010`, all heap ratios `1.000`). The update half was measured in `surface-cost` (`52082158636`, 10 rounds): realistic surface/DOM `updateMs` were `1.000`, cap DOM `1.084` (`inconclusive`), and cap `<Surface>` `updateMs` `1.087 [1.042, 1.250]` (`fail`, while unchanged `cap.hand.updateMs` shifted `1.183`, leaving `updateRatio` at `0.986`/`0.979`). Per Task 8, F7 is not reported as confirmed and both A/B results go to the owner in Task 11."
+    },
+    "059.T2.Q1": {
+      "cmds": [
+        "059.T2.rootimports"
+      ],
+      "docs": [
+        "src/design.ts :: import { cancelling, cascadeStates, densityError } from \"./formats/vocabulary.ts\";",
+        "src/css/design-system.ts :: import { recipeCancelling } from \"../design.ts\";",
+        "src/css/design-system.ts :: import { cascadeStates, catalogStates } from \"../formats/vocabulary.ts\";",
+        "src/css/structure.ts :: import { cancelling } from \"../formats/vocabulary.ts\";"
+      ]
+    },
+    "059.T2.S1": {
+      "tests": [
+        "an_invalid_catalog_is_refused",
+        "names_resolve_as_the_sheet_writes_them"
+      ],
+      "docs": [
+        "src/design.ts :: export type ResolvedPart = { readonly recipe: ResolvedRecipe; readonly structure: StructureEntry };"
+      ],
+      "note": "The first test refuses CSS text in the table; the second compares every part at rest with the resolver's own values. That no function takes or returns CSS text is read from the declared types; a structure size is a validated word such as `2.25rem`."
+    },
+    "059.T3.F1": {
+      "tests": [
+        "surface_bundle_is_self_contained",
+        "surface_bundle_subpath_resolves",
+        "every_export_has_types_and_default"
+      ],
+      "docs": [
+        "scripts/build.ts :: await buildBundle(\"surface\");",
+        "scripts/build.ts :: minify: true,"
+      ]
+    },
+    "059.T3.F2": {
+      "tests": [
+        "surface_bundle_runs_a_surface_in_a_bare_engine"
+      ],
+      "docs": [
+        "packages/runner-quickjs/src/__tests__/surface-engine.ts :: const stackBytes = 64 << 10;"
+      ]
+    },
+    "059.T3.F3": {
+      "tests": [
+        "surface_bundle_agrees_with_the_corpus"
+      ]
+    },
+    "059.T3.F4": {
+      "tests": [
+        "surface_bundle_uses_the_timers_it_is_given",
+        "surface_bundle_waits_for_pending_jobs"
+      ],
+      "docs": [
+        "docs/renderer.md :: - **Pass `timers`.** Without them a rated event is sent at once, every time"
+      ]
+    },
+    "059.T3.P1": {
+      "tests": [
+        "surface_bundle_stays_within_its_size"
+      ],
+      "docs": [
+        "plans/evidence/059-impact-analysis.md :: | `surface.bundle.js` | 262,144 B, 90,112 B gzip | 249,337 B, 83,274 B |",
+        "docs/renderer.md :: | Load the bundle | 229 ms | 1.2 MiB |",
+        "docs/renderer.md :: | Accept the tree and draw it once | 137 ms (accept only) | 2.6 MiB |"
+      ],
+      "note": "The plan's Notes give 82,096 B gzip and the impact analysis 83,274 B; both are within the limit."
+    },
+    "059.T3.Q1": {
+      "tests": [
+        "surface_bundle_is_self_contained"
+      ],
+      "docs": [
+        "scripts/build.ts :: async function buildBundle(name: string): Promise<void> {",
+        "scripts/build.ts :: await buildBundle(\"surface\");",
+        "scripts/surface-bundle.ts :: export * from \"../src/surface/index.ts\";"
+      ]
+    },
+    "059.T3.S1": {
+      "tests": [
+        "surface_bundle_is_self_contained",
+        "surface_bundle_refuses_another_realm",
+        "surface_bundle_survives_hostile_text"
+      ],
+      "docs": [
+        "scripts/release/archive-gate.ts :: assertSelfContained(readFileSync(join(dir, \"node_modules/@arnilo/liveframe/dist/surface.bundle.js\"), \"utf8\")),",
+        "plans/evidence/059-impact-analysis.md :: | `bun run build && bun run release:gate` | passes, the surface bundle included |"
+      ]
+    },
+    "059.T4.F1": {
+      "tests": [
+        "the_plain_renderer_passes",
+        "the_plain_renderer_passes_in_quickjs",
+        "subpath_export_surfaces"
+      ],
+      "docs": [
+        "docs/conformance.md :: | `open({ catalog, capabilities, manifest, confirm })` |",
+        "docs/conformance.md :: | `show(tree)` |",
+        "docs/conformance.md :: | `report()` |",
+        "docs/conformance.md :: | `operate({ node, slot?, index?, do })` |",
+        "docs/conformance.md :: | `intents()` |"
+      ],
+      "note": "The published tests put the driver before a client in Bun and one inside QuickJS, with JSON on every call. The separate process was tried only in Task 1's prototype."
+    },
+    "059.T4.F2": {
+      "tests": [
+        "the_plain_renderer_passes",
+        "each_case_catches_its_planted_mistake",
+        "a_report_that_contradicts_the_tree_or_the_table_is_refused"
+      ],
+      "note": "The first test pins the nine case names; the second plants 39 mistakes, at least one for each case. The suite does not judge the role of a node whose definition says `generic`, or states the fixtures list as `unreachable`."
+    },
+    "059.T4.F3": {
+      "tests": [
+        "a_failure_names_the_node_and_what_is_wrong",
+        "nothing_is_skipped_silently"
+      ],
+      "docs": [
+        "src/conformance/case.ts :: super(`${rule} (${spec})`);",
+        "src/conformance/native.ts :: throw new ConformanceFailure(name,"
+      ],
+      "note": "States that no step can reach are left out only when the fixtures name them in `unreachable`, a field added after the surface was approved and accepted by the owner (F5). The rule is the case's name, with the spec section; no test of this suite asserts it."
+    },
+    "059.T4.P1": {
+      "tests": [
+        "the_plain_renderer_passes"
+      ],
+      "docs": [
+        "plans/evidence/059-impact-analysis.md :: | The suite on the test renderer | 5 s | about 0.3 s | about 30 |"
+      ],
+      "note": "The test limits CPU time to 5 s, not wall time."
+    },
+    "059.T4.Q1": {
+      "tests": [
+        "react_suite_is_unchanged_by_the_shared_cases",
+        "dom_suite_runs_the_shared_cases",
+        "both_adapters_pass_the_intent_cases",
+        "both_adapters_pass_the_resource_cases",
+        "conformance_catches_ignored_structure"
+      ],
+      "cmds": [
+        "059.T4.nobrowser"
+      ],
+      "docs": [
+        "src/conformance/native.ts :: import { intentsOf, nodesOf, pixels, rigid, unknownKind } from \"./shared.ts\";",
+        "src/conformance/renderer/browser.ts :: import { intentsOf, nodesOf, unknownKind } from \"../shared.ts\";",
+        "plans/evidence/059-impact-analysis.md :: One shared rule became more lenient"
+      ],
+      "note": "Partly met as written. The case list did not change, and five helpers are shared; the fixtures are not. One browser rule became more lenient: a part the table lifts out of the line, and a style prop puts back, is no longer held to a fixed size. No test compares the browser suite's results before and after."
+    },
+    "059.T4.S1": {
+      "tests": [
+        "each_case_catches_its_planted_mistake",
+        "the_plain_renderer_passes_in_quickjs"
+      ],
+      "docs": [
+        "src/__tests__/fixtures/plain-renderer.ts :: \"draws-rejected\": \"invalid_arrival_shows_only_the_fallback_and_recovers\",",
+        "src/__tests__/fixtures/plain-renderer.ts :: \"raw-intent\": \"interactions_raise_one_complete_intent\",",
+        "src/__tests__/fixtures/plain-renderer.ts :: ungated: \"confirm_required_action_without_a_yes_sends_nothing\","
+      ],
+      "note": "Met differently from the wording. `ungated` answers yes in the user's place, so the core sends an intent the user refused. `raw-intent` sends the tree's intent around the core and fails as incomplete or unconfirmed. No planted subject waits for the core's refusal and then sends."
+    },
+    "059.T5.F1": {
+      "docs": [
+        "docs/renderer.md :: Load `surface.bundle.js` once as an ES module",
+        "docs/renderer.md :: Pass each arrival to the engine as text, cap its length first, and parse it there.",
+        "docs/renderer.md :: Never keep a context after the next snapshot",
+        "docs/renderer.md :: `context.recipe` names the node's entry in both tables, so no class name has to be read.",
+        "docs/renderer.md :: `states` hold on the part itself. `rootStates` hold on the node's root",
+        "docs/renderer.md :: Names of space, radius and size are in `design.values`.",
+        "docs/renderer.md :: - **Pass `timers`.**",
+        "docs/renderer.md :: - **Pass `intentId`.**",
+        "docs/renderer.md :: [suite](conformance.md#prove-a-renderer-without-a-browser) that judges the result",
+        "docs/renderer.md :: Reuse an element while its context is the same object.",
+        "docs/renderer.md :: root's `style`, `events`, `emit(event, value?)`,",
+        "docs/renderer.md :: `announce(message, options?)` and the `items` that render"
+      ],
+      "note": "Walking `items` by identity and `emit` are described just above, in 'Writing another renderer', which the new section belongs to but does not repeat; the linked test renderer shows both in code."
+    },
+    "059.T5.F2": {
+      "docs": [
+        "docs/renderer.md :: The client does these itself: text shaping and measuring, layout, focus order, overlays,",
+        "docs/renderer.md :: scrolling, motion, accessibility objects, images and files.",
+        "docs/renderer.md :: - The [structure table](formats.md#the-structure-table) says what each word of `structure` means.",
+        "docs/formats.md :: ([spec §5](spec.md#5-component-definitions)",
+        "docs/spec.md :: - **What a renderer keeps.** A gap counts only in a `row`, `column` or `grid`."
+      ],
+      "note": "The rules are two links away, not one: the section links the structure table in `docs/formats.md`, which links spec §5, where they are written."
+    },
+    "059.T5.F3": {
+      "docs": [
+        "docs/renderer.md :: It ships no native renderer. `/preview` shows",
+        "docs/renderer.md :: the web drawing, so what an author sees there can differ from your window."
+      ]
+    },
+    "059.T5.P1": {
+      "docs": [
+        "docs/renderer.md :: Measured in the repository's QuickJS (Bellard's, as WebAssembly) on a 16-CPU Linux machine at load 30",
+        "docs/renderer.md :: | Apply a one-node patch | 2 ms | |",
+        "docs/renderer.md :: | Accept the tree and draw it once | 137 ms (accept only) | 2.6 MiB |",
+        "docs/renderer.md :: validates elsewhere saves this time only where the client and that validator are one trusted program."
+      ]
+    },
+    "059.T5.Q1": {
+      "tests": [
+        "responsive_values_match_the_browser",
+        "the_plain_renderer_passes",
+        "docs_links_resolve",
+        "shipped_docs_never_call_exports_planned",
+        "spec_paragraphs_stay_short",
+        "spec_sections_open_with_numbered_rules"
+      ],
+      "cmds": [
+        "059.T5.sample"
+      ],
+      "note": "Partly met as written. The style-prop functions are the tested code, which the command compares with the page. The engine sample and the one-line `part()` sample are written for the page and show the test renderer's calls; no test runs them as printed. The structure checks read docs/spec.md only."
+    },
+    "059.T5.S1": {
+      "docs": [
+        "docs/renderer.md :: - **Validate in the client.**",
+        "docs/renderer.md :: this validation a faulty host decides what your client draws and which actions it offers (law 2)."
+      ]
+    },
+    "059.T6.F1": {
+      "cmds": [
+        "059.T6.areas"
+      ],
+      "docs": [
+        "plans/evidence/059-impact-analysis.md :: ## Twelve impact areas",
+        "plans/evidence/059-impact-analysis.md :: | 1. Spec |",
+        "plans/evidence/059-impact-analysis.md :: | 12. Reference hosts |",
+        "plans/evidence/059-impact-analysis.md :: **1. Can an app now draw a surface without reading CSS?** Yes.",
+        "plans/evidence/059-impact-analysis.md :: **2. What would a native client still copy by hand?**",
+        "plans/evidence/059-impact-analysis.md :: **3. Did anything become slower or larger for web hosts?**",
+        "plans/evidence/059-impact-analysis.md :: **4. What must Clay do on its side?**",
+        "plans/evidence/059-impact-analysis.md :: | # | Finding | Recommendation |",
+        "plans/evidence/059-impact-analysis.md :: The owner answered on 2026-12-26",
+        "decision-logs/2026-12-26-2314-release-renderers-without-css-in-0-6-0.md :: - Approved by user: Yes"
+      ]
+    },
+    "059.T6.P1": {
+      "docs": [
+        "plans/evidence/059-impact-analysis.md :: | Budget | Limit | Result | Load (16 CPUs) |",
+        "plans/evidence/059-impact-analysis.md :: | Heap a node | none larger | equal |",
+        "plans/evidence/059-impact-analysis.md :: | `part()`, two states | 10 µs CPU | 7.0 µs | about 30 |",
+        "plans/evidence/059-impact-analysis.md :: | `surface.bundle.js` | 262,144 B, 90,112 B gzip |",
+        "plans/evidence/059-impact-analysis.md :: | The suite on the test renderer | 5 s | about 0.3 s | about 30 |",
+        "plans/evidence/059-impact-analysis.md :: **0.997 [0.984, 1.012]**"
+      ],
+      "note": "Partly met as written. Task 2's budget also names update rows; they were not measured against the parent commit, so the table has no row for them. Task 3's load time and memory have no limit and are in the guide, not in this table."
+    },
+    "059.T6.Q1": {
+      "docs": [
+        "roadmap.md :: | [059](plans/059-Phase-7-Part-AT-Renderers-Without-CSS.md) | 7 | complete (2026-12-26; Tasks 1–6;",
+        "plans/README.md :: | [059](059-Phase-7-Part-AT-Renderers-Without-CSS.md) | 7 | Complete",
+        "plans/backlog.md :: - Source: plan 059 Task 6, [impact analysis](evidence/059-impact-analysis.md) F3 and F4",
+        "plans/059-Phase-7-Part-AT-Renderers-Without-CSS.md :: ## Compromises Made",
+        "plans/059-Phase-7-Part-AT-Renderers-Without-CSS.md :: - **P1, before 0.6.0, backlog:** make the QuickJS runner's memory limit hold for large buffers",
+        "decision-logs/2026-12-26-2314-release-renderers-without-css-in-0-6-0.md :: The sheet defects F3 and F4 go to the backlog as P2."
+      ],
+      "note": "F1 and F2 were backlogged as P1 and went to plan 060, so their backlog entries are not cited here."
+    },
+    "059.T6.S1": {
+      "docs": [
+        "plans/evidence/059-impact-analysis.md :: | Law | What could go wrong | Test that holds it |",
+        "plans/evidence/059-impact-analysis.md :: | 1. Widget code never runs in the browser | The bundle carries a runner | `surface_bundle_is_self_contained`",
+        "plans/evidence/059-impact-analysis.md :: | 4. A widget holds no authority | A client sends an intent the core refused |",
+        "plans/evidence/059-impact-analysis.md :: No existing check was weakened.",
+        "plans/evidence/059-impact-analysis.md :: One shared rule became more lenient"
+      ],
+      "note": "The analysis says no check was weakened, and in area 11 also names one conformance rule that became more lenient (059.T4.Q1)."
+    }
+  }
+}

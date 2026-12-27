@@ -1,0 +1,984 @@
+{
+  "version": 1,
+  "date": "2026-12-27",
+  "commit": "7204c69",
+  "command": "bun run eval:agents -- --adapters claude-cli,codex-cli --anthropic-model claude-haiku-5-5 --openai-model gpt-6-luna --mode both --out plans/evidence/060-agent-eval.json",
+  "models": [
+    {
+      "id": "claude-haiku-5-5",
+      "family": "anthropic"
+    },
+    {
+      "id": "gpt-6-luna",
+      "family": "openai"
+    }
+  ],
+  "rows": [
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "elements",
+      "size": "small",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 5296,
+      "outputTokens": 77,
+      "errorsByKind": {}
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "elements",
+      "size": "medium",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 5738,
+      "outputTokens": 541,
+      "errorsByKind": {}
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "elements",
+      "size": "large",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 11640,
+      "outputTokens": 1272,
+      "errorsByKind": {}
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "template",
+      "size": "small",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 11473,
+      "outputTokens": 752,
+      "errorsByKind": {
+        "invalid-document": 1
+      }
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "template",
+      "size": "medium",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 118404,
+      "outputTokens": 1493,
+      "errorsByKind": {
+        "invalid-document": 1
+      }
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "template",
+      "size": "large",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 0,
+      "repairTurns": 3,
+      "inputTokens": 265119,
+      "outputTokens": 14186,
+      "errorsByKind": {
+        "missing-key": 1,
+        "parse": 3
+      }
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "tsx",
+      "size": "small",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 31477,
+      "outputTokens": 168,
+      "errorsByKind": {}
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "tsx",
+      "size": "medium",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 71287,
+      "outputTokens": 1588,
+      "errorsByKind": {
+        "render-failed": 1
+      }
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "tsx",
+      "size": "large",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 3,
+      "inputTokens": 172751,
+      "outputTokens": 3979,
+      "errorsByKind": {
+        "limit-exceeded": 2,
+        "render-failed": 1
+      }
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "elements",
+      "size": "small",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 7911,
+      "outputTokens": 530,
+      "errorsByKind": {}
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "elements",
+      "size": "medium",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 17869,
+      "outputTokens": 3789,
+      "errorsByKind": {
+        "missing-key": 2
+      }
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "elements",
+      "size": "large",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 30680,
+      "outputTokens": 7313,
+      "errorsByKind": {
+        "missing-key": 4
+      }
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "template",
+      "size": "small",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 0,
+      "repairTurns": 3,
+      "inputTokens": 45102,
+      "outputTokens": 7193,
+      "errorsByKind": {
+        "invalid-document": 1,
+        "unknown-name": 1,
+        "assertion": 9
+      }
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "template",
+      "size": "medium",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 189384,
+      "outputTokens": 4788,
+      "errorsByKind": {
+        "missing-key": 1,
+        "invalid-document": 1
+      }
+    },
+    {
+      "family": "anthropic",
+      "model": "claude-haiku-5-5",
+      "path": "template",
+      "size": "large",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 3,
+      "inputTokens": 284696,
+      "outputTokens": 74991,
+      "errorsByKind": {
+        "invalid-prop": 5,
+        "unknown-name": 8,
+        "missing-key": 1
+      }
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "elements",
+      "size": "small",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 38925,
+      "outputTokens": 90,
+      "errorsByKind": {
+        "invalid-prop": 1
+      }
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "elements",
+      "size": "medium",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 19712,
+      "outputTokens": 205,
+      "errorsByKind": {}
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "elements",
+      "size": "large",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 47325,
+      "outputTokens": 752,
+      "errorsByKind": {
+        "missing-key": 4
+      }
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "template",
+      "size": "small",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 39375,
+      "outputTokens": 109,
+      "errorsByKind": {
+        "invalid-document": 1
+      }
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "template",
+      "size": "medium",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 54597,
+      "outputTokens": 124,
+      "errorsByKind": {}
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "template",
+      "size": "large",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 0,
+      "repairTurns": 3,
+      "inputTokens": 236204,
+      "outputTokens": 1684,
+      "errorsByKind": {
+        "parse": 4
+      }
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "tsx",
+      "size": "small",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 31349,
+      "outputTokens": 94,
+      "errorsByKind": {}
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "tsx",
+      "size": "medium",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 68602,
+      "outputTokens": 301,
+      "errorsByKind": {
+        "render-failed": 1
+      }
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "tsx",
+      "size": "large",
+      "mode": "ordinary",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 2,
+      "inputTokens": 116727,
+      "outputTokens": 696,
+      "errorsByKind": {
+        "render-failed": 2
+      }
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "elements",
+      "size": "small",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 20426,
+      "outputTokens": 120,
+      "errorsByKind": {}
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "elements",
+      "size": "medium",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 20728,
+      "outputTokens": 557,
+      "errorsByKind": {}
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "elements",
+      "size": "large",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 1,
+      "inputTokens": 50020,
+      "outputTokens": 2282,
+      "errorsByKind": {
+        "missing-key": 4
+      }
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "template",
+      "size": "small",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 1,
+      "finalValid": 1,
+      "repairTurns": 0,
+      "inputTokens": 20572,
+      "outputTokens": 134,
+      "errorsByKind": {}
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "template",
+      "size": "medium",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 1,
+      "repairTurns": 2,
+      "inputTokens": 168687,
+      "outputTokens": 1155,
+      "errorsByKind": {
+        "invalid-prop": 4,
+        "unknown-name": 2
+      }
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "path": "template",
+      "size": "large",
+      "mode": "strict",
+      "tasks": 1,
+      "firstPassValid": 0,
+      "finalValid": 0,
+      "repairTurns": 3,
+      "inputTokens": 243814,
+      "outputTokens": 5240,
+      "errorsByKind": {
+        "invalid-prop": 10,
+        "unknown-name": 8
+      }
+    }
+  ],
+  "results": [
+    {
+      "task": "elements-large",
+      "path": "elements",
+      "size": "large",
+      "mode": "ordinary",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 11640,
+      "outputTokens": 1272,
+      "errorsByKind": {}
+    },
+    {
+      "task": "elements-medium",
+      "path": "elements",
+      "size": "medium",
+      "mode": "ordinary",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 5738,
+      "outputTokens": 541,
+      "errorsByKind": {}
+    },
+    {
+      "task": "elements-small",
+      "path": "elements",
+      "size": "small",
+      "mode": "ordinary",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 5296,
+      "outputTokens": 77,
+      "errorsByKind": {}
+    },
+    {
+      "task": "template-large",
+      "path": "template",
+      "size": "large",
+      "mode": "ordinary",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": false,
+      "turns": 4,
+      "repairTurns": 3,
+      "inputTokens": 265119,
+      "outputTokens": 14186,
+      "errorsByKind": {
+        "missing-key": 1,
+        "parse": 3
+      }
+    },
+    {
+      "task": "template-medium",
+      "path": "template",
+      "size": "medium",
+      "mode": "ordinary",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 118404,
+      "outputTokens": 1493,
+      "errorsByKind": {
+        "invalid-document": 1
+      }
+    },
+    {
+      "task": "template-small",
+      "path": "template",
+      "size": "small",
+      "mode": "ordinary",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 11473,
+      "outputTokens": 752,
+      "errorsByKind": {
+        "invalid-document": 1
+      }
+    },
+    {
+      "task": "tsx-large",
+      "path": "tsx",
+      "size": "large",
+      "mode": "ordinary",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 4,
+      "repairTurns": 3,
+      "inputTokens": 172751,
+      "outputTokens": 3979,
+      "errorsByKind": {
+        "limit-exceeded": 2,
+        "render-failed": 1
+      }
+    },
+    {
+      "task": "tsx-medium",
+      "path": "tsx",
+      "size": "medium",
+      "mode": "ordinary",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 71287,
+      "outputTokens": 1588,
+      "errorsByKind": {
+        "render-failed": 1
+      }
+    },
+    {
+      "task": "tsx-small",
+      "path": "tsx",
+      "size": "small",
+      "mode": "ordinary",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 31477,
+      "outputTokens": 168,
+      "errorsByKind": {}
+    },
+    {
+      "task": "elements-large",
+      "path": "elements",
+      "size": "large",
+      "mode": "strict",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 30680,
+      "outputTokens": 7313,
+      "errorsByKind": {
+        "missing-key": 4
+      }
+    },
+    {
+      "task": "elements-medium",
+      "path": "elements",
+      "size": "medium",
+      "mode": "strict",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 17869,
+      "outputTokens": 3789,
+      "errorsByKind": {
+        "missing-key": 2
+      }
+    },
+    {
+      "task": "elements-small",
+      "path": "elements",
+      "size": "small",
+      "mode": "strict",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 7911,
+      "outputTokens": 530,
+      "errorsByKind": {}
+    },
+    {
+      "task": "template-large",
+      "path": "template",
+      "size": "large",
+      "mode": "strict",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 4,
+      "repairTurns": 3,
+      "inputTokens": 284696,
+      "outputTokens": 74991,
+      "errorsByKind": {
+        "invalid-prop": 5,
+        "unknown-name": 8,
+        "missing-key": 1
+      }
+    },
+    {
+      "task": "template-medium",
+      "path": "template",
+      "size": "medium",
+      "mode": "strict",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 189384,
+      "outputTokens": 4788,
+      "errorsByKind": {
+        "missing-key": 1,
+        "invalid-document": 1
+      }
+    },
+    {
+      "task": "template-small",
+      "path": "template",
+      "size": "small",
+      "mode": "strict",
+      "model": "claude-haiku-5-5",
+      "family": "anthropic",
+      "firstPassValid": false,
+      "finalValid": false,
+      "turns": 4,
+      "repairTurns": 3,
+      "inputTokens": 45102,
+      "outputTokens": 7193,
+      "errorsByKind": {
+        "invalid-document": 1,
+        "unknown-name": 1,
+        "assertion": 9
+      }
+    },
+    {
+      "task": "elements-large",
+      "path": "elements",
+      "size": "large",
+      "mode": "ordinary",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 47325,
+      "outputTokens": 752,
+      "errorsByKind": {
+        "missing-key": 4
+      }
+    },
+    {
+      "task": "elements-medium",
+      "path": "elements",
+      "size": "medium",
+      "mode": "ordinary",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 19712,
+      "outputTokens": 205,
+      "errorsByKind": {}
+    },
+    {
+      "task": "elements-small",
+      "path": "elements",
+      "size": "small",
+      "mode": "ordinary",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 38925,
+      "outputTokens": 90,
+      "errorsByKind": {
+        "invalid-prop": 1
+      }
+    },
+    {
+      "task": "template-large",
+      "path": "template",
+      "size": "large",
+      "mode": "ordinary",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": false,
+      "finalValid": false,
+      "turns": 4,
+      "repairTurns": 3,
+      "inputTokens": 236204,
+      "outputTokens": 1684,
+      "errorsByKind": {
+        "parse": 4
+      }
+    },
+    {
+      "task": "template-medium",
+      "path": "template",
+      "size": "medium",
+      "mode": "ordinary",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 54597,
+      "outputTokens": 124,
+      "errorsByKind": {}
+    },
+    {
+      "task": "template-small",
+      "path": "template",
+      "size": "small",
+      "mode": "ordinary",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 39375,
+      "outputTokens": 109,
+      "errorsByKind": {
+        "invalid-document": 1
+      }
+    },
+    {
+      "task": "tsx-large",
+      "path": "tsx",
+      "size": "large",
+      "mode": "ordinary",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 3,
+      "repairTurns": 2,
+      "inputTokens": 116727,
+      "outputTokens": 696,
+      "errorsByKind": {
+        "render-failed": 2
+      }
+    },
+    {
+      "task": "tsx-medium",
+      "path": "tsx",
+      "size": "medium",
+      "mode": "ordinary",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 68602,
+      "outputTokens": 301,
+      "errorsByKind": {
+        "render-failed": 1
+      }
+    },
+    {
+      "task": "tsx-small",
+      "path": "tsx",
+      "size": "small",
+      "mode": "ordinary",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 31349,
+      "outputTokens": 94,
+      "errorsByKind": {}
+    },
+    {
+      "task": "elements-large",
+      "path": "elements",
+      "size": "large",
+      "mode": "strict",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 2,
+      "repairTurns": 1,
+      "inputTokens": 50020,
+      "outputTokens": 2282,
+      "errorsByKind": {
+        "missing-key": 4
+      }
+    },
+    {
+      "task": "elements-medium",
+      "path": "elements",
+      "size": "medium",
+      "mode": "strict",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 20728,
+      "outputTokens": 557,
+      "errorsByKind": {}
+    },
+    {
+      "task": "elements-small",
+      "path": "elements",
+      "size": "small",
+      "mode": "strict",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 20426,
+      "outputTokens": 120,
+      "errorsByKind": {}
+    },
+    {
+      "task": "template-large",
+      "path": "template",
+      "size": "large",
+      "mode": "strict",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": false,
+      "finalValid": false,
+      "turns": 4,
+      "repairTurns": 3,
+      "inputTokens": 243814,
+      "outputTokens": 5240,
+      "errorsByKind": {
+        "invalid-prop": 10,
+        "unknown-name": 8
+      }
+    },
+    {
+      "task": "template-medium",
+      "path": "template",
+      "size": "medium",
+      "mode": "strict",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": false,
+      "finalValid": true,
+      "turns": 3,
+      "repairTurns": 2,
+      "inputTokens": 168687,
+      "outputTokens": 1155,
+      "errorsByKind": {
+        "invalid-prop": 4,
+        "unknown-name": 2
+      }
+    },
+    {
+      "task": "template-small",
+      "path": "template",
+      "size": "small",
+      "mode": "strict",
+      "model": "gpt-6-luna",
+      "family": "openai",
+      "firstPassValid": true,
+      "finalValid": true,
+      "turns": 1,
+      "repairTurns": 0,
+      "inputTokens": 20572,
+      "outputTokens": 134,
+      "errorsByKind": {}
+    }
+  ]
+}

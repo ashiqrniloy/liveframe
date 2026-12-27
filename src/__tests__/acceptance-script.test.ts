@@ -144,6 +144,20 @@ test("acceptance_map_covers_every_bullet_of_plans_050_to_055_and_057", () => {
   expect(counts.fail).toBe(0);
 }, 20000);
 
+test("acceptance_map_covers_every_bullet_of_plans_058_and_059", () => {
+  // The bench row waits on plan 060 Task 8's record.
+  const { counts, problems } = generate({
+    plans: "058-059",
+    map: "plans/evidence/060-acceptance-map.json",
+    plansDir: "plans",
+    benchRecord: "plans/evidence/060-bench.md",
+    skipRuns: true,
+  });
+  expect(problems).toEqual([]);
+  expect(counts.unmapped).toBe(0);
+  expect(counts.fail).toBe(0);
+}, 20000);
+
 test("plans_option_takes_comma_separated_ranges", () => {
   const plans = (range: string) => planFiles("plans", range).map((p) => p.plan);
   expect(plans("050-055,057")).toEqual(["050", "051", "052", "053", "054", "055", "057"]);
