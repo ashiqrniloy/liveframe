@@ -57,6 +57,8 @@ The 0.x rule that a minor may break the public API ends at 1.0. 1.0 ships when a
 
 ## 0.6.0
 
+0.6.0 was released on 2026-12-28 from protected CI.
+
 **The release holds plans 058–060:** a catalog can say how each part of a primitive is built, and a client without a browser can draw from it ([adopter notes](adopters-0.6.md)). No declaration is changed or removed.
 
 **Additions.** `Catalog` and `catalog.json` gain the optional `structure` table, `NodeContext` gains `recipe`, and `structureCss`, `resolveDesign`, `nativeRendererSuite` and their types are new. There is one new subpath, `@arnilo/liveframe/surface.bundle.js`. A 0.5.0 validator refuses a catalog that has the table, so update every validator before you install one; the starter's catalogs have it.

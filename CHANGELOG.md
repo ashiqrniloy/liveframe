@@ -2,7 +2,7 @@
 
 All notable changes to `@arnilo/liveframe` are recorded here. The project follows the compatibility policy in [`docs/compatibility.md`](docs/compatibility.md).
 
-## 0.6.0 — unreleased
+## 0.6.0 — 2026-12-28
 
 0.6.0 describes how a primitive is built as data, and lets a client that has no browser draw from it. It breaks no declared API and no stored document. Some hosts have something to do: see the [migration guide](docs/migration-0.6.md), the [adopter notes](docs/adopters-0.6.md) and [what 0.6.0 changes](docs/compatibility.md#060).
 

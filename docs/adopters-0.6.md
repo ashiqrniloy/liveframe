@@ -1,6 +1,6 @@
 # What 0.6.0 gives adopters
 
-0.6.0 describes how a primitive is built as data, and lets a client that has no browser draw from it. Use the [migration guide](migration-0.6.md) for upgrade steps and the [compatibility policy](compatibility.md#060) for what this minor changes. Sections refer to the [specification](spec.md). What it does not deliver, and its known limits, are [at the end](#known-limits).
+0.6.0 was released on 2026-12-28. It describes how a primitive is built as data, and lets a client that has no browser draw from it. Use the [migration guide](migration-0.6.md) for upgrade steps and the [compatibility policy](compatibility.md#060) for what this minor changes. Sections refer to the [specification](spec.md). What it does not deliver, and its known limits, are [at the end](#known-limits).
 
 ## New
 

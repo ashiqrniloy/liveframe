@@ -1,6 +1,6 @@
 # Migrating to 0.6.0
 
-0.6.0 breaks no stored document and no declared API. Every catalog, package, placement, theme, design system, state and tree that is valid under 0.5.0 stays valid with the same meaning, and there is no `liveframe migrate` step ([stored documents](compatibility.md#stored-documents)). It adds a way to describe how a primitive is built, and support for clients that draw without a browser.
+0.6.0 was released on 2026-12-28. It breaks no stored document and no declared API. Every catalog, package, placement, theme, design system, state and tree that is valid under 0.5.0 stays valid with the same meaning, and there is no `liveframe migrate` step ([stored documents](compatibility.md#stored-documents)). It adds a way to describe how a primitive is built, and support for clients that draw without a browser.
 
 Two repairs change behaviour that some code may have relied on, and a few hosts have something to update. Read "Action needed", then upgrade the four packages together: the companions peer on `~0.6.0`.
 

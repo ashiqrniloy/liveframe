@@ -1302,6 +1302,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Section: Release automation (spec §13)
 - Priority: P1
 - Status: plan 049 runs `bun run release:gate` for 0.5.0 and must fix this first.
+- Status: closed 2026-12-03 by [plan 049](049-Phase-7-Part-AJ-Release-0-5-0.md) Task 6 (verified in plan 056 Task 9 and plan 060 Tasks 8 and 10): the archive gate's generated `liveframe.config.ts` sets `trustDrafts: true`, and `bun run release:gate` passes `liveframe mcp over stdio`.
 - Source: plans/045-Phase-7-Part-AF-Host-Session-Store-And-Transport.md Task 11, plans/evidence/045-impact-analysis.md F11
 - What: `bun run release:gate` fails at "liveframe mcp over stdio" (`SdkError: Connection closed`) at `cf80df2` and at `3f2594b`. The gate's generated `liveframe.config.ts` (`scripts/release/archive-gate.ts:139-142`) sets neither `runner` nor `trustDrafts`, which plan 043 made `liveframe mcp` require. Likely fix: give the gate's config a runner (or `trustDrafts: true`, since the gate packs its own drafts), then confirm the step passes.
 - Why: the gate proves the installed archive; a release cannot ship while it fails.
@@ -1548,6 +1549,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Section: Runners (spec §7.5)
 - Priority: P1, before 0.6.0
 - Status: scheduled in [plan 060](060-Phase-7-Part-AU-Release-0-6-0.md) Task 2.
+- Status: closed 2026-12-27 by [plan 060](060-Phase-7-Part-AU-Release-0-6-0.md) Task 2: each QuickJS runtime gets its own capped `WebAssembly.Memory` (default 64 MiB, max 2 GiB), exhausting allocations end as `limit-exceeded`, and exhausted runtimes are dropped (`packages/runner-quickjs/src/__tests__/runner.test.ts`, `engine.test.ts`).
 - Source: plan 059 Task 6, [impact analysis](evidence/059-impact-analysis.md) F1
 - What: a widget render under the default 32 MiB `memoryBytes` held 2,000 buffers of 256 KiB, and the child process reached 1.6 GB. The engine tests each allocation against the limit and does not add large ones to its total. Give each engine instance a `WebAssembly.Memory` with a hard maximum, drop the sandbox after an out-of-memory error, and add a buffer case beside `memoryBomb` in `src/conformance/runner-fixtures.ts`. The case lives in the runner package's tests instead ([decision](../decision-logs/2026-12-27-0106-release-0-6-0-gates.md)).
 - Why: the runner is the one recommended for widgets nobody trusts, and the spec promises a heap limit.
@@ -1557,6 +1559,7 @@ Plans 023–025 handoff (2026-11-05): [final impact analysis](evidence/025-impac
 - Section: Styling (spec §6.4)
 - Priority: P1, before 0.6.0
 - Status: scheduled in [plan 060](060-Phase-7-Part-AU-Release-0-6-0.md) Task 3.
+- Status: closed 2026-12-27 by [plan 060](060-Phase-7-Part-AU-Release-0-6-0.md) Tasks 3 and 4: static style props emit non-overlapping longhands (`src/css/style-props.ts`) and both browser conformance suites hold renderers to `a_style_update_draws_what_a_fresh_mount_draws`.
 - Source: plan 059 Task 6, [impact analysis](evidence/059-impact-analysis.md) F2
 - What: a node with `padding` and `paddingTop` is drawn right at first; when a later tree changes `padding`, React writes only that property, and it overrides the top. Shown through `createRenderer` in Chromium. Let the projection write sides, never a shorthand beside a side, and check every shorthand it writes and `/dom` too.
 - Why: the same tree looks different after an update than after a fresh render.

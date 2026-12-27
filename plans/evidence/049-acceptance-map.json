@@ -5213,8 +5213,8 @@
     },
     "049.T8.F5": {
       "docs": [
-        "README.md :: The latest published release is `0.5.0`",
-        "SECURITY.md :: currently 0.5.x",
+        "README.md :: The latest published release is `0.6.0`",
+        "SECURITY.md :: currently 0.6.x",
         "docs/security.md :: ## 0.5.0 audit",
         "packages/starter/README.md :: Tested on Linux, macOS and Windows"
       ],
