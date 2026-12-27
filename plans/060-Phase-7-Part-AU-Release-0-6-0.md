@@ -454,7 +454,7 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - **Evidence scan:** confirmed no keys, tokens, prompts, answers or email addresses in any committed evidence file.
     - **Checks:** `check:static`, `acceptance-script.test.ts` (12/12, covering `026`–`059`), `docs-links` and `docs-wording` pass.
 
-- [ ] Task 10: Publish `0.6.0-rc.1` under `next` and verify it from the registry
+- [x] Task 10: Publish `0.6.0-rc.1` under `next` and verify it from the registry
   - Acceptance Criteria:
     - Functional:
       - One commit sets all four packages to `0.6.0-rc.1` with companions on `~0.6.0-0`, so the starter can no longer be installed beside a core without `structureCss`. The same commit generates the four `0.6.0*.json` baselines from a fresh build, adds four empty `register-0.6.1*.json`, and moves the API gate to them.
@@ -500,6 +500,13 @@ This plan carries roadmap Phase 7's 0.6.0. It changes the meaning of spec §7.5 
     - `baseline_0_6_0_matches_the_checkout_through_the_0_6_1_register`, one per package: fails on an unregistered change.
     - `register_0_6_1_holds_only_additive_entries`.
     - Task 5's tests become comparisons between the two baselines and keep their names.
+  - Notes (executed 2026-12-27/28):
+    - **Candidate commit `2d78de8`** (prepared before this completion pass): all four packages at `0.6.0-rc.1` with companions on `~0.6.0-0`, four `0.6.0*.json` baselines from the bump checkout, four empty `register-0.6.1*.json` registers, and the API gate moved to them (Task 5's tests became baseline-to-baseline comparisons and kept their names). Local `release:versions --tag v0.6.0-rc.1`, `release:gate`, `check:static` and the API/workspace/docs/schema suites passed. Shipped-source diff vs `f7f14ed` and `7204c69` was empty. Full record in [`060-release-candidate.md`](evidence/060-release-candidate.md).
+    - **Owner go (word for word):** "go" to push `main` (`d780377..2d78de8`); "go" to push tag `v0.6.0-rc.1` on `2d78de8`; "approved" for the protected `release` environment deployment.
+    - **CI green before tag:** run [`52121606732`](https://github.com/ashiqrniloy/liveframe/actions/runs/52121606732). Attempt 1 failed once in `Tests (firefox, 1/4)`: `starter_passes_dom_renderer_browser_suite_inside_lf_surface_in_shadow_mode (firefox) > focus_scroll_and_local_state_survive_revisions` (`Scroll offset lost: expected 32, received 31, revision 3`). Passed twice alone locally at load 83–91 and 78–87 (33.73 s, 24.30 s): recorded as load-only, no code changed. Attempt 2 (`--failed` rerun) passed all 15/15 jobs.
+    - **Publish run [`52129596410`](https://github.com/ashiqrniloy/liveframe/actions/runs/52129596410) passed:** `bun run check` 3,551 pass, 6 skip, 0 fail (3,557 tests, 265 files, 3,128.56 s); archive gates 17/2/2/3 steps; peer floors React 232, Playwright 26, server 105, zero failures; `demo:test` 162 pass (83.36 s). All four published under `next` with GitHub Actions provenance (log indices 4599534768, 4599535794, 4599537012, 4599537997); `latest` stayed `0.5.0`.
+    - **Registry verification (fresh directories):** `next` = `0.6.0-rc.1` and `latest` = `0.5.0` for all four; archive gates per package passed (17 steps 8.0 s, 2 steps 1.4 s, 2 steps 6.0 s, 3 steps 3.5 s); fresh `bun install` of the four exact `0.6.0-rc.1` versions gave zero API differences against the `0.6.0*.json` baselines; core-only consumer imported `dist/surface.bundle.js` with no other `@arnilo` package; installed `liveframe check` on `stored-0.5.0` reported 17 files, 0 failed, 1 skipped (migrate: "nothing to migrate"); `getting-started-test --registry` passed in 4.1 s; `demo-test --registry` 162 passed in 89.00 s; `npm audit signatures --include-attestations` gave `invalid: []`, `missing: []` with two bundles per package; every SLSA statement names this repository, `.github/workflows/publish.yml`, `refs/tags/v0.6.0-rc.1` and commit `2d78de8525be02cfbe16a4b46d8fd2524aa8044e`.
+    - **Process note:** a status-polling command used a wrong `gh` JSON field (`currentAttempt`) and looped after the run had already completed; no test, gate or publication was affected.
 
 - [ ] Task 11: Review readiness with the owner, publish `0.6.0` and verify it
   - Acceptance Criteria:
