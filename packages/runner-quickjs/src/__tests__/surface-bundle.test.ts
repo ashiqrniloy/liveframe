@@ -251,7 +251,10 @@ test("surface_bundle_survives_hostile_text", async () => {
   const quick = await engine();
   prepare(quick);
   const deep = "[".repeat(100_000) + "]".repeat(100_000);
-  expect(() => quick.callText("accept", deep)).toThrow(/stack/i);
+  // QuickJS's own stack error (`SyntaxError`), not a host `RangeError` unwinding through wasm.
+  expect(() => quick.callText("accept", deep)).toThrow(
+    expect.objectContaining({ name: "SyntaxError", message: expect.stringMatching(/stack/i) }),
+  );
   expect(() => quick.callText("accept", "{")).toThrow();
   expect(quick.call("accept", small(2))).toEqual({ ok: true });
 });

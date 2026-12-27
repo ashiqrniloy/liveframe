@@ -26,8 +26,8 @@ export type SurfaceEngine = {
   close(): void;
 };
 
-/** Larger, and deeply nested text can overflow the stack of the host that runs the WebAssembly engine. */
-const stackBytes = 128 << 10;
+/** Larger, and deeply nested text can overflow the host stack in unoptimized wasm frames before QuickJS stops it. */
+const stackBytes = 64 << 10;
 
 export async function openEngine(clientFile: string, prelude = ""): Promise<SurfaceEngine> {
   const quickjs = await newQuickJSWASMModuleFromVariant(releaseSync);

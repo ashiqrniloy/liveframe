@@ -23,16 +23,16 @@ import certifiedTheme from "./fixtures/proof/certified.theme.json" with { type: 
 import rack from "./fixtures/proof/rack.design-system.json" with { type: "json" };
 import rackTheme from "./fixtures/proof/rack.theme.json" with { type: "json" };
 
+/** A loaded host can take longer than bun's 5 s default for thousands of parts, and WebKit to tear down after them. */
+const WAIT = 120_000;
+
 let browser: Browser;
 let page: Page;
 beforeAll(async () => {
   browser = await launchBrowser();
   page = await browser.newPage();
 }, 30_000);
-afterAll(async () => browser?.close(), 30_000);
-
-/** A loaded host can take longer than bun's 5 s default for thousands of parts. */
-const WAIT = 120_000;
+afterAll(async () => browser?.close(), WAIT);
 const proof = catalogJson as unknown as Catalog;
 const theme = certifiedTheme as unknown as Theme;
 
